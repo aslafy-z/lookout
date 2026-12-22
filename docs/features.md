@@ -50,7 +50,10 @@ cluster answers again, every list that failed with it is read again at
 once, and what the snapshot held of a part not read again since (nearly
 full volumes, from the kubelets, say) goes until that part's read answers.
 
-- **Now**: what needs a person in the selected cluster, polled every 30 s:
+- **Now**: what needs a person in the selected cluster, polled every 30 s
+  (the pods every minute from 2000 of them and every 2 min from 5000, the
+  Argo CD apps the same from 100 and 250; an app that syncs is followed
+  all the while):
   failing workloads (the first one told in full: what is wrong, when the
   kubelet tries again, the last log line or, for a container that cannot
   start, what the kubelet says, how the last run ended and after how long,

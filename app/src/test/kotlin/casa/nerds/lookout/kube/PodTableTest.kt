@@ -84,6 +84,7 @@ class PodTableTest {
     val json = casa.nerds.lookout.scale.ScaleCluster(casa.nerds.lookout.scale.ScaleSize.SMALL).podTableJson
     assertEquals(PodTable.leniently(json), PodTable.parse(json))
     assertEquals(PodTable.leniently(table), PodTable.parse(table))
+    assertEquals(PodTable.parse(json), PodTable.read(json.byteInputStream()))
   }
 
   @Test

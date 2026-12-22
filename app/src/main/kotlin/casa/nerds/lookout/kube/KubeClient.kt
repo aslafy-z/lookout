@@ -20,12 +20,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromStream
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -60,9 +63,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     withContext(Dispatchers.IO) {
       http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(deserializer, response.body.string())
+        decode(deserializer, response)
       }
     }
+
+  /** The body of [response] decoded as it arrives: a list of thousands of objects is never held whole, as bytes or as text. */
+  @OptIn(ExperimentalSerializationApi::class)
+  private fun <T> decode(deserializer: DeserializationStrategy<T>, response: Response): T = json.decodeFromStream(deserializer, response.body.byteStream())
 
   /** Every event of [namespace], or of every namespace, read in pages of 500 from one consistent snapshot. */
   suspend fun listEvents(namespace: String? = null): EventList {
@@ -108,9 +115,17 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     withContext(Dispatchers.IO) {
       val select = fieldSelector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
       val req = Request.Builder().url(server + collection("/api/v1", "pods", namespace) + "?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
-      http.newCall(req).await().use { response ->
-        if (!response.isSuccessful) throw KubeApiException.from(response)
-        PodTable.parse(response.body.string())
+      try {
+        http.newCall(req).await().use { response ->
+          if (!response.isSuccessful) throw KubeApiException.from(response)
+          PodTable.read(response.body.byteStream())
+        }
+      } catch (_: SerializationException) {
+        // A row that does not read as the others: the list is asked for again, and read row by row.
+        http.newCall(req).await().use { response ->
+          if (!response.isSuccessful) throw KubeApiException.from(response)
+          PodTable.leniently(response.body.string())
+        }
       }
     }
 
@@ -163,7 +178,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           .build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(MetadataList.serializer(), response.body.string()).items.map {
+        decode(MetadataList.serializer(), response).items.map {
           IndexedObject(
             type.kind,
             it.metadata.namespace,
