@@ -1163,8 +1163,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     included, each line tagged with its pod.
   - **What is asked.** The namespace and the pod name, by the fields the
     collector sets. Loki: the labels `namespace`, `pod` and `container`
-    (promtail's and Alloy's Kubernetes defaults; labels named otherwise, such
-    as OpenTelemetry's `k8s_pod_name`, are not found). VictoriaLogs: any of
+    (promtail's and Alloy's Kubernetes defaults); where they find no line,
+    the pod and the container as structured metadata, then OpenTelemetry's
+    `k8s_namespace_name`, `k8s_pod_name` and `k8s_container_name`. The form
+    that finds lines is the only one asked until Lookout starts again.
+    VictoriaLogs: any of
     `kubernetes.pod_namespace` / `kubernetes.pod_name` (vlagent, Vector),
     `kubernetes.namespace_name` (Fluent Bit), `k8s.namespace.name` /
     `k8s.pod.name` (OpenTelemetry) and the plain `namespace` / `pod`. A
@@ -1179,8 +1182,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     pod open on its history too.
   - **When the store does not answer**, one line says why: no running pod
     behind its Service, unreachable from the API server, overloaded, the
-    query refused (with what the store said), a login or a tenant Lookout
-    does not send, no answer in 20 s.
+    query refused (with what the store said), a login Lookout does not
+    have, a tenant to name on the cluster page, no answer in 20 s.
 - **Events**: list then watch, paged. Warnings and Fold repeats are two
   toggles; next to them Namespace, Kind and Reason each open the values the
   listed events carry as chips, the most frequent first with its count, the
@@ -1421,7 +1424,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   kept per cluster),
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
   are on; Loki at its gateway, else its query frontend, read path or querier,
-  else the single binary),
+  else the single binary; its row has the tenant sent as `X-Scope-OrgID`,
+  none until one is named, kept per cluster),
   Alertmanager (alerts, their silences), Argo CD (apps, resources, history;
   only where its group serves Applications, as Argo Rollouts, Workflows and
   Events share it),

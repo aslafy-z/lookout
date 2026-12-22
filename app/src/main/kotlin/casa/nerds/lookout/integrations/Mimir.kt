@@ -28,6 +28,20 @@ object Mimir {
     if (integration.kind == IntegrationKind.MIMIR) integration.copy(headers = mapOf(TENANT_HEADER to tenant)) else integration
 }
 
+/** What reaching a Grafana Loki takes when it keeps its logs per tenant, as its chart sets it up. */
+object Loki {
+  /** No tenant named: right for a Loki without multitenancy, or whose gateway names one itself. */
+  const val NO_TENANT = ""
+
+  /** [typed] as a tenant to send, [NO_TENANT] for nothing typed, or null when Loki, which takes the IDs Mimir does, would refuse it. */
+  fun tenant(typed: String): String? = if (typed.isBlank()) NO_TENANT else Mimir.tenant(typed)
+
+  /** [integration] with [tenant] on every request when it is a Loki and there is one, unchanged when it is another. */
+  fun withTenant(integration: Integration, tenant: String): Integration =
+    if (integration.kind != IntegrationKind.LOKI) integration
+    else integration.copy(headers = if (tenant == NO_TENANT) emptyMap() else mapOf(Mimir.TENANT_HEADER to tenant))
+}
+
 /** Which of the found integrations answers the Prometheus API for the app. */
 object MetricsStores {
   /** The stores charts read, the first found and on being the one asked. */

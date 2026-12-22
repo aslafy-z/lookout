@@ -222,10 +222,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** The tag of a [probe]'s request: its own timeout says nothing more than the ask does. */
   object Probe
 
-  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document. */
-  suspend fun text(path: String): String =
+  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document, with [headers] on the request. */
+  suspend fun text(path: String, headers: Map<String, String> = emptyMap()): String =
     withContext(Dispatchers.IO) {
-      http.newCall(request(path)).await().use { response ->
+      http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
       }

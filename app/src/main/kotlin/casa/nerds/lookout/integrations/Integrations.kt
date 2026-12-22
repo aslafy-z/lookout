@@ -61,6 +61,10 @@ class Integrations(context: Context) {
 
   /** The tenant named on every request to the Mimir of the cluster in use. */
   val mimirTenant: StateFlow<String> = _mimirTenant.asStateFlow()
+  private val _lokiTenant = MutableStateFlow(Loki.NO_TENANT)
+
+  /** The tenant named on every request to the Loki of the cluster in use, [Loki.NO_TENANT] for none. */
+  val lokiTenant: StateFlow<String> = _lokiTenant.asStateFlow()
   @Volatile private var cluster: String? = null
   private val _known = MutableStateFlow(Known(null, null, emptySet(), null))
 
@@ -95,7 +99,7 @@ class Integrations(context: Context) {
 
   /** Drops the choices kept for clusters that are gone. */
   fun forget(clusters: Collection<String>) {
-    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(metricsKey(it)) } }.apply()
+    prefs.edit().apply { clusters.forEach { remove(it).remove(tenantKey(it)).remove(lokiTenantKey(it)).remove(metricsKey(it)) } }.apply()
     seenPrefs.edit().apply { clusters.forEach(::remove) }.apply()
   }
 
@@ -104,6 +108,7 @@ class Integrations(context: Context) {
     metricsCircuit.retry()
     _problem.value = null
     _mimirTenant.value = cluster?.let { prefs.getString(tenantKey(it), null) } ?: Mimir.DEFAULT_TENANT
+    _lokiTenant.value = cluster?.let { prefs.getString(lokiTenantKey(it), null) } ?: Loki.NO_TENANT
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
     _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
@@ -126,6 +131,15 @@ class Integrations(context: Context) {
     _mimirTenant.value = tenant
     prefs.edit().putString(tenantKey(c), tenant).apply()
     _found.value = _found.value?.map { Mimir.withTenant(it, tenant) }
+    publish()
+  }
+
+  /** Keeps [tenant] for the cluster in use and names it on the requests to its Loki from now on. */
+  fun setLokiTenant(tenant: String) {
+    val c = cluster ?: return
+    _lokiTenant.value = tenant
+    prefs.edit().putString(lokiTenantKey(c), tenant).apply()
+    _found.value = _found.value?.map { Loki.withTenant(it, tenant) }
     publish()
   }
 
@@ -224,10 +238,12 @@ class Integrations(context: Context) {
   private fun integrationsOf(seen: Seen) =
     (Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps) + Discovery.fromHelm(seen.helm) +
         Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()))
-      .map { Mimir.withTenant(it, _mimirTenant.value) }
+      .map { Loki.withTenant(Mimir.withTenant(it, _mimirTenant.value), _lokiTenant.value) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
+
+  private fun lokiTenantKey(cluster: String) = "loki-tenant|$cluster"
 
   private fun metricsKey(cluster: String) = "metrics-source|$cluster"
 
