@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -347,8 +349,9 @@ private fun Values(payload: HelmPayload) {
       // A line of a values file can run long (a dashboard kept inline): it is cut, the copy takes it whole.
       shown -> {
         val clipped = remember(values) { KeyValue.clippedLines(values.trimEnd()) }
+        SecureWindow(true)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Block { Text(highlightedYaml(clipped ?: values.trimEnd()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+          SensitiveCopies { Block { Text(highlightedYaml(clipped ?: values.trimEnd()), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
           if (clipped != null) LinesClipped()
         }
       }

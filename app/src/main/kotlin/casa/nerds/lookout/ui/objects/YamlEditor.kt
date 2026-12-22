@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import casa.nerds.lookout.ui.components.NoImeLearning
+import casa.nerds.lookout.ui.components.UnderLock
 import casa.nerds.lookout.ui.components.foldHalf
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -292,153 +293,155 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val half = pane.span?.let { span -> pane.fold?.takeIf { pane.book }?.let { foldHalf(window, span.first, span.second, it) } }
 
-  Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-    val background = MaterialTheme.colorScheme.surface
-    val view = LocalView.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
-    val focus = remember { FocusRequester() }
-    // The keyboard goes before the leave question opens, so the question opens where it stays.
-    val density = LocalDensity.current
-    val ime = WindowInsets.ime
-    val keyboardDown by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
-    // A keyboard that never leaves (a hardware keyboard's toolbar keeps an inset) must not hide the question.
-    var keyboardWaited by remember { mutableStateOf(false) }
-    LaunchedEffect(leaving) {
-      keyboardWaited = false
-      if (leaving) {
-        delay(KEYBOARD_WAIT_MS)
-        keyboardWaited = true
-      }
-    }
-    val ask = {
-      if (!draft.untouched) {
-        keyboard?.hide()
-        focusManager.clearFocus()
-      }
-      close()
-    }
-    // The editor covers the tabs and the status bar: it carries the cluster's color on both itself.
-    val fill = inUseFill()
-    val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-    SideEffect {
-      // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
-      dialogWindow?.let { window ->
-        @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        WindowCompat.getInsetsController(window, view).apply {
-          isAppearanceLightStatusBars = fill == null && background.luminance() > 0.5f
-          isAppearanceLightNavigationBars = background.luminance() > 0.5f
+  UnderLock {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+      val background = MaterialTheme.colorScheme.surface
+      val view = LocalView.current
+      val keyboard = LocalSoftwareKeyboardController.current
+      val focusManager = LocalFocusManager.current
+      val focus = remember { FocusRequester() }
+      // The keyboard goes before the leave question opens, so the question opens where it stays.
+      val density = LocalDensity.current
+      val ime = WindowInsets.ime
+      val keyboardDown by remember(ime, density) { derivedStateOf { ime.getBottom(density) == 0 } }
+      // A keyboard that never leaves (a hardware keyboard's toolbar keeps an inset) must not hide the question.
+      var keyboardWaited by remember { mutableStateOf(false) }
+      LaunchedEffect(leaving) {
+        keyboardWaited = false
+        if (leaving) {
+          delay(KEYBOARD_WAIT_MS)
+          keyboardWaited = true
         }
       }
-    }
-    Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
-      if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
-      Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
-        Column(Modifier.systemBarsPadding().imePadding()) {
-          Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
-            Column(Modifier.weight(1f)) {
-              Text(title, style = MaterialTheme.typography.titleMedium)
-              Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      val ask = {
+        if (!draft.untouched) {
+          keyboard?.hide()
+          focusManager.clearFocus()
+        }
+        close()
+      }
+      // The editor covers the tabs and the status bar: it carries the cluster's color on both itself.
+      val fill = inUseFill()
+      val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+      SideEffect {
+        // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
+        dialogWindow?.let { window ->
+          @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+          WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = fill == null && background.luminance() > 0.5f
+            isAppearanceLightNavigationBars = background.luminance() > 0.5f
+          }
+        }
+      }
+      Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
+        if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
+        Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
+          Column(Modifier.systemBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+              IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
+              Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+              }
+              IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
             }
-            IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
-          }
-          if (finding) {
-            val field = remember { FocusRequester() }
-            LaunchedEffect(Unit) { field.requestFocus() }
-            YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
-              finding = false
-              find.query = ""
+            if (finding) {
+              val field = remember { FocusRequester() }
+              LaunchedEffect(Unit) { field.requestFocus() }
+              YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
+                finding = false
+                find.query = ""
+              }
             }
-          }
-          banner()
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-          Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.weight(1f))
-          if (problem == null && hint != null) {
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
-          }
-          problem?.let { (line, message) ->
-            // A tap puts the cursor on the line, which scrolls it into view.
-            val goTo =
-              line?.let { at ->
-                Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                  draft.goTo(at)
-                  val _ = runCatching { focus.requestFocus() }
+            banner()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.weight(1f))
+            if (problem == null && hint != null) {
+              Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            problem?.let { (line, message) ->
+              // A tap puts the cursor on the line, which scrolls it into view.
+              val goTo =
+                line?.let { at ->
+                  Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                    draft.goTo(at)
+                    val _ = runCatching { focus.requestFocus() }
+                  }
+                } ?: Modifier
+              Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .then(goTo)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+              )
+            }
+            // What the schema of the text's kind allows at the cursor, one tap away. The row keeps its height while the schema is
+            // known, so the text does not jump as the cursor moves between places with and without suggestions.
+            val suggestions = rememberSuggestions(draft.value)
+            if (suggestions != null) {
+              Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                suggestions.second.forEach { s ->
+                  SuggestionChip(
+                    onClick = {
+                      // A tap on a chip of a text that changed since does nothing: its places are those of the old text.
+                      draft.key { t -> if (t.text != suggestions.first) t else Typed(t.text.replaceRange(s.start, s.end, s.insert), s.start + s.insert.length) }
+                    },
+                    label = { Text(s.label, fontFamily = Mono, maxLines = 1) },
+                  )
                 }
-              } ?: Modifier
-            Text(
-              message,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onErrorContainer,
-              modifier =
-                Modifier.fillMaxWidth()
-                  .background(MaterialTheme.colorScheme.errorContainer)
-                  .then(goTo)
-                  .heightIn(min = 48.dp)
-                  .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-          }
-          // What the schema of the text's kind allows at the cursor, one tap away. The row keeps its height while the schema is
-          // known, so the text does not jump as the cursor moves between places with and without suggestions.
-          val suggestions = rememberSuggestions(draft.value)
-          if (suggestions != null) {
-            Row(
-              Modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              suggestions.second.forEach { s ->
-                SuggestionChip(
-                  onClick = {
-                    // A tap on a chip of a text that changed since does nothing: its places are those of the old text.
-                    draft.key { t -> if (t.text != suggestions.first) t else Typed(t.text.replaceRange(s.start, s.end, s.insert), s.start + s.insert.length) }
-                  },
-                  label = { Text(s.label, fontFamily = Mono, maxLines = 1) },
-                )
               }
             }
-          }
-          Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
-                Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
-                listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-                Key("?", stringResource(R.string.field_describe)) { describe(draft.value.selection.min) }
-                Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
-                Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+              Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+                  Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+                  listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+                  Key("?", stringResource(R.string.field_describe)) { describe(draft.value.selection.min) }
+                  Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+                  Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+                }
+                Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
               }
-              Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
             }
           }
         }
+        fill?.let { StatusBarFill(it, dialogWindow, view) }
       }
-      fill?.let { StatusBarFill(it, dialogWindow, view) }
-    }
-    // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone, when it had it.
-    var keyboardWasUp by remember { mutableStateOf(false) }
-    LaunchedEffect(describing != null) { if (describing != null) keyboardWasUp = !keyboardDown }
-    var refocus by remember { mutableStateOf(false) }
-    LaunchedEffect(refocus) {
-      if (!refocus) return@LaunchedEffect
-      withFrameNanos {}
-      val _ = runCatching { focus.requestFocus() }
-      keyboard?.show()
-      refocus = false
-    }
-    describing?.let { keys ->
-      FieldSheet(keys, describedKind(draft.value.text), onDismiss = {
-        describing = null
-        refocus = keyboardWasUp
-      })
-    }
-    if (leaving && (keyboardDown || keyboardWaited)) {
-      PaneDialog(
-        onDismissRequest = { leaving = false },
-        title = { Text(stringResource(R.string.yaml_leave_title)) },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.yaml_leave_discard)) } },
-        dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.yaml_leave_stay)) } },
-      )
+      // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone, when it had it.
+      var keyboardWasUp by remember { mutableStateOf(false) }
+      LaunchedEffect(describing != null) { if (describing != null) keyboardWasUp = !keyboardDown }
+      var refocus by remember { mutableStateOf(false) }
+      LaunchedEffect(refocus) {
+        if (!refocus) return@LaunchedEffect
+        withFrameNanos {}
+        val _ = runCatching { focus.requestFocus() }
+        keyboard?.show()
+        refocus = false
+      }
+      describing?.let { keys ->
+        FieldSheet(keys, describedKind(draft.value.text), onDismiss = {
+          describing = null
+          refocus = keyboardWasUp
+        })
+      }
+      if (leaving && (keyboardDown || keyboardWaited)) {
+        PaneDialog(
+          onDismissRequest = { leaving = false },
+          title = { Text(stringResource(R.string.yaml_leave_title)) },
+          confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.yaml_leave_discard)) } },
+          dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.yaml_leave_stay)) } },
+        )
+      }
     }
   }
 }

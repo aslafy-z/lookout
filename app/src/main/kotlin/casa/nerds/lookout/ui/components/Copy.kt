@@ -94,10 +94,12 @@ private val LocalSensitiveCopies = staticCompositionLocalOf { false }
 
 /**
  * Flags every copy made in [content] as sensitive, by a copy button or a menu and by a text
- * selection, so Android previews none of it: for what shows only after the device unlock.
+ * selection, so Android previews none of it: for what shows only after the device unlock, and
+ * the values of a Secret. Without [on] the content is as it is.
  */
 @Composable
-fun SensitiveCopies(content: @Composable () -> Unit) {
+fun SensitiveCopies(on: Boolean = true, content: @Composable () -> Unit) {
+  if (!on) return content()
   val clipboard = LocalClipboard.current
   val flagging =
     remember(clipboard) {

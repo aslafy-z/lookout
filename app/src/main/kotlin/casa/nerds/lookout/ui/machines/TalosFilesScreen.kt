@@ -56,6 +56,7 @@ import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.canUnlock
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.keyboardPadding
