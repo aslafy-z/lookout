@@ -451,6 +451,24 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the page opens, and its controller is the composite; an Object nobody
   composed is named itself. An Argo CD or Flux mark on the object comes
   first.
+- **Crossplane**: the page of a composite of any kind, told by its shape
+  (`spec.crossplane`, or `compositionRef` and `resourceRefs` before
+  Crossplane 2). Its headline is Ready, Not ready, Not synced or Paused,
+  with what Crossplane says of the first condition that does not hold; not
+  ready for less than 5 min is work under way. Its Resources tab lists what
+  it is made of, each part read for its own state, the ones that hold it back
+  first with their message, then what those parts own in turn (a
+  Deployment's pods). An Object of provider-kubernetes shows as what it holds
+  and opens it; while it could not apply it, the Object opens. A part that is
+  not in the cluster is Missing. A chip opens the Composition, and Details
+  tell the revision and whether the composite follows new ones. A claim
+  links to its composite. The page of a managed resource (a bucket, a role)
+  has the same states, its name outside the cluster, its provider config and
+  what Crossplane may do to it when that is not everything; an Object links
+  to what it holds, and the values of a Secret in it are masked. A
+  Composition lists its steps and their functions, a definition the kinds it
+  makes, and a Provider, Function or Configuration its version, its health
+  and its revision.
 - **Objects**: a page per kind, with its numbers as tiles and its own list
   (what the headline says is not a tile too: how many pods of a workload
   are ready, a claim's "Bound"; during a surge the headline says no more

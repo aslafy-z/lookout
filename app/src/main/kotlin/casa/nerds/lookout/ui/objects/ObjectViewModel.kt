@@ -91,6 +91,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
+import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.PodInfo
@@ -229,6 +230,8 @@ data class ObjectDetail(
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
   val edits: ObjectEdits.Source? = null,
+  /** A Crossplane composite as read, which names what it is made of, for its Resources tab; null on any other page. */
+  val composite: JsonObject? = null,
   /** A Flux Kustomization as read, whose inventory lists what it applied, for its Resources tab; null on any other page. */
   val kustomization: JsonObject? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
@@ -1093,7 +1096,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
             type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
             policy != null -> policyPage(client, policy)
-            else -> IntegrationPages.of(type.group, key.kind, raw)
+            else -> IntegrationPages.of(type.group, key.kind, raw) ?: CrossplanePages.of(type.group, key.kind, raw)
           }
         // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
         if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
@@ -1104,6 +1107,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             problem = it.problem
           }
           health = it.health ?: health
+          facts = facts + it.details
           links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
         }
         if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
@@ -1211,6 +1215,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
+      composite = raw.takeIf { Crossplane.isComposite(it) },
       kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
     Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates = TemplateRefs.createsPods(raw, key.kind))

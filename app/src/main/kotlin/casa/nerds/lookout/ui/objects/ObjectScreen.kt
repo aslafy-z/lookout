@@ -292,7 +292,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val fluxManaged = d.kustomization?.let { rememberFluxManaged(it) }
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
         val owned = if (argoApp == null && d.kustomization == null) rememberOwned(key, d.uid) else null
-        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged ?: owned
+        // A Crossplane composite names what it is made of: each part with its own state.
+        val composite = d.composite?.let { rememberComposite(key, d.uid, it, owned) }
+        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged ?: composite ?: owned
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -451,7 +453,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             designed?.items?.invoke(this)
-            (fluxManaged ?: owned)?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
+            (fluxManaged ?: composite ?: owned)?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),

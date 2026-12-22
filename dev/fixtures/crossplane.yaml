@@ -1,0 +1,231 @@
+# Crossplane 2 without Crossplane: a definition, its composition, packages, and composites in good
+# and bad states, carrying the status Crossplane writes. Loaded by crossplane.sh, which fills the
+# uids in the second half, after the PARTS line.
+apiVersion: v1
+kind: Namespace
+metadata: {name: platform}
+---
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata: {name: websites.platform.example.com}
+spec:
+  group: platform.example.com
+  names: {kind: Website, plural: websites}
+  scope: Namespaced
+  defaultCompositionUpdatePolicy: Automatic
+  versions: [{name: v1, served: true, referenceable: true}]
+status:
+  conditions: [{type: Established, status: "True", reason: WatchingCompositeResource, lastTransitionTime: "@-60d@"}]
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: website}
+spec:
+  compositeTypeRef: {apiVersion: platform.example.com/v1, kind: Website}
+  mode: Pipeline
+  pipeline:
+  - {step: render, functionRef: {name: function-go-templating}}
+  - {step: ready, functionRef: {name: function-auto-ready}}
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositionRevision
+metadata: {name: website-7f3c2a1, labels: {crossplane.io/composition-name: website}}
+spec:
+  compositeTypeRef: {apiVersion: platform.example.com/v1, kind: Website}
+  mode: Pipeline
+  revision: 4
+  pipeline:
+  - {step: render, functionRef: {name: function-go-templating}}
+  - {step: ready, functionRef: {name: function-auto-ready}}
+status:
+  conditions: [{type: ValidPipeline, status: "True", reason: ValidPipeline, lastTransitionTime: "@-20d@"}]
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata: {name: function-go-templating}
+spec: {package: "xpkg.crossplane.io/crossplane-contrib/function-go-templating:v0.11.4"}
+status:
+  conditions:
+  - {type: Installed, status: "True", reason: ActivePackageRevision, lastTransitionTime: "@-60d@"}
+  - {type: Healthy, status: "True", reason: HealthyPackageRevision, lastTransitionTime: "@-20d@"}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata: {name: function-auto-ready}
+spec: {package: "xpkg.crossplane.io/crossplane-contrib/function-auto-ready:v0.6.0"}
+status:
+  conditions:
+  - {type: Installed, status: "True", reason: ActivePackageRevision, lastTransitionTime: "@-60d@"}
+  - {type: Healthy, status: "True", reason: HealthyPackageRevision, lastTransitionTime: "@-20d@"}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata: {name: provider-kubernetes}
+spec: {package: "xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:v1.2.1"}
+status:
+  currentRevision: provider-kubernetes-c4bfe612e950
+  conditions:
+  - {type: Installed, status: "True", reason: ActivePackageRevision, lastTransitionTime: "@-60d@"}
+  - {type: Healthy, status: "True", reason: HealthyPackageRevision, lastTransitionTime: "@-20d@"}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: ProviderRevision
+metadata: {name: provider-kubernetes-c4bfe612e950}
+spec: {image: "xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:v1.2.1", desiredState: Active, revision: 3}
+status:
+  conditions:
+  - {type: RevisionHealthy, status: "True", reason: HealthyPackageRevision, lastTransitionTime: "@-20d@"}
+  - {type: RuntimeHealthy, status: "True", reason: HealthyPackageRevision, lastTransitionTime: "@-20d@"}
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata: {name: provider-aws-s3}
+spec: {package: "xpkg.crossplane.io/crossplane-contrib/provider-aws-s3:v2.3.0"}
+status:
+  currentRevision: provider-aws-s3-633d28254087
+  conditions:
+  - {type: Installed, status: "True", reason: ActivePackageRevision, lastTransitionTime: "@-3h@"}
+  - {type: Healthy, status: "False", reason: UnhealthyPackageRevision, message: "post establish runtime hook failed for package: provider package deployment has no condition of type \"Available\" yet", lastTransitionTime: "@-3h@"}
+---
+apiVersion: platform.example.com/v1
+kind: Website
+metadata: {name: shop, namespace: platform, labels: {crossplane.io/composite: shop}}
+spec:
+  domain: shop.example.com
+  crossplane:
+    compositionRef: {name: website}
+    compositionRevisionRef: {name: website-7f3c2a1}
+    compositionUpdatePolicy: Automatic
+    resourceRefs:
+    - {apiVersion: kubernetes.m.crossplane.io/v1alpha1, kind: Object, name: shop-settings}
+    - {apiVersion: apps/v1, kind: Deployment, name: shop}
+    - {apiVersion: v1, kind: Service, name: shop}
+status:
+  conditions:
+  - {type: Synced, status: "True", reason: ReconcileSuccess, lastTransitionTime: "@-20d@"}
+  - {type: Ready, status: "True", reason: Available, lastTransitionTime: "@-20d@"}
+  - {type: Responsive, status: "True", reason: WatchCircuitClosed, lastTransitionTime: "@-20d@"}
+---
+apiVersion: platform.example.com/v1
+kind: Website
+metadata: {name: blog, namespace: platform, labels: {crossplane.io/composite: blog}}
+spec:
+  domain: blog.example.com
+  crossplane:
+    compositionRef: {name: website}
+    compositionRevisionRef: {name: website-7f3c2a1}
+    compositionUpdatePolicy: Manual
+    resourceRefs:
+    - {apiVersion: kubernetes.m.crossplane.io/v1alpha1, kind: Object, name: blog-settings}
+    - {apiVersion: kubernetes.m.crossplane.io/v1alpha1, kind: Object, name: blog-route}
+    - {apiVersion: s3.aws.m.upbound.io/v1beta1, kind: Bucket, name: blog-media}
+status:
+  conditions:
+  - {type: Synced, status: "True", reason: ReconcileSuccess, lastTransitionTime: "@-3h@"}
+  - {type: Ready, status: "False", reason: Creating, message: "Unready resources: media, route", lastTransitionTime: "@-3h@"}
+  - {type: Responsive, status: "True", reason: WatchCircuitClosed, lastTransitionTime: "@-3h@"}
+---
+apiVersion: platform.example.com/v1
+kind: Website
+metadata: {name: wiki, namespace: platform, labels: {crossplane.io/composite: wiki}}
+spec:
+  domain: wiki.example.com
+  crossplane:
+    compositionRef: {name: website}
+    compositionRevisionRef: {name: website-7f3c2a1}
+    compositionUpdatePolicy: Automatic
+status:
+  conditions:
+  - {type: Synced, status: "False", reason: ReconcileError, message: "cannot compose resources: pipeline step \"render\" returned a fatal result: cannot execute template: map has no entry for key \"replicas\"", lastTransitionTime: "@-1h@"}
+  - {type: Ready, status: "False", reason: Creating, lastTransitionTime: "@-1h@"}
+---
+apiVersion: platform.example.com/v1
+kind: Website
+metadata: {name: docs, namespace: platform, labels: {crossplane.io/composite: docs}, annotations: {crossplane.io/paused: "true"}}
+spec:
+  domain: docs.example.com
+  crossplane:
+    compositionRef: {name: website}
+    compositionRevisionRef: {name: website-7f3c2a1}
+    compositionUpdatePolicy: Automatic
+status:
+  conditions:
+  - {type: Synced, status: "False", reason: ReconcilePaused, message: Reconciliation is paused via the pause annotation, lastTransitionTime: "@-4d@"}
+  - {type: Ready, status: "True", reason: Available, lastTransitionTime: "@-20d@"}
+---
+# PARTS
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: shop-settings
+  namespace: platform
+  labels: {crossplane.io/composite: shop}
+  annotations: {crossplane.io/composition-resource-name: settings, crossplane.io/external-name: shop-settings}
+  ownerReferences: [{apiVersion: platform.example.com/v1, kind: Website, name: shop, uid: "@uid:shop@", controller: true, blockOwnerDeletion: true}]
+spec:
+  managementPolicies: ["*"]
+  providerConfigRef: {kind: ClusterProviderConfig, name: default}
+  forProvider: {manifest: {apiVersion: v1, kind: ConfigMap, metadata: {name: shop-settings, namespace: platform}, data: {domain: shop.example.com}}}
+status:
+  conditions:
+  - {type: Synced, status: "True", reason: ReconcileSuccess, lastTransitionTime: "@-20d@"}
+  - {type: Ready, status: "True", reason: Available, lastTransitionTime: "@-20d@"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: platform
+  labels: {crossplane.io/composite: shop}
+  annotations: {crossplane.io/composition-resource-name: web}
+  ownerReferences: [{apiVersion: platform.example.com/v1, kind: Website, name: shop, uid: "@uid:shop@", controller: true, blockOwnerDeletion: true}]
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: shop}}
+  template:
+    metadata: {labels: {app: shop}}
+    spec: {containers: [{name: web, image: "registry.k8s.io/pause:3.10", resources: {requests: {cpu: 1m, memory: 8Mi}}}]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+  namespace: platform
+  labels: {crossplane.io/composite: shop}
+  annotations: {crossplane.io/composition-resource-name: service}
+  ownerReferences: [{apiVersion: platform.example.com/v1, kind: Website, name: shop, uid: "@uid:shop@", controller: true, blockOwnerDeletion: true}]
+spec: {ports: [{port: 80}], selector: {app: shop}}
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  name: blog-settings
+  namespace: platform
+  labels: {crossplane.io/composite: blog}
+  annotations: {crossplane.io/composition-resource-name: settings, crossplane.io/external-name: blog-settings}
+  ownerReferences: [{apiVersion: platform.example.com/v1, kind: Website, name: blog, uid: "@uid:blog@", controller: true, blockOwnerDeletion: true}]
+spec:
+  managementPolicies: [Observe, Create]
+  providerConfigRef: {kind: ClusterProviderConfig, name: default}
+  forProvider: {manifest: {apiVersion: v1, kind: ConfigMap, metadata: {name: blog-settings, namespace: platform}, data: {domain: blog.example.com}}}
+status:
+  conditions:
+  - {type: Synced, status: "True", reason: ReconcileSuccess, lastTransitionTime: "@-3h@"}
+  - {type: Ready, status: "True", reason: Available, lastTransitionTime: "@-3h@"}
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: blog-media
+  namespace: platform
+  labels: {crossplane.io/composite: blog}
+  annotations: {crossplane.io/composition-resource-name: media, crossplane.io/external-name: example-blog-media-eu}
+  ownerReferences: [{apiVersion: platform.example.com/v1, kind: Website, name: blog, uid: "@uid:blog@", controller: true, blockOwnerDeletion: true}]
+spec:
+  managementPolicies: ["*"]
+  providerConfigRef: {kind: ClusterProviderConfig, name: aws}
+  forProvider: {region: eu-west-3}
+status:
+  conditions:
+  - {type: Synced, status: "False", reason: ReconcileError, message: "create failed: async create failed: api error AccessDenied: User is not authorized to perform: s3:CreateBucket", lastTransitionTime: "@-3h@"}
+  - {type: Ready, status: "False", reason: Creating, lastTransitionTime: "@-3h@"}

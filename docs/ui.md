@@ -827,8 +827,8 @@ column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
 
 The resources an owner manages (the Resources tab of an Argo CD app, of a
-Helm release, of a Flux Kustomization and of an object of a custom kind that
-owns objects, `ui/objects/ResourcesTab.kt`, from
+Helm release, of a Flux Kustomization, of a Crossplane composite and of an
+object of a custom kind that owns objects, `ui/objects/ResourcesTab.kt`, from
 `kube/Managed.kt`) are such rows too,
 with the kind column: one row per resource, whatever told of it (an app's
 resources and the result of its last sync are merged on one row), worst
@@ -1046,8 +1046,8 @@ plain or in double quotes, and the editor reads every value back as it was
 written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
 out, and a Secret's values are replaced by `<hidden>`. The credentials other
 kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
-token, the license key of the VictoriaMetrics servers, and their copy in the
-last-applied annotation) are `<hidden>` too until Show, next to the copy,
+token, the license key of the VictoriaMetrics servers, the values of a Secret
+a Crossplane Object writes, and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
 typed over, and the Edit sheet shows such a field as dots until its Show, as
@@ -2184,6 +2184,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
 | The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
 | The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting them and those that need a look, which opens the tab; the Kustomization's Overview has the same row |
+| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting them and those that need a look, which opens the tab. The page of each part tells its state itself |
 | What an object of a custom kind owns through ownerReferences (what its operator made for it), a failing pod with its problem, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |

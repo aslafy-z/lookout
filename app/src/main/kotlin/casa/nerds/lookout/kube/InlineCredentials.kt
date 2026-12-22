@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.Crossplane
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -10,7 +11,8 @@ import kotlinx.serialization.json.contentOrNull
  * The fields of the kinds Lookout knows that may hold a credential in clear, typed into the
  * object rather than kept in a Secret it names: the password and bearer token of a
  * VictoriaMetrics VMUser, and the license key the VictoriaMetrics operator's servers take
- * inline. The copy of the object `kubectl apply` keeps in an annotation holds them too.
+ * inline, and the values of a Secret an Object of Crossplane's Kubernetes provider writes. The
+ * copy of the object `kubectl apply` keeps in an annotation holds them too.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
  */
 object InlineCredentials {
@@ -18,13 +20,21 @@ object InlineCredentials {
   /** The paths, as keys from the object's root, of the fields of [obj] that may hold a credential; empty for most kinds. */
   fun paths(obj: JsonObject): List<List<String>> {
     val apiVersion = (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-    if (apiVersion.substringBefore('/', "") != VM_GROUP) return emptyList()
+    val group = apiVersion.substringBefore('/', "")
+    if (group == Crossplane.OBJECTS || group == Crossplane.CLUSTER_OBJECTS) return secret(obj)
+    if (group != VM_GROUP) return emptyList()
     return when ((obj["kind"] as? JsonPrimitive)?.contentOrNull) {
       "VMUser" -> USER
       in LICENSED -> LICENSE
       else -> emptyList()
     }
   }
+
+  /** The values of the Secret the Object [obj] writes, as it asks for it and as its status last saw it. */
+  private fun secret(obj: JsonObject): List<List<String>> =
+    MANIFESTS.filter { (at(obj, it + "kind") as? JsonPrimitive)?.contentOrNull == "Secret" }.flatMap { manifest ->
+      SECRET_FIELDS.flatMap { field -> (at(obj, manifest + field) as? JsonObject)?.keys.orEmpty().map { manifest + field + it } }
+    }
 
   /** Whether [obj] is of a kind whose fields may hold a credential in clear. */
   fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty()
@@ -76,6 +86,10 @@ object InlineCredentials {
 
   /** The kinds of the VictoriaMetrics operator Lookout knows that take a license key. */
   private val LICENSED = setOf("VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMAlertmanager", "VMAuth")
+
+  private val MANIFESTS = listOf(listOf("spec", "forProvider", "manifest"), listOf("status", "atProvider", "manifest"))
+
+  private val SECRET_FIELDS = listOf("data", "stringData")
 
   private val APPLIED = listOf("metadata", "annotations", YamlView.LAST_APPLIED)
 }

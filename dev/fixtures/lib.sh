@@ -81,6 +81,15 @@ kopiur.home-operations.com v1alpha1 Restore restores Namespaced
 kopiur.home-operations.com v1alpha1 Maintenance maintenances Namespaced
 kopiur.home-operations.com v1alpha1 RepositoryReplication repositoryreplications Namespaced
 kopiur.home-operations.com v1alpha1 SnapshotReplication snapshotreplications Namespaced
+apiextensions.crossplane.io v2 CompositeResourceDefinition compositeresourcedefinitions Cluster
+apiextensions.crossplane.io v1 Composition compositions Cluster
+apiextensions.crossplane.io v1 CompositionRevision compositionrevisions Cluster
+pkg.crossplane.io v1 Provider providers Cluster
+pkg.crossplane.io v1 ProviderRevision providerrevisions Cluster
+pkg.crossplane.io v1 Function functions Cluster
+kubernetes.m.crossplane.io v1alpha1 Object objects Namespaced
+s3.aws.m.upbound.io v1beta1 Bucket buckets Namespaced
+platform.example.com v1 Website websites Namespaced
 karpenter.sh v1 NodePool nodepools Cluster status
 karpenter.sh v1 NodeClaim nodeclaims Cluster status
 karpenter.k8s.aws v1 EC2NodeClass ec2nodeclasses Cluster status

@@ -504,7 +504,7 @@ gives the token of a kubeconfig for one.
 `mise run dev:fixtures` (with `KUBECONFIG` set to the kind cluster) loads
 schemaless CRDs and sample objects for every integration (Argo CD, Rook Ceph,
 cert-manager, CloudNativePG, Gateway API, the VictoriaMetrics and Prometheus
-operators, Flux, Velero) in good and bad states (`ceph.yaml` has two CephClusters,
+operators, Flux, Velero, Crossplane) in good and bad states (`ceph.yaml` has two CephClusters,
 pools of each kind, their StorageClasses, OSDs that crash, cannot be
 scheduled or are scaled down, and a stand-in for the metrics of each
 ceph-mgr), an Alertmanager with two test alerts
@@ -514,6 +514,10 @@ stats) and a kube-state-metrics that watches pods, and in the namespace
 container logs of each node (seven days kept, on a 1 Gi claim), so every
 integration screen, kind page, chart, Now item and log history has data. No operator runs: the objects carry
 the status a real one would write, with dates set relative to the load.
+`crossplane.yaml` holds a platform in the namespace `platform`: a composite
+`Website` that is ready (`shop`), one a bucket holds back and whose route is
+missing (`blog`), one its composition cannot make (`wiki`), one paused
+(`docs`), and a provider that is not healthy; `crossplane.sh` loads it.
 `autoscalers.yaml` and `autoscaling.yaml` hold the node autoscalers:
 Karpenter's NodePools (`default` at its limits, `gpu` whose EC2NodeClass
 finds no subnet), NodeClaims ready, drifted and being replaced, failing to

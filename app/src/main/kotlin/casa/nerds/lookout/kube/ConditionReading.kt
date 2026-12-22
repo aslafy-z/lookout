@@ -44,6 +44,8 @@ object ConditionReadings {
       !yes && c.status != "False" -> Verdict.WAITING
       c.type in UNDER_WAY -> if (yes) Verdict.WAITING else if (c.type == "Issuing" && c.reason == "Failed") Verdict.LOOK else Verdict.FINE
       c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else Verdict.LOOK
+      // Crossplane, told by a person to leave the object alone.
+      c.type == "Synced" && c.reason == "ReconcilePaused" -> Verdict.LOOK
       c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
       yes -> Verdict.FINE
       c.type in MAIN -> Verdict.BROKEN
