@@ -213,4 +213,12 @@ class ContainerResourcesTest {
       )
     assertFalse(pod.initCounted)
   }
+
+  @Test
+  fun aPodLevelLimitIsTheRequestOnlyWhereNoContainerAsks() {
+    val asking = ContainerResources.pod(json("""{"resources":{"limits":{"memory":"4Gi"}},"containers":[{"name":"web","resources":{"requests":{"memory":"192Mi"}}},{"name":"log","resources":{"requests":{"memory":"64Mi"}}}]}"""))
+    assertEquals(Ask(256.0 * 1024 * 1024, 4.0 * 1024 * 1024 * 1024), asking.asks.getValue("memory"))
+    val silent = ContainerResources.pod(json("""{"resources":{"limits":{"memory":"4Gi"}},"containers":[{"name":"web"}]}"""))
+    assertEquals(Ask(4.0 * 1024 * 1024 * 1024, 4.0 * 1024 * 1024 * 1024), silent.asks.getValue("memory"))
+  }
 }

@@ -184,4 +184,12 @@ class RolloutTest {
     assertNull(Rollouts.of("ReplicaSet", json("""{"metadata":{"name":"x"}}""")))
     assertNull(Rollouts.of("Job", json("""{"metadata":{"name":"x"}}""")))
   }
+
+  @Test
+  fun onDeleteIsDoneOnceEveryPodTookTheNewRevision() {
+    // The controller leaves currentRevision at the old one for good under OnDelete.
+    val r = Rollouts.of("StatefulSet", statefulSet(updated = 3, current = 0, updateRevision = "db-9f", strategy = """{"type":"OnDelete"}"""))!!
+    assertEquals(RolloutPhase.COMPLETE, r.phase)
+    assertEquals(listOf(Triple("Update", "db-9f", "3 pods")), sides(r))
+  }
 }

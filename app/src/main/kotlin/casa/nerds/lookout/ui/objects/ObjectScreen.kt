@@ -354,7 +354,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           listOfNotNull(
             logPod?.let { pod ->
               val kept = gone?.logs
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null || it.status.initContainerStatuses.any { s -> PodLogs.failing(it, s) } }
+              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
               val logs =
                 when {
                   kept != null -> kept

@@ -29,6 +29,8 @@ data class NowSummary(
   val nodesReady: Int? = null,
   val nodes: Int? = null,
   val podsRunning: Int? = null,
+  /** The pods Search finds as failing: one with a problem, or that no node can take. */
+  val podsFailing: Int? = null,
   val pods: Int? = null,
   val warningsLastHour: Int? = null,
   /** Null when no Alertmanager is found or it is turned off, or until it answers. */
@@ -70,11 +72,12 @@ data class NowSummary(
 
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
-   * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.
+   * Succeeded, "Completed") is in neither number, nor is one that was replaced
+   * ([KubePod.replaced]), so "pods running" counts only what runs.
    */
   fun withPods(pods: List<KubePod>): NowSummary {
-    val toRun = pods.filter { it.status.phase != "Succeeded" }
-    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, pods = toRun.size)
+    val toRun = pods.filter { it.status.phase != "Succeeded" && !it.replaced }
+    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, podsFailing = toRun.count { it.problem != null || it.isUnschedulable }, pods = toRun.size)
   }
 }
 

@@ -12,21 +12,28 @@ import kotlinx.serialization.json.JsonTransformingSerializer
 /** The fields of a core/v1 Pod that Lookout shows. */
 @Serializable
 data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpec(), val status: PodStatus = PodStatus()) {
+  /** As the Restarts column of kubectl counts them: those of the init containers while the pod is at them, then those of its regular containers and sidecars. */
   val restarts: Int
-    get() = status.containerStatuses.sumOf { it.restartCount }
+    get() = (if (status.conditions.any { it.type == "Initialized" && it.status == "False" }) status.initContainerStatuses else readinessStatuses).sumOf { it.restartCount }
 
   /**
-   * The most telling reason a container of this pod is not running, if any. A pod asked to go
+   * The most telling reason a container of this pod is not running, if any: a regular one's,
+   * else that of an init container or a sidecar. A pod asked to go
    * has none: its containers stop because of the deletion, which Now tells when it lasts. Nor
    * has one that was [replaced].
    */
   val problem: String?
     get() {
       if (metadata.deletionTimestamp != null || replaced) return null
-      status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }?.let { return it }
-      status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.failed }?.let { it.reason ?: "Error" } }?.let { return it }
-      return null
+      failure(status.containerStatuses)?.let { return it }
+      // Once every regular container has ended, the kubelet stops the sidecars: how they end says nothing.
+      val ended = status.containerStatuses.isNotEmpty() && status.containerStatuses.all { it.state.terminated != null }
+      return if (ended) null else failure(status.initContainerStatuses)
     }
+
+  private fun failure(statuses: List<ContainerStatus>): String? =
+    statuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }
+      ?: statuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.failed }?.let { it.reason ?: "Error" } }
 
   /**
    * Ended for good under a ReplicaSet (its node shut down, or evicted it), which runs another in

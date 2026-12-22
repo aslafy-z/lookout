@@ -781,13 +781,25 @@ object Attention {
   /**
    * The pods of [lines] worth reading whole, at most [DETAILED]: the failing and unschedulable
    * ones (container names, the scheduler's message), then the running ones not ready, whose
-   * table line carries no time.
+   * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
+   * places are theirs whatever fails; and one pod of each workload goes before a second of any.
    */
-  fun troubled(lines: List<KubePod>): List<KubePod> =
-    (lines.filter { it.problem != null || it.isUnschedulable } + lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } }).take(DETAILED)
+  fun troubled(lines: List<KubePod>): List<KubePod> {
+    val failing = eachWorkloadFirst(lines.filter { it.problem != null || it.isUnschedulable })
+    val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
+    val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
+    return first + notReady.take(DETAILED - first.size)
+  }
+
+  /** [pods] with the first of each workload, then the second of each, and so on. */
+  private fun eachWorkloadFirst(pods: List<KubePod>): List<KubePod> =
+    pods.groupBy { it.workload }.values.flatMap { group -> group.mapIndexed { i, pod -> i to pod } }.sortedBy { it.first }.map { it.second }
 
   /** At most this many troubled pods are read whole each poll. */
   const val DETAILED = 20
+
+  /** Of [DETAILED], how many are kept for running pods that are not ready. */
+  private const val NOT_READY_KEPT = 8
 
   /**
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
@@ -800,7 +812,7 @@ object Attention {
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
-    pod.status.containerStatuses.mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
+    (pod.status.containerStatuses + pod.status.initContainerStatuses).mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
 
   /**
    * The Argo CD applications that need a person, the degraded and missing first, then by name:
