@@ -55,15 +55,35 @@ fun CopyButton(what: String, modifier: Modifier = Modifier, sensitive: Boolean =
 /**
  * Puts [text] on the clipboard and says "Copied [what]" in a toast where Android does not: before
  * Android 13, or for a [form] picked in a menu, which Android's own notice cannot name. A
- * [sensitive] copy (a Secret value) is not previewed by Android.
+ * [sensitive] copy (a Secret value) is not previewed by Android. A text the clipboard cannot
+ * take is not copied, and [tooLong] says so: a toast, unless the screen has a better way.
  */
-fun copyToClipboard(context: Context, what: String, text: String, sensitive: Boolean = false, form: Boolean = false) {
+fun copyToClipboard(
+  context: Context,
+  what: String,
+  text: String,
+  sensitive: Boolean = false,
+  form: Boolean = false,
+  tooLong: () -> Unit = { Toast.makeText(context, context.getString(R.string.copy_too_long, what), Toast.LENGTH_LONG).show() },
+) {
+  if (!ClipLimit.fits(text)) return tooLong()
   val clip = ClipData.newPlainText(what, text)
   if (sensitive) flagSensitive(clip)
   context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
   // From Android 13 the system confirms a copy itself; it cannot say which [form] of a value was
   // picked in a menu, so only that copy is said again ("Copied image name").
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || form) Toast.makeText(context, context.getString(R.string.copied_what, what), Toast.LENGTH_SHORT).show()
+}
+
+/**
+ * What the clipboard can take. A copy crosses to the system in one Binder transaction, whose
+ * buffer of 1 MB the whole app shares: a larger one ends the app.
+ */
+object ClipLimit {
+  /** Half of that buffer, at two bytes a character. */
+  const val CHARACTERS = 250_000
+
+  fun fits(text: String): Boolean = text.length <= CHARACTERS
 }
 
 private fun flagSensitive(clip: ClipData) {

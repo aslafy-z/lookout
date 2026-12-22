@@ -41,14 +41,15 @@ class LoopbackRedirect private constructor(private val socket: ServerSocket, pri
         client.soTimeout = READ_TIMEOUT
         val target = runCatching { requestTarget(client) }.getOrNull()
         val query = target?.takeIf { it.substringBefore('?') == "/" }?.substringAfter('?', "")
-        val answer = query?.takeIf { it.isNotEmpty() }?.let { AuthCode.answer(it, request) }
+        // Any app or page of the device can visit: a query that does not decode is no answer.
+        val answer = query?.takeIf { it.isNotEmpty() }?.let { runCatching { AuthCode.answer(it, request) }.getOrNull() }
         when {
           query.isNullOrEmpty() -> respond(client, "404 Not Found", null)
           // A visit with another state is not the answer awaited: the wait goes on.
-          answer is AuthAnswer.Refused && !query.contains("state=" + AuthCode.enc(request.state)) -> respond(client, "400 Bad Request", null)
+          answer == null || answer is AuthAnswer.Refused && !query.contains("state=" + AuthCode.enc(request.state)) -> respond(client, "400 Bad Request", null)
           else -> {
             respond(client, "302 Found", returnTo)
-            return answer!!
+            return answer
           }
         }
       }
