@@ -368,7 +368,8 @@ of the navigation bar stay as Material draws them.
 
 ### Never
 
-- Gradients, shadows, blur, glow.
+- Gradients, shadows, blur, glow. One shadow stands: the page under the
+  finger ("Back shows where it goes").
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
   What moves is what changed (a page turning, a sheet opening, a bar
@@ -778,26 +779,24 @@ the list at once; beside a compact list, Back gives it the right pane.
 
 ### Back shows where it goes
 
-The system's back gesture shows what Back is about to do, as Material 3
-predictive back draws it and as Android does between apps
+The system's back gesture shows what Back is about to do
 (`navigation/BackPreview.kt`, values in `ui/theme/Motion.kt`, `BackMotion`):
 
-- **A page**: while the finger moves the page shrinks to 90 %, its corners
-  round to the screen's own (28 dp where the screen reports none), it
-  heads toward the side the swipe goes until it is 8 dp from the edge
-  (from the right edge it shrinks in place), and it follows the finger up
-  or down a little, never closer than 8 dp to the window's edge. The page
-  Back goes to shrinks with it from 96 dp to its left, under a black scrim
-  (20 % in light, 80 % in dark). Let go, the leaving page slides on and
-  fades, and the page under takes its place, in Material's emphasized
-  easing; the finger going back puts both where they were. Logs, a shell
-  and Search opened over a tab are pages like any other. A page shown under
-  the finger takes no keyboard until Back lands on it (Search's field).
+- **A page** stays under the finger: full size, it moves exactly as far as
+  the finger does and uncovers the page Back goes to, which comes from a
+  fifth of the width to the side under a light scrim (10 % in light, 40 %
+  in dark) that clears on the way. The moving page has the screen's own
+  corners (28 dp where the screen reports none) and a thin shadow, the one
+  shadow of the app: without it two pages of the same background run into
+  each other. A swipe from the right edge is the mirror of one from the
+  left. Let go, the page goes on from the finger's speed; the finger going
+  back puts both where they were. Logs, a shell and Search opened over a
+  tab are pages like any other.
 - **Two panes**: Back that leaves the list where it is plays in the right
-  pane alone: its page shrinks the same way within the pane, over what Back
-  shows there (the page under, or the list's page at rest), and the back
-  stack changes once the pane settled (450 ms). Back that changes the list
-  turns the whole window, as on a phone.
+  pane alone: its page stays under the finger the same way within the pane,
+  over what Back shows there (the page under, or the list's page at rest),
+  and the back stack changes once the pane settled (280 ms). Back that
+  changes the list turns the whole window, as on a phone.
 - **The dock and sheets** narrow by at most 48 dp and lower by at most 24 dp
   toward the window's foot, as Material's sheets do; let go, the dock
   lowers out of the window and the panes take its place.

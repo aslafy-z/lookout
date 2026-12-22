@@ -1,79 +1,43 @@
 package casa.nerds.lookout.navigation
 
-import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sign
 
 /**
- * Where a page stands while Back previews the page under it: its [scale] about its centre, its
- * shift by [x] and [y] px, and its [alpha].
+ * How a page is drawn while Back previews: shifted by [x] px, [lift] (0 to 1) of the way raised
+ * over the page beneath, over a scrim at [scrim] (0 to 1) of the theme's.
  */
-data class BackFrame(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f, val alpha: Float = 1f) {
-  /** The frame [t] of the way from this one to [to]. */
-  fun towards(to: BackFrame, t: Float): BackFrame = BackFrame(mix(scale, to.scale, t), mix(x, to.x, t), mix(y, to.y, t), mix(alpha, to.alpha, t))
-}
+data class BackLook(val x: Float = 0f, val lift: Float = 0f, val scrim: Float = 0f)
 
 /**
- * The box a page fills, [width] by [height] px: a shrunk page keeps [edge] px from its sides,
- * [behind] px is how far left of its place the page under it starts, and [scale] is how small the
- * leaving page gets.
+ * The box a page fills, [width] px wide: it is raised after [rise] px of the finger's travel, and
+ * the page under starts [parallax] of the width to the side.
  */
-data class BackBox(val width: Float, val height: Float, val edge: Float, val behind: Float, val scale: Float)
+data class BackBox(val width: Float, val rise: Float, val parallax: Float)
 
 /**
- * Material 3 predictive back between two pages, as Android draws it between activities: while the
- * finger moves the leaving page shrinks toward the side the swipe heads to, follows the finger up
- * or down a little, and the page under it shrinks with it from a little to its left. Let go, the
- * leaving page slides on and fades, the page under takes its place.
+ * The back gesture between two pages: the page Back leaves is under the finger, as far as the
+ * finger went, and uncovers the page Back goes to, which comes a shorter way from the side the
+ * swipe started on. Everything follows from that one distance, in px, whether the finger or the
+ * settling sets it; a swipe from the right edge is the mirror of one from the left.
  */
 object BackFrames {
-  /** The page Back leaves at [progress] (eased, 0 to 1) of a swipe from [fromRight] or the left, the finger [dy] px below where it started. */
-  fun leaving(box: BackBox, progress: Float, fromRight: Boolean, dy: Float): BackFrame {
-    val scale = mix(1f, box.scale, progress)
-    // From the left edge the page heads right until its edge is [edge] from the box's; from the right it shrinks in place.
-    val x = if (fromRight) 0f else progress * max(0f, box.width * (1f - box.scale) / 2f - box.edge)
-    return BackFrame(scale, x, shift(box, scale, dy))
+  /** The page Back leaves, [distance] px from its place. */
+  fun leaving(box: BackBox, distance: Float, fromRight: Boolean): BackLook {
+    val gone = distance.coerceIn(0f, box.width)
+    val lift = if (box.rise > 0f) min(1f, min(gone, box.width - gone) / box.rise) else 0f
+    return BackLook(if (fromRight) -gone else gone, lift, 1f - share(box, gone))
   }
 
   /** The page Back goes to, under the leaving one, at the same moment. */
-  fun under(box: BackBox, progress: Float, dy: Float): BackFrame {
-    val scale = mix(1f, box.scale, progress)
-    return BackFrame(scale, -box.behind, shift(box, scale, dy))
+  fun under(box: BackBox, distance: Float, fromRight: Boolean): BackLook {
+    val side = box.width * box.parallax * (1f - share(box, distance))
+    return BackLook(if (fromRight) side else -side)
   }
 
-  /** The page under at rest before the gesture: full size, [BackBox.behind] to the left. */
-  fun underAtRest(box: BackBox): BackFrame = BackFrame(x = -box.behind)
-
-  /**
-   * The leaving page after Back was let go at [from], [t] (eased) of the way to its end and
-   * [linear] of the time: full size again, past where it was by [BackBox.behind], gone in the
-   * first fifth of the time.
-   */
-  fun leavingSettled(box: BackBox, from: BackFrame, t: Float, linear: Float): BackFrame {
-    val left = box.width * (1f - from.scale) / 2f + from.x
-    return BackFrame(mix(from.scale, 1f, t), mix(from.x, left + box.behind, t), mix(from.y, 0f, t), max(0f, 1f - linear * 5f))
-  }
-
-  /** The page under after Back was let go at [from], [t] (eased) of the way to its place. */
-  fun underSettled(from: BackFrame, t: Float): BackFrame = from.towards(BackFrame(), t)
-
-  /** The corners of a page at [progress] of the gesture: they round in the first fifth of it, up to [radius] px. */
-  fun corner(progress: Float, radius: Float): Float = radius * min(1f, progress * 5f)
-
-  /** The scrim over the page under: [most] while the finger moves, gone as the pages settle ([linear] of the time). */
-  fun scrim(most: Float, linear: Float): Float = most * (1f - linear)
-
-  /**
-   * How far a page of [scale] follows a finger [dy] px below where it started: the finger's
-   * move up to half the box's height, decelerated, never past [BackBox.edge] from the box's edge.
-   */
-  fun shift(box: BackBox, scale: Float, dy: Float): Float {
-    if (dy == 0f || box.height <= 0f) return 0f
-    val half = box.height / 2f
-    val ratio = min(half, abs(dy)) / half
-    val decelerated = 1f - (1f - ratio) * (1f - ratio)
-    return max(0f, (box.height - box.height * scale) / 2f - box.edge) * decelerated * sign(dy)
+  /** How far the leaving page is [t] (eased) of the way after the finger let it go as [ending] says: on to [width], or back to its place. */
+  fun settled(ending: BackEnding, width: Float, t: Float): Float {
+    val from = ending.distance.coerceIn(0f, width)
+    return from + ((if (ending.committed) width else 0f) - from) * t
   }
 
   /**
@@ -86,6 +50,6 @@ object BackFrames {
     val y = if (height > 0f) 1f - min(down, height) * progress / height else 1f
     return x to y
   }
-}
 
-private fun mix(from: Float, to: Float, t: Float): Float = from + (to - from) * t
+  private fun share(box: BackBox, distance: Float): Float = if (box.width > 0f) (distance / box.width).coerceIn(0f, 1f) else 0f
+}

@@ -157,8 +157,13 @@ private data class LargeScene(
   // A window resized across the height where a log docks is another scene: the log's page changes pane, which Navigation does between scenes, not inside one.
   override val key: Any = Triple(LargeScene::class, list.contentKey, screen.wide)
   override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail, dock)
+
+  /** This state of the back stack, for the gesture to tell when the screen it leaves is gone. */
+  private val place: Any
+    get() = top to previousEntries.size
+
   override val content: @Composable () -> Unit = {
-    val back = rememberPaneBack(enabled = pop != null, top = top, pop = popIfTop, back = onBack)
+    val back = rememberPaneBack(enabled = pop != null, top = top, place = place, pop = popIfTop, back = onBack)
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val area = maxHeight
       // In a book posture the dock keeps to the right half: a line of log does not bend around the fold.
@@ -237,13 +242,12 @@ private data class LargeScene(
         ) {
           Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().then(if (docked) Modifier.consumeWindowInsets(NAV_BOTTOM) else Modifier)) {
             // While Back previews, the page it goes to lies under the one it leaves.
-            val previewing = pop is PanePop.Detail && back.active
+            val previewing = pop is PanePop.Detail && back.active(place)
             val shown = listOfNotNull(if (previewing) RightPage.of(backTo, state.resting(slot)) else null, RightPage.of(detail, resting))
-            val looks = rememberBackLooks()
             shown.forEach { page ->
               key(page.key) {
                 val leaving = previewing && page === shown.last()
-                BackLayer(look = { size -> if (previewing) back.look(looks, this, size, leaving) else null }) {
+                BackLayer(look = { size -> if (previewing) back.look(this, size, leaving) else null }) {
                   when {
                     page.entry != null -> CompositionLocalProvider(LocalPane provides detailPane) { page.entry.Content() }
                     page.rest != null -> CompositionLocalProvider(LocalPane provides detailPane.copy(atRest = true)) { rest(page.rest) }
@@ -349,7 +353,7 @@ private data class LargeScene(
     val key = LargeScreenSceneStrategy.keyOf(dock)
     val density = LocalDensity.current
     // Back closing the dock previews it as a sheet: narrower and lower toward the window's foot, then it lowers away.
-    val closing = pop == PanePop.Dock
+    val closing = pop == PanePop.Dock && back.active(place)
     Column(
       Modifier.fillMaxWidth()
         .clipToBounds()

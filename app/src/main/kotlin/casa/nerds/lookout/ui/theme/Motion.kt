@@ -2,59 +2,57 @@ package casa.nerds.lookout.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
-import androidx.compose.animation.core.PathEasing
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.unit.dp
 
 /**
- * Material 3 predictive back, with the values Android uses between activities
- * (`CrossActivityBackAnimation` of the window manager shell) and Material's sheets: what Google's
- * apps show while the back gesture lasts.
+ * The back gesture: the page it leaves stays under the finger, full size, over the page it goes
+ * to. Sheets and the dock move as Material's sheets do.
  */
 object BackMotion {
-  /** The leaving page shrinks to this while the finger moves, and the page under it with it. */
-  const val SCALE = 0.9f
+  /** How far to the side the page under starts, as a share of the width. */
+  const val PARALLAX = 0.2f
 
-  /** How close a shrunk page comes to the edges of its box. */
-  val EDGE = 8.dp
+  /** The scrim over the page under when the gesture starts, black at this alpha: in light and in dark. It clears as the page goes. */
+  const val SCRIM_LIGHT = 0.1f
+  const val SCRIM_DARK = 0.4f
 
-  /** How far left of its place the page under starts. */
-  val BEHIND = 96.dp
+  /** The finger's travel over which the page's corners round and its shadow comes. */
+  val RISE = 24.dp
 
-  /** The corners of a shrunk page where the screen reports none of its own: Material's extra large shape. */
+  /** The corners of the moving page where the screen reports none of its own: Material's extra large shape. */
   val CORNER = 28.dp
 
-  /** The scrim over the page under, black at this alpha: in light and in dark. */
-  const val SCRIM_LIGHT = 0.2f
-  const val SCRIM_DARK = 0.8f
+  /** The elevation of the moving page: a thin shadow along the edge the finger holds. */
+  val SHADOW = 12.dp
 
-  /** How long the pages take to settle once Back is let go. */
-  const val SETTLE_MS = 450
+  /** How long the right pane or the dock takes to settle once Back is let go. */
+  const val SETTLE_MS = 280
 
-  /** How long a cancelled gesture takes to put the page back. */
-  const val CANCEL_MS = 150
+  /** How long a cancelled gesture takes to put the right pane or the dock back. */
+  const val CANCEL_MS = 200
 
   /**
    * The length of the transition the gesture seeks through between two pages: let go at a
    * fraction of the swipe, the pages settle in what remains of it.
    */
-  const val SEEK_MS = 600
+  const val SEEK_MS = 500
 
   /** A sheet (the dock) narrows by at most this across, and lowers by at most [SHEET_Y]. */
   val SHEET_X = 48.dp
   val SHEET_Y = 24.dp
 
-  /** How the gesture's progress moves the pages: fast at first, then slower (`BackGestureInterpolator`). */
-  val Gesture: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+  /** How the gesture's progress moves a sheet: fast at first, then slower (Android's `BackGestureInterpolator`). */
+  val Sheet: Easing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
-  /** How the pages settle once let go: Material's emphasized easing. */
-  val Settle: Easing by lazy {
-    PathEasing(
-      Path().apply {
-        moveTo(0f, 0f)
-        cubicTo(0.05f, 0f, 0.133333f, 0.06f, 0.166666f, 0.4f)
-        cubicTo(0.208333f, 0.82f, 0.25f, 1f, 1f, 1f)
-      }
-    )
-  }
+  /** How a page or the dock settles once let go: it goes on from the finger's speed and slows down (Material's emphasized decelerate). */
+  val Settle: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+}
+
+/** The page under the finger, [lift] (0 to 1) of the way raised over the one beneath: its corners round up to [radius] px and its shadow shows. */
+internal fun GraphicsLayerScope.raisePage(lift: Float, radius: Float) {
+  clip = lift > 0f
+  if (!clip) return
+  shape = Corners.backPreview(radius * lift)
+  shadowElevation = BackMotion.SHADOW.toPx() * lift
 }

@@ -508,7 +508,7 @@ fun LookoutApp() {
             // (Search after a cluster switch, say) starts fresh.
             listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), reopened, OpaqueScreen, PageFrames),
           ) { key -> LargeScreenSceneStrategy.withPane(key, screens(key)) }
-        // The back gesture is followed here so every page draws Material's predictive back under the finger.
+        // The back gesture is followed here so the page it leaves stays under the finger.
         val gesture = remember { BackGesture() }
         val previewScenes = remember(gesture) { BackPreviewScenes(gesture) }
         val sceneState = rememberSceneState(entries, listOf(strategy), listOf(previewScenes), onBack = back)

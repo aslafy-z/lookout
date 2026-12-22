@@ -49,13 +49,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.NavigationEventState
 import androidx.navigationevent.compose.rememberNavigationEventState
 import casa.nerds.lookout.ui.theme.BackMotion
-import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.raisePage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** How a back gesture ended: [committed] or cancelled, with where the finger was then. */
-data class BackEnding(val committed: Boolean, val progress: Float, val fromRight: Boolean, val dy: Float)
+/** How a back gesture ended: [committed] or cancelled, at [progress] of it, the finger [distance] px from where it started. */
+data class BackEnding(val committed: Boolean, val progress: Float, val distance: Float, val fromRight: Boolean)
 
 /**
  * The system's back gesture as [state] tells it: the event while the finger moves, where it
@@ -65,11 +66,11 @@ data class BackEnding(val committed: Boolean, val progress: Float, val fromRight
 class BackGesture {
   internal var state: NavigationEventState<*>? by mutableStateOf(null)
 
-  /** Where the finger first touched, px from the top of the window; null between gestures. */
-  internal var startY: Float? = null
+  /** Where the finger first touched, px across the screen; null between gestures. */
+  internal var startX: Float? = null
   private var lastProgress = 0f
+  private var lastDistance = 0f
   private var lastFromRight = false
-  private var lastDy = 0f
 
   /** Whether the gesture now under way moved at all: a button press or a key has no progress. */
   internal var moved = false
@@ -86,35 +87,49 @@ class BackGesture {
   val event: NavigationEvent?
     get() = (state?.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent
 
-  /** How far the finger moved down since it touched. */
-  fun dy(event: NavigationEvent): Float = event.touchY - (startY ?: event.touchY)
+  /** How far from its edge the finger went since it touched, in px. */
+  fun distance(event: NavigationEvent): Float {
+    val across = event.touchX - (startX ?: event.touchX)
+    return (if (event.fromRight) -across else across).coerceAtLeast(0f)
+  }
 
   internal fun track(event: NavigationEvent?) {
     if (event == null) {
-      startY = null
+      startX = null
       return
     }
-    if (startY == null) {
-      startY = event.touchY
+    if (startX == null) {
+      startX = event.touchX
       if (!holding) ending = null
       moved = false
     }
     lastProgress = event.progress
-    lastFromRight = event.swipeEdge == NavigationEvent.EDGE_RIGHT
-    lastDy = dy(event)
+    lastDistance = distance(event)
+    lastFromRight = event.fromRight
     if (event.progress > 0f) moved = true
   }
 
   /** Back was let go past the point of no return: the pages settle on the one under. */
   fun completed() {
-    ending = BackEnding(true, lastProgress, lastFromRight, lastDy)
+    ending = BackEnding(true, lastProgress, lastDistance, lastFromRight)
+    over()
   }
 
   /** The finger went back: the pages return to where they were. */
   fun cancelled() {
-    ending = BackEnding(false, lastProgress, lastFromRight, lastDy)
+    ending = BackEnding(false, lastProgress, lastDistance, lastFromRight)
+    over()
+  }
+
+  /** The finger is off: a key or a button right after it is a Back of its own, with no gesture. */
+  internal fun over() {
+    startX = null
+    moved = false
   }
 }
+
+internal val NavigationEvent.fromRight: Boolean
+  get() = swipeEdge == NavigationEvent.EDGE_RIGHT
 
 /** [gesture] follows what [state] tells: the event while the finger moves and where it started. */
 @Composable
@@ -130,7 +145,7 @@ fun FollowBackGesture(gesture: BackGesture, state: NavigationEventState<*>) {
  */
 fun previewPop(): ContentTransform = ContentTransform(EnterTransition.None, ExitTransition.None)
 
-/** Every scene of NavDisplay drawn as Material's predictive back moves it ([PreviewedPage]). */
+/** Every scene of NavDisplay drawn as the back gesture moves it ([PreviewedPage]). */
 class BackPreviewScenes(private val gesture: BackGesture) : SceneDecoratorStrategy<NavKey> {
   override fun SceneDecoratorStrategyScope<NavKey>.decorateScene(scene: Scene<NavKey>): Scene<NavKey> = PreviewedScene(scene, gesture)
 }
@@ -148,9 +163,9 @@ private class PreviewedScene(val scene: Scene<NavKey>, val gesture: BackGesture)
 }
 
 /**
- * A scene of NavDisplay while the back gesture seeks its transition: the one leaving shrinks
- * under the finger over a scrim, the one under shrinks with it from a little to its left. Let go,
- * the transition goes on to its end (or back to its start) and the pages follow it.
+ * A scene of NavDisplay while the back gesture seeks its transition: the one leaving stays under
+ * the finger and uncovers the one under. Let go, the transition goes on to its end (or back to its
+ * start) and the pages follow it.
  */
 @Composable
 private fun PreviewedPage(gesture: BackGesture, content: @Composable () -> Unit) {
@@ -170,51 +185,50 @@ private fun PreviewedPage(gesture: BackGesture, content: @Composable () -> Unit)
         EnterExitState.PostExit -> 1f
       }
     }
-  val looks = rememberBackLooks()
   BackLayer(
     look = { size ->
       if (!previewed) return@BackLayer null
-      val box = looks.box(this, size)
       val event = gesture.event
-      if (event != null) return@BackLayer looks.during(box, leaving, event.progress, event.swipeEdge == NavigationEvent.EDGE_RIGHT, gesture.dy(event))
+      if (event != null) return@BackLayer backLook(size, leaving, gesture.distance(event), event.fromRight)
       val ending = gesture.ending ?: return@BackLayer null
-      if (ending.committed) {
-        val left = 1f - ending.progress
-        looks.settling(box, leaving, ending, if (left > 0f) ((fraction - ending.progress) / left).coerceIn(0f, 1f) else 1f)
-      } else {
-        looks.cancelling(box, leaving, ending, if (ending.progress > 0f) 1f - (fraction / ending.progress).coerceIn(0f, 1f) else 1f)
-      }
+      val settled =
+        if (ending.committed) (1f - ending.progress).let { left -> if (left > 0f) (fraction - ending.progress) / left else 1f }
+        else if (ending.progress > 0f) 1f - fraction / ending.progress
+        else 1f
+      val distance = BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settled.coerceIn(0f, 1f)))
+      backLook(size, leaving, distance, ending.fromRight)
     },
     content = content,
   )
 }
 
+/** The look of the page Back leaves ([leaving]) or of the one under it in a [size] px box, the finger or the settling [distance] px along. */
+internal fun Density.backLook(size: Size, leaving: Boolean, distance: Float, fromRight: Boolean): BackLook {
+  val box = BackBox(size.width, BackMotion.RISE.toPx(), BackMotion.PARALLAX)
+  return if (leaving) BackFrames.leaving(box, distance, fromRight) else BackFrames.under(box, distance, fromRight)
+}
+
 /**
- * [content] as Back previews it: [look] says, where it is drawn, where it stands, the radius of
- * its corners and the scrim under it (over what lies beneath); null draws it as it is.
+ * [content] as Back previews it: [look] says, where it is drawn, where it stands and the scrim
+ * under it (over what lies beneath); null draws it as it is.
  */
 @Composable
 internal fun BackLayer(look: Density.(Size) -> BackLook?, content: @Composable () -> Unit) {
   val scrim = MaterialTheme.colorScheme.scrim
+  val scrimMost = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) BackMotion.SCRIM_DARK else BackMotion.SCRIM_LIGHT
+  val radius = rememberPageRadius()
   Box(Modifier.fillMaxSize()) {
     Box(
       Modifier.matchParentSize().drawBehind {
-        val l = look(size)
-        if (l != null && l.scrim > 0f) drawRect(scrim, alpha = l.scrim)
+        val share = look(size)?.scrim ?: 0f
+        if (share > 0f) drawRect(scrim, alpha = scrimMost * share)
       }
     )
     Box(
       Modifier.matchParentSize().graphicsLayer {
-        val l = look(size)
-        val frame = l?.frame ?: BackFrame()
-        scaleX = frame.scale
-        scaleY = frame.scale
-        translationX = frame.x
-        translationY = frame.y
-        alpha = frame.alpha
-        val corner = l?.corner ?: 0f
-        clip = corner > 0f
-        if (clip) shape = Corners.backPreview(corner)
+        val l = look(size) ?: return@graphicsLayer
+        translationX = l.x
+        raisePage(l.lift, radius)
       }
     ) {
       content()
@@ -222,48 +236,14 @@ internal fun BackLayer(look: Density.(Size) -> BackLook?, content: @Composable (
   }
 }
 
-/** Where a page stands as it is drawn, the radius of its corners and the scrim under it, in px. */
-data class BackLook(val frame: BackFrame, val corner: Float, val scrim: Float)
-
-/** The looks of a page or a pane while Back previews: the screen's corner radius and the theme's scrim. */
-@Stable
-class BackLooks internal constructor(private val radius: Float, private val scrimMost: Float) {
-  fun box(density: Density, size: Size): BackBox =
-    with(density) { BackBox(size.width, size.height, BackMotion.EDGE.toPx(), BackMotion.BEHIND.toPx(), BackMotion.SCALE) }
-
-  /** While the finger moves, at [progress] (raw) of the gesture. */
-  fun during(box: BackBox, leaving: Boolean, progress: Float, fromRight: Boolean, dy: Float): BackLook {
-    val eased = BackMotion.Gesture.transform(progress)
-    val frame = if (leaving) BackFrames.leaving(box, eased, fromRight, dy) else BackFrames.under(box, eased, dy)
-    return BackLook(frame, BackFrames.corner(eased, radius), if (leaving) scrimMost else 0f)
-  }
-
-  /** Let go past the point of no return, [linear] of the settling time gone. */
-  fun settling(box: BackBox, leaving: Boolean, ending: BackEnding, linear: Float): BackLook {
-    val from = during(box, leaving, ending.progress, ending.fromRight, ending.dy)
-    val t = BackMotion.Settle.transform(linear)
-    return if (leaving) BackLook(BackFrames.leavingSettled(box, from.frame, t, linear), from.corner, BackFrames.scrim(scrimMost, linear))
-    else BackLook(BackFrames.underSettled(from.frame, t), from.corner * (1f - t), 0f)
-  }
-
-  /** The finger went back, [linear] of the way home. */
-  fun cancelling(box: BackBox, leaving: Boolean, ending: BackEnding, linear: Float): BackLook {
-    val from = during(box, leaving, ending.progress, ending.fromRight, ending.dy)
-    val rest = if (leaving) BackFrame() else BackFrames.underAtRest(box)
-    val left = 1f - linear
-    return BackLook(rest.towards(from.frame, left), from.corner * left, from.scrim * left)
-  }
-}
-
+/** The corners of a page under the finger, in px: the screen's own where it reports one, so the page has the corners of the screen. */
 @Composable
-internal fun rememberBackLooks(): BackLooks {
+private fun rememberPageRadius(): Float {
   val view = LocalView.current
   val density = LocalDensity.current
-  val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  return remember(view, density, dark) {
-    // The screen's own corner where it reports one, so a shrunk page has the corners of the screen.
+  return remember(view, density) {
     val screen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0 else 0
-    BackLooks(if (screen > 0) screen.toFloat() else with(density) { BackMotion.CORNER.toPx() }, if (dark) BackMotion.SCRIM_DARK else BackMotion.SCRIM_LIGHT)
+    if (screen > 0) screen.toFloat() else with(density) { BackMotion.CORNER.toPx() }
   }
 }
 
@@ -292,22 +272,27 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
   internal var again = false
   internal var job: Job? = null
 
-  /** Whether the finger is down or the panes settle from a gesture: the page under shows. */
-  val active: Boolean
-    get() = settling || (!late && gesture.event != null) || gesture.ending != null
+  /**
+   * Where the back stack stood when the finger went down. The panes are drawn from the gesture only
+   * there: once the screen left is off the stack they are at rest, and until then they stay where
+   * the settling put them.
+   */
+  internal var from: Any? by mutableStateOf(null)
+
+  /** Whether the finger is down or the panes settle from a gesture made with the back stack at [place]: the page under shows. */
+  fun active(place: Any): Boolean = from == place && (settling || (!late && gesture.event != null) || gesture.ending != null)
 
   /** The page in the right pane, [leaving] or the one under it, in a [size] px pane. */
-  fun look(looks: BackLooks, density: Density, size: Size, leaving: Boolean): BackLook? {
-    val box = looks.box(density, size)
-    if (!settling && !late) gesture.event?.let { return looks.during(box, leaving, it.progress, it.swipeEdge == NavigationEvent.EDGE_RIGHT, gesture.dy(it)) }
+  fun look(density: Density, size: Size, leaving: Boolean): BackLook? {
+    if (!settling && !late) gesture.event?.let { return density.backLook(size, leaving, gesture.distance(it), it.fromRight) }
     val ending = gesture.ending ?: return null
-    return if (ending.committed) looks.settling(box, leaving, ending, settle.value) else looks.cancelling(box, leaving, ending, settle.value)
+    return density.backLook(size, leaving, BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settle.value)), ending.fromRight)
   }
 
   /** The dock in a [size] px box: its scales across and down, toward its bottom edge. */
   fun sheet(density: Density, size: Size): Pair<Float, Float>? {
     val progress = gesture.event?.progress?.takeIf { !settling && !late } ?: gesture.ending?.let { if (it.committed) it.progress else it.progress * (1f - settle.value) } ?: return null
-    return with(density) { BackFrames.sheet(BackMotion.Gesture.transform(progress), size.width, size.height, BackMotion.SHEET_X.toPx(), BackMotion.SHEET_Y.toPx()) }
+    return with(density) { BackFrames.sheet(BackMotion.Sheet.transform(progress), size.width, size.height, BackMotion.SHEET_X.toPx(), BackMotion.SHEET_Y.toPx()) }
   }
 
   /** How much of the dock's height is kept: it lowers out of the window as the panes settle. */
@@ -321,15 +306,17 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
  * meantime wins, and the settling stops. A Back asked while they settle (a key, or a swipe started
  * then, drawn as nothing) cuts the settling short and goes to the screen under through the
  * activity's dispatcher, so its own handler answers; a button or a key goes back at once ([back]).
+ * [place] tells one state of the back stack from another.
  */
 @Composable
-internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Unit, back: () -> Unit): PaneBack {
+internal fun rememberPaneBack(enabled: Boolean, top: NavKey, place: Any, pop: (NavKey) -> Unit, back: () -> Unit): PaneBack {
   val state = rememberNavigationEventState<NavigationEventInfo>(NavigationEventInfo.None)
   val gesture = remember { BackGesture() }
   FollowBackGesture(gesture, state)
   val pane = remember(gesture) { PaneBack(gesture) }
   val scope = rememberCoroutineScope()
   val topNow by rememberUpdatedState(top)
+  val placeNow by rememberUpdatedState(place)
   val popNow by rememberUpdatedState(pop)
   val backNow by rememberUpdatedState(back)
   val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -346,42 +333,52 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
   LaunchedEffect(pane) {
     snapshotFlow { gesture.event != null }.collect { down ->
       if (down) {
-        if (pane.settling) pane.late = true else pane.gestureTop = topNow
+        if (pane.settling) pane.late = true
+        else {
+          pane.gestureTop = topNow
+          pane.from = placeNow
+        }
       }
     }
   }
-  // Another screen on top while the panes settle: Back no longer leaves the one it was let go on.
-  LaunchedEffect(top) {
-    if (pane.settling && top != pane.leaving) {
+  LaunchedEffect(place) {
+    if (pane.from == null || pane.from == place) return@LaunchedEffect
+    // Another screen on top while the panes settle: Back no longer leaves the one it was let go on.
+    if (pane.settling) {
       pane.leaving = null
       pane.job?.cancel()
     }
+    // The panes show the back stack as it is now: nothing is left to draw of the gesture.
+    gesture.ending = null
   }
   NavigationBackHandler(
     state = state,
     // Kept while the panes settle, so a second Back comes here and runs after the first, never beside it.
     isBackEnabled = enabled || pane.settling,
     onBackCancelled = {
-      if (pane.late) pane.late = false
-      else if (!pane.settling) {
+      if (pane.late) {
+        pane.late = false
+        gesture.over()
+      } else if (!pane.settling) {
         gesture.cancelled()
-        scope.end(pane, BackMotion.CANCEL_MS)
+        scope.putBack(pane)
       }
     },
     onBackCompleted = {
       when {
         pane.late || pane.settling -> {
           pane.late = false
+          gesture.over()
           if (pane.settling) {
             pane.again = true
             pane.job?.cancel()
           } else againLater()
         }
-        !gesture.moved || gesture.startY == null -> backNow()
+        !gesture.moved || gesture.startX == null -> backNow()
         // Another screen came on top under the finger: the gesture showed a page that is gone; nothing pops.
         pane.gestureTop.let { it != null && it != topNow } -> {
           gesture.cancelled()
-          scope.end(pane, BackMotion.CANCEL_MS)
+          scope.putBack(pane)
         }
         else -> {
           gesture.completed()
@@ -389,7 +386,7 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
           gesture.holding = true
           pane.leaving = topNow
           pane.job =
-            scope.end(pane, BackMotion.SETTLE_MS) {
+            scope.settle(pane) {
               pane.leaving?.let(popNow)
               if (pane.again) againLater()
             }
@@ -401,21 +398,33 @@ internal fun rememberPaneBack(enabled: Boolean, top: NavKey, pop: (NavKey) -> Un
 }
 
 /**
- * Runs [pane]'s settling over [millis], then [then] (also when it is cut short: the panes leave
- * the window, another screen came on top, Back was asked again), and draws the panes at rest.
+ * Lets [pane] settle on the screen under, then runs [then] (also when it is cut short: the panes
+ * leave the window, another screen came on top, Back was asked again). The panes stay drawn as
+ * settled until they show the back stack [then] left.
  */
-private fun CoroutineScope.end(pane: PaneBack, millis: Int, then: () -> Unit = {}): Job =
-  launch {
+private fun CoroutineScope.settle(pane: PaneBack, then: () -> Unit): Job =
+  launch(start = CoroutineStart.UNDISPATCHED) {
     try {
       pane.settle.snapTo(0f)
-      pane.settle.animateTo(1f, tween(millis, easing = LinearEasing))
+      pane.settle.animateTo(1f, tween(BackMotion.SETTLE_MS, easing = LinearEasing))
     } finally {
       then()
       pane.leaving = null
       pane.gestureTop = null
       pane.again = false
       pane.gesture.holding = false
-      pane.gesture.ending = null
       pane.settling = false
+    }
+  }
+
+/** Puts [pane] back where it was before a cancelled gesture, unless another one starts meanwhile. */
+private fun CoroutineScope.putBack(pane: PaneBack): Job =
+  launch(start = CoroutineStart.UNDISPATCHED) {
+    val ending = pane.gesture.ending
+    try {
+      pane.settle.snapTo(0f)
+      pane.settle.animateTo(1f, tween(BackMotion.CANCEL_MS, easing = LinearEasing))
+    } finally {
+      if (pane.gesture.ending === ending) pane.gesture.ending = null
     }
   }

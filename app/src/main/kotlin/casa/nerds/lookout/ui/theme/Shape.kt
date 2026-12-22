@@ -19,7 +19,7 @@ object Corners {
   /** A state: a status label, the cluster pill, the dot of a log's source; a placeholder line. */
   val pill = RoundedCornerShape(50)
 
-  /** A page while Back previews what lies under it ([BackMotion]): [radius] px, the screen's own corner as it rounds in. */
+  /** The page under the finger while Back previews what lies beneath ([BackMotion]): [radius] px, the screen's own corner as it rounds in. */
   fun backPreview(radius: Float): Shape = RoundedCornerShape(radius)
 }
 
