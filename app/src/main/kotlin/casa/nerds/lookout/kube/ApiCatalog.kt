@@ -14,9 +14,13 @@ data class ApiKind(val type: ResourceType, val singular: String, val shortNames:
   val kind: String
     get() = type.kind
 
-  /** Built in to Lookout's index; every other kind is read on demand. */
+  /** One of the kinds of Kubernetes Lookout knows, which wins over another group's kind of the same name. */
   val builtIn: Boolean
     get() = ResourceTypes.forKind(type.kind)?.group == type.group
+
+  /** In the search index; every other kind is read when a search names it. */
+  val indexed: Boolean
+    get() = builtIn && type.kind in ResourceTypes.indexed
 
   /** In a group of Kubernetes itself, which wins over a CRD's kind of the same name (Calico's NetworkPolicy). */
   val kubernetes: Boolean

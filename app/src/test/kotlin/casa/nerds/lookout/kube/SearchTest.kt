@@ -52,6 +52,49 @@ class SearchTest {
   }
 
   @Test
+  fun aPastedLineKeepsItsKindItsNameAndItsFiltersOnly() {
+    fun q(text: String = "", kind: String? = null, labels: Map<String, String> = emptyMap(), ns: String? = "shop") = SearchQuery(text, ns, kind, labels)
+    assertEquals(q(kind = "Pod"), Search.parse("kubectl --context prod get pods -n shop"))
+    assertEquals(q(kind = "Service"), Search.parse("kubectl get services -n shop -o wide"))
+    assertEquals(q("web-1"), Search.parse("kubectl logs -f web-1 -c app --tail 100 -n shop"))
+    assertEquals(q("web-1"), Search.parse("$ kubectl -n shop exec -it web-1 -- sh -c ls"))
+    assertEquals(q("web", "Service"), Search.parse("kubectl port-forward -n shop svc/web 8080:80"))
+    assertEquals(q("web", "Deployment"), Search.parse("k rollout restart deployment web --namespace=shop"))
+    assertEquals(q(kind = "Pod", labels = mapOf("app" to "web", "tier" to "front")), Search.parse("kubectl get po -n shop -l app=web,tier==front,env!=dev"))
+    assertEquals(q(kind = "Pod", labels = mapOf("app" to "web")), Search.parse("kubectl get po -n shop --selector='app=web'"))
+    // A verb is one only where kubectl has it: the name after a kind stays.
+    assertEquals(q("restart", "Job"), Search.parse("kubectl get job restart -n shop"))
+    // The catalog of the cluster knows the kinds the grammar does not.
+    assertEquals(q("web", "certificate"), Search.parse("kubectl describe certificate web -n shop"))
+    assertEquals(q("web", "certificate"), Search.parse("kubectl get certificate/web -n shop"))
+    // Several kinds, or all of them, name none.
+    for (kinds in listOf("all", "pods,svc")) assertEquals(q(), Search.parse("kubectl get $kinds -n shop"))
+    assertEquals(q("web-1", "Pod"), Search.parse("describe pod/web-1 -n shop"))
+  }
+
+  @Test
+  fun aKindIsNamedByItsPluralToo() {
+    for ((word, kind) in listOf("services" to "Service", "nodes" to "Node", "configmaps" to "ConfigMap", "persistentvolumes" to "PersistentVolume", "Pod" to "Pod")) assertEquals(kind, Search.parse("kind:$word ").kind)
+    assertEquals("Service", Search.parse("services/web").kind)
+  }
+
+  @Test
+  fun aVerbOfKubectlAmongWordsIsAWord() {
+    for (word in listOf("logs", "top", "exec", "edit", "restart", "victoria logs")) assertEquals(word, Search.parse(word).text)
+  }
+
+  @Test
+  fun aBareKindWordKeepsEveryWordForTheNames() {
+    val q = Search.parse("node exporter")
+    assertEquals("Node", q.kind)
+    assertEquals("exporter", q.text)
+    assertEquals("node exporter", q.words)
+    // With a kind given as such, or from a kubectl line, there is nothing to guess.
+    assertEquals(SearchQuery("node exporter", null, "Pod", emptyMap()), Search.parse("node exporter kind:pod"))
+    for (strict in listOf("kind:node exporter", "node/exporter", "kubectl get node exporter")) assertEquals(SearchQuery("exporter", null, "Node", emptyMap()), Search.parse(strict))
+  }
+
+  @Test
   fun workloadsRankAboveTheirPodsAndServices() {
     val hits = Search.search(index, Search.parse("jellyfin"))
     assertEquals("Deployment", hits.first().obj.kind)
