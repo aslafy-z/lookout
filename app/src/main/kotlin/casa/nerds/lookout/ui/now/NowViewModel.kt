@@ -29,7 +29,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Shown
-import casa.nerds.lookout.kube.JobRuns
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -367,7 +367,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
-    var jobs: JobRuns? = null
+    var jobs: JobHistory? = null
     var warnings: Map<Pair<String, String>, String> = emptyMap()
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
@@ -442,7 +442,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
-      data.jobRuns.state.mapNotNull { it.value ?: JobRuns().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { j ->
+      data.jobRuns.state.mapNotNull { it.value ?: JobHistory().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { j ->
         jobs = j
         pods?.let { p -> update { it.copy(summary = it.summary.withPods(p, j.over)) } }
         reassess()

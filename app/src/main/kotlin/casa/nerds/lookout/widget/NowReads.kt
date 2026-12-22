@@ -12,7 +12,7 @@ import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EventFold
-import casa.nerds.lookout.kube.JobRuns
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -47,7 +47,7 @@ enum class CoreList {
 data class NowReads(
   val nodes: List<KubeNode>,
   val pods: List<KubePod>,
-  val jobs: JobRuns,
+  val jobs: JobHistory,
   val warnings: List<KubeEvent>,
   val claims: List<AttentionItem>,
   val replicas: List<ReplicaCount> = emptyList(),

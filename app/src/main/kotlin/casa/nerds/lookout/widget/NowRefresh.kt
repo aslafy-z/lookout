@@ -18,7 +18,7 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
-import casa.nerds.lookout.kube.JobRuns
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.ListRefusedException
@@ -179,7 +179,7 @@ object NowRefresh {
           Warnings(failed = true)
         }
       }
-    val jobs = data.jobRuns.last.value.value ?: JobRuns()
+    val jobs = data.jobRuns.last.value.value ?: JobHistory()
     val whole =
       Attention.troubled(lines, jobs.over).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
     val failed: MutableSet<IntegrationKind> = ConcurrentHashMap.newKeySet()

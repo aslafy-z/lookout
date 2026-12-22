@@ -52,7 +52,7 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.JobRuns
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFetched
@@ -674,8 +674,8 @@ class ClusterData(
     }
 
   /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item, and which Jobs are over, whose failed pods are no trouble. */
-  val jobRuns: Resource<JobRuns> =
-    Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.jobRuns(it) }.values.fold(JobRuns()) { all, some -> all + some } } }
+  val jobRuns: Resource<JobHistory> =
+    Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.jobRuns(it) }.values.fold(JobHistory()) { all, some -> all + some } } }
 
   /** The CronJobs as their list tells them, for the runs Now tells ahead. Schedules change seldom, so they are read seldom. */
   val cronJobs: Resource<List<JsonObject>> =

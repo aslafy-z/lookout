@@ -20,15 +20,15 @@ data class JobRun(val namespace: String, val name: String, val cronJob: String?,
  * that started it ([cronJobs]), and whether it is [over], so that a pod of it that failed is no
  * trouble any more: the Job completed on another try, or a later run of its CronJob did.
  */
-data class JobRuns(val cronJobs: Map<Pair<String, String>, String> = emptyMap(), val over: Set<Pair<String, String>> = emptySet()) {
+data class JobHistory(val cronJobs: Map<Pair<String, String>, String> = emptyMap(), val over: Set<Pair<String, String>> = emptySet()) {
   /** With those of other namespaces: a CronJob and its Jobs share theirs. */
-  operator fun plus(other: JobRuns): JobRuns = JobRuns(cronJobs + other.cronJobs, over + other.over)
+  operator fun plus(other: JobHistory): JobHistory = JobHistory(cronJobs + other.cronJobs, over + other.over)
 
   companion object {
-    fun of(jobs: List<JobRun>): JobRuns {
+    fun of(jobs: List<JobRun>): JobHistory {
       val lastComplete = jobs.filter { it.complete && it.cronJob != null && it.created != null }.groupBy { it.namespace to it.cronJob }.mapValues { (_, runs) -> runs.maxOf { it.created!! } }
       val over = jobs.filter { j -> j.complete || (j.failed && j.created != null && lastComplete[j.namespace to j.cronJob]?.let { it > j.created } == true) }
-      return JobRuns(jobs.mapNotNull { j -> j.cronJob?.let { (j.namespace to j.name) to it } }.toMap(), over.mapTo(HashSet()) { it.namespace to it.name })
+      return JobHistory(jobs.mapNotNull { j -> j.cronJob?.let { (j.namespace to j.name) to it } }.toMap(), over.mapTo(HashSet()) { it.namespace to it.name })
     }
   }
 }

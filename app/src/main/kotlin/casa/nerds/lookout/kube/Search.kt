@@ -198,7 +198,7 @@ object Search {
    * metadata of every other indexed kind) with workloads marked failing through their pods and
    * nodes carrying their addresses from [nodeAddresses] and their pool from [nodePools]. A workload short of pods with no pod to
    * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too; a pod of a Job of [jobsOver]
-   * ([JobRuns.over]) is not.
+   * ([JobHistory.over]) is not.
    */
   fun index(
     pods: List<PodSummary>,

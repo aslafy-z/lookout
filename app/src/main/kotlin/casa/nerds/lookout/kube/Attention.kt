@@ -486,7 +486,7 @@ object Attention {
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
    * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
-   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobRuns.over]).
+   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]).
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
    * told on a pod the scheduler cannot place. A pod in trouble on a node a node autoscaler is
    * taking away ([NodeRemovals]) says so on its item.
@@ -793,7 +793,7 @@ object Attention {
     return first + notReady.take(DETAILED - first.size)
   }
 
-  /** Whether [pod] is one of a Job of [jobsOver] ([JobRuns.over]): that it failed is no trouble any more. */
+  /** Whether [pod] is one of a Job of [jobsOver] ([JobHistory.over]): that it failed is no trouble any more. */
   fun ofJobOver(pod: KubePod, jobsOver: Set<Pair<String, String>>): Boolean = jobsOver.isNotEmpty() && pod.workload.let { it.kind == "Job" && (it.namespace to it.name) in jobsOver }
 
   /** [pods] with the first of each workload, then the second of each, and so on. */

@@ -178,7 +178,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /** Which CronJob started each Job and which Jobs are over, from the Table lines of every Job, or of those of [namespace], without the objects. */
-  suspend fun jobRuns(namespace: String? = null): JobRuns =
+  suspend fun jobRuns(namespace: String? = null): JobHistory =
     withContext(Dispatchers.IO) {
       val req =
         Request.Builder()
@@ -188,7 +188,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
           .build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        JobRuns.of(Jobs.parse(response.body.string()))
+        JobHistory.of(Jobs.parse(response.body.string()))
       }
     }
 

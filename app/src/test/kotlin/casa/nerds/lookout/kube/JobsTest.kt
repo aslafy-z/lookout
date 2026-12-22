@@ -21,12 +21,12 @@ class JobsTest {
   private fun table(vararg rows: String, status: Boolean = true) =
     """{"columnDefinitions":[{"name":"Name"},${if (status) """{"name":"Status"},""" else ""}{"name":"Completions"}],"rows":[${rows.joinToString(",")}]}"""
 
-  private fun over(text: String) = JobRuns.of(Jobs.parse(text)).over.map { it.second }.sorted()
+  private fun over(text: String) = JobHistory.of(Jobs.parse(text)).over.map { it.second }.sorted()
 
   @Test
   fun aJobThatCompletedIsOverAndSoIsARunBeforeALaterSuccess() {
     val runs =
-      JobRuns.of(
+      JobHistory.of(
         Jobs.parse(
           table(
             row("backup-1", "Failed", "0/1", "2026-12-01T02:00:00Z"),
