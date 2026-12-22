@@ -35,6 +35,14 @@ class DemoMetricsTest {
   }
 
   @Test
+  fun aContainerIsNamedAndMeetsTheChartOfItsPod() {
+    val pod = Prom.podMatcher(listOf("jellyfin-1"))
+    val each = ask(Prom.cpuByContainer("media", pod), "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").single()
+    assertEquals(mapOf("pod" to "jellyfin-1", "container" to "jellyfin"), each.labels)
+    assertEquals(ask(Prom.cpu("media", pod), "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").single().points, each.points)
+  }
+
+  @Test
   fun theAfternoonBurstIsLoudOnWorker1AndTheSameAtAnyZoom() {
     val wide = ask(Prom.nodeCpu("worker-1"), "2026-12-07T10:30:00Z", "2026-12-07T16:30:00Z", 360).single().points
     val burst = wide.first { it.time == java.time.Instant.parse("2026-12-07T14:12:00Z") }.value

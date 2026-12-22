@@ -1,0 +1,165 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Series
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.json.JsonObject
+
+/** What the pods of a page ask for: [each] of them as the scheduler counts it, and each of its [containers] by name. */
+data class PodAsks(val each: PodAsk, val containers: List<Pair<String, Map<String, Ask>>>)
+
+/** CPU in cores and memory in bytes that containers use now, by pod and then by container. */
+data class PodsUse(val byPod: Map<String, Map<String, NodeUsage>>) {
+
+  /** What [pod] uses in all; null when nothing was read of it. */
+  fun pod(pod: String): NodeUsage? = byPod[pod]?.values?.let(::sum)
+
+  fun container(pod: String, container: String): NodeUsage? = byPod[pod]?.get(container)
+
+  /** What [pods] use together; null when nothing was read of any. */
+  fun all(pods: List<String>): NodeUsage? = pods.mapNotNull(::pod).takeIf { it.isNotEmpty() }?.let(::sum)
+
+  private fun sum(of: Collection<NodeUsage>) = NodeUsage(Top.sum(of.map { it.cpuCores }), Top.sum(of.map { it.memoryBytes }))
+
+  companion object {
+    fun of(items: List<PodMetrics>): PodsUse =
+      PodsUse(items.associate { p -> p.metadata.name to p.containers.associate { c -> c.name to NodeUsage(c.usage["cpu"]?.let(NodeUsageParse::cores), c.usage["memory"]?.let(NodeUsageParse::bytes)) } })
+
+    /** The last point of each series, which names its `pod` and its `container`. */
+    fun of(cpu: List<Series>, memory: List<Series>): PodsUse {
+      fun last(series: List<Series>) =
+        series.mapNotNull { s -> s.points.lastOrNull { !it.value.isNaN() }?.let { p -> s.labels["pod"]?.let { pod -> s.labels["container"]?.let { c -> (pod to c) to p.value } } } }.toMap()
+      val cores = last(cpu)
+      val bytes = last(memory)
+      return PodsUse((cores.keys + bytes.keys).groupBy { it.first }.mapValues { (_, keys) -> keys.associate { it.second to NodeUsage(cores[it], bytes[it]) } })
+    }
+  }
+}
+
+/**
+ * One resource as a page tells it: what is [used] now, null when it is not known, against the
+ * [request] and the [limit], null where there is none. [each] is what one pod asks for, told
+ * when the line adds up several. [unbounded] of [containers] have no limit.
+ */
+data class ResourceLine(
+  val resource: String,
+  val used: Double?,
+  val request: Double?,
+  val limit: Double?,
+  val each: Ask? = null,
+  val unbounded: Int = 0,
+  val containers: Int = 0,
+) {
+  /** Where the bar ends: the limit, or without one the request, or the use once it is past it. */
+  private val end: Double?
+    get() = if (used == null) null else (limit ?: request?.let { maxOf(it, used) })?.takeIf { it > 0 }
+
+  /** How full the bar is; null without a bar. */
+  val fill: Float?
+    get() = end?.let { (used!! / it).toFloat().coerceIn(0f, 1f) }
+
+  /** Where the request stands on the bar; null when it is its end. */
+  val mark: Float?
+    get() = end?.let { e -> request?.takeIf { it > 0 && it < e }?.let { (it / e).toFloat() } }
+
+  /** The share of the limit in use; null without a limit. */
+  val ofLimit: Double?
+    get() = if (used != null && limit != null && limit > 0) used / limit else null
+
+  /** The use against the limit in the fewest words: "420m / 2", "420m, asks 1"; what is asked for when the use is not known. */
+  val short: Txt
+    get() =
+      when {
+        used == null -> ContainerResources.value(resource, Ask(request, limit))
+        limit != null -> raw("${ContainerResources.showUse(resource, used)} / ${ContainerResources.show(resource, limit)}")
+        request != null -> txt(R.string.res_use_asks, ContainerResources.showUse(resource, used), ContainerResources.show(resource, request))
+        else -> raw(ContainerResources.showUse(resource, used))
+      }
+
+  /** What is used now, or without it what is asked for. */
+  val value: Txt
+    get() = if (used != null) raw(ContainerResources.showUse(resource, used)) else short
+
+  /** What the bar shows, in words; null when [value] says it all. [tight] is the share of the limit from which it is told. */
+  fun words(tight: Double): Txt? {
+    val asked =
+      when {
+        used == null -> null
+        request == null -> txt(R.string.metrics_no_request)
+        else -> txt(if (used <= request) R.string.res_of_asked else R.string.res_over_asked, ContainerResources.show(resource, request))
+      }
+    val share = ofLimit
+    val most =
+      when {
+        share != null && share >= tight -> txt(R.string.res_limit_share, (share * 100).toInt(), ContainerResources.show(resource, limit!!))
+        used != null && limit != null -> txt(R.string.metrics_limit, ContainerResources.show(resource, limit))
+        limit == null && unbounded in 1..<containers -> txt(R.string.metrics_no_limit_some, unbounded, containers)
+        used != null -> txt(R.string.metrics_no_limit)
+        else -> null
+      }
+    return listOfNotNull(asked, most, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
+  }
+}
+
+/** A pod of a workload with what it uses, for the split of a total. */
+data class PodShare(val pod: String, val lines: List<ResourceLine>) {
+  /** The line closest to its limit. */
+  val fullest: ResourceLine?
+    get() = lines.filter { it.ofLimit != null }.maxByOrNull { it.ofLimit!! }
+}
+
+/** The Resources section of a page: what its pods use, ask for and may use, added up and split. */
+object ResourceUse {
+
+  /** What the pods made from [obj] of [kind] ask for; null for a kind that makes none. */
+  fun asks(obj: JsonObject, kind: String): PodAsks? = TemplateRefs.podSpec(obj, kind)?.let { PodAsks(ContainerResources.pod(it), ContainerResources.containers(it)) }
+
+  /** The pods of [pods] that hold what they ask for: one that ended holds nothing. */
+  fun running(pods: List<KubePod>): List<KubePod> = pods.filter { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
+
+  /**
+   * A line per resource for [pods] that run together, or for one pod as [asks] describes it when
+   * none does. CPU and memory are always there once one of the resources is set or used; empty
+   * when nothing is.
+   */
+  fun lines(asks: PodAsks, pods: List<KubePod>, use: PodsUse?): List<ResourceLine> {
+    val total = asks.each.times(pods.size.coerceAtLeast(1)).asks
+    val used = use?.all(pods.map { it.metadata.name })
+    val cpu = PodResources.cpu(pods).takeIf { pods.isNotEmpty() }
+    val memory = PodResources.memory(pods).takeIf { pods.isNotEmpty() }
+    val lines =
+      ContainerResources.ordered(total.keys + listOf(ContainerResources.CPU, ContainerResources.MEMORY)).map { k ->
+        val each = asks.each.asks[k]?.takeIf { pods.size > 1 && (it.request != null || it.limit != null) }
+        val levels = if (k == ContainerResources.CPU) cpu else if (k == ContainerResources.MEMORY) memory else null
+        val now = if (k == ContainerResources.CPU) used?.cpuCores else if (k == ContainerResources.MEMORY) used?.memoryBytes else null
+        if (levels != null) ResourceLine(k, now, levels.request, levels.limit, each, levels.unbounded, levels.containers)
+        else ResourceLine(k, now, total[k]?.request, total[k]?.limit, each)
+      }
+    return if (lines.all { it.used == null && it.request == null && it.limit == null }) emptyList() else lines
+  }
+
+  /** Each container of [asks] with what it uses in [pod], when the page is of one pod and the use is known. */
+  fun containers(asks: PodAsks, pod: String?, use: PodsUse?): List<Pair<String, List<ResourceLine>>> =
+    asks.containers.map { (name, of) -> name to split(of, pod?.let { use?.container(it, name) }) }
+
+  /** Each of [pods] with what it uses, the closest to a limit first; empty when the use of none is known. */
+  fun pods(pods: List<KubePod>, use: PodsUse?): List<PodShare> =
+    pods
+      .mapNotNull { pod -> use?.pod(pod.metadata.name)?.let { now -> PodShare(pod.metadata.name, listOf(level(ContainerResources.CPU, now.cpuCores, PodResources.cpu(listOf(pod))), level(ContainerResources.MEMORY, now.memoryBytes, PodResources.memory(listOf(pod))))) } }
+      .sortedByDescending { it.fullest?.ofLimit ?: -1.0 }
+
+  private fun level(resource: String, used: Double?, of: ResourceLevels) = ResourceLine(resource, used, of.request, of.limit, unbounded = of.unbounded, containers = of.containers)
+
+  private fun split(of: Map<String, Ask>, now: NodeUsage?): List<ResourceLine> =
+    ContainerResources.ordered(of.keys + listOf(ContainerResources.CPU, ContainerResources.MEMORY)).map { k ->
+      ResourceLine(k, if (k == ContainerResources.CPU) now?.cpuCores else if (k == ContainerResources.MEMORY) now?.memoryBytes else null, of[k]?.request, of[k]?.limit)
+    }
+
+  /** [lines] on one line: "CPU 420m / 2 \u00b7 memory 3.5Gi / 4Gi"; "No requests or limits" when there is nothing to tell. */
+  fun line(lines: List<ResourceLine>): Txt =
+    if (lines.all { it.used == null && it.request == null && it.limit == null }) txt(R.string.res_none)
+    else lines.map { txt(R.string.res_one, ContainerResources.name(it.resource), it.short) }.joined(" \u00b7 ")
+}

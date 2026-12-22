@@ -1,10 +1,7 @@
 package casa.nerds.lookout.kube
 
-import androidx.annotation.PluralsRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.util.Locale
@@ -110,47 +107,37 @@ object ContainerResources {
     return PodAsk(asks, initCounted)
   }
 
-  /**
-   * [asks] on one line: "CPU 100m–500m · memory 128Mi, no limit", a value alone when request and
-   * limit are the same. CPU and memory are always told; the others when set. Nothing set at all
-   * is one quiet line.
-   */
-  fun line(asks: Map<String, Ask>): Txt {
-    if (asks.values.none { it.request != null || it.limit != null }) return txt(R.string.res_none)
-    val shown = ordered(asks.keys + listOf(CPU, MEMORY)).filter { it == CPU || it == MEMORY || asks[it]?.let { a -> a.request != null || a.limit != null } == true }
-    return shown.map { k ->
-      val name = when (k) {
-        CPU -> txt(R.string.res_cpu)
-        MEMORY -> txt(R.string.res_memory)
-        EPHEMERAL -> txt(R.string.res_ephemeral)
-        else -> raw(k)
-      }
-      val a = asks[k]
-      val request = a?.request?.let { show(k, it) }
-      val limit = a?.limit?.let { show(k, it) }
-      when {
-        request == null && limit == null -> txt(R.string.res_not_set, name)
-        limit == null -> txt(R.string.res_no_limit, name, request!!)
-        request == null || request == limit -> txt(R.string.res_one, name, limit)
-        else -> txt(R.string.res_range, name, request, limit)
-      }
-    }.joined(" · ")
+  /** Each container of [podSpec] with what it asks for, the init containers first. */
+  fun containers(podSpec: JsonElement?): List<Pair<String, Map<String, Ask>>> = (podSpec.list("initContainers") + podSpec.list("containers")).map { it.at("name").text().orEmpty() to of(it) }
+
+  /** The name of [resource] within a line. */
+  fun name(resource: String): Txt =
+    when (resource) {
+      CPU -> txt(R.string.res_cpu)
+      MEMORY -> txt(R.string.res_memory)
+      EPHEMERAL -> txt(R.string.res_ephemeral)
+      else -> raw(resource)
+    }
+
+  /** What [ask] asks for and may use of [resource]: "100m–500m", "128Mi, no limit", one value when both are the same. */
+  fun value(resource: String, ask: Ask): Txt {
+    val request = ask.request?.let { show(resource, it) }
+    val limit = ask.limit?.let { show(resource, it) }
+    return when {
+      request == null && limit == null -> txt(R.string.res_value_unset)
+      limit == null -> txt(R.string.res_value_no_limit, request!!)
+      request == null || request == limit -> raw(limit)
+      else -> raw("$request–$limit")
+    }
   }
 
-  /**
-   * The rows of a workload's page for what its pods ask for: per pod, then for [pods] of them
-   * ([many] names how they run together), then a note when init containers count by the largest.
-   */
-  fun rows(podSpec: JsonElement?, pods: Int, @PluralsRes many: Int = R.plurals.res_all_pods): List<Pair<Txt, Txt>> {
-    if (podSpec == null) return emptyList()
-    val pod = pod(podSpec)
-    val set = pod.asks.values.any { it.request != null || it.limit != null }
-    return listOfNotNull(
-      txt(R.string.label_res_per_pod) to line(pod.asks),
-      if (set && pods > 1) plural(many, pods, pods) to line(pod.times(pods).asks) else null,
-      if (pod.initCounted) txt(R.string.label_res_init) to txt(R.string.res_init_counted) else null,
-    )
-  }
+  /** A use of [resource], which is no round number as a request is: whole millicores under a core, a decimal at most from there. */
+  fun showUse(resource: String, value: Double): String =
+    when (resource) {
+      CPU -> if (value < 1) (if (value > 0 && value < 0.001) "<1m" else "${(value * 1000).roundToLong()}m") else number(value, 1)
+      MEMORY -> USE_UNITS.firstOrNull { value >= it.second }?.let { (unit, size) -> (value / size).let { x -> if (x >= 100) "${x.roundToLong()}" else number(x, 1) } + unit } ?: "${value.roundToLong()}"
+      else -> show(resource, value)
+    }
 
   private fun cpu(cores: Double): String {
     if (cores == 0.0) return "0"
@@ -177,7 +164,8 @@ object ContainerResources {
   private fun number(x: Double, decimals: Int): String =
     "%.${decimals}f".format(Locale.ROOT, x).let { if ('.' in it) it.trimEnd('0').trimEnd('.') else it }
 
-  private fun ordered(keys: Collection<String>): List<String> {
+  /** [keys] as they are listed: CPU, memory, ephemeral storage, then the others by name. */
+  fun ordered(keys: Collection<String>): List<String> {
     val set = keys.toSet()
     return listOf(CPU, MEMORY, EPHEMERAL).filter { it in set } + (set - setOf(CPU, MEMORY, EPHEMERAL)).sorted()
   }
@@ -195,9 +183,9 @@ object ContainerResources {
 
   private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 
-  private const val CPU = "cpu"
-  private const val MEMORY = "memory"
-  private const val EPHEMERAL = "ephemeral-storage"
+  const val CPU = "cpu"
+  const val MEMORY = "memory"
+  const val EPHEMERAL = "ephemeral-storage"
   private val BYTES = setOf(MEMORY, EPHEMERAL, "storage")
 
   /** The resources a container without a limit may use without bound; any other it gets only by naming it. */
@@ -210,6 +198,9 @@ object ContainerResources {
       "Ki" to KI, "Mi" to KI * KI, "Gi" to KI * KI * KI, "Ti" to KI * KI * KI * KI, "Pi" to KI * KI * KI * KI * KI, "Ei" to KI * KI * KI * KI * KI * KI,
       "n" to 1e-9, "u" to 1e-6, "m" to 1e-3, "k" to 1e3, "M" to 1e6, "G" to 1e9, "T" to 1e12, "P" to 1e15, "E" to 1e18,
     )
+
+  /** The units of a use, largest first: binary, as specs are mostly written. */
+  private val USE_UNITS = listOf("Ti" to KI * KI * KI * KI, "Gi" to KI * KI * KI, "Mi" to KI * KI, "Ki" to KI)
 
   /** Largest first, a binary unit before the decimal one of its size. */
   private val BYTE_UNITS =

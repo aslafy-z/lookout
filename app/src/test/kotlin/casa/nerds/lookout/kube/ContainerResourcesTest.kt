@@ -13,7 +13,9 @@ class ContainerResourcesTest {
 
   private fun json(s: String): JsonElement = Json.parseToJsonElement(s)
 
-  private fun line(container: String) = ContainerResources.line(ContainerResources.of(json(container))).en()
+  private fun told(asks: Map<String, Ask>) = ResourceUse.line(ResourceUse.containers(PodAsks(PodAsk(asks, false), listOf("" to asks)), null, null).single().second).en()
+
+  private fun line(container: String) = told(ContainerResources.of(json(container)))
 
   @Test
   fun quantitiesReadEverySuffix() {
@@ -119,7 +121,7 @@ class ContainerResourcesTest {
           {"name":"cache","resources":{"requests":{"cpu":"150m","memory":"96Mi"},"limits":{"cpu":"400m","memory":"192Mi"}}}]}"""
         )
       )
-    assertEquals("CPU 300m–1 · memory 256Mi–512Mi", ContainerResources.line(pod.asks).en())
+    assertEquals("CPU 300m–1 · memory 256Mi–512Mi", told(pod.asks))
     assertFalse(pod.initCounted)
   }
 
@@ -134,7 +136,7 @@ class ContainerResourcesTest {
         )
       )
     // CPU: the migration's 1 core is more than the app's 200m; memory: the app's 256Mi is more than any init container.
-    assertEquals("CPU 1–2 · memory 256Mi–512Mi", ContainerResources.line(pod.asks).en())
+    assertEquals("CPU 1–2 · memory 256Mi–512Mi", told(pod.asks))
     assertTrue(pod.initCounted)
   }
 
@@ -161,7 +163,7 @@ class ContainerResourcesTest {
           "containers":[{"name":"web","resources":{"requests":{"memory":"128Mi"},"limits":{"memory":"256Mi"}}}]}"""
         )
       )
-    assertEquals("CPU not set · memory 128Mi, no limit", ContainerResources.line(pod.asks).en())
+    assertEquals("CPU not set · memory 128Mi, no limit", told(pod.asks))
   }
 
   @Test
@@ -179,7 +181,7 @@ class ContainerResourcesTest {
   @Test
   fun allReplicasMultiplyThePod() {
     val pod = ContainerResources.pod(json("""{"containers":[{"name":"web","resources":{"requests":{"cpu":"100m","memory":"128Mi"},"limits":{"memory":"256Mi"}}}]}"""))
-    assertEquals("CPU 300m, no limit · memory 384Mi–768Mi", ContainerResources.line(pod.times(3).asks).en())
+    assertEquals("CPU 300m, no limit · memory 384Mi–768Mi", told(pod.times(3).asks))
   }
 
   @Test
@@ -192,8 +194,8 @@ class ContainerResourcesTest {
           "containers":[{"name":"infer","resources":{"requests":{"cpu":"1","memory":"1Gi","nvidia.com/gpu":"1"},"limits":{"cpu":"2","memory":"2Gi","nvidia.com/gpu":"1"}}}]}"""
         )
       )
-    assertEquals("1", ContainerResources.line(pod.asks).en().substringAfter("nvidia.com/gpu ").substringBefore(" "))
-    assertFalse(ContainerResources.line(pod.asks).en().contains("nvidia.com/gpu 1, no limit"))
+    assertEquals("1", told(pod.asks).substringAfter("nvidia.com/gpu ").substringBefore(" "))
+    assertFalse(told(pod.asks).contains("nvidia.com/gpu 1, no limit"))
   }
 
   @Test
