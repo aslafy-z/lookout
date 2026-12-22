@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 8 things that need a person, and an Argo CD application out of sync.">
+    <img src="docs/assets/hero-light.png" width="100%" alt="Lookout: opens on what needs attention. A Kubernetes and Talos client for Android. Three screens: a pod that keeps crashing, Now with 10 things that need a person, and an Argo CD application out of sync.">
   </picture>
 </p>
 
@@ -81,7 +81,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-dark.gif">
-    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a pod in CrashLoopBackOff under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page opens its Git repository in the browser, on a mock forge: the pull request behind sync 87 is reverted and the revert merged. Back in Lookout, Refresh shows its request, the API server accepts the dry run, and the screen lock confirms. Argo CD syncs the revert as 88, the app is healthy, and Now says nothing needs you.">
+    <img src="docs/assets/journey-light.gif" width="300" alt="At 02:14 the home-screen widget says two things need you. Now shows a workload that keeps crashing under an Argo CD app that is Degraded. Its log ends on a CUDA error. The Deployment's page says it is owned by the Argo CD app media and that live edits get reverted. The app's page opens its Git repository in the browser, on a mock forge: the pull request behind sync 87 is reverted and the revert merged. Back in Lookout, Refresh shows its request, the API server accepts the dry run, and the screen lock confirms. Argo CD syncs the revert as 88, the app is healthy, and Now says nothing needs you.">
   </picture>
 </p>
 
@@ -115,7 +115,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loop-dark.gif">
-    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a pod in CrashLoopBackOff with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
+    <img src="docs/assets/loop-light.gif" width="300" alt="Now lists a workload that keeps crashing with its last log line. A tap on Logs opens the log of its previous run, which ends on a CUDA error. History reads the last 24 hours back from VictoriaLogs, and Errors only shows that error at every run.">
   </picture>
 </p>
 
@@ -550,6 +550,20 @@ Also: light, dark and auto themes, a welcome on first start, and a
 read-only demo cluster held in the app to explore before importing one.
 
 ## Privacy and security
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/journey-tied-dark.gif">
+    <img src="docs/assets/journey-tied-light.gif" width="300" alt="A Secret lists its keys with their values masked. Once one is shown, the screenshot is black. Restart on a Deployment shows its exact request, which the API server accepts in a dry run. On another the dry run fails on a webhook that is down, and nothing is sent. Then the cluster is set read-only on its page, and the same Deployment has Shell, Edit and Restart dimmed.">
+  </picture>
+</p>
+
+<p align="center">
+  Hands tied on purpose: a <b>Secret</b> stays masked and out of
+  screenshots, a change shows its request and passes a <b>dry run</b> before
+  the screen lock, and a <b>read-only</b> cluster takes none. Filmed on the
+  demo cluster, where nothing is confirmed.
+</p>
 
 - Configs stay on the device, encrypted (AES-GCM) with a key held in the
   Android Keystore. So are the last Now and Events states. A config shared

@@ -297,7 +297,7 @@ ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screen
 pull request's release APK from CI) and, for each theme,
 clears its data, explores the demo from the welcome and walks a fixed
 list of screens: `intro`, `now`, `crash-logs`, `workload`, `restart` (the
-sheet of a restart, its dry run answered), `pod`, `object`, `pod-logs`, `argo`, `events`,
+sheet of a restart, its dry run answered), `restart-refused` (its dry run failed), `pod`, `object`, `pod-logs`, `argo`, `events`,
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
 `now-quiet`. The last one is Now on a day when nothing needs a person: the
 app started with the `demo_quiet` extra (`--ez demo_quiet true`)
@@ -470,6 +470,20 @@ etcd can start below the fold, so the recorder scrolls the machine's page to
 it. It clears what Lookout kept of the demo cluster first (the cluster's Clear
 cache), so Now starts with nothing saved, as on a cluster
 never read: with a saved state Now would show it, dated, over the failure.
+
+The README's third journey (`docs/assets/journey-tied-*.gif`), over
+"Privacy and security", is what Lookout does not let happen by accident:
+
+```bash
+ANDROID_SERIAL=emulator-5554 mise run screenshots:journey:tied   # docs/assets/journey-tied-light.gif and journey-tied-dark.gif
+```
+
+`dev/screenshots/journey_tied.py` films the demo a person explores, on no
+made-up day: a Secret masked then shown, a restart the API server accepts in
+a dry run and one it refuses, and the cluster set read-only. Nothing is
+confirmed, so it needs no PIN. A shown value leaves the screenshot black
+(`SecureWindow`): the recorder stops if it does not, and writes on the black
+screen why it is. The read-only switch is put back off.
 
 The README's demo loop (`docs/assets/loop-*.gif`) comes from the same demo
 cluster:

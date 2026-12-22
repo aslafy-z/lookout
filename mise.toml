@@ -51,6 +51,10 @@ run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey.py"]
 description = "Draw the README's Talos journey (docs/assets/journey-talos-*.gif) from the down day of the demo cluster, on the tablet emulator named by ANDROID_SERIAL, whose PIN is LOOKOUT_PIN"
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey_talos.py"]
 
+[tasks."screenshots:journey:tied"]
+description = "Draw the README's third journey (docs/assets/journey-tied-*.gif: a Secret, dry runs, a read-only cluster) from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
+run = ["./gradlew :app:assembleDebug", "dev/screenshots/journey_tied.py"]
+
 [tasks."screenshots:loop"]
 description = "Draw the README's demo loop (docs/assets/loop-*.gif) from the demo cluster held in the app, on the emulator named by ANDROID_SERIAL"
 run = ["./gradlew :app:assembleDebug", "dev/screenshots/take.py"]

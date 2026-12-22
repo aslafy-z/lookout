@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageChops, ImageDraw, ImageFont, features
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "docs/assets"
@@ -94,6 +94,15 @@ def box(screen, text):
     """The bounds of the text of the screen that is [text], else of the first that starts with it."""
     same = [bounds for found, bounds in screen if found == text]
     return same[0] if same else next(bounds for found, bounds in screen if found.startswith(text))
+
+
+# Where the text of a line of a log starts and ends across a phone's screen, after its time.
+LINE = (114, 1055)
+
+
+def lines(screen, words):
+    """The bounds of the text of each line of a log that starts with [words]: a line is named whole, its time first."""
+    return [(LINE[0], bounds[1], LINE[1], bounds[3]) for text, bounds in screen if f", {words}" in text]
 
 
 def middle(bounds):
@@ -232,7 +241,11 @@ def taps(base, at, scale):
 def lens(base, screen, bounds, theme, scale):
     """The line at [bounds] of the screenshot magnified to the film's width, in a frame, over where it is."""
     t = THEMES[theme]
-    pad, margin, border = 20, 10, 3
+    pad, margin, border = 12, 10, 3
+    # The words alone, without the ground after them.
+    row = screen.crop(bounds)
+    ink = ImageChops.difference(row, Image.new("RGB", row.size, row.getpixel((row.width - 1, 0)))).convert("L").point(lambda v: 255 if v > 60 else 0).getbbox()
+    bounds = (bounds[0] + ink[0], bounds[1], bounds[0] + ink[2], bounds[3])
     x1, y1, x2, y2 = bounds[0] - pad, bounds[1] - pad // 5, bounds[2] + pad, bounds[3] + pad // 5
     width = WIDTH - 2 * (margin + border)
     line = screen.crop((x1, y1, x2, y2))

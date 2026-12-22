@@ -16,7 +16,7 @@ Needs adb and Pillow. Run from the repository root after a debug build (mise run
 """
 import argparse
 
-from film import ASSETS, CAPTURED, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, follows, frame, install, lens, open_demo, set_clock, shot, stage, tap, taps, wait, write
+from film import ASSETS, CAPTURED, DEMO, PACKAGE, ROOT, THEMES, WIDTH, adb, follows, frame, install, lens, lines, open_demo, set_clock, shot, stage, tap, taps, wait, write
 
 OUT = ROOT / "build/loop"
 CAPTIONS = ("Now: a pod keeps crashing", "Logs: the run that just failed", "History: every run, 24 h back")
@@ -44,11 +44,11 @@ def record(theme):
     logs, screen = tap("Logs", "Previous run", "CUDA error", DAY)
     log = shot()
     # The last line of the run: the error Now quoted.
-    error = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
+    error = lines(screen, "CUDA error")[-1]
     at_capture()
     history, _ = tap(DAY, "CUDA error", ERRORS)
     day = shot()
-    errors, _ = tap(ERRORS, until=lambda s: sum(text.startswith("CUDA error") for text, _ in s) > 2)
+    errors, _ = tap(ERRORS, until=lambda s: len(lines(s, "CUDA error")) > 2)
     runs = shot()
     return dict(now=now, log=log, day=day, runs=runs, logs=logs, history=history, errors=errors, error=error)
 

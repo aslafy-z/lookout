@@ -105,6 +105,18 @@ def scroll_to(text):
     sys.exit(f"no '{text}' after scrolling")
 
 
+def counted():
+    """Waits until Browse has counted every object: its total stays the same."""
+    before = None
+    for _ in range(30):
+        total = next((text for text, _, _ in texts() if "objects in" in text), None)
+        if total and total == before:
+            return
+        before = total
+        time.sleep(3)
+    sys.exit("Browse is still counting")
+
+
 def no_keyboard():
     """Hides what an input method shows over a focused field: its toolbar, and what the clipboard holds, which an emulator shares with its host."""
     for _ in range(5):
@@ -192,10 +204,10 @@ def walk(theme):
     shot("crash-logs", theme)
     link("object/deployment/media/immich-machine-learning", "Deployment", "Rollout")
     shot("workload", theme)
-    tap("Restart", "Confirm with screen lock", "no endpoints available")
+    tap("Restart", "Check again", "no endpoints available")
     shot("restart-refused", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    link("object/deployment/monitoring/grafana", "Deployment", "Rollout")
+    link("object/deployment/monitoring/grafana", "Deployment", "Strategy")
     tap("Restart", "Confirm with screen lock", "accepts this change (dry run)")
     shot("restart", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -251,16 +263,15 @@ def walk(theme):
     shot("helm-failed", theme)
     link("object/Release.helm.sh/home/homepage", "Helm release", "Rollback to 2", "History")
     shot("helm-release", theme)
+    # Masked: once shown, the values keep the page out of screenshots.
     scroll_to("Values")
-    tap("Show", "Hide")
-    adb("shell", "input", "swipe", "540", "1700", "540", "500", "400")
-    wait("HOMEPAGE_ALLOWED_HOSTS")
     shot("helm-values", theme)
     link("now", "need you")
     tap("Events", "events")
     shot("events", theme)
     at_capture()
     tap("Browse", "Workloads")
+    counted()
     no_keyboard()
     shot("search", theme, readme="search")
     at_capture()
@@ -304,7 +315,7 @@ def large(theme):
     shot("machines-large-grid", theme)
     tap("Group and layout", "Rows")
     tap("Rows", "others as expected")
-    tap("Search", "Paste a kubectl")
+    tap("Search", "Name, kind or namespace")
     adb("shell", "input", "text", "pool:batch")
     wait("batch-")
     no_keyboard()
