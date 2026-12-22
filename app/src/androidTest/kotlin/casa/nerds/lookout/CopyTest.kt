@@ -2,7 +2,7 @@ package casa.nerds.lookout
 
 import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import casa.nerds.lookout.ui.components.ClipLimit
 import casa.nerds.lookout.ui.components.copyToClipboard
 import org.junit.Assert.assertEquals
