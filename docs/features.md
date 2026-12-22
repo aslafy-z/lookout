@@ -870,7 +870,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   answer; without either the lines say what is asked for ("100m–500m",
   "128Mi, no limit"). With no pod running, and for a CronJob, they say what
   one pod asks for, counted as Kubernetes does: sidecars add to the app
-  containers, and the largest init container counts when it is more. Then its pods under
+  containers, and the largest init container counts when it is more. A pod
+  that claims devices (Dynamic Resource Allocation, `resource.k8s.io` v1 or
+  v1beta2) has a line per claim: the device it got, or that it waits for
+  one; open, each device with its model and memory as its driver tells them
+  and the other pods that share it, a tap opening the claim. A workload has
+  those of its pods. Then its pods under
   their own title, the failing ones first, then those not ready. A list of
   more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
   shows 5, worst first, and "See all" on its title: the pods of a workload
@@ -1431,7 +1436,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     with a dashed mark where the requests of its pods stand (their specs,
     read every 5 minutes); a tap adds the share in words, what the pods may
     have where the machine keeps some for itself, which pods ask for a
-    GPU, and the load. CPU and memory come from the metrics store where
+    GPU, and the load. The devices a machine offers through Dynamic Resource
+    Allocation have a line per driver, how many of how many are held, amber
+    when its driver tainted one; open, each device with who holds it, or its
+    attributes on a tap when it is free. CPU and memory come from the metrics store where
     it read the machine, so they agree with the Metrics tab, from the read
     Machines shares (never one per machine); else the Talos live numbers
     (see "Talos machine, live") when the machine is read through Talos,

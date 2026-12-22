@@ -211,7 +211,9 @@ private fun FullDevices(group: DeviceGroup, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(group.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-      Text(if (held != null) "$held / ${group.of}" else group.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+      val count = group.devices.size
+      // The devices are named under it.
+      Text(if (held != null) "$held / ${group.of}" else if (count > 0) pluralStringResource(R.plurals.dra_devices, count, count) else group.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
     }
     if (held != null) ProgressBar({ held.toFloat() / group.of!!.coerceAtLeast(1) }, Modifier.padding(vertical = 4.dp))
     group.words?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
