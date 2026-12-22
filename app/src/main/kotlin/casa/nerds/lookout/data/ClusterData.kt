@@ -635,7 +635,7 @@ class ClusterData(
   val nodes: Resource<List<KubeNode>> = Resource(scope, queue, saved = heldLists?.nodes?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.NODES) { kube.listNodes().items } } }
 
   /** Every pod the credentials may read as a table line: light enough to read whole on a slow link. */
-  val pods: Resource<List<PodSummary>> = Resource(scope, queue, saved = heldLists?.pods?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } } }
+  val pods: Resource<List<PodSummary>> = Resource(scope, queue, saved = heldLists?.pods?.savedFor(key)) { kube().let { kube -> kube.access.list(Listed.PODS) { kube.podLines(it) } } }
 
   /**
    * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available

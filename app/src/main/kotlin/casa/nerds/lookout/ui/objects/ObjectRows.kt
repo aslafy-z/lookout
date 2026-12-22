@@ -52,6 +52,10 @@ import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.GlyphRoom
+import casa.nerds.lookout.ui.components.clockOf
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.ui.components.widen
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
@@ -200,13 +204,14 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
   }
 }
 
-/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase. A tap opens it. */
+/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase; for one that was replaced, why it ended and when, in gray. A tap opens it. */
 @Composable
 internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
   val health = ObjectLists.health(p)
-  ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
+  ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { if (health != null) RowGlyph(health) else GlyphRoom(10.dp) }) {
     NameLine(p.metadata.name) { OpensChevron() }
-    Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    if (health != null) Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    else Text(listOfNotNull(PodTrouble.ending(p).text(), p.endedAt?.let { clockOf(it, rememberNow()).text() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 

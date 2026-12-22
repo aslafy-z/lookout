@@ -782,9 +782,10 @@ object Attention {
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
    * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
    * while its container runs for a moment is still a crash loop, as its line worked out.
+   * Unless it was replaced since: then it is no trouble.
    */
   fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
-    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null } ?: line }
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced } ?: line }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =

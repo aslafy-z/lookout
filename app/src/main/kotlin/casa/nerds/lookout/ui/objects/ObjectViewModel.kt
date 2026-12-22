@@ -852,7 +852,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         }
         val now = Instant.now()
-        headline = PodDeletion.said(p, now) ?: containersReady(p)
+        headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else containersReady(p)
         // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring.
         health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming }
         underWay = PageHealth.underWay(p, now)

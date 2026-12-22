@@ -29,7 +29,7 @@ enum class PodState {
   /** Terminating: on its way out, still on its machine, not trouble (Now lists one that stays). */
   LEAVING,
 
-  /** Finished (Completed, Evicted): it runs nothing and is left out of the picture. */
+  /** Finished (Completed, Evicted, or ended and replaced): it runs nothing and is left out of the picture. */
   DONE,
 }
 
@@ -52,6 +52,8 @@ data class PodSummary(
   @Serializable(with = DurationMillis::class) val lastRestart: java.time.Duration? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
+  /** Its phase is Failed: it ended for good, which the line does not tell from a container that just crashed ([mayHaveEnded]). */
+  val ended: Boolean = false,
 ) {
   /**
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
@@ -63,7 +65,7 @@ data class PodSummary(
   @Transient val state: PodState = run {
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     when {
-      status == "Completed" || status == "Evicted" -> PodState.DONE
+      status == "Completed" || status == "Evicted" || ended && meta.ownedByReplicaSet -> PodState.DONE
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
       status == "Terminating" -> PodState.LEAVING
       status.startsWith("Init:") || status in PENDING -> PodState.PENDING
@@ -76,6 +78,10 @@ data class PodSummary(
   /** The status to show: a crash loop read while its container runs for a moment is told as the loop it is. */
   val shownStatus: String
     get() = if (crashLooping) CRASH_LOOP else status
+
+  /** A pod of a ReplicaSet whose line reads as one whose containers all stopped ("Error"): its phase says whether it ended, and was [KubePod.replaced], or is about to run again. */
+  val mayHaveEnded: Boolean
+    get() = meta.ownedByReplicaSet && status != "Running" && (state == PodState.WARN || state == PodState.FAIL && status.removePrefix("Init:") !in KubePod.FAILING_WAIT_REASONS)
 
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean
@@ -91,6 +97,9 @@ data class PodSummary(
     val phase =
       when {
         status == "Completed" -> "Succeeded"
+        ended -> "Failed"
+        // Its phase was asked for, and is not Failed: its container runs again in a moment.
+        status == "Error" && meta.ownedByReplicaSet -> "Running"
         status == "Error" || status == "Evicted" -> "Failed"
         state == PodState.PENDING -> "Pending"
         else -> "Running"

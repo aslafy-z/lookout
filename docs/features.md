@@ -459,7 +459,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   being deleted says in its headline for how long, counted from the
   request as on Now, and, once its grace period is over, which finalizers
   hold it, with the amber glyph once Now lists it as stuck, and no line
-  under it; its containers, init containers and sidecars
+  under it; one a ReplicaSet replaced (its node shut down or evicted it, its
+  phase is Failed) says why it ended and is no trouble of its workload, of
+  Now or of a machine: its row comes last on the workload's page, in gray,
+  "Stopped by a node shutdown · Fri 21:00", with no glyph; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended
   (a container that ended in error because its pod was asked to go reads
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
