@@ -13,17 +13,20 @@ object BackMotion {
   /** How far to the side the page under starts, as a share of the width. */
   const val PARALLAX = 0.2f
 
+  /** How far the page Back leaves goes when the swipe comes from the right edge, as a share of the finger's travel. */
+  const val FROM_RIGHT = 0.3f
+
   /** The scrim over the page under when the gesture starts, black at this alpha: in light and in dark. It clears as the page goes. */
   const val SCRIM_LIGHT = 0.1f
   const val SCRIM_DARK = 0.4f
 
-  /** The finger's travel over which the page's corners round and its shadow comes. */
+  /** How far the page goes before its corners are round and its shadow is there. */
   val RISE = 24.dp
 
   /** The corners of the moving page where the screen reports none of its own: Material's extra large shape. */
   val CORNER = 28.dp
 
-  /** The elevation of the moving page: a thin shadow along the edge the finger holds. */
+  /** The elevation of the moving page: a thin shadow along the edge that uncovers the page under. */
   val SHADOW = 12.dp
 
   /** How long the right pane or the dock takes to settle once Back is let go. */
