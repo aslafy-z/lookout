@@ -32,7 +32,7 @@ class SuggestionsTest {
     assertEquals("ns:monitoring ", pick("ns:mon", "ns:monitoring"))
     assertEquals("kind:pod ns:monitoring ", pick("kind:pod ns:mon", "ns:monitoring"))
     assertEquals("kind:pod ", pick("kind:po", "kind:pod"))
-    assertEquals("talos:staticpods ", pick("kind:sta", "talos:staticpods"))
+    assertEquals("is:talos kind:staticpods ", pick("is:talos kind:sta", "kind:staticpods"))
     // A value may hold a colon of its own: the whole word is replaced.
     assertEquals("kind:pod on:node:a ", pick("kind:pod on:node", "on:node:a"))
   }
@@ -44,22 +44,33 @@ class SuggestionsTest {
     assertEquals("ns:", bar("n").first())
     assertEquals("on:", bar("o").first())
     assertEquals("pool:", bar("p").first())
-    assertEquals("is:failing", bar("is").first())
-    assertEquals("talos:", bar("ta").first())
+    assertEquals(listOf("is:talos", "is:kubernetes", "is:failing"), bar("is").take(3))
     assertEquals("ns:", bar("kind:pod n").first())
   }
 
   @Test
   fun theOtherFiltersFollowInTheirOrder() {
-    assertEquals(listOf("ns:", "kind:", "talos:", "on:", "pool:", "is:failing", "app="), bar("n"))
-    assertEquals(listOf("kind:", "talos:", "ns:", "on:", "pool:", "is:failing", "app="), bar(""))
-    assertEquals(listOf("kind:", "talos:", "ns:", "on:", "pool:", "is:failing", "app="), bar("nginx"))
+    assertEquals(listOf("ns:", "kind:", "on:", "pool:", "is:failing", "app="), bar("n"))
+    assertEquals(listOf("kind:", "ns:", "on:", "pool:", "is:failing", "app="), bar(""))
+    assertEquals(listOf("kind:", "ns:", "on:", "pool:", "is:failing", "app="), bar("nginx"))
   }
 
   @Test
   fun filtersAlreadyInTheQueryOrUnavailableAreLeftOut() {
-    assertEquals(listOf("kind:", "talos:", "on:", "pool:", "is:failing", "app="), bar("ns:media "))
+    assertEquals(listOf("kind:", "on:", "pool:", "is:failing", "app="), bar("ns:media "))
     assertEquals(listOf("ns:", "kind:", "on:", "is:failing", "app="), suggestions("n", emptyList(), talos = false, pools = false))
+  }
+
+  @Test
+  fun theTwoSidesAreOfferedWhereResultsMixThem() {
+    fun mixed(query: String, talos: Boolean = true) = suggestions(query, emptyList(), talos, pools = false, mixed = true)
+    assertEquals(listOf("kind:", "is:talos", "is:kubernetes", "ns:", "on:", "is:failing", "app="), mixed("service"))
+    assertEquals("service is:talos ", pick("service", "is:talos"))
+    // One of them in the query, or a cluster without Talos: neither.
+    assertEquals(listOf("kind:", "ns:", "on:", "is:failing", "app="), mixed("service is:kubernetes "))
+    assertEquals("only the name of a type is left to say", listOf("kind:"), mixed("service is:talos "))
+    assertEquals(listOf("kind:", "ns:", "on:", "is:failing", "app="), mixed("service", talos = false))
+    assertEquals("is:failing", suggestions("is", emptyList(), talos = false, pools = false).first())
   }
 
   @Test

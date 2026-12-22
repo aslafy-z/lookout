@@ -432,16 +432,20 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   object has its kind, the type, its group, and it opens that type on every
   machine. A word that names a type as `talosctl` reads it (`machinestatus`,
   `members`, an alias) lists it first; three letters or more list the types
-  they start or hold after the objects, five at most, then "N more Talos
-  types". `talos:` lists types only, the ones worth a shortcut first, and
-  completes in the bar above the keyboard; the words after it
-  (`talos:links eth0`) go to the view it opens as its value filter, which is
-  how a resource is found by its id. Typing `kind:` with some letters lists
-  the Talos types after the kinds. Search asks the Talos API for the types
+  they start or hold after the objects, under a "Talos" header, five at
+  most, then "N more Talos types". A type is a kind like the others:
+  `kind:service` lists the Services, then the Talos type of that name.
+  `is:talos` keeps the types, the ones worth a shortcut first, and
+  `is:kubernetes` the objects; the bar above the keyboard offers both where a
+  search finds some of each. In an `is:talos` search the `kind:` or the first
+  word names the type, and the words left (`is:talos kind:links eth0`) go to
+  the view it opens as its value filter, which is how a resource is found by
+  its id. `talos:links` is read as `is:talos kind:links`. Typing `kind:` with
+  some letters lists the Talos types after the kinds. Search asks the Talos API for the types
   (one call to the endpoint, kept and shared with the other Talos screens)
-  only while the text may name one: a single word with no filter, a `talos:`
-  or a `kind:`. It reads no machine: the resources are read by the view a
-  row opens. The types Lookout never reads are never listed; a `talos:`
+  only while the text may name one: a single word with no filter, a `kind:`
+  or `is:talos`. It reads no machine: the resources are read by the view a
+  row opens. The types Lookout never reads are never listed; an `is:talos`
   search that finds nothing counts them. A search that finds nothing says
   that Talos resources are found by type and links to them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
@@ -1210,7 +1214,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   page too. A Talos resource type on every machine opens from a machine:
   the screen of a type on one machine (a shortcut of its System tab, or the
   type picker behind "all types") has **On every machine** in its bar,
-  where the cluster has more than one Talos machine; Search (`talos:`) and
+  where the cluster has more than one Talos machine; Search (`is:talos`) and
   the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
   DiskPressure, PIDPressure) needs a look and says which.
 - **Machines, large clusters**: up to 12 machines the tab is as above, a
@@ -1927,7 +1931,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   action. "Talos resources,
   every machine" on the Machines tab reads one type
   across the fleet: the type picker (on Browse, the same row lists
-  the types in Search, as `talos:`), then a header per machine with the same
+  the types in Search, as `is:talos`), then a header per machine with the same
   rows, each opening the same page, one call per machine (the first 12; a
   chip reads any other alone), read again every 5 minutes while shown and on
   a pull; the fleet view keeps to reads, a watch per machine being a
