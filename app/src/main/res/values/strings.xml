@@ -1162,10 +1162,10 @@
     <string name="mimir_tenant_hint">Sent as %1$s with every request to this Mimir. Empty means %2$s, the tenant Mimir uses when multitenancy is off.</string>
     <string name="mimir_tenant_invalid">A tenant holds letters, digits and !-_.*\'() only, 150 at most. A | joins several.</string>
     <string name="mimir_tenant_save">Use %1$s</string>
-    <string name="loki_tenant_none">None</string>
+    <string name="loki_tenant_unnamed">None</string>
     <string name="loki_tenant_title">Loki tenant</string>
     <string name="loki_tenant_hint">Sent as %1$s with every request to this Loki. Empty sends none: right when Loki keeps its logs in one place, or when its gateway names the tenant.</string>
-    <string name="loki_tenant_save_none">Send none</string>
+    <string name="loki_tenant_send_nothing">Send none</string>
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>

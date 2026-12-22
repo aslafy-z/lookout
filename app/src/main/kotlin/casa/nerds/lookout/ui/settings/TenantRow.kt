@@ -48,7 +48,7 @@ internal fun TenantRow(app: LookoutApplication, kind: IntegrationKind) {
   var editing by rememberSaveable { mutableStateOf(false) }
   Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.mimir_tenant), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (tenant.isEmpty()) Text(stringResource(R.string.loki_tenant_none), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    if (tenant.isEmpty()) Text(stringResource(R.string.loki_tenant_unnamed), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     else Selectable(Modifier.weight(1f)) { Text(tenant, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     TextButton(onClick = { editing = true }) { Text(stringResource(R.string.mimir_tenant_change)) }
   }
@@ -77,7 +77,7 @@ private fun TenantSheet(loki: Boolean, current: String, onSave: (String) -> Unit
         keyboardActions = KeyboardActions(onDone = { save() }),
       )
       if (tenant == null) Text(stringResource(R.string.mimir_tenant_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      Button(enabled = tenant != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (tenant == Loki.NO_TENANT) stringResource(R.string.loki_tenant_save_none) else stringResource(R.string.mimir_tenant_save, tenant ?: typed.trim())) }
+      Button(enabled = tenant != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (tenant == Loki.NO_TENANT) stringResource(R.string.loki_tenant_send_nothing) else stringResource(R.string.mimir_tenant_save, tenant ?: typed.trim())) }
     }
   }
 }
