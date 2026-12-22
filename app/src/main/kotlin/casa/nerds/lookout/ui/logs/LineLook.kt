@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import androidx.compose.ui.text.AnnotatedString
+import casa.nerds.lookout.text.Expressions
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -62,12 +63,12 @@ data class LineLook(
 internal class Match(filter: String) {
   private val plain = filter
   // Without a character an expression is made with, the two are one.
-  private val regex = if (filter.none { it in META }) null else runCatching { Regex(filter, RegexOption.IGNORE_CASE) }.getOrNull()
+  private val regex = if (filter.none { it in META }) null else Expressions.of(filter, ignoreCase = true)
 
-  fun matches(text: String): Boolean = text.contains(plain, ignoreCase = true) || regex?.containsMatchIn(text) == true
+  fun matches(text: String): Boolean = text.contains(plain, ignoreCase = true) || regex?.matcher(text)?.find() == true
 
   /** Where it first matches [text] from [from], or null. */
-  fun first(text: String, from: Int = 0): Int? = listOfNotNull(text.indexOf(plain, from, ignoreCase = true).takeIf { it >= 0 }, regex?.find(text, from)?.range?.first).minOrNull()
+  fun first(text: String, from: Int = 0): Int? = listOfNotNull(text.indexOf(plain, from, ignoreCase = true).takeIf { it >= 0 }, regex?.matcher(text)?.takeIf { it.find(from) }?.start()).minOrNull()
 
   /** Every match in [text] that holds a character, in order and none over another, at most [MAX_MARKS]. */
   fun all(text: String): List<IntRange> {
@@ -78,7 +79,8 @@ internal class Match(filter: String) {
         at = text.indexOf(plain, at + plain.length, ignoreCase = true)
       }
     }
-    val said = regex?.findAll(text)?.map { it.range }?.filter { !it.isEmpty() }?.take(MAX_MARKS)?.toList() ?: return typed
+    val matcher = regex?.matcher(text) ?: return typed
+    val said = generateSequence { if (matcher.find()) matcher.start() until matcher.end() else null }.filter { !it.isEmpty() }.take(MAX_MARKS).toList()
     if (typed.isEmpty()) return said
     return (typed + said.filter { r -> typed.none { it.first <= r.last && r.first <= it.last } }).sortedBy { it.first }.take(MAX_MARKS)
   }

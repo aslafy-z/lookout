@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.Packing
+import casa.nerds.lookout.text.Expressions
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -259,7 +260,7 @@ object ObjectEdits {
           f.type == SchemaField.Type.INTEGER && f.minimum != null && number!! < f.minimum -> txt(R.string.edit_refused_field_minimum, f.name, f.minimum)
           f.type == SchemaField.Type.INTEGER && f.maximum != null && number!! > f.maximum -> txt(R.string.edit_refused_field_maximum, f.name, f.maximum)
           f.type == SchemaField.Type.TEXT && edit.value.isEmpty() -> txt(R.string.edit_refused_field_blank)
-          f.type == SchemaField.Type.TEXT && f.pattern != null && runCatching { Regex(f.pattern).containsMatchIn(edit.value) }.getOrDefault(true).not() -> txt(R.string.edit_refused_field_pattern, f.name, f.pattern)
+          f.type == SchemaField.Type.TEXT && f.pattern != null && Expressions.of(f.pattern)?.matcher(edit.value)?.find() == false -> txt(R.string.edit_refused_field_pattern, f.name, f.pattern)
           (if (f.type == SchemaField.Type.INTEGER) number.toString() else edit.value) == now -> txt(R.string.edit_refused_same_value, f.name)
           else -> null
         }

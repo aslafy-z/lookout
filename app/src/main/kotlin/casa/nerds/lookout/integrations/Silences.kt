@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Expressions
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
@@ -80,12 +81,11 @@ object Silences {
   /**
    * Whether [m] matches an alert with [labels], as Alertmanager decides it: an absent label is
    * an empty value, and a regular expression must match the whole value. Null when the value is
-   * not a regular expression. Alertmanager reads RE2 and this reads Java's syntax; label values
-   * rarely need what the two read differently.
+   * not a regular expression.
    */
   fun matches(m: AmMatcher, labels: Map<String, String>): Boolean? {
     val value = labels[m.name].orEmpty()
-    val hit = if (m.isRegex) (runCatching { Regex(m.value) }.getOrNull() ?: return null).matches(value) else m.value == value
+    val hit = if (m.isRegex) (Expressions.of(m.value) ?: return null).matches(value) else m.value == value
     return hit == m.isEqual
   }
 
