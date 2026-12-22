@@ -1357,6 +1357,8 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   line.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
+  Only a finger pulls (`PullToRead`): a scroll the system asks for, by a
+  scrolling screenshot or a screen reader, never moves it.
 - **Errors and offline**: the line ends when the read fails; the failure
   is told as before (its notice). It is no error color:
   it says something is on its way, not how it went.
