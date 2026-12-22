@@ -1491,6 +1491,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   to it all closed, and whether manual syncs still run (Argo CD's rule:
   a deny window wins, manual syncs pass a deny only when every open deny
   window allows them).
+  A Sync or a Rollback asked while no manual sync may run is refused before
+  it is sent, as the Argo CD server does: written on the app, it would wait
+  as Running and run by itself when a window lets it. With credentials that
+  cannot read the project, the sheet says that this is not known.
   What is under way on the app leads its Overview, live: the app is
   watched while a sync is asked or runs, started from the page or by
   auto-sync, or while a refresh asked from the page is not done (and, when

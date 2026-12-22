@@ -61,6 +61,9 @@ object ArgoProjects {
   /** The path of the AppProjects named [name] in every namespace, at [version]. */
   fun namedPath(version: String, name: String): String = "/apis/$GROUP/$version/appprojects?fieldSelector=" + java.net.URLEncoder.encode("metadata.name=$name", "UTF-8")
 
+  /** The path of the AppProject [name] of [namespace], at [version]. */
+  fun path(version: String, namespace: String, name: String): String = "/apis/$GROUP/$version/namespaces/$namespace/appprojects/$name"
+
   /** The project [name] of an app in [appNamespace], from a list of AppProjects: the one beside the app first. */
   fun pick(list: JsonObject, name: String, appNamespace: String): JsonObject? {
     val named = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.at("metadata", "name")?.text() == name }

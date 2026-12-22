@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
@@ -205,9 +207,10 @@ class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : 
  * edit also gives [diff], the object as the API server answered it against the object before;
  * a creation gives [created], the name the API server answered with (made from `generateName`
  * when the document had no name); a delete gives [stays], null when the object is gone, else the
- * finalizers that hold it (none when only its grace period does).
+ * finalizers that hold it (none when only its grace period does). [caution] is what could not be
+ * checked of the change and may still hold it.
  */
-data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null)
+data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null)
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -250,11 +253,17 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
       is WriteAction.ArgoSync -> {
         val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
-        send("PATCH", path, IntegrationWrites.argoSync(action, get(path)), MERGE, dryRun)
+        val app = get(path)
+        val body = IntegrationWrites.argoSync(action, app)
+        val caution = argoWindow(app, action.namespace, versionOf)
+        send("PATCH", path, body, MERGE, dryRun).copy(caution = caution)
       }
       is WriteAction.ArgoRollback -> {
         val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
-        send("PATCH", path, IntegrationWrites.argoRollback(action, get(path)), MERGE, dryRun)
+        val app = get(path)
+        val body = IntegrationWrites.argoRollback(action, app)
+        val caution = argoWindow(app, action.namespace, versionOf)
+        send("PATCH", path, body, MERGE, dryRun).copy(caution = caution)
       }
       is WriteAction.ArgoTerminate -> {
         val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
@@ -408,6 +417,30 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
   private suspend fun veleroVersion(versionOf: VersionOf, kind: String): String = KnownVersions.needed(kind, versionOf(VeleroPages.GROUP, kind))
 
   private suspend fun argoVersion(versionOf: VersionOf): String = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
+
+  /**
+   * Refuses an operation on [app] while its project's sync windows hold manual syncs ([IntegrationWrites.argoWindow]).
+   * Gives what to say when these credentials cannot read the project: whether a window holds the operation is then unknown.
+   */
+  private suspend fun argoWindow(app: JsonObject, namespace: String, versionOf: VersionOf): Txt? {
+    val unknown = txt(R.string.write_argo_window_unknown)
+    val version = versionOf(KnownVersions.ARGO, ArgoProjects.KIND) ?: return unknown
+    val name = IntegrationWrites.argoProject(app)
+    val project =
+      try {
+        // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
+        ArgoProjects.pick(get(ArgoProjects.namedPath(version, name)), name, namespace)
+      } catch (e: KubeApiException) {
+        // Credentials for one namespace may still read it there.
+        try {
+          get(ArgoProjects.path(version, namespace, name))
+        } catch (e: KubeApiException) {
+          return unknown
+        }
+      } ?: return null
+    IntegrationWrites.argoWindow(app, project, Instant.now())
+    return null
+  }
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */
   private fun type(kind: String, taking: Set<String>): ResourceType {
