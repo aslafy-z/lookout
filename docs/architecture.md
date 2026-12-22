@@ -238,7 +238,7 @@ package `casa.nerds.lookout`).
   `ClusterData.talosDownload` and `TalosTransfer.receive` only: a text is
   judged whole on the way and waits for the unlock where credentials show,
   and bytes that cannot be judged wait for it too
-  (`ui/machines/TalosFileTransfer.kt`).
+  (`ui/machines/FileSteps.kt` keeps that order, `FileStepsTest` its proof).
 - Derivation runs off the main thread, and streams (logs, watch events) are
   batched (`data/Batching.kt`).
 - Designed code for an integration kind is scoped to the CRD versions it
