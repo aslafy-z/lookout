@@ -249,7 +249,10 @@ The Talos pages need the Talos API (apid, TCP 50000) of one control plane
 machine, over the same path as the Kubernetes API. Lookout connects to the
 first `endpoints:` entry of the talosconfig and asks that machine to forward
 calls to the others, as `talosctl -n` does, so the workers need no path from
-the device. A talosconfig without endpoints falls back to the host of the
+the device. When it cannot connect to that entry it goes on through the next
+one, and stays there while it answers: list every control plane machine the
+device can reach. A call that was sent is never sent again through another
+machine. A talosconfig without endpoints falls back to the host of the
 kubeconfig's `server:`; list a control plane machine's own address instead
 when that host is a shared virtual IP or a load balancer.
 
@@ -263,7 +266,7 @@ path to apid.
 KubeSpan does not help: it is a WireGuard mesh between the machines of the
 cluster, and a device cannot join it.
 
-The certificate apid serves must name the endpoint the device uses, as for
+The certificate apid serves must name each endpoint the device uses, as for
 the API server. Talos adds the machine's interface addresses by itself; any
 other address or name (a VPN name, a public name) goes in the machine
 configuration of the control plane machines:

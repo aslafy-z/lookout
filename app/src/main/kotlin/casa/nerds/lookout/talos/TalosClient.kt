@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
@@ -64,13 +66,14 @@ data class TalosNodeInfo(
 }
 
 /**
- * Read calls to the Talos API (apid) of one talosconfig context. Requests go to the first
- * endpoint; a `node` header makes apid forward them to another machine of the cluster. Every
- * call goes through [grpc], which the demo cluster answers from canned messages.
+ * Read calls to the Talos API (apid) of one talosconfig context. Requests go to one endpoint,
+ * the first that can be connected to ([TalosEndpoints]); a `node` header makes apid forward
+ * them to another machine of the cluster. Every call goes through [grpc], which the demo cluster
+ * answers from canned messages.
  */
 class TalosClient(private val grpc: Grpc) {
 
-  /** The client of [context]: its first endpoint, over TLS with its keys. */
+  /** The client of [context]: its endpoints, over TLS with its keys. */
   constructor(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()) : this(grpc(context, base))
 
   suspend fun node(node: String?): TalosNodeInfo = coroutineScope {
@@ -481,9 +484,11 @@ class TalosClient(private val grpc: Grpc) {
       )
     }
 
-    /** The gRPC channel of [context]: its first endpoint, over TLS with its keys, on [base]'s pool and interceptors. */
+    /** The gRPC channel of [context]: its endpoints, over TLS with its keys, with [base]'s interceptors. */
     fun grpc(context: ResolvedTalosContext, base: OkHttpClient = OkHttpClient()): Grpc {
-      val (host, port) = splitEndpoint(context.endpoints.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_endpoint, context.name)))
+      val first = context.endpoints.firstOrNull() ?: throw TalosconfigException(txt(R.string.talosconfig_no_endpoint, context.name))
+      // One of the others that does not read is left out: the ones that do still serve.
+      val urls = (listOf(url(first)) + context.endpoints.drop(1).mapNotNull { runCatching { url(it) }.getOrNull() }).distinct()
       val (ssl, trust) = tls(context)
       val http =
         base
@@ -493,8 +498,12 @@ class TalosClient(private val grpc: Grpc) {
           .connectTimeout(10, TimeUnit.SECONDS)
           .readTimeout(15, TimeUnit.SECONDS)
           .build()
-      val authority = if (':' in host) "[$host]" else host
-      return Grpc("https://$authority:$port", http)
+      return Grpc(urls.first().toString().trimEnd('/'), if (urls.size == 1) http else TalosEndpoints(urls).on(http))
+    }
+
+    private fun url(endpoint: String): HttpUrl {
+      val (host, port) = splitEndpoint(endpoint)
+      return "https://${if (':' in host) "[$host]" else host}:$port".toHttpUrl()
     }
 
     fun splitEndpoint(endpoint: String): Pair<String, Int> {
