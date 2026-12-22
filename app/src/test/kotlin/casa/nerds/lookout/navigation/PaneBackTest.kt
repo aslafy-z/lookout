@@ -16,7 +16,7 @@ class PaneBackTest {
   @Test
   fun theScreenLeftStaysOutUntilThePanesShowTheNextOne() = runBlocking {
     pane.from = "job on top"
-    pane.gesture.ending = BackEnding(committed = true, progress = 0.4f, distance = 100f, fromRight = false)
+    pane.gesture.ending = BackEnding(committed = true, progress = 0.4f, distance = 100f)
     pane.settle.snapTo(1f)
     // The back stack changed, the panes are still composed for the screen left: it is drawn out of the pane, not back in it.
     assertTrue(pane.active("job on top"))
@@ -33,16 +33,16 @@ class PaneBackTest {
     gesture.track(event(x = 120f, progress = 0.3f))
     assertTrue(gesture.moved)
     gesture.completed()
-    assertEquals(BackEnding(committed = true, progress = 0.3f, distance = 120f, fromRight = false), gesture.ending)
+    assertEquals(BackEnding(committed = true, progress = 0.3f, distance = 120f), gesture.ending)
     assertFalse(gesture.moved)
     assertEquals(null, gesture.startX)
   }
 
   @Test
-  fun theDistanceRunsFromTheEdgeTheSwipeStartedOn() {
+  fun aSwipeFromTheRightEdgeMovesThePageLessThanTheFinger() {
     val gesture = BackGesture()
     gesture.track(event(x = 390f, progress = 0f, edge = NavigationEvent.EDGE_RIGHT))
-    assertEquals(90f, gesture.distance(event(x = 300f, progress = 0.2f, edge = NavigationEvent.EDGE_RIGHT)), 1e-4f)
+    assertEquals(27f, gesture.distance(event(x = 300f, progress = 0.2f, edge = NavigationEvent.EDGE_RIGHT)), 1e-4f)
     assertEquals("a finger past where it started moves nothing", 0f, gesture.distance(event(x = 395f, progress = 0f, edge = NavigationEvent.EDGE_RIGHT)), 0f)
   }
 

@@ -55,8 +55,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** How a back gesture ended: [committed] or cancelled, at [progress] of it, the finger [distance] px from where it started. */
-data class BackEnding(val committed: Boolean, val progress: Float, val distance: Float, val fromRight: Boolean)
+/** How a back gesture ended: [committed] or cancelled, at [progress] of it, the page Back leaves [distance] px from its place. */
+data class BackEnding(val committed: Boolean, val progress: Float, val distance: Float)
 
 /**
  * The system's back gesture as [state] tells it: the event while the finger moves, where it
@@ -70,7 +70,6 @@ class BackGesture {
   internal var startX: Float? = null
   private var lastProgress = 0f
   private var lastDistance = 0f
-  private var lastFromRight = false
 
   /** Whether the gesture now under way moved at all: a button press or a key has no progress. */
   internal var moved = false
@@ -87,10 +86,10 @@ class BackGesture {
   val event: NavigationEvent?
     get() = (state?.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent
 
-  /** How far from its edge the finger went since it touched, in px. */
+  /** How far the page Back leaves went for where the finger is ([BackFrames.distance]), in px. */
   fun distance(event: NavigationEvent): Float {
     val across = event.touchX - (startX ?: event.touchX)
-    return (if (event.fromRight) -across else across).coerceAtLeast(0f)
+    return BackFrames.distance(if (event.fromRight) -across else across, event.fromRight)
   }
 
   internal fun track(event: NavigationEvent?) {
@@ -105,19 +104,18 @@ class BackGesture {
     }
     lastProgress = event.progress
     lastDistance = distance(event)
-    lastFromRight = event.fromRight
     if (event.progress > 0f) moved = true
   }
 
   /** Back was let go past the point of no return: the pages settle on the one under. */
   fun completed() {
-    ending = BackEnding(true, lastProgress, lastDistance, lastFromRight)
+    ending = BackEnding(true, lastProgress, lastDistance)
     over()
   }
 
   /** The finger went back: the pages return to where they were. */
   fun cancelled() {
-    ending = BackEnding(false, lastProgress, lastDistance, lastFromRight)
+    ending = BackEnding(false, lastProgress, lastDistance)
     over()
   }
 
@@ -140,7 +138,7 @@ fun FollowBackGesture(gesture: BackGesture, state: NavigationEventState<*>) {
 
 /**
  * What NavDisplay plays while the gesture previews the page under: both pages stay as they are,
- * and [BackPreviewScenes] draws them under the finger. Let go, they settle over what is left of
+ * and [BackPreviewScenes] draws them as the finger moves. Let go, they settle over what is left of
  * [BackMotion.SEEK_MS].
  */
 fun previewPop(): ContentTransform = ContentTransform(EnterTransition.None, ExitTransition.None)
@@ -163,8 +161,8 @@ private class PreviewedScene(val scene: Scene<NavKey>, val gesture: BackGesture)
 }
 
 /**
- * A scene of NavDisplay while the back gesture seeks its transition: the one leaving stays under
- * the finger and uncovers the one under. Let go, the transition goes on to its end (or back to its
+ * A scene of NavDisplay while the back gesture seeks its transition: the one leaving follows
+ * the finger ([BackFrames]) and uncovers the one under. Let go, the transition goes on to its end (or back to its
  * start) and the pages follow it.
  */
 @Composable
@@ -189,23 +187,23 @@ private fun PreviewedPage(gesture: BackGesture, content: @Composable () -> Unit)
     look = { size ->
       if (!previewed) return@BackLayer null
       val event = gesture.event
-      if (event != null) return@BackLayer backLook(size, leaving, gesture.distance(event), event.fromRight)
+      if (event != null) return@BackLayer backLook(size, leaving, gesture.distance(event))
       val ending = gesture.ending ?: return@BackLayer null
       val settled =
         if (ending.committed) (1f - ending.progress).let { left -> if (left > 0f) (fraction - ending.progress) / left else 1f }
         else if (ending.progress > 0f) 1f - fraction / ending.progress
         else 1f
       val distance = BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settled.coerceIn(0f, 1f)))
-      backLook(size, leaving, distance, ending.fromRight)
+      backLook(size, leaving, distance)
     },
     content = content,
   )
 }
 
-/** The look of the page Back leaves ([leaving]) or of the one under it in a [size] px box, the finger or the settling [distance] px along. */
-internal fun Density.backLook(size: Size, leaving: Boolean, distance: Float, fromRight: Boolean): BackLook {
+/** The look of the page Back leaves ([leaving]) or of the one under it in a [size] px box, the first [distance] px from its place. */
+internal fun Density.backLook(size: Size, leaving: Boolean, distance: Float): BackLook {
   val box = BackBox(size.width, BackMotion.RISE.toPx(), BackMotion.PARALLAX)
-  return if (leaving) BackFrames.leaving(box, distance, fromRight) else BackFrames.under(box, distance, fromRight)
+  return if (leaving) BackFrames.leaving(box, distance) else BackFrames.under(box, distance)
 }
 
 /**
@@ -284,9 +282,9 @@ class PaneBack internal constructor(internal val gesture: BackGesture) {
 
   /** The page in the right pane, [leaving] or the one under it, in a [size] px pane. */
   fun look(density: Density, size: Size, leaving: Boolean): BackLook? {
-    if (!settling && !late) gesture.event?.let { return density.backLook(size, leaving, gesture.distance(it), it.fromRight) }
+    if (!settling && !late) gesture.event?.let { return density.backLook(size, leaving, gesture.distance(it)) }
     val ending = gesture.ending ?: return null
-    return density.backLook(size, leaving, BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settle.value)), ending.fromRight)
+    return density.backLook(size, leaving, BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settle.value)))
   }
 
   /** The dock in a [size] px box: its scales across and down, toward its bottom edge. */

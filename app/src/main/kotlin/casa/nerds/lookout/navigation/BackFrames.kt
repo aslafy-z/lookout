@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.ui.theme.BackMotion
 import kotlin.math.min
 
 /**
@@ -15,24 +16,28 @@ data class BackLook(val x: Float = 0f, val lift: Float = 0f, val scrim: Float = 
 data class BackBox(val width: Float, val rise: Float, val parallax: Float)
 
 /**
- * The back gesture between two pages: the page Back leaves is under the finger, as far as the
- * finger went, and uncovers the page Back goes to, which comes a shorter way from the side the
- * swipe started on. Everything follows from that one distance, in px, whether the finger or the
- * settling sets it; a swipe from the right edge is the mirror of one from the left.
+ * The back gesture between two pages: the page Back leaves goes to the right, whichever edge the
+ * swipe starts on, and uncovers the page Back goes to, which comes a shorter way from the left.
+ * Everything follows from how far the leaving page went, in px, whether the finger or the settling
+ * sets it.
  */
 object BackFrames {
+  /**
+   * How far the leaving page goes for a finger [travel] px from where it touched, toward the middle
+   * of the screen: as far as the finger from the left edge, [BackMotion.FROM_RIGHT] of it from the
+   * right one, where the page and the finger go opposite ways.
+   */
+  fun distance(travel: Float, fromRight: Boolean): Float = travel.coerceAtLeast(0f) * if (fromRight) BackMotion.FROM_RIGHT else 1f
+
   /** The page Back leaves, [distance] px from its place. */
-  fun leaving(box: BackBox, distance: Float, fromRight: Boolean): BackLook {
+  fun leaving(box: BackBox, distance: Float): BackLook {
     val gone = distance.coerceIn(0f, box.width)
     val lift = if (box.rise > 0f) min(1f, min(gone, box.width - gone) / box.rise) else 0f
-    return BackLook(if (fromRight) -gone else gone, lift, 1f - share(box, gone))
+    return BackLook(gone, lift, 1f - share(box, gone))
   }
 
   /** The page Back goes to, under the leaving one, at the same moment. */
-  fun under(box: BackBox, distance: Float, fromRight: Boolean): BackLook {
-    val side = box.width * box.parallax * (1f - share(box, distance))
-    return BackLook(if (fromRight) side else -side)
-  }
+  fun under(box: BackBox, distance: Float): BackLook = BackLook(-box.width * box.parallax * (1f - share(box, distance)))
 
   /** How far the leaving page is [t] (eased) of the way after the finger let it go as [ending] says: on to [width], or back to its place. */
   fun settled(ending: BackEnding, width: Float, t: Float): Float {

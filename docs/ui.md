@@ -784,16 +784,18 @@ The system's back gesture shows what Back is about to do
 
 - **A page** stays under the finger: full size, it moves exactly as far as
   the finger does and uncovers the page Back goes to, which comes from a
-  fifth of the width to the side under a light scrim (10 % in light, 40 %
+  fifth of the width to the left under a light scrim (10 % in light, 40 %
   in dark) that clears on the way. The moving page has the screen's own
   corners (28 dp where the screen reports none) and a thin shadow, the one
   shadow of the app: without it two pages of the same background run into
-  each other. A swipe from the right edge is the mirror of one from the
-  left. Let go, the page goes on from the finger's speed; the finger going
-  back puts both where they were. Logs, a shell and Search opened over a
+  each other. The page always leaves to the right, the way a button's Back
+  takes it: a swipe from the right edge moves it by 30 % of the finger's
+  travel, the other way, since a page going left reads as going forward.
+  Let go, the page goes on out to the right; the finger going back puts
+  both where they were. Logs, a shell and Search opened over a
   tab are pages like any other.
 - **Two panes**: Back that leaves the list where it is plays in the right
-  pane alone: its page stays under the finger the same way within the pane,
+  pane alone: its page follows the finger the same way within the pane,
   over what Back shows there (the page under, or the list's page at rest),
   and the back stack changes once the pane settled (280 ms). Back that
   changes the list turns the whole window, as on a phone.
