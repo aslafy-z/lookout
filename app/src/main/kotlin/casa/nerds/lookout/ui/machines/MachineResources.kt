@@ -15,11 +15,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.NodeUsage
@@ -47,11 +49,11 @@ import casa.nerds.lookout.ui.theme.Mono
  * store when it read this machine ([usage]), so it agrees with its charts, else as Talos counts
  * it ([stats], with the [cpu] between two readings), else from metrics-server. [room] is what its
  * Node has, null for a machine without one, which tells its size itself. The load, the swap and
- * the cache are Talos's; the load shows folded too once tasks wait. [toldAbove] says the page
+ * the cache are Talos's, [devices] those its drivers offer; the load shows folded too once tasks wait. [toldAbove] says the page
  * already tells why the usage cannot be read.
  */
 @Composable
-internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, toldAbove: Boolean, retry: (() -> Unit)?) {
+internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit, toldAbove: Boolean, retry: (() -> Unit)?) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val asks = if (room != null && cluster != null) remember(cluster.key, name) { app.data(cluster).nodeAsks(name) }.collectOnPage().value.value else null
@@ -70,7 +72,7 @@ internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<Machi
   val cache = s?.memoryCache?.takeIf { it > 0 && stored == null }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (stats != null && (stats.error != null || s == null)) StateLine(stats, stringResource(R.string.machine_reading_live), fixes = talosFixes(retry))
-    if (lines.isEmpty()) return@Column
+    if (lines.isEmpty() && devices.isEmpty()) return@Column
     ResourceCard(
       about = if (use != null) stringResource(R.string.time_now) else "",
       lines = told,
@@ -78,6 +80,8 @@ internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<Machi
         val words = NodeResources.words(line, size, asks)
         if (line.resource == ContainerResources.MEMORY && cache != null) listOfNotNull(words, txt(R.string.res_cache, ContainerResources.showUse(line.resource, cache.toDouble()))).joined(" \u00b7 ") else words
       },
+      devices = devices,
+      navigate = navigate,
       flagged = s?.takeIf { it.loadLevel != LoadLevel.OK }?.let { { LoadFlag(it) } },
     ) {
       swap.forEach { line ->

@@ -138,8 +138,10 @@ sets to the same: every Node's capacity is what it allocates, and every
 machine's CPUs, memory and disk are its Node's. The homelab runs no
 Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
-of, one of them not ready) and `capture.py` adds it at every run;
-`python3 dev/demo/capture.py --rewrite` alone puts a change of it in the data
+of, one of them not ready) and `dev/demo/devices.py` the GPUs of its
+machines, one of them held by Jellyfin through a claim; `capture.py` adds
+both at every run;
+`python3 dev/demo/capture.py --rewrite` alone puts a change of them in the data
 held, with no cluster. Run the capture again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
 

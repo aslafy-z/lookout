@@ -2939,6 +2939,30 @@
     <string name="res_asked_by">asked for by %1$s</string>
     <string name="res_asked_by_more">asked for by %1$s and %2$d more</string>
     <string name="res_cache">%1$s of cache</string>
+    <string name="dra_not_made">claim not made yet</string>
+    <string name="dra_not_read">not read</string>
+    <string name="dra_missing">claim %1$s not found</string>
+    <string name="dra_waiting">waits for a device</string>
+    <string name="dra_none">no device</string>
+    <string name="dra_class">class %1$s</string>
+    <string name="dra_shared">shared with %1$s</string>
+    <string name="dra_shared_more">shared with %1$s and %2$d more</string>
+    <string name="dra_held_by">held by %1$s</string>
+    <string name="dra_free">free</string>
+    <string name="dra_tainted">tainted: %1$s</string>
+    <string name="label_dra_pool">Pool</string>
+    <plurals name="dra_devices">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
+    <plurals name="dra_claims_waiting">
+        <item quantity="one">%d pod waits for a device</item>
+        <item quantity="other">%d pods wait for a device</item>
+    </plurals>
+    <plurals name="dra_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
     <string name="res_title">Resources</string>
     <string name="res_title_memory">Memory</string>
     <string name="res_title_ephemeral">Ephemeral storage</string>

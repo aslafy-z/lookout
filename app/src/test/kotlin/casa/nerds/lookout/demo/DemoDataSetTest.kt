@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.Dra
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.KindPage
@@ -196,6 +197,19 @@ class DemoDataSetTest {
       val route = kube.raw("/apis/gateway.networking.k8s.io/v1/namespaces/$namespace/httproutes/${held.name}")
       assertEquals(parts.first { it.ref.kind == Crossplane.OBJECT }.ref.name, Crossplane.objectOf(route))
     }
+  }
+
+  @Test
+  fun aPodHoldsAGpuOfItsMachineThroughAClaim() {
+    fun list(plural: String) = data.list("${Dra.GROUP}/v1/$plural").orEmpty()
+    val pod = data.list("v1/pods").orEmpty().single { it["metadata"]!!.jsonObject["name"]!!.jsonPrimitive.content.startsWith("jellyfin-") }
+    val node = pod["spec"]!!.jsonObject["nodeName"]!!.jsonPrimitive.content
+    fun of(machine: String) = list("resourceslices").filter { it["spec"]!!.jsonObject["nodeName"]!!.jsonPrimitive.content == machine }
+    val held = Dra.pod(pod, list("resourceclaims"), of(node)).single()
+    assertEquals(listOf("gpu-0"), held.devices.map { it.title })
+    val offered = Dra.node(of(node), list("resourceclaims")).single()
+    assertEquals(1 to 2, offered.held to offered.of)
+    assertTrue(Dra.node(of("worker-3"), list("resourceclaims")).single().look)
   }
 
   @Test
