@@ -948,7 +948,7 @@
     <string name="logs_pick_containers">Containers</string>
     <string name="logs_history_window">Last %1$s</string>
     <string name="logs_previous_of">Previous run · %1$s</string>
-    <string name="logs_custom">Custom…</string>
+    <string name="logs_live">Live</string>
     <string name="logs_choice_selected">Selected</string>
     <plurals name="logs_errors_described">
         <item quantity="one">Errors only, %1$d error</item>

@@ -2,7 +2,7 @@
 """Draws the demo loop of docs/assets (loop-<theme>.gif), in both themes, from the demo cluster held in the app.
 
 Three beats: Now with the pod that crashes, the log of its previous run with its last error
-magnified, then the history of the last 24 hours, a chip of the row over the log, with its
+magnified, then the history of the last 24 hours, a word of the row over the log, with its
 errors only, the same one at every run. Each beat is a screenshot of the emulator named by ANDROID_SERIAL; what moves between two
 (the mark of a tap, the magnified line, the caption under the screen) is drawn here. The clock
 is held as in shots.py, so the loop is the same at every run.
@@ -22,7 +22,7 @@ OUT = ROOT / "build/loop"
 CAPTIONS = ("Now: a pod keeps crashing", "Logs: the run that just failed", "History: every run, 24 h back")
 # How long each beat holds, in milliseconds: time to read it, the last one longest.
 NOW_MS, LOG_MS, LENS_MS, HISTORY_MS, ERRORS_MS = 1500, 800, 2200, 1100, 3200
-# The controls of the log, by what a screen reader names them: the chip of the last day, the errors chip.
+# The controls of the log, by what a screen reader names them: the last day in the row over it, the errors chip.
 DAY, ERRORS = "Last 24 h", "Errors only"
 
 

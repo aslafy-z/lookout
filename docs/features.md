@@ -974,10 +974,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   says that nothing is older or that the limit is reached; a scroll near the
   oldest line of a paused log or a previous run reads 1,000 more. A previous
   run or a history has a square to its newest line. Over the
-  lines, one row of chips picks what is read in place of the live log:
-  "Previous" when a container ran before, then the store's last 1 h,
-  6 h, 24 h and 7 d, or a window picked; a second tap goes back to live,
-  and there is no row where there is nothing to choose. In a pane of a large screen the pods and containers end the title
+  lines, one row says what is read, a tap each: Live, "Previous" when a
+  container ran before, then the store's last 1 h, 6 h, 24 h and 7 d, or a
+  window picked with the calendar; there is no row where there is nothing to choose. In a pane of a large screen the pods and containers end the title
   row; in the dock they share its header row, or two rows under it when
   the dock is narrow. Long lines wrap; with Wrap long lines off, for every log, each
   line keeps one row, the messages scroll sideways together beside a
@@ -1061,7 +1060,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   - **History**: with a log store (VictoriaLogs or Loki), a tap on
     a window reads what the store kept instead of what the
     kubelet still has: the last 1 h, 6 h, 24 h or 7 d,
-    or a day and two clock times picked with Custom…,
+    or a day and two clock times picked with the calendar,
     the newest 500 lines first and older ones 500 at a time as the reader
     scrolls up, to 5000 lines. Same filter, same errors chip, same structured
     reading; fields a collector already read apart (vlagent does for JSON)

@@ -1663,17 +1663,21 @@ a row of tools, placed by the window (`LogPlace`, `ui/logs/LogBar.kt`):
   narrower, it holds the name and the dock's controls, and the selector
   and the tools are two rows under it. The dock is at the foot already.
 
-**What is read is a row over the lines** (`RunRow`, `ui/logs/LogRunRow.kt`),
-filter chips one tap each, scrolling sideways as the filters of Alerts do.
-At rest none is on: the log is live, which needs no button. "Previous"
-is always the first, so it is in view at any width, as soon as one container
-of the log ran before; it reads that one when the container on screen did
-not. Then the last 1 h, 6 h, 24 h and 7 d of the log store, and "Custom…"
-for a day and its clock times, which the chip then says. The chip that is on
-has a cross: a second tap goes back to live. A history stays as it was read
-and is not followed: a reader looks for something in it. The row shows only
-where there is a choice; a pod that is gone has its windows, with no live log
-to go back to. In the dock it is under the header.
+**What is read is a row over the lines** (`RunRow`, `ui/logs/LogRunRow.kt`):
+words with no box, one tap each, and one of them always on, in a pill
+(`secondaryContainer`, as the tab bar's). It is one choice of several, not
+filters that add up, so it has no outlines and no cross: Live is the way
+back. "Previous" comes second, in view at any width, as soon as one
+container of the log ran before; it reads that one when the container on
+screen did not. Then the last 1 h, 6 h, 24 h and 7 d of the log store, and a
+calendar for a day and its clock times, which then join the words. A word
+keeps its width once on, so nothing moves; the pill is 32 dp high and the
+tap target 48 dp. Live and the calendar stay in place at the two ends; the
+words between them scroll where they do not fit (a small phone, a large
+font), to the one that is on. A history stays as it was read and is not
+followed: a reader looks for something in it. The row shows only where there
+is a choice; a pod that is gone has its windows alone. In the dock it is
+under the header.
 
 The bar reads as one designed set, laid out as the page's action bar
 (`ActionBar`): a hairline over it, the 16 dp gutter, 8 dp around and
@@ -1689,7 +1693,7 @@ corners of a control:
 | Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
 | Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 errors" with its state. It counts failures: an error line and the lines its source writes with it (a traceback, `ErrorBlocks`) are one, and "errors only" shows them whole |
 | Pause, Follow | `BarButton` for Pause; once paused, `FollowButton`: the square's arrow, then the count of the lines that wait in figures of one width ("↓ 42", "↓ 999+" past it, as the errors chip), as wide as its count, 48 dp high at any font scale | Acts on the log. Read out as "Follow, 42 new lines" with the whole count ("2,000+" once as many wait as a log keeps). The count shows here only, by the thumb and in sight wherever the lines are scrolled; the last row says "Paused" |
-| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; a second tap on the chip that is on, in the row over the lines, is the way back to live. Always there, so the bar does not move as the lines scroll |
+| Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; Live, in the row over the lines, is the way back. Always there, so the bar does not move as the lines scroll |
 | Log options | `LogMenu` (`ui/logs/LogShare.kt`): Copy the lines shown, Share…, Save to…, then the switches (Colors from the log, Wrap long lines, Structured), then Oldest line | The one place for what is done with the lines and for every switch of how they show: a later option is one more switch here, not a chip. Last in the row, where the action bar has its menu. Oldest line ends it, by its anchor when the bar is at the foot (a phone, a pane) |
 
 - **A chip names what it picks or narrows in words** (`BarChip`: pods,
