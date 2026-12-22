@@ -1090,7 +1090,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   up to 250,000 characters, which is what the clipboard takes,
   Share…, Save to…, Colors from the log, Wrap long lines, Structured, Oldest
   line) and Pause, which turns to Follow with the count of the lines that
-  wait ("↓ 42"). Oldest line goes to the top from anywhere, pausing a
+  wait ("↓ 42"). The filter finds the text as typed, in any case, and what
+  it says as a regular expression when it is one, in RE2's syntax, whose
+  time grows with the line and no more (`text/Expressions.kt`). Oldest line goes to the top from anywhere, pausing a
   followed log, and reads the log back to the start of what the node, the
   machine, the kernel's buffer or the store gives, 5,000 lines at most, then
   says that nothing is older or that the limit is reached; a scroll near the
@@ -3061,8 +3063,8 @@ be read, the banner names it only.
 
 Alertmanager has no dry run, and the silence sheet says so. In its place it
 shows how many of the alerts firing now the matchers cover, counted on the
-device from the alert list (regular expressions as Java reads them, which
-differs from Alertmanager's RE2 only in rare syntax). The silence starts when
+device from the alert list (regular expressions as Alertmanager reads them,
+in RE2's syntax). The silence starts when
 the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container or

@@ -187,6 +187,9 @@ dependencies {
   // Writes ask for the screen lock or a fingerprint first
   implementation(libs.androidx.biometric)
 
+  // Expressions typed by a person or held by the cluster
+  implementation(libs.re2j)
+
   // Cluster access
   implementation(libs.okhttp)
   implementation(libs.snakeyaml.engine)
