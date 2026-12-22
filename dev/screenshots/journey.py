@@ -230,7 +230,7 @@ def record(theme, road, pin):
     # The story from its start: the app is stopped, so nothing of the run before stays on screen.
     adb("shell", "am", "force-stop", PACKAGE)
     start(NOW, "--es", "demo_story", road)
-    wait(DEMO, "need you", "CrashLoopBackOff", "Logs")
+    wait(DEMO, "need you", "Keeps crashing", "Logs")
     # Now saves what the widget draws.
     time.sleep(3)
     shots["home"], shots["on_widget"] = widget()
@@ -238,7 +238,7 @@ def record(theme, road, pin):
         adb("shell", "input", "tap", *map(str, shots["on_widget"]))
     else:
         adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
-    wait(DEMO, "need you", "CrashLoopBackOff", "Logs")
+    wait(DEMO, "need you", "Keeps crashing", "Logs")
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
@@ -247,14 +247,14 @@ def record(theme, road, pin):
     # The last line of the run: the error Now quoted.
     shots["error"] = [bounds for text, bounds in screen if text.startswith("CUDA error")][-1]
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    # The log of a Now item opens over its workload's page, where Back lands; else Back is on Now, and Open leads there.
+    # The log of a Now item opens over its workload's page, where Back lands; else Back is on Now, and a tap on the item leads there.
     banner = ("Owned by Argo CD app", "Open Argo CD app")
-    screen = wait(until=lambda s: any(text.startswith(banner) or text == "Open" for text, _ in s))
+    screen = wait(until=lambda s: any(text.startswith((*banner, "Keeps crashing")) for text, _ in s))
     if any(text.startswith(banner) for text, _ in screen):
         shots["on_open"] = None
         wait("Rollout failed")
     else:
-        shots["on_open"], _ = tap("Open", "Rollout failed", "Owned by Argo CD app")
+        shots["on_open"], _ = tap("Keeps crashing", "Rollout failed", "Owned by Argo CD app")
     shots["workload"] = still()
     # The banner of the owner opens it.
     banner = next(bounds for start in ("Open Argo CD app", "Owned by Argo CD app") for text, bounds in texts() if text.startswith(start))

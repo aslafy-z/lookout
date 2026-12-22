@@ -1,0 +1,48 @@
+package casa.nerds.lookout.kube
+
+import java.time.Duration
+import java.time.Instant
+import kotlin.time.toJavaDuration
+
+/** How the last run of a container ended: its code, the [reason] when it says more than the code (OOMKilled), and how long the run [lasted] when the kubelet dates both of its ends. */
+data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration?)
+
+/**
+ * What a failing pod says of its failure past its reason, told by the container its Logs opens
+ * on: how its last run ended ([run]), when the kubelet starts it again ([retryAt]), what was
+ * [said] of it (by the kubelet of a container that cannot start, by the container itself as it
+ * ended), and whether it has a log to read ([hasLog]).
+ */
+data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean) {
+  companion object {
+    /** The reasons that say no more than an exit code does. */
+    private val PLAIN = setOf("Error", "Completed")
+
+    /** "back-off 5m0s restarting failed container=app pod=...": how long the kubelet waits from the end of a run to the next one. */
+    private val BACK_OFF = Regex("""^back-off (\S+) restarting""")
+
+    fun of(pod: KubePod): PodFailure {
+      val name = PodLogs.target(pod, preferPrevious = true).container
+      val status = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name }
+      // A line of the pod table names no container: only a container that never started is known to have no log.
+      if (name == null || status == null) return PodFailure(null, null, null, hasLog = pod.restarts > 0 || pod.problem?.let(Reason::ofFailure) == Reason.CRASH)
+      val waiting = status.state.waiting
+      val ended = status.state.terminated ?: status.lastState.terminated
+      val finished = instant(ended?.finishedAt)
+      val backOff = waiting?.message?.let { BACK_OFF.find(it) }?.let { kotlin.time.Duration.parseOrNull(it.groupValues[1]) }?.toJavaDuration()
+      val cannotStart = waiting?.reason?.let(Reason::ofFailure).let { it == Reason.IMAGE || it == Reason.CONFIG }
+      return PodFailure(
+        run = ended?.let { EndedRun(it.exitCode, it.reason?.takeIf { r -> r !in PLAIN }, lasted(instant(it.startedAt), finished)) },
+        retryAt = if (finished != null && backOff != null) finished.plus(backOff) else null,
+        said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null },
+        hasLog = PodLogs.hasLog(status),
+      )
+    }
+
+    /** A run the kubelet lost track of is dated 1970, or not at all. */
+    private fun lasted(started: Instant?, finished: Instant?): Duration? =
+      if (started == null || finished == null || started <= Instant.EPOCH || finished < started) null else Duration.between(started, finished)
+
+    private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  }
+}

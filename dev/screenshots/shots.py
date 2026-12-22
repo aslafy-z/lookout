@@ -187,7 +187,7 @@ def walk(theme):
     tap("Explore", "lookout-demo", "Next")
     tap("Next", "Open Lookout")
     at_capture()
-    tap("Open Lookout", "need you", "CrashLoopBackOff")
+    tap("Open Lookout", "need you", "Keeps crashing")
     shot("now", theme, readme="now")
     at_capture()
     tap("Logs", "· previous run")

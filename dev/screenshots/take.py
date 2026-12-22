@@ -36,7 +36,7 @@ def record(theme):
     adb("shell", "cmd", "uimode", "night", "yes" if theme == "dark" else "no")
     at_capture()
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "lookout://now", PACKAGE)
-    screen = wait(DEMO, "need you", "CrashLoopBackOff", "Logs")
+    screen = wait(DEMO, "need you", "Keeps crashing", "Logs")
     now = shot()
     if not follows(now, theme):
         raise SystemExit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")

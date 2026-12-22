@@ -106,7 +106,8 @@ The grammar, in the order a screen is checked against it:
    under a headline (gray under the ring of a page under way), a read or a
    write that failed, and the words that say a red row is down ("NotReady
    5 d", "failed" on a Helm release, or "Talos API not answering" on a
-   machine still ready), once a row, in the failing color. Nothing amber
+   machine still ready, "Keeps crashing · next try within 4 min" on the first
+   failing workload of Now), once a row, in the failing color. Nothing amber
    is written in amber on a row. A failure the cluster tells at length in
    its own words (why a Helm revision failed, the conditions of a rollout
    past its deadline, an error of an Argo CD app) is no red paragraph: it
@@ -129,8 +130,8 @@ The grammar, in the order a screen is checked against it:
    (see "Notices"). A cause is told once a page: when the cluster cannot
    be read for the way or the credentials, only that place says it, and
    the other sections keep what they had or say "Not read" in gray.
-7. **A fill is the loudest thing on a screen.** A status fill is for what
-   Now puts first, for a banner and for a notice; never for a chip or a
+7. **A fill is the loudest thing on a screen.** A status fill is for a
+   banner and for a notice; never for an item of a list, a chip or a
    pill. A notice that stands apart (a card, a strip) is filled with the
    container of its tone (`NoticeColors`): `errorContainer` for what is
    blocked, the warn container for a caution (calmer in dark, where the
@@ -390,7 +391,7 @@ of the navigation bar stay as Material draws them.
 
 `UiGuardTest` reads the sources for what of Identity a scan can check: a
 color, a text size, a weight, a family, a gap, a radius or an icon size
-written in a screen, a chevron left at Material's size, `errorContainer` outside Now's first card and the banners, a
+written in a screen, a chevron left at Material's size, `errorContainer` outside the banners and the diff of a change, a
 gradient, a shadow, a letter-spaced style, Material's own buttons and a
 `Switch` outside a `SwitchRow` or a menu item. Each rule it checks quotes
 this page, and a break kept on purpose is listed there with its reason.
@@ -692,7 +693,7 @@ ends on a tile alone where one more a row fits at their narrowest: seven
 tiles in a list of 400 dp are two rows of four. Now's tiles stand from the
 first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
-failing workload's card its owner line ("In Argo CD app media"), which the
+failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
 node keeps the scheduler's message of the same pod until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
@@ -780,8 +781,8 @@ below, with square corners (`rowLine` in `ui/components/Rows.kt`). Its
 content and its hairlines keep their insets: text on the gutter, hairlines
 from the text to as far from the other edge. On Now a flat row that
 follows another takes the gap of the list, so two lines meet at their
-hairline and the text sits midway between two. A card (the failing card,
-a tile) keeps its own corners.
+hairline and the text sits midway between two. A card (a tile) keeps its
+own corners.
 
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
@@ -916,10 +917,12 @@ square is the target, and a screen reader hears the name and the state.
 
 A container is for what must stand apart from its page:
 
-- On Now, the stat tiles and the failing card: a failing workload, or the
-  group of them. Every other item, every other group and the items of an
-  open group are flat rows; a failing workload inside its group keeps Logs
-  on its row.
+- On Now, the stat tiles. Every item, every group and the items of an open
+  group are flat rows. The first failing workload the list shows on its own
+  is an open row (`OpenFailingRow`, `ui/now/NowScreen.kt`): on the columns
+  of the rows under it, what is wrong and when it is tried again, the error,
+  how the last run ended, its owner and Logs. The other failing workloads,
+  and those of a group, are told on a line and keep Logs on their row.
 - Elsewhere, a block that is one thing with its own content (an alert's
   labels, a request about to be sent, a machine, the state of the Talos
   pairing at the top of the Talos page).
@@ -1999,9 +2002,10 @@ What stays out of the bar:
   reach without scrolling.
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
-  the unfolded row of a running container, Logs and Open on
-  a failing workload, with the line of its Argo CD app ("In Argo CD app
-  shop", a chevron at its end) under its name, and Snooze on every item of Now, Machine on a member
+  the unfolded row of a running container, Logs on
+  a failing workload that has a log, which a tap on its log line opens too,
+  with the line of its Argo CD app ("Argo CD app shop", a chevron at its
+  end), and Snooze on every item of Now, Machine on a member
   of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
   to what they add, `AddConfigButtons` side by side under a section title,
   both in `ui/settings/AddConfig.kt`), Silence

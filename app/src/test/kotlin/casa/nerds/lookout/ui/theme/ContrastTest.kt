@@ -69,6 +69,8 @@ class ContrastTest {
     // A snackbar: its words and its action on the inverse surface.
     check(theme, "inverseOnSurface on inverseSurface", s.inverseOnSurface, s.inverseSurface, TEXT)
     check(theme, "inversePrimary on inverseSurface", s.inversePrimary, s.inverseSurface, TEXT)
+    // What a failing workload's row writes, while its page shows beside the list.
+    for ((text, fg) in mapOf("onSurfaceVariant" to s.onSurfaceVariant, "primary" to s.primary)) check(theme, "$text on a marked row", fg, s.primaryContainer, TEXT)
     // The colors of YAML, on the fill that marks what a search found in it.
     for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) {
       check(theme, "$text on a found mark", fg, s.primaryContainer, TEXT)
