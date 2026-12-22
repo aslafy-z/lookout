@@ -65,6 +65,7 @@ import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.Button
+import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.ClusterColorChoice
 import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.FilledTonalButton
@@ -260,6 +261,10 @@ private fun FoundRow(cluster: FoundCluster, onEdit: () -> Unit) {
           auth is Auth.Cloud -> Text(stringResource(R.string.context_cloud_sign_in, auth.plugin.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
           auth is Auth.Oidc -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
           else -> cluster.line.where?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+        }
+        if (cluster.ticked) {
+          cluster.line.way?.cautions?.forEach { Caution(it) }
+          cluster.line.way?.told?.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
         }
       }
     }
