@@ -786,7 +786,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   first, with what it means in plain words, for how long, its type and
   reason as `kubectl` takes them and its message; the others fold into one
   line; a type Lookout does not know shows as the cluster writes it; the
-  card comes first on the page when a condition is news no line above
+  card comes right under the state when a condition is news no line above
   tells), labels and annotations; tabs for metrics, events and YAML, swiped between.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
@@ -820,10 +820,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
   its pod spec reads: volumes, projected volumes, env, envFrom, image pull
   secrets), never one the Overview lists: the pods of
-  a workload are under "Pods", once. The critical alerts
-  about it are under its headline, each opening its page; a node
-  exporter's alert is on the page of the machine it measured. An
-  "alerts N" chip opens Alerts while others name it.
+  a workload are under "Pods", once. They stay above the tabs, so the
+  YAML and the events lead to the owner too. What the object's state is
+  opens the Overview: the headline, what is wrong, then the critical alerts
+  about it, each opening its page (a node exporter's alert is on the page of
+  the machine it measured), and an "alerts N" chip that opens Alerts while
+  others name it. The other tabs keep that room for themselves; a glyph
+  beside the name says on each of them that the object is broken, asks for a
+  look or is under way.
   A CustomResourceDefinition's page has an Instances tab after the
   Overview: the objects of the kind it defines, in every namespace or
   cluster-scoped. Its count ("Instances 12") comes from a list of one

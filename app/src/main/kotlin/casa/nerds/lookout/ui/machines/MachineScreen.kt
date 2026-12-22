@@ -14,8 +14,6 @@ import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,7 +70,6 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -95,22 +92,21 @@ import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.headerPadding
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.kube.NodeOrigin
-import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
-import casa.nerds.lookout.ui.integrations.shownCritical
 import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.objects.DrainSheet
 import casa.nerds.lookout.ui.objects.EditFlow
 import casa.nerds.lookout.ui.objects.Events
 import casa.nerds.lookout.ui.objects.Link
-import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.objects.AlertsAbout
+import casa.nerds.lookout.ui.objects.LinksRow
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
-import casa.nerds.lookout.ui.objects.PageHeadline
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
@@ -208,7 +204,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true) {
+    val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
+    ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(detail?.health, critical = alerts.any { it.critical })) {
       CopyMenu(
         key.name,
         listOfNotNull(
@@ -256,56 +253,53 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
         // The action bar keeps its height first; in a short window the header leaves the tab row and a row of content.
         Column(Modifier.weight(1f)) {
-          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // What the kubelet says at length of a node not ready is a notice under the headline, in place of the line.
-            val said = detail?.let { PageProblem.notice(it.problem, it.health) }
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val headline =
-                  when {
-                    detail != null -> detail.headline
-                    s is ObjectUiState.Loading -> null
-                    s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
-                    else -> txt(R.string.machine_no_node)
-                  }
-                headline?.let { PageHeadline(it.text(), detail?.health.takeIf { said == null }) }
-                // What keeps a machine under way is no failure: its words stay gray under the ring.
-                val problemColor = if (detail?.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                detail?.problem?.takeIf { said == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = problemColor) }
-                // The Talos version is told here and nowhere else on the page: by the machine itself
-                // when it answers, else as its Node names its image.
-                if (talos || kubeNode?.runsTalos == true) {
-                  val version = info.value?.version ?: kubeNode?.status?.nodeInfo?.osImage?.substringAfter('(', "")?.substringBefore(')')?.ifEmpty { null }
-                  // The Node tells the architecture and the roles of a machine that has one.
-                  val role = info.value?.runsEtcd?.takeIf { detail == null }?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
-                  Text(
-                    listOfNotNull(version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), info.value?.arch.takeIf { detail == null }, info.value?.platform, role).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                } else if (kubeNode != null) {
-                  // Any other node: how it was installed, the version it runs, its system and its cloud, told here and
-                  // left out of its details.
-                  val kubeadm = data?.let { remember(it) { it.kubeadm() } }?.state?.collectAsStateWithLifecycle()?.value?.value
-                  Text(NodeOrigin.of(kubeNode, kubeadm).line.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-              }
-            }
-            said?.let { NoticeView(it) }
-            // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
-            (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
-            val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
-            CriticalAlerts(alerts, navigate)
-            val more = alerts.size - shownCritical(alerts)
+          Column(with(collapsing) { Modifier.header() }.headerPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // The objects around the node: what made it (a Karpenter NodeClaim and its NodePool).
             // A control plane's etcd member, read through this machine: it opens with no Node too.
             val etcd = Link(txt(R.string.link_member_of), "etcd", EtcdKey(address)).takeIf { talos && info.value?.runsEtcd == true }
-            val links = listOfNotNull(etcd) + detail?.links.orEmpty()
-            if (more > 0 || links.isNotEmpty()) {
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (more > 0) item { LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) } }
-                items(links) { link -> LinkChip(link) { navigate(link.target) } }
+            LinksRow(listOfNotNull(etcd) + detail?.links.orEmpty(), navigate)
+          }
+          // What the Overview starts with: the state of the machine, what is wrong with it and the alerts about it.
+          val told: @Composable () -> Unit = {
+            Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              // What the kubelet says at length of a node not ready is a notice under the headline, in place of the line.
+              val said = detail?.let { PageProblem.notice(it.problem, it.health) }
+              Selectable {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  val headline =
+                    when {
+                      detail != null -> detail.headline
+                      s is ObjectUiState.Loading -> null
+                      s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
+                      else -> txt(R.string.machine_no_node)
+                    }
+                  headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                  // What keeps a machine under way is no failure: its words stay gray.
+                  val problemColor = if (detail?.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                  detail?.problem?.takeIf { said == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = problemColor) }
+                  // The Talos version is told here and nowhere else on the page: by the machine itself
+                  // when it answers, else as its Node names its image.
+                  if (talos || kubeNode?.runsTalos == true) {
+                    val version = info.value?.version ?: kubeNode?.status?.nodeInfo?.osImage?.substringAfter('(', "")?.substringBefore(')')?.ifEmpty { null }
+                    // The Node tells the architecture and the roles of a machine that has one.
+                    val role = info.value?.runsEtcd?.takeIf { detail == null }?.let { stringResource(if (it) R.string.machine_control_plane else R.string.machine_worker) }
+                    Text(
+                      listOfNotNull(version?.let { stringResource(R.string.machine_talos, it) } ?: stringResource(R.string.machine_talos_unknown), info.value?.arch.takeIf { detail == null }, info.value?.platform, role).joinToString(" · "),
+                      style = MaterialTheme.typography.bodyMedium,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  } else if (kubeNode != null) {
+                    // Any other node: how it was installed, the version it runs, its system and its cloud, told here and
+                    // left out of its details.
+                    val kubeadm = data?.let { remember(it) { it.kubeadm() } }?.state?.collectAsStateWithLifecycle()?.value?.value
+                    Text(NodeOrigin.of(kubeNode, kubeadm).line.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                }
               }
+              said?.let { NoticeView(it) }
+              // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
+              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
+              AlertsAbout(alerts, navigate)
             }
           }
           // Charts over time need a metrics store; what the machine uses now is on the Overview.
@@ -335,7 +329,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
-              MachineTab.OVERVIEW -> MachineOverview(key.name, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem, retryStats)
+              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, (s as? ObjectUiState.Ready)?.problem, retryStats)
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
