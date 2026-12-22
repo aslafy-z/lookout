@@ -65,7 +65,6 @@ class PodContainersTest {
     val app = KindPages.podContainers(raw, pod).last()
     assertEquals("ghcr.io/acme/app:1.2", app.spec.image)
     assertEquals(listOf("Ports"), app.spec.more.map { it.first.en() })
-    assertEquals("CPU 100m, no limit · memory 128Mi–256Mi", app.spec.resources?.en())
   }
 
   @Test

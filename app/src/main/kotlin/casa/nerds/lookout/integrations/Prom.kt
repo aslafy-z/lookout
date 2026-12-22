@@ -257,6 +257,14 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     fun memory(namespace: String, podMatcher: String) =
       "sum(container_memory_working_set_bytes{namespace=\"$namespace\",$podMatcher,container!=\"\",container!=\"POD\"})"
 
+    /** [cpu] of each container, labelled with its `pod` and `container`. */
+    fun cpuByContainer(namespace: String, podMatcher: String) = cpu(namespace, podMatcher).replaceFirst("sum(", "$BY_CONTAINER (")
+
+    /** [memory] of each container, labelled with its `pod` and `container`. */
+    fun memoryByContainer(namespace: String, podMatcher: String) = memory(namespace, podMatcher).replaceFirst("sum(", "$BY_CONTAINER (")
+
+    const val BY_CONTAINER = "sum by (pod, container)"
+
     /** Bytes per second into the pods; cAdvisor counts a pod's network once, on its sandbox, per interface. */
     fun networkReceive(namespace: String, podMatcher: String) = "sum(rate(container_network_receive_bytes_total{namespace=\"$namespace\",$podMatcher}[5m]))"
 

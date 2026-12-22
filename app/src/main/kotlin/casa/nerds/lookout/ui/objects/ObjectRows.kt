@@ -181,7 +181,6 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
   ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
     NameLine(name) { FoldChevron(open) }
     c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    c.spec.resources?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     val restarts = s?.restartCount ?: 0
     val state = if (c.state == problem) pluralStringResource(R.plurals.container_restarts, restarts, restarts) else pluralStringResource(R.plurals.container_state, restarts, c.state.text(), restarts)
     Text(state, style = MaterialTheme.typography.bodySmall, color = lineColor(health))
@@ -278,7 +277,6 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
     }
     // What the cluster said is in mono; a word of Lookout's alone (a Job's "succeeded") is not.
     e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = if (it is Txt.Res || it is Txt.Plural) null else Mono, style = MaterialTheme.typography.bodySmall, color = lineColor(health)) } }
-    e.resources?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
     e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
     if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         e.image?.let { ImageFact(it, null) }

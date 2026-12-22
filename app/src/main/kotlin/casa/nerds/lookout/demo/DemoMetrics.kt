@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.kube.NodeUsageParse
 import java.time.Instant
 import kotlin.math.PI
@@ -141,6 +142,15 @@ class DemoMetrics(private val data: DemoData) {
         val key = "$namespace/${pods.sorted().joinToString(",")}"
         val (cores, memory) = pods.map { podUsage(namespace, it) }.fold(0.0 to 0.0) { a, b -> (a.first + b.first) to (a.second + b.second) }
         when {
+          // What each container uses, moving as the chart of the pods together does.
+          Prom.BY_CONTAINER in q -> {
+            val cpu = "container_cpu_usage_seconds_total" in q
+            pods.flatMap { pod ->
+              containers["$namespace/$pod"].orEmpty().map { (container, use) ->
+                of(mapOf("pod" to pod, "container" to container)) { t -> if (cpu) use.first * cpuShape(key, t, loud) else use.second * memoryShape(key, t, loud) }
+              }
+            }
+          }
           "container_cpu_usage_seconds_total" in q -> listOf(one { t -> cores * cpuShape(key, t, loud) })
           "container_memory_working_set_bytes" in q -> listOf(one { t -> memory * memoryShape(key, t, loud) })
           "container_network_receive_bytes_total" in q -> listOf(one { t -> NETWORK * pods.size * cpuShape("$key|rx", t, loud) })
@@ -186,12 +196,18 @@ class DemoMetrics(private val data: DemoData) {
 
   private fun nodeUsage() = nodes
 
-  private val pods: Map<String, Pair<Double, Double>> by lazy {
+  /** CPU in cores and memory in bytes of each container of each pod, as metrics-server read them at the capture. */
+  private val containers: Map<String, Map<String, Pair<Double, Double>>> by lazy {
     data.list("metrics.k8s.io/v1beta1/pods").orEmpty().associate { p ->
-      val containers = (p["containers"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("usage") as? JsonObject }
-      "${namespace(p)}/${name(p)}" to (containers.sumOf { it.text("cpu")?.let(NodeUsageParse::cores) ?: 0.0 } to containers.sumOf { it.text("memory")?.let(NodeUsageParse::bytes) ?: 0.0 })
+      "${namespace(p)}/${name(p)}" to
+        (p["containers"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { c ->
+          val usage = c["usage"] as? JsonObject
+          c.text("name").orEmpty() to ((usage?.text("cpu")?.let(NodeUsageParse::cores) ?: 0.0) to (usage?.text("memory")?.let(NodeUsageParse::bytes) ?: 0.0))
+        }
     }
   }
+
+  private val pods: Map<String, Pair<Double, Double>> by lazy { containers.mapValues { (_, c) -> c.values.sumOf { it.first } to c.values.sumOf { it.second } } }
 
   /** A pod metrics-server did not list (not running) uses a little, so its chart is not empty. */
   private fun podUsage(namespace: String, pod: String): Pair<Double, Double> = pods["$namespace/$pod"] ?: (0.002 to 24.0 * MIB)

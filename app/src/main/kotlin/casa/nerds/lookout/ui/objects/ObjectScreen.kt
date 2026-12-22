@@ -618,6 +618,13 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
+/** What the pod, or the pods of a workload, use of what they ask for and may use. */
+private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit) {
+  val asks = d.asks ?: return
+  val namespace = d.key.namespace ?: return
+  item(key = "resources") { ResourcesSection(namespace, asks, d.pod?.let(::listOf) ?: d.pods, one = d.pod != null) { navigate(ObjectKey("Pod", namespace, it)) } }
+}
+
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
  * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
@@ -646,6 +653,7 @@ private fun LazyListScope.kindOverview(
     val stats = page.stats.filterNot { it.value == d.headline }
     if (stats.isNotEmpty()) item(key = "stats") { Stats(stats) }
     if (page.rows.isNotEmpty()) item(key = "rows") { Facts(page.rows, urls = page.urls, browse = browse) }
+    resources(d, navigate)
     if (d.guards.isNotEmpty()) {
       item(key = "guards") { SectionTitle(stringResource(R.string.object_guards)) }
       rowList("guard-rows", d.guards) { e -> EntryRow(e, glyphs = true, navigate, browse) }
@@ -700,6 +708,7 @@ private fun LazyListScope.kindOverview(
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
     }
   }
+  if (d.page == null) resources(d, navigate)
   d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
