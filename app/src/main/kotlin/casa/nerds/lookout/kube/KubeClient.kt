@@ -115,6 +115,23 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
+   * [podSummaries], with the pods that ended for good told apart from those whose container just
+   * crashed: their phase is asked for, in one more list of these pods alone, only while a line
+   * could be either. When that list fails the lines stand as they are.
+   */
+  suspend fun podLines(namespace: String? = null): List<PodSummary> {
+    val lines = podSummaries(namespace = namespace)
+    if (lines.none { it.mayHaveEnded }) return lines
+    val ended =
+      try {
+        podSummaries("status.phase=Failed", namespace).mapTo(HashSet()) { it.namespace to it.name }
+      } catch (_: IOException) {
+        return lines
+      }
+    return lines.map { if (it.namespace to it.name in ended) it.copy(ended = true) else it }
+  }
+
+  /**
    * Every Deployment, StatefulSet or DaemonSet ([kind]), or those of [namespace], by how many
    * pods it wants and has available: its Table line, without its spec.
    */

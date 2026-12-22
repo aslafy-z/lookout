@@ -17,15 +17,30 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
   /**
    * The most telling reason a container of this pod is not running, if any. A pod asked to go
-   * has none: its containers stop because of the deletion, which Now tells when it lasts.
+   * has none: its containers stop because of the deletion, which Now tells when it lasts. Nor
+   * has one that was [replaced].
    */
   val problem: String?
     get() {
-      if (metadata.deletionTimestamp != null) return null
+      if (metadata.deletionTimestamp != null || replaced) return null
       status.containerStatuses.firstNotNullOfOrNull { it.state.waiting?.reason?.takeIf { r -> r in FAILING_WAIT_REASONS } }?.let { return it }
       status.containerStatuses.firstNotNullOfOrNull { c -> c.state.terminated?.takeIf { it.failed }?.let { it.reason ?: "Error" } }?.let { return it }
       return null
     }
+
+  /**
+   * Ended for good under a ReplicaSet (its node shut down, or evicted it), which runs another in
+   * its place at once: the API server keeps it listed for days, and it is no trouble. Where no
+   * other can run, the one that is missing or fails to start tells it.
+   */
+  val replaced: Boolean
+    get() = status.phase == "Failed" && metadata.ownedByReplicaSet
+
+  /** When its last container ended, else when it stopped being ready; null while it says neither. */
+  val endedAt: Instant?
+    get() =
+      (status.containerStatuses.mapNotNull { it.state.terminated?.finishedAt }.maxOrNull() ?: status.conditions.firstOrNull { it.type == "Ready" && it.status == "False" }?.lastTransitionTime)
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /**
    * On a node and not asked to go, but with containers not started yet and nothing failing:
@@ -113,7 +128,10 @@ data class PodMeta(
   val finalizers: List<String> = emptyList(),
   /** The annotations Lookout reads of a pod, the others left out ([KeptPodAnnotations]). */
   @Serializable(with = KeptPodAnnotations::class) val annotations: Map<String, String> = emptyMap(),
-)
+) {
+  val ownedByReplicaSet: Boolean
+    get() = ownerReferences.any { it.controller == true && it.kind == "ReplicaSet" }
+}
 
 /**
  * Keeps of a pod's annotations only those Lookout reads: annotations can be long (a last

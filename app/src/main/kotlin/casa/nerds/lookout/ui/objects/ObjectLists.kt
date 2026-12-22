@@ -16,9 +16,10 @@ object ObjectLists {
   /** Rows a list shows before "See all", as Search shows its recent objects. */
   const val CAP = 5
 
-  /** The glyph of a pod: red for what fails, amber for one no node takes, the ring for one that starts, stops or is not ready yet. */
-  fun health(p: KubePod): Health =
+  /** The glyph of a pod: red for what fails, amber for one no node takes, the ring for one that starts, stops or is not ready yet; none for one that was replaced. */
+  fun health(p: KubePod): Health? =
     when {
+      p.replaced -> null
       p.problem != null -> Health.FAIL
       p.status.phase == "Succeeded" -> Health.OK
       p.isUnschedulable -> Health.WARN
@@ -28,8 +29,8 @@ object ObjectLists {
       else -> Health.PENDING
     }
 
-  /** [pods] failing first, then those not ready, then the ready ones, by name within each. */
-  fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { RANK.getValue(health(it)) }.thenBy { it.metadata.name })
+  /** [pods] failing first, then those not ready, the ready ones, then what is left of those that were replaced, by name within each. */
+  fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { p -> health(p)?.let(RANK::getValue) ?: RANK.size }.thenBy { it.metadata.name })
 
   /** The entries of a kind's list, the failing ones first, then those that need a look, in their order otherwise. */
   fun entries(entries: List<Entry>): List<Entry> = entries.sortedBy { if (it.ok == false && !it.look) 0 else if (it.look) 1 else 2 }

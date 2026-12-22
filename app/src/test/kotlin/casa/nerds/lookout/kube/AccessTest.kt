@@ -102,6 +102,29 @@ class AccessTest {
   }
 
   @Test
+  fun aLineThatCouldHaveEndedAsksWhichPodsDid() = runTest {
+    val head = """{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"Age"},{"name":"IP"},{"name":"Node"}],"rows":["""
+    fun row(name: String, status: String) = """{"cells":["$name","0/1","$status","0","1d","10.0.0.5","w1"],"object":{"metadata":{"name":"$name","namespace":"shop","ownerReferences":[{"kind":"ReplicaSet","name":"web-7f9","controller":true}]}}}"""
+    serve(allowedEverywhere = true) { target ->
+      when {
+        "status.phase" in target -> MockResponse(body = head + row("old", "Error") + "]}")
+        target.startsWith("/api/v1/pods?") -> MockResponse(body = head + row("old", "Error") + "," + row("crashed", "Error") + "]}")
+        else -> null
+      }
+    }
+    val kube = client("shop")
+    assertEquals(listOf(true, false), kube.podLines().map { it.ended })
+    assertEquals("the pods, then those that ended", 2, asked.count { "/pods?" in it })
+  }
+
+  @Test
+  fun withNothingStoppedThePodsAreAskedOnce() = runTest {
+    serve(allowedEverywhere = true) { target -> if (target.startsWith("/api/v1/pods?")) MockResponse(body = podTable("a", "b")) else null }
+    assertEquals(2, client("shop").podLines().size)
+    assertEquals(1, asked.count { "/pods?" in it })
+  }
+
+  @Test
   fun aListRefusedByTheReviewIsReadInEachNamespaceAndMerged() = runTest {
     serve { target ->
       when {
