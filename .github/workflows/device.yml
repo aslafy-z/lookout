@@ -62,7 +62,19 @@ jobs:
           for _ in $(seq 60); do if booted; then break; fi; sleep 5; done
           if ! booted; then tail -50 emulator.log; exit 1; fi
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
-          ./gradlew connectedDebugAndroidTest
+          # Nothing may stand over the app: no sleeping screen, no lock, no word of the system on a slow process.
+          adb shell svc power stayon true
+          adb shell settings put global hide_error_dialogs 1
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mAwake|mDreamingLockscreen' || true
+          if ! ./gradlew connectedDebugAndroidTest; then
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mAwake|mDreamingLockscreen' || true
+            adb exec-out screencap -p > screen.png
+            adb logcat -d -b main,system,crash > logcat.txt
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -71,4 +83,6 @@ jobs:
           path: |
             app/build/reports/androidTests
             emulator.log
+            screen.png
+            logcat.txt
           retention-days: 7
