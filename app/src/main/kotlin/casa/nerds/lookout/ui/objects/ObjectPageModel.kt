@@ -9,6 +9,7 @@ import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
 /** What the header of [key]'s page says under its name: its kind and namespace. */
@@ -32,7 +33,8 @@ fun ObjectDetail.model(cluster: String?): PageModel {
     title = key.name,
     subtitle = key.subtitle(),
     copies = key.copies(cluster),
-    headline = headline,
+    // The kind stands under the name already: an object with nothing more to say of itself has no headline.
+    headline = headline.takeUnless { it == raw(key.kind) },
     problem = problem.takeIf { said == null },
     health = health,
     failure = said,
