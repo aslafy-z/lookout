@@ -38,6 +38,17 @@ class FleetTest {
   }
 
   @Test
+  fun aMachineIsReachedAtItsInternalAddressElseAtItsExternalOne() {
+    val inside = NodeAddress("InternalIP", "10.0.0.5")
+    val outside = NodeAddress("ExternalIP", "203.0.113.5")
+    val name = NodeAddress("Hostname", "wasabi")
+    fun address(vararg told: NodeAddress) = KubeNode(status = NodeStatus(addresses = told.toList())).address
+    assertEquals("10.0.0.5", address(name, outside, inside))
+    assertEquals("203.0.113.5", address(name, outside))
+    assertEquals(null, address(name))
+  }
+
+  @Test
   fun aMachineWithMoreLoadThanCpusIsInTroubleAndComesFirst() {
     val calm = Fleet.machine(node("alpha", "space"), now).copy(load1 = 3.0, cpus = 32)
     val busy = Fleet.machine(node("jupiter", "space"), now).copy(load1 = 149.0, cpus = 32)

@@ -507,8 +507,11 @@ class ClusterData(
   /** Port-forwards to pods of this cluster; starting one passes the same gate as [write], every connection made to it the read-only gate. */
   val forwards = ClusterForwards(key, gate, again = { ForwardReads.again(kube(), it) }) { kube().portForward }
 
+  /** Holds each change to a Talos machine to the one its page names. */
+  private val talosTarget = TalosTarget { talos().hostname(it) }
+
   /** Debug containers on Talos machines, for a shell where Kubernetes gives none; pulling passes the same gate as [write] and opens the machine's shell window, running needs it open. */
-  val talosDebug = TalosDebugShells(gate, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) }) { run -> machineChanged(run.node) }
+  val talosDebug = TalosDebugShells(gate, talosTarget, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) }) { run -> machineChanged(run.node) }
 
   /** The machines followed after a change sent to them, so what shows them is read again until they settle. */
   private val talosFollows = TalosFollows(scope, { afterTalos(it) }, { talosNode(it) })
@@ -517,7 +520,7 @@ class ClusterData(
    * A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes
    * the same gate as [write], and the machine is followed once it took the call.
    */
-  val talosWrites = TalosWrites(gate, { talos().send(it) }) { talosFollows.after(it) }
+  val talosWrites = TalosWrites(gate, talosTarget, { talos().send(it) }) { talosFollows.after(it) }
 
   /**
    * What may tell something else once [op] is done: the reads of its machine, etcd's when it
@@ -545,6 +548,16 @@ class ClusterData(
         if (node == null) throw e
         talos.etcdViews(null).views
       }
+    }
+
+  /** The id of the etcd member the machine at [node] says it runs, or null when it does not say. */
+  suspend fun etcdMemberId(node: String?): Long? =
+    try {
+      talosCall { talos().etcdMemberId(node) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
     }
 
   /** The node shell pods Lookout created in this cluster and that are still there, running or not. */
@@ -1384,7 +1397,7 @@ class ClusterData(
   val talosEvents =
     TalosEventsFeed(
       scope,
-      machines = { nodes.state.first { it.value != null || it.refused }.value.orEmpty().filter { it.runsTalos && it.internalIp != null }.map { it.metadata.name to it.internalIp!! }.sortedBy { it.first } },
+      machines = { nodes.state.first { it.value != null || it.refused }.value.orEmpty().filter { it.runsTalos && it.address != null }.map { it.metadata.name to it.address!! }.sortedBy { it.first } },
       stream = { node, after -> talos().events(node, TalosEventsFeed.TAIL, after) },
     )
 

@@ -101,6 +101,13 @@ class TalosClient(private val grpc: Grpc) {
     )
   }
 
+  /** The name the machine at [node] gives itself, or null when it gives none. */
+  suspend fun hostname(node: String): String? =
+    Machine.HostnameResponse.parseFrom(grpc.unary("machine.MachineService/Hostname", Empty.getDefaultInstance().toByteArray(), headersFor(node))).messagesList.firstOrNull()?.hostname?.takeIf { it.isNotEmpty() }
+
+  /** The id of the etcd member [node] runs, as that member tells it. */
+  suspend fun etcdMemberId(node: String?): Long = etcdStatus(node, MEMBER_DEADLINE).memberId
+
   /**
    * Members as seen by [node], which must be a control plane machine. etcd answers the list
    * only with a leader: without quorum it fails ("no leader") after several seconds.

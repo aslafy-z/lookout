@@ -3155,14 +3155,22 @@ cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now
 share read again a second later.
 
+Every change goes to the machine its page names. The Talos API sends a call
+that names no machine to the endpoint's own, so a machine whose Node gives no
+address (`InternalIP`, else `ExternalIP`) has no Talos part on its page, which
+says why. Right before a change, a debug shell and the drain ahead of a
+reboot, the machine at that address is asked for its name: when it answers
+with another one, nothing is sent and the sheet names both.
+
 Before a reboot of a machine that may hold an etcd member (every machine
 but a known worker), and before a restart of `etcd`, the sheet reads etcd's
 members and asks each one for its status, 4 s at most per member, then
 counts what would be left: a member is healthy when it answers, follows a
 leader and reports no error. The call is refused, with the count and the
 members to bring back first, when it would leave fewer healthy voting
-members than quorum (one of two healthy of three, either of two), and when
-etcd cannot be read. It warns when quorum is kept with nothing to spare
+members than quorum (one of two healthy of three, either of two), when
+etcd cannot be read, and when none of its members can be told to be the
+machine's own (by the id its etcd gives, its address or its name). It warns when quorum is kept with nothing to spare
 (one of three healthy). When the machine holds etcd's only member, the
 button stays off until "The whole cluster goes down until this machine is
 back; do it anyway" is ticked. A member that is already unhealthy takes

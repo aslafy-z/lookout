@@ -2019,6 +2019,9 @@
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
     <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
     <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
+    <string name="talos_target_no_address">Nothing was sent: no address is known for %1$s, and the call would reach the machine of the talosconfig\'s endpoint.</string>
+    <string name="talos_target_other">Nothing was sent: the machine at %1$s answers as %2$s, and this page is about %3$s.</string>
+    <string name="talos_target_unnamed">Nothing was sent: the machine at %1$s does not give its name, so it cannot be told that it is %2$s.</string>
     <string name="talos_op_no_dry_run">The Talos API has no dry run: nothing checks this call before it is sent.</string>
     <string name="talos_op_quorum_reading">Reading etcd, to see what this does to its quorum…</string>
     <string name="talos_op_refused">Refused: %1$s</string>
@@ -2263,6 +2266,7 @@
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
     <string name="machine_resources">Resources</string>
+    <string name="machine_talos_no_address">Its Node gives no address, so nothing is read or changed through the Talos API here.</string>
     <string name="machine_talos_unknown">Talos</string>
     <string name="node_distribution">%1$s %2$s</string>
     <string name="node_distribution_unknown">Distribution unknown</string>
@@ -2482,6 +2486,7 @@
     <string name="fleet_control_plane">control plane</string>
     <string name="fleet_worker">worker</string>
     <string name="fleet_link">link %1$s, handshake %2$s</string>
+    <string name="fleet_talos_no_address">Its Node gives no address</string>
     <string name="fleet_talos_silent">Talos API not answering</string>
     <string name="fleet_talos_alone">Kubernetes is not read: these machines are from the Talos API alone.</string>
     <string name="fleet_etcd_member">etcd member</string>
@@ -3248,6 +3253,7 @@
 
     <!-- Talos: what a reboot or a restart of etcd does to quorum (talos/Quorum.kt) -->
     <string name="quorum_no_voter">etcd lists no voting member, so what this would do to its quorum cannot be told.</string>
+    <string name="quorum_member_unknown">etcd\'s members were read, and none could be told to be the one of this machine: it may hold a vote.</string>
     <string name="quorum_not_a_voter">This machine holds no voting etcd member: etcd\'s quorum does not depend on it.</string>
     <string name="quorum_already_without">etcd already counts without this member (%1$s): stopping it takes nothing more away. %2$d of %3$d voting members are healthy, quorum is %4$d.</string>
     <string name="quorum_whole_cluster">etcd has one member, and it is on this machine: until it is back the Kubernetes API does not answer and nothing in the cluster can change.</string>

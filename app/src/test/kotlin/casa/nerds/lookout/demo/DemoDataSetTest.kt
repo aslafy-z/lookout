@@ -59,14 +59,14 @@ class DemoDataSetTest {
   fun holdsWhatTheTalosScreensReadOfEveryMachine() = runBlocking {
     val catalog = TalosCatalog.of(talos.list(TalosCatalog.DEFINITIONS_NAMESPACE, TalosCatalog.DEFINITIONS_TYPE, null))
     assertTrue(catalog.types.size > 50)
-    val addresses = kube.listNodes().items.mapNotNull { it.internalIp }
+    val addresses = kube.listNodes().items.mapNotNull { it.address }
     assertEquals(6, addresses.size)
     for (address in addresses) {
       assertTrue(address, talos.node(address).version.orEmpty().startsWith("v1."))
       assertEquals(address, FleetHealth.RUNNING, (talos.get("runtime", FleetHealth.MACHINE_STATUS, FleetHealth.MACHINE_STATUS_ID, address)?.yamlSpec ?: "").lineSequence().first { it.startsWith("stage:") }.substringAfter(':').trim())
       assertTrue(address, talos.processes(address).isNotEmpty())
     }
-    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    val control = kube.listNodes().items.first { it.isControlPlane }.address
     assertEquals(3, talos.etcdMembers(control).size)
     assertTrue(talos.open(control, "/etc/hosts") is TalosPath.File)
     assertTrue(((talos.open(control, "/usr/bin/containerd") as TalosPath.File).content) is FileContent.Binary)
@@ -75,7 +75,7 @@ class DemoDataSetTest {
 
   @Test
   fun leavesOutTheTypesThatHoldKeys() = runBlocking {
-    val control = kube.listNodes().items.first { it.isControlPlane }.internalIp
+    val control = kube.listNodes().items.first { it.isControlPlane }.address
     // The demo serves no type that holds secrets: a read of one is refused, not answered empty.
     assertTrue(runCatching { talos.list("controlplane", "Manifests.kubernetes.talos.dev", control) }.exceptionOrNull().let { it is GrpcException && it.code == 9 })
     val text = asset("talos.json").readText()

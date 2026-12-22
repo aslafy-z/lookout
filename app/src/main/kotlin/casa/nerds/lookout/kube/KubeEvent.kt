@@ -74,8 +74,9 @@ data class ObjectReference(
 /** The fields of a core/v1 Node that Lookout shows. */
 @Serializable
 data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = NodeSpec(), val status: NodeStatus = NodeStatus()) {
-  val internalIp: String?
-    get() = status.addresses.firstOrNull { it.type == "InternalIP" }?.address
+  /** Where the machine is reached: its internal address, or its external one on a cloud that gives no other. */
+  val address: String?
+    get() = (status.addresses.firstOrNull { it.type == "InternalIP" } ?: status.addresses.firstOrNull { it.type == "ExternalIP" })?.address
 
   val isControlPlane: Boolean
     get() = NodePools.controlPlane(metadata.labels) || spec.taints.any { it.key in NodePools.CONTROL_PLANE_KEYS }

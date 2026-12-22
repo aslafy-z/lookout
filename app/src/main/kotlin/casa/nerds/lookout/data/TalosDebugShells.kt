@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flow
  */
 class TalosDebugShells(
   private val gate: WriteGate,
+  private val target: TalosTarget,
   private val covers: (ExecTarget) -> Boolean,
   private val opened: (ExecTarget, Confirmed) -> Unit,
   private val pulls: suspend (TalosDebugRun) -> Flow<Image.ImageServicePullResponse>,
@@ -31,11 +32,12 @@ class TalosDebugShells(
    * Pulls the image of [run] onto [machine] with [proof]: how far the pull is, each time the
    * machine says, the last state holding the name the image is stored under. Once pulled, the
    * machine's shell window opens in the same confirmed operation. Fails in a few words, a
-   * refusal naming the role it takes.
+   * refusal naming the role it takes; a run whose address is not [machine]'s pulls nothing.
    */
   fun pull(run: TalosDebugRun, machine: String, proof: Proof?): Flow<PullState> = flow {
     gate.confirmed(proof) { confirmed ->
       gate.send(confirmed)
+      target.check(run.node, machine)
       var state = PullState()
       emit(state)
       flow { emitAll(pulls(run)) }

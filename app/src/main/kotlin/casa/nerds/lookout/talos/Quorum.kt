@@ -31,17 +31,23 @@ object Quorum {
 
   /**
    * The member that runs on the machine reached through [node] and named [hostname], among
-   * [members]: by the address its entry gives, else by name.
+   * [members]: by the [id] the machine's own etcd gives, else by the address its entry gives,
+   * else by name.
    */
-  fun memberOf(members: List<EtcdMemberView>, node: String?, hostname: String?): EtcdMemberView? =
-    members.firstOrNull { node != null && it.member.address == node } ?: members.firstOrNull { hostname != null && it.member.hostname == hostname }
+  fun memberOf(members: List<EtcdMemberView>, node: String?, hostname: String?, id: Long? = null): EtcdMemberView? =
+    members.firstOrNull { id != null && id != 0L && it.member.id == id } ?: members.firstOrNull { node != null && it.member.address == node } ?: members.firstOrNull { hostname != null && it.member.hostname == hostname }
 
-  /** What taking [target] away for a while does, given every member's answer in [members]. Null: the machine runs no member. */
+  /**
+   * What taking [target] away for a while does, given every member's answer in [members]. Only
+   * a machine that may run etcd is asked about: one whose member was not found (null) may hold a
+   * vote, so it is refused.
+   */
   fun verdict(members: List<EtcdMemberView>, target: EtcdMemberView?): QuorumVerdict {
     val voters = members.filter { !it.member.isLearner }
     val n = voters.size
     if (n == 0) return QuorumVerdict.Refused(txt(R.string.quorum_no_voter))
-    if (target == null || target.member.isLearner) return QuorumVerdict.Safe(txt(R.string.quorum_not_a_voter))
+    if (target == null) return QuorumVerdict.Refused(txt(R.string.quorum_member_unknown))
+    if (target.member.isLearner) return QuorumVerdict.Safe(txt(R.string.quorum_not_a_voter))
     val quorum = n / 2 + 1
     val healthyNow = voters.count(::healthy)
     if (!healthy(target)) return QuorumVerdict.Safe(txt(R.string.quorum_already_without, state(target), healthyNow, n, quorum))

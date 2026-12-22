@@ -757,7 +757,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followTalosServices(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(talos = emptyList()) }
     data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { it.metadata.name to it.internalIp } }
+      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { it.metadata.name to it.address } }
       .distinctUntilChanged()
       .collectLatest { machines ->
         if (machines.isEmpty()) return@collectLatest update { it.copy(talos = emptyList()) }
@@ -780,7 +780,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followFleetHealth(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     if (!data.hasTalos()) return update { it.copy(fleet = emptyList()) }
     data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos }?.map { Triple(it.metadata.name, it.internalIp, it.status.nodeInfo.kubeletVersion) } }
+      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { Triple(it.metadata.name, it.address, it.status.nodeInfo.kubeletVersion) } }
       .distinctUntilChanged()
       .collectLatest { machines ->
         if (machines.isEmpty()) return@collectLatest update { it.copy(fleet = emptyList()) }
