@@ -34,6 +34,14 @@ class LoopbackRedirectTest {
       s.getInputStream().bufferedReader().readLine().split(' ')[1].toInt()
     }
 
+  private fun refused(uri: String): Boolean =
+    try {
+      Socket(InetAddress.getByName("127.0.0.1"), uri.substringAfterLast(':').toInt()).close()
+      false
+    } catch (_: ConnectException) {
+      true
+    }
+
   @Test
   fun skipsATakenPortOnLoopback() {
     ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { taken ->
@@ -71,8 +79,13 @@ class LoopbackRedirectTest {
       val answer = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { loopback.await(request) }
       answer.cancelAndJoin()
       assertTrue(answer.isCancelled)
-      // Nothing listens any more: the connection is refused, not accepted and left unanswered.
-      assertThrows(ConnectException::class.java) { Socket(InetAddress.getByName("127.0.0.1"), loopback.uri.substringAfterLast(':').toInt()).close() }
+      // Nothing listens any more: a connection is refused, not accepted and left unanswered. The
+      // system may keep the listener until the thread blocked on it has returned.
+      val until = System.currentTimeMillis() + 5_000
+      while (!refused(loopback.uri)) {
+        assertTrue("still accepted after 5 s", System.currentTimeMillis() < until)
+        Thread.sleep(10)
+      }
     }
   }
 }
