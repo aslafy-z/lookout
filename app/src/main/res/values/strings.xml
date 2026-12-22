@@ -2919,7 +2919,7 @@
     <string name="intg_failing">failing</string>
     <string name="intg_replica">replica</string>
     <!-- %1$s is a time, such as "3 h ago". -->
-    <string name="intg_backup_failed">The last backup failed %1$s</string>
+    <string name="intg_last_backup_failed">The last backup failed %1$s</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>
     <string name="intg_backup_failed">The backup failed.</string>
     <string name="intg_any_host">any host</string>

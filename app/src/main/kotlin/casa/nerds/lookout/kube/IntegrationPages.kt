@@ -310,7 +310,7 @@ object IntegrationPages {
     val archiving = obj.condition("ContinuousArchiving")
     if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
     val failedBackup = failedBackup(obj) ?: return null
-    return Trouble(txt(R.string.intg_backup_failed, ago(failedBackup, now)), failing = false)
+    return Trouble(txt(R.string.intg_last_backup_failed, ago(failedBackup, now)), failing = false)
   }
 
   private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
