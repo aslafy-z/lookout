@@ -27,7 +27,8 @@ class WriteDoorsTest {
     mapOf(
       NodeShells::class.java to mapOf("create" to Kind.PROOF, "awaitRunning" to Kind.NO_CHANGE),
       DebugContainers::class.java to mapOf("add" to Kind.PROOF, "running" to Kind.NO_CHANGE, "awaitRunning" to Kind.NO_CHANGE),
-      TalosWrites::class.java to mapOf("send" to Kind.PROOF),
+      // The check reads the name of the machine an address leads to.
+      TalosWrites::class.java to mapOf("send" to Kind.PROOF, "check" to Kind.NO_CHANGE),
       ClusterForwards::class.java to mapOf("start" to Kind.PROOF),
       TalosDebugShells::class.java to mapOf("pull" to Kind.PROOF, "terminal" to Kind.WINDOW),
       ExecSessions::class.java to mapOf("open" to Kind.WINDOW, "terminal" to Kind.WINDOW),
