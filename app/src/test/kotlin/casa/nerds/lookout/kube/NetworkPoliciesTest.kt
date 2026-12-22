@@ -265,6 +265,39 @@ class NetworkPoliciesTest {
     }
   }
 
+  /** The policy of [kind] in the namespace `shop` with [spec], as its family's reader takes it. */
+  private fun written(group: String, kind: String, spec: String) = NetworkPolicies.read(group, kind, Json.parseToJsonElement("""{"metadata":{"name":"x","namespace":"shop"},"spec":$spec}""").jsonObject)!!.specs.single()
+
+  @Test
+  fun aCiliumRuleReachesTheNamespacesItsSelectorAsksFor() {
+    fun from(selector: String) =
+      (written(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", """{"endpointSelector":{},"ingress":[{"fromEndpoints":[$selector]}]}""").rules.single().peers.single() as PolicyPeer.Pods).let { it.pods to it.namespaces }
+    val everyPod = PolicySelector.Match(emptyList())
+    fun expression(operator: String, vararg values: String) =
+      """{"matchExpressions":[{"key":"k8s:io.kubernetes.pod.namespace","operator":"$operator","values":[${values.joinToString { "\"$it\"" }}]}]}"""
+    // Nothing asked of the namespace: the policy's own.
+    assertEquals(everyPod to PolicyNamespaces.Own("shop"), from("{}"))
+    // The usual way to write "from every namespace".
+    assertEquals(everyPod to PolicyNamespaces.Any, from(expression("Exists")))
+    assertEquals(everyPod to PolicyNamespaces.Named("ops"), from(expression("In", "ops")))
+    val names = SelectorRequirement(NetworkPolicies.NAMESPACE_NAME, SelectorOp.IN, listOf("ops", "web"))
+    assertEquals(everyPod to PolicyNamespaces.Matching(PolicySelector.Match(listOf(names))), from(expression("In", "ops", "web")))
+    val team = SelectorRequirement("team", SelectorOp.IN, listOf("a"))
+    assertEquals(PolicySelector.Match(listOf(SelectorRequirement("app", SelectorOp.IN, listOf("api")))) to PolicyNamespaces.Matching(PolicySelector.Match(listOf(team))), from("""{"matchLabels":{"k8s:io.cilium.k8s.namespace.labels.team":"a","app":"api"}}"""))
+  }
+
+  @Test
+  fun aDirectionIsClosedOnlyByRulesThatCloseIt() {
+    // Cilium turns its default deny on for a list with a rule in it, an empty one included.
+    assertEquals(setOf(TrafficDirection.EGRESS), written(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", """{"endpointSelector":{},"ingress":[],"egress":[{}]}""").governs)
+    // Calico, without types, governs the directions that have rules, and ingress when none has.
+    assertEquals(setOf(TrafficDirection.EGRESS), written(NetworkPolicies.CALICO, "NetworkPolicy", """{"selector":"all()","egress":[{"action":"Allow"}]}""").governs)
+    assertEquals(setOf(TrafficDirection.INGRESS, TrafficDirection.EGRESS), written(NetworkPolicies.CALICO, "NetworkPolicy", """{"selector":"all()","ingress":[{"action":"Allow"}],"egress":[{"action":"Allow"}]}""").governs)
+    assertEquals(setOf(TrafficDirection.INGRESS), written(NetworkPolicies.CALICO, "NetworkPolicy", """{"selector":"all()"}""").governs)
+    // Kubernetes keeps ingress in either case.
+    assertEquals(setOf(TrafficDirection.INGRESS, TrafficDirection.EGRESS), written(NetworkPolicies.KUBERNETES, "NetworkPolicy", """{"podSelector":{},"egress":[{}]}""").governs)
+  }
+
   @Test
   fun aPolicyWithoutItsOptionalFieldsReads() {
     val bare = Json.parseToJsonElement("""{"metadata":{"name":"x","namespace":"netpol-shop"}}""").jsonObject

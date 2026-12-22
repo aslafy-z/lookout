@@ -291,14 +291,14 @@ object Admission {
   /**
    * Whether an entry of `resources` names [resource] or its [subresource]. A star stands for any
    * name on its side of the slash: a star alone is every resource and none of their
-   * subresources, a star on both sides everything, `pods` then a star every subresource of pods,
-   * a star then `scale` the scale of every resource.
+   * subresources, a star on both sides everything, `pods` then a star the pods and every
+   * subresource of theirs, a star then `scale` the scale of every resource.
    */
   fun resourceCatches(entry: String, resource: String, subresource: String): Boolean {
     val res = entry.substringBefore('/')
     val sub = if ('/' in entry) entry.substringAfter('/') else ""
     val resOk = res == "*" || res == resource
-    val subOk = if (sub == "*") subresource.isNotEmpty() || res == "*" else sub == subresource
+    val subOk = sub == "*" || sub == subresource
     return resOk && subOk
   }
 
