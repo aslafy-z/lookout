@@ -512,7 +512,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
-  Services (how many endpoints are ready, its EndpointSlices one row each,
+  Services (how many endpoints are ready, or its type and why they were not
+  read, or the name an ExternalName one points to, its EndpointSlices one row each,
   and the endpoints that are not ready with their pods; ports),
   EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
   each endpoint with its pod, node, zone and hints, and its state in words
@@ -925,7 +926,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
-  severity, each with its glyph. An "Inhibited N" chip shows while Alertmanager holds alerts back
+  severity, those that ask for someone with their glyph. "Firing" counts what
+  Now's tile counts: alerts of severity `none`, which fire at all times by
+  design, are under an "Always on N" chip of their own, with no Silence. An "Inhibited N" chip shows while Alertmanager holds alerts back
   under an inhibit rule: they are listed there, each with the alert that
   inhibits it, and count neither as firing (the Now tile, a view's line, an
   object's "alerts N" chip) nor as silenced; an alert both silenced and

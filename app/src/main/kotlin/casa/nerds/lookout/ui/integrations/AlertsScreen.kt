@@ -124,12 +124,16 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 if (inhibited > 0 || state == AlertState.INHIBITED) {
                   item { FilterChip(selected = state == AlertState.INHIBITED, onClick = { state = AlertState.INHIBITED }, label = { Text(stringResource(R.string.alerts_inhibited, inhibited)) }, modifier = Modifier.heightIn(min = 48.dp)) }
                 }
+                val byDesign = counts[AlertState.BY_DESIGN] ?: 0
+                if (byDesign > 0 || state == AlertState.BY_DESIGN) {
+                  item { FilterChip(selected = state == AlertState.BY_DESIGN, onClick = { state = AlertState.BY_DESIGN }, label = { Text(stringResource(R.string.alerts_by_design, byDesign)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
                 items(present) { severity ->
                   FilterChip(
                     selected = severity in chosen,
                     onClick = { severities = if (severity in chosen) severities - severity else severities + severity },
                     label = { Text("$severity ${inState.count { AlertGroups.severityOf(it) == severity }}") },
-                    leadingIcon = severityHealth(severity).takeIf { it != Health.PENDING }?.let { h -> { HealthGlyph(h, size = 10.dp, describe = false) } },
+                    leadingIcon = severityHealth(severity)?.let { h -> { HealthGlyph(h, size = 10.dp, describe = false) } },
                     modifier = Modifier.heightIn(min = 48.dp),
                   )
                 }
@@ -138,6 +142,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 if (gone && wanted != null) item(key = "gone") { Text(stringResource(R.string.alerts_link_gone, wanted), style = MaterialTheme.typography.bodyMedium) }
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (groups.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
                 items(groups, key = { it.name }) { group ->
                   GroupCard(
@@ -182,12 +187,12 @@ private fun inhibitedBy(alert: AmAlert, alerts: List<AmAlert>): String? {
   return if (by.size == 1) stringResource(R.string.alerts_inhibited_by, name) else stringResource(R.string.alerts_inhibited_by_more, name, by.size - 1)
 }
 
-/** The glyph of a severity: critical, page and error fail, a warning warns, the others inform. */
-fun severityHealth(severity: String?): Health =
+/** The glyph of a severity: critical, page and error fail, a warning warns; the others only inform and have none. */
+fun severityHealth(severity: String?): Health? =
   when (AlertGroups.rank(severity ?: AlertGroups.NO_SEVERITY)) {
     0, 1 -> Health.FAIL
     2 -> Health.WARN
-    else -> Health.PENDING
+    else -> null
   }
 
 @Composable
@@ -195,7 +200,7 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(vertical = 12.dp)) {
       Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        HealthGlyph(severityHealth(group.worst), size = 14.dp)
+        severityHealth(group.worst)?.let { HealthGlyph(it, size = 14.dp) }
         Column(Modifier.weight(1f)) {
           Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           Text(
