@@ -2361,6 +2361,11 @@
     <string name="fleet_rows">Rows</string>
     <string name="fleet_group_no_pool">no pool</string>
     <string name="fleet_group_down">%1$d down</string>
+    <string name="fleet_group_alert">%1$d with a critical alert</string>
+    <plurals name="fleet_critical_alerts">
+        <item quantity="one">Critical alert: %1$s</item>
+        <item quantity="other">Critical alerts: %1$s</item>
+    </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>

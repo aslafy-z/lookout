@@ -46,6 +46,26 @@ class AlertTargetsTest {
   }
 
   @Test
+  fun theCriticalAlertsOfEachMachineAreThoseOfItsPage() {
+    val critical = "severity" to "critical"
+    val alerts =
+      listOf(
+        alert("alertname" to "KubeletDown", "node" to "w-1", critical),
+        alert("alertname" to "DiskFull", "instance" to "10.7.0.21:9100", "job" to "node-exporter", "pod" to "node-exporter-x7", critical),
+        alert("alertname" to "DiskFilling", "instance" to "10.7.0.21:9100", "job" to "node-exporter", "severity" to "warning"),
+        alert("alertname" to "Quiet", "node" to "w-1", critical, silenced = true),
+        // A pod's alert that names its node is the pod's, not the machine's.
+        alert("alertname" to "PodDown", "pod" to "plex-0", "namespace" to "media", "node" to "w-1", critical),
+        alert("alertname" to "KubeletDown", "node" to "w-2", critical),
+      )
+    val byHost = AlertTargets.criticalByHost(alerts)
+    val hosts = setOf("w-1", "10.7.0.21")
+    val page = AlertTargets.about(alerts, ObjectKey("Node", null, "w-1"), hosts).filter { it.critical }
+    assertEquals(setOf("KubeletDown", "DiskFull"), page.map { it.name }.toSet())
+    assertEquals(page.toSet(), hosts.flatMap { byHost[it].orEmpty() }.toSet())
+  }
+
+  @Test
   fun theAlertsAboutAnObjectCountAndTheCriticalOnesComeFirst() {
     val alerts =
       listOf(

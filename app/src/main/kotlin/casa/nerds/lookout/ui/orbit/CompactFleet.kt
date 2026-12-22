@@ -73,7 +73,8 @@ import java.time.Instant
 internal val MachineRank.health: Health
   get() =
     when (this) {
-      MachineRank.DOWN -> Health.FAIL
+      MachineRank.DOWN,
+      MachineRank.ALERT -> Health.FAIL
       MachineRank.LOOK -> Health.WARN
       MachineRank.FINE -> Health.OK
     }
@@ -212,6 +213,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
   val trouble =
     listOfNotNull(
         counts[MachineRank.DOWN]?.let { stringResource(R.string.fleet_group_down, it) },
+        counts[MachineRank.ALERT]?.let { stringResource(R.string.fleet_group_alert, it) },
         counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
       )
       .joinToString(" · ")
@@ -309,7 +311,7 @@ private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 private class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
 
 /**
- * The one thing to know of [m], the worst first: that it is down, then what is said of the
+ * The one thing to know of [m], the worst first: that it is down, then a critical alert, then what is said of the
  * machine itself, then of its pods, then a usage that nears its room. Null for a machine as
  * expected: its row is its name.
  */
@@ -321,6 +323,7 @@ private fun why(m: FleetMachine): Why? {
   return when {
     !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
     m.talosError != null -> Why(m.talosError.text(), failing = true)
+    m.criticalAlerts.isNotEmpty() -> Why(m.criticalAlerts.joinToString(", "))
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
     m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))

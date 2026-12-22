@@ -71,7 +71,21 @@ object AlertTargets {
    * exporter measures (a full disk) names it only by the `instance` it was read from.
    */
   fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
-    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && machineOf(a) in hosts)) }.sortedWith(compareBy({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint }))
+    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && machineOf(a) in hosts)) }.sortedWith(ORDER)
+
+  /**
+   * The critical alerts of [alerts] about a machine, by each name the alert gives it: its Node, or the host its node
+   * exporter was read from. They are those [about] finds for that machine, in the same order, for a list of many machines.
+   */
+  fun criticalByHost(alerts: List<AmAlert>): Map<String, List<AmAlert>> {
+    val byHost = HashMap<String, MutableList<AmAlert>>()
+    for (a in alerts.filter { it.counted && it.critical }.sortedWith(ORDER)) {
+      for (host in setOfNotNull(keyOf(a)?.takeIf { it.kind == "Node" }?.name, machineOf(a))) byHost.getOrPut(host) { ArrayList() }.add(a)
+    }
+    return byHost
+  }
+
+  private val ORDER = compareBy<AmAlert>({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint })
 
   private fun names(alert: AmAlert, key: ObjectKey): Boolean = keyOf(alert)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true
 

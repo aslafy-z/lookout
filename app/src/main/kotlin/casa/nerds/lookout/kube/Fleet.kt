@@ -63,6 +63,8 @@ data class FleetMachine(
    * by name ([Fleet.nodePod]). A CNI, a CSI driver or kube-proxy that breaks on one machine is most often the machine.
    */
   val nodePods: List<String> = emptyList(),
+  /** The names of the critical alerts about the machine itself, the oldest first; none without an Alertmanager. */
+  val criticalAlerts: List<String> = emptyList(),
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -78,14 +80,14 @@ data class FleetMachine(
     get() = LoadLevel.of(load1, cpus)
 
   /**
-   * Something about the machine needs a look: [down], or a load above its CPUs. Its other pods, however they fare, are
+   * Something about the machine needs a look: [down], a critical alert, or a load above its CPUs. Its other pods, however they fare, are
    * theirs, not the machine's; only those that run because of it count ([nodePods]).
    */
   val trouble: Boolean
-    get() = down || load != LoadLevel.OK
+    get() = down || criticalAlerts.isNotEmpty() || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = MachineRank.of(ready, talosError != null, down, load)
+    get() = MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
 }
 
 /**
@@ -96,6 +98,9 @@ enum class MachineRank {
   /** It does not answer: its Node is not ready, or its Talos API is silent. */
   DOWN,
 
+  /** It answers and a critical alert is about it: red, as on its page. */
+  ALERT,
+
   /** It is up and something about the machine itself needs a look. */
   LOOK,
   FINE;
@@ -103,14 +108,16 @@ enum class MachineRank {
   companion object {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
+     * [critical] is a critical alert about the machine.
      * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
      * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short, a DaemonSet or a static pod
      * that breaks on it). A load however high is a look: the machine still answers. Other pods that fail, are degraded or
      * wait are not: such a pod on a sound machine is the pod's trouble, shown on the pod and its workload.
      */
-    fun of(ready: Boolean, talosSilent: Boolean, flagged: Boolean, load: LoadLevel): MachineRank =
+    fun of(ready: Boolean, talosSilent: Boolean, critical: Boolean, flagged: Boolean, load: LoadLevel): MachineRank =
       when {
         !ready || talosSilent -> DOWN
+        critical -> ALERT
         flagged || load != LoadLevel.OK -> LOOK
         else -> FINE
       }
@@ -345,8 +352,8 @@ object Fleet {
   /**
    * Machines grouped by zone, or by the value of the label chosen for the cluster
    * ([byChosenLabel]; the machines without it share the group of no pool): in a site the
-   * machines that do not answer first, then by what is said of the machine, then pods in
-   * trouble, then by name. Sites follow the same order by their worst machine; the ungrouped
+   * machines that do not answer first, then those with a critical alert, then by what is said of the
+   * machine, then pods in trouble, then by name. Sites follow the same order by their worst machine; the ungrouped
    * last.
    */
   fun sites(machines: List<FleetMachine>): List<FleetSite> {
@@ -354,14 +361,14 @@ object Fleet {
     return machines
       .groupBy { if (pool) it.pool?.name else it.zone }
       .map { (name, ms) -> FleetSite(name, ms.sortedWith(WORST_FIRST), pool) }
-      .sortedWith(compareBy<FleetSite> { it.name == null }.thenByDescending { site -> site.machines.any { it.rank == MachineRank.DOWN } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.name })
+      .sortedWith(compareBy<FleetSite> { it.name == null }.thenBy { site -> site.machines.minOf { it.rank } }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenBy { it.name })
   }
 
   /** [machines], the one that most needs a look first, whatever its group or site. */
   fun worstFirst(machines: List<FleetMachine>): List<FleetMachine> = machines.sortedWith(WORST_FIRST)
 
-  /** Machines that do not answer first, then by what is said of the machine, then a load above its CPUs, control planes, then by name. */
-  private val WORST_FIRST = compareByDescending<FleetMachine> { it.rank == MachineRank.DOWN }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
+  /** Machines that do not answer first, then those with a critical alert, then by what is said of the machine, then a load above its CPUs, control planes, then by name. */
+  private val WORST_FIRST = compareBy<FleetMachine> { it.rank }.thenByDescending { it.down }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane }.thenBy { it.name }
 
   /**
    * [machines] in the groups of [grouping], each with its machines worst first. The control
