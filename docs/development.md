@@ -135,7 +135,12 @@ swap or disk size, a `/dev/mapper/` device, its processor count in a Node's
 capacity, a log or a machine's CPUs), and the second when it holds a
 private key or a token secret. `DemoDataSetTest` holds the committed data
 sets to the same: every Node's capacity is what it allocates, and every
-machine's CPUs, memory and disk are its Node's. Run it again and commit `app/src/main/assets/demo/cluster.json`
+machine's CPUs, memory and disk are its Node's. The homelab runs no
+Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
+definition, its composition, the apps it publishes and what they are made
+of, one of them not ready) and `capture.py` adds it at every run;
+`python3 dev/demo/capture.py --rewrite` alone puts a change of it in the data
+held, with no cluster. Run the capture again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
 
 `dev:talos` (`dev/talos/up.sh`) needs Docker and `talosctl`, no root. It

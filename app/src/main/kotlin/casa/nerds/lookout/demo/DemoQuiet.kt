@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
  * The demo cluster on a day when nothing needs a person, for the pictures of a quiet Now: what
  * [DemoApi] answers once the app is started with the `demo_quiet` extra. The data set
  * itself stays as captured. The workloads that fail are gone with their pods and their events,
- * the Argo CD apps are synced and healthy, the failed Helm revision was never tried, no alert
+ * the Argo CD apps are synced and healthy, what Crossplane makes is ready, the failed Helm revision was never tried, no alert
  * fires, and what was close to its end has some time left: the certificate [CERTIFICATE] ends in
  * [CERTIFICATE_ENDS] and the volumes of [FILLS] are as full as it says. The CronJob [HOURLY]
  * runs every hour, so one run is always coming up.
@@ -23,6 +23,9 @@ internal object DemoQuiet {
 
   /** The lists that hold objects of [FAILING]. */
   private val WORKLOADS = setOf("v1/pods", "apps/v1/deployments", "apps/v1/replicasets", "batch/v1/jobs")
+
+  /** The composites of Crossplane and what they are made of. */
+  private val COMPOSED = setOf("platform.example.com/v1alpha1/publishedapps", "openidclient.keycloak.m.crossplane.io/v1alpha1/clients")
 
   private const val FAILED_REVISION = "sh.helm.release.v1.uptime-kuma.v2"
   private const val CERTIFICATE = "mqtt"
@@ -47,6 +50,7 @@ internal object DemoQuiet {
           if (name(c) != CERTIFICATE) c
           else c.with("status") { it + ("notAfter" to JsonPrimitive(capturedAt.plus(CERTIFICATE_ENDS).toString())) + ("renewalTime" to JsonPrimitive(capturedAt.plus(CERTIFICATE_RENEWS).toString())) }
         }
+      in COMPOSED -> objects.map { it.with("status") { status -> status + ("conditions" to JsonArray((status["conditions"] as? JsonArray).orEmpty().map(::holding))) } }
       "batch/v1/cronjobs" -> objects.map { c -> if (name(c) != HOURLY) c else c.with("spec") { it + ("schedule" to JsonPrimitive(HOURLY_SCHEDULE)) } }
       else -> objects
     }
@@ -69,6 +73,13 @@ internal object DemoQuiet {
 
   /** Whether [name] is an object of a workload that fails in the demo, which the quiet day never had. */
   fun failing(name: String?): Boolean = name != null && FAILING.any { name.startsWith(it) }
+
+  /** [condition] of an object of Crossplane, holding. */
+  private fun holding(condition: JsonElement): JsonElement {
+    if (condition !is JsonObject || condition.str("status") == "True") return condition
+    val reason = if (condition.str("type") == "Ready") "Available" else "ReconcileSuccess"
+    return JsonObject(condition - "message") + ("status" to JsonPrimitive("True")) + ("reason" to JsonPrimitive(reason))
+  }
 
   private fun name(obj: JsonObject): String? = (obj["metadata"] as? JsonObject)?.str("name")
 

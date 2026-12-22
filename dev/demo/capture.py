@@ -9,7 +9,8 @@ log store kept of the runs a kubelet no longer has are made from the run before 
 one (see history). The status of
 each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
 VPA_RECOMMENDATIONS (see policies). The tracking annotation of Argo CD is put on what each
-Application lists (see tracked).
+Application lists (see tracked). The homelab runs no Crossplane: that of the demo is written by
+hand (see crossplane.py).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, the variable that
 tells a stand-in which application to play (STANDIN_APP), machine ids, node
@@ -44,6 +45,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import crossplane
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "app/src/main/assets/demo/cluster.json"
@@ -767,7 +770,7 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = vpa_discovery(data)
+        data = crossplane.add(vpa_discovery(data))
         write(data, [])
         return
     process, base = proxy()
@@ -785,7 +788,7 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = vpa_discovery(data)
+        data = crossplane.add(vpa_discovery(data))
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}

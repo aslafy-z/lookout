@@ -1,9 +1,11 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
@@ -167,6 +169,33 @@ class DemoDataSetTest {
     assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
     assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
     assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
+  }
+
+  @Test
+  fun holdsAppsPublishedThroughCrossplaneOneOfThemNotReady() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    val now = Instant.now()
+    val read = IntegrationReads.crossplane(kube, versionOf)
+    val item = Attention.crossplane(read, now).single() as AttentionItem.Crossplane
+    assertEquals(listOf("PublishedApp", "monitoring", "grafana"), listOf(item.kind, item.namespace, item.name))
+    val apps = read.composites.single().second
+    assertEquals(3, apps.size)
+    for (app in apps) {
+      val namespace = app["metadata"]!!.jsonObject["namespace"]!!.jsonPrimitive.content
+      // What it is made of is there, and the route names the Object that applied it.
+      val parts =
+        Crossplane.parts(app).map { ref ->
+          val type = catalog.find(ref.kind, ref.group)!!.type
+          Crossplane.Part(ref, kube.raw(type.path(namespace, ref.name)))
+        }
+      val managed = Crossplane.managed(parts, { null }, now)
+      assertEquals(setOf("Client", "HTTPRoute"), managed.owned.map { it.kind }.toSet())
+      assertEquals(if (app === apps.last()) 1 else 0, managed.look)
+      val held = Crossplane.held(parts.first { it.ref.kind == Crossplane.OBJECT }.obj!!)!!
+      val route = kube.raw("/apis/gateway.networking.k8s.io/v1/namespaces/$namespace/httproutes/${held.name}")
+      assertEquals(parts.first { it.ref.kind == Crossplane.OBJECT }.ref.name, Crossplane.objectOf(route))
+    }
   }
 
   @Test
