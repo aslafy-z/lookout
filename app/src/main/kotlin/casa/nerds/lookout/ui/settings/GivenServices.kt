@@ -90,7 +90,7 @@ private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, onSave: (GivenSe
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       SheetTitle(stringResource(R.string.given_title))
       Text(stringResource(R.string.given_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GivenService.KINDS.forEach { k -> FilterChip(selected = k == kind, onClick = { kind = k }, label = { Text(k.title) }, modifier = Modifier.heightIn(min = 48.dp)) }
       }
       InsetField(
