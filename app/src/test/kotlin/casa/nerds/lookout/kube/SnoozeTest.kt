@@ -112,4 +112,23 @@ class SnoozeTest {
     assertEquals(items.take(3), list.snoozed.map { it.first })
     assertEquals(1, list.count)
   }
+
+  @Test
+  fun aCriticalAlertThatStartsOnASnoozedItemBringsItBack() {
+    val item = failing("api")
+    val key = item.id.key
+    for (duration in listOf(hour, null)) {
+      val snoozes = Snoozes.of(listOf(item), now, duration, mapOf(key to listOf("PodCrashLooping")))
+      // The alert set aside with the item, whether it fires still or not.
+      assertEquals(snoozes, Snoozes.live(snoozes, listOf(item), now + 1, mapOf(key to listOf("PodCrashLooping"))))
+      assertEquals(snoozes, Snoozes.live(snoozes, listOf(item), now + 1))
+      // Another one: it is folded into the item, which has to show for anyone to read it.
+      val on = mapOf(key to listOf("PodCrashLooping", "ErrorBudgetBurn"))
+      assertEquals(emptyMap<String, Snooze>(), Snoozes.live(snoozes, listOf(item), now + 1, on))
+      assertEquals(1, Snoozes.arrange(listOf(item), snoozes, now + 1, alertsOn = on).count)
+    }
+    // A snooze kept from an earlier version does not know which alerts it set aside.
+    val old = Snoozes.of(listOf(item), now, hour)
+    assertEquals(old, Snoozes.live(old, listOf(item), now + 1, mapOf(key to listOf("ErrorBudgetBurn"))))
+  }
 }

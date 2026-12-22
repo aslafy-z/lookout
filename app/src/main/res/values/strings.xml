@@ -197,7 +197,7 @@
         <item quantity="other">For %1$d hours</item>
     </plurals>
     <string name="now_snooze_until_change">Until it changes</string>
-    <string name="now_snooze_until_change_detail">Back when its reason or its severity changes</string>
+    <string name="now_snooze_until_change_detail">Back when its reason or its severity changes, or a new critical alert is about it</string>
     <string name="now_snoozed">%1$d snoozed</string>
     <string name="now_snoozed_title">Snoozed</string>
     <string name="now_snoozed_until">until %1$s</string>

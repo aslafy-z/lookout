@@ -338,7 +338,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val (live, list, alertsOn) =
           withContext(Dispatchers.Default) {
             val folded = Attention.foldAlerts(items)
-            val live = Snoozes.live(mine, folded.items, now)
+            val live = Snoozes.live(mine, folded.items, now, folded.alerts)
             Triple(live, Snoozes.arrange(folded.items, live, now, s.argoUnderWay), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
@@ -347,10 +347,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowUiState.Starting)
 
-  /** Sets [items] aside for [duration], or until their trouble or severity changes when it is null. */
+  /** Sets [items] aside for [duration], or until their trouble or severity changes when it is null; a new critical alert on one brings it back either way. */
   fun snooze(items: List<AttentionItem>, duration: Duration?) {
-    val cluster = (state.value as? NowUiState.Ready)?.key ?: return
-    app.snoozes.add(cluster, Snoozes.of(items, System.currentTimeMillis(), duration))
+    val shown = state.value as? NowUiState.Ready ?: return
+    app.snoozes.add(shown.key, Snoozes.of(items, System.currentTimeMillis(), duration, shown.alertsOn))
   }
 
   fun unsnooze(item: AttentionItem) {
