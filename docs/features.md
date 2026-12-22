@@ -900,8 +900,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **A kind's schema**: what `kubectl explain` and doc.crds.dev tell, on the
   phone. A CustomResourceDefinition's page has a Schema tab, a chip per
   version (the stored one first; one not served or deprecated says so),
-  and any object's page offers "Schema of this kind" among its actions, built-in
-  kinds included, read from the cluster's `/openapi/v3` document of the
+  and any object's page offers "Schema of this kind" among its actions, in the
+  menu for a built-in kind, read from the cluster's `/openapi/v3` document of the
   kind's group and version when asked (`ExplainKey`,
   `lookout://explain/...`). Each field is a row: its name, its type as
   kubectl writes it (`[]Container`, `map[string]string`), "required", the

@@ -1913,6 +1913,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   it dimmed, with why above the buttons. On an object's page Edit is the
   first change, so it keeps its button longest. Roll back and Pause or
   Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  Schema of this kind is always in the menu (`PageAction.folded`) for a
+  built-in kind; on an object of a custom kind, whose fields are told
+  nowhere else, it keeps its button while the row has room.
   Create in this namespace (on a Namespace) and Duplicate (on any other
   object but a Secret) are changes, seldom needed (`PageAction.menu`).
   Browse has no action bar: it starts a creation from Material's floating
