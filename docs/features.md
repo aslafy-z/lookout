@@ -2794,6 +2794,8 @@ own tool does:
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.
+- Crossplane composites and managed resources, of any kind: Pause and Resume
+  (the `crossplane.io/paused` annotation).
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status).
 - Velero Schedules: Back up now, a Backup made from the schedule's

@@ -58,6 +58,7 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
     is WriteAction.ArgoTerminate,
     is WriteAction.FluxReconcile,
     is WriteAction.FluxSuspend,
+    is WriteAction.CrossplanePause,
     is WriteAction.VeleroPause,
     is WriteAction.KopiurSuspend,
     is WriteAction.DatabaseRestart -> AdmissionOp("UPDATE")

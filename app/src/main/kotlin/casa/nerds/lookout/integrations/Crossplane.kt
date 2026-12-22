@@ -34,7 +34,8 @@ object Crossplane {
   const val OBJECT = "Object"
 
   private const val COMPOSITE = "crossplane.io/composite"
-  private const val PAUSED = "crossplane.io/paused"
+  /** Set to "true" by a person, it tells Crossplane to leave an object alone. */
+  const val PAUSED = "crossplane.io/paused"
   private const val MANAGER = "provider-kubernetes/"
 
   /** The composite that made [obj]: its controller, when a composition labelled it. */

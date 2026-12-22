@@ -160,6 +160,19 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun crossplaneIsPausedByAnAnnotationAndResumedWithoutIt() {
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":"true"}}}""", IntegrationWrites.crossplanePause(true))
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":null}}}""", IntegrationWrites.crossplanePause(false))
+    val path = "/apis/platform.example.com/v1/namespaces/web/websites/shop"
+    assertEquals(
+      listOf(WriteAction.CrossplanePause(path, "web", "shop", pause = true)),
+      IntegrationWrites.actions("platform.example.com", "Website", json("""{"metadata":{"namespace":"web","name":"shop"},"spec":{"crossplane":{}}}"""), path),
+    )
+    val bucket = """{"metadata":{"name":"media","annotations":{"crossplane.io/paused":"true"}},"spec":{"forProvider":{},"providerConfigRef":{"name":"aws"}}}"""
+    assertEquals("one of the whole cluster", listOf(WriteAction.CrossplanePause(path, "", "media", pause = false)), IntegrationWrites.actions("s3.aws.upbound.io", "Bucket", json(bucket), path))
+  }
+
+  @Test
   fun actionsFollowTheStateOfTheObject() {
     val path = "/apis/x/v1/namespaces/media/things/a"
     fun meta(extra: String = "") = """"metadata":{"namespace":"media","name":"a"$extra}"""

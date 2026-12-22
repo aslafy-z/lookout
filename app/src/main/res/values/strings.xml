@@ -2081,6 +2081,12 @@
     <string name="write_argo_rollback_to">Deployment %1$d · %2$s</string>
     <string name="write_argo_terminate_effect">Argo CD stops the sync where it is. What it already applied stays applied.</string>
     <string name="write_flux_reconcile">Reconcile</string>
+    <string name="write_crossplane_pause">Pause</string>
+    <string name="write_crossplane_resume">Resume</string>
+    <string name="write_crossplane_pause_title">Pause this object?</string>
+    <string name="write_crossplane_resume_title">Resume this object?</string>
+    <string name="write_crossplane_pause_effect">Crossplane leaves it alone until it is resumed. What it made stays as it is, and its parts are still kept as asked.</string>
+    <string name="write_crossplane_resume_effect">Crossplane acts on it again, starting now.</string>
     <string name="write_flux_suspend">Suspend</string>
     <string name="write_flux_resume">Resume</string>
     <string name="write_flux_reconcile_title">Reconcile now?</string>
