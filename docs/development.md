@@ -1262,7 +1262,11 @@ Dev (amber launcher tile), with data of its own: add a cluster or open the
 demo in it.
 
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
-publishes it on one of two channels:
+publishes it on one of two channels. The build and the publish are two jobs:
+the one that runs Gradle has a read-only token and no secret, and the one that
+has the release key and may write to the repository runs no Gradle. A push
+cancels the build of the push before it, never a publish, and a publish that
+fails is tried again. Actions are named by commit; Renovate updates them.
 
 - **edge**: each push to `main` replaces the `edge` release with a build of
   Lookout Edge. versionName `edge-<code>-<sha>`; `lookout-edge.apk` is always
@@ -1464,7 +1468,7 @@ Signature Scheme v3, Android 9 and later). `dev/signing-lineage.bin` is the
 proof, signed by the debug key, that the release key follows it; it holds
 certificates only and is committed. When the repository has the secrets
 `LOOKOUT_KEYSTORE_BASE64`, `LOOKOUT_KEYSTORE_PASSWORD` and
-`LOOKOUT_KEY_ALIAS`, the release workflow signs the APK again with
+`LOOKOUT_KEY_ALIAS`, the publish job signs the APK again with
 `apksigner sign --lineage`, old signer the debug key, next signer the release
 key. A device with a debug-signed Lookout installs that APK as an update and
 keeps its data; from then on it refuses any APK signed only with the debug
