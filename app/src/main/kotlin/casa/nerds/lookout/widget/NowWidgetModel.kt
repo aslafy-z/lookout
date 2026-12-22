@@ -146,8 +146,9 @@ object NowWidgetModels {
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, certificate, velero, kopiur, crossplane) }
+    val folded = Attention.foldAlerts(listed)
     val shown =
-      Snoozes.arrange(Attention.foldAlerts(listed).items, snoozes, now).entries.flatMap {
+      Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
         when (it) {
           is AttentionEntry.One -> listOf(it.item)
           is AttentionEntry.Group -> it.items

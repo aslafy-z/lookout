@@ -296,7 +296,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   kind, namespace, name and kind of trouble, and dropped once they end; an
   "until it changes" one holds while its item is not listed. An alert is
   snoozed by its name, every instance with it, and an alert told on an
-  object's item is set aside with that item. Tiles for nodes, pods and firing alerts (red when
+  object's item is set aside with that item; another critical alert that
+  starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
   some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
   running of those that are to run, a Completed pod in neither), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
