@@ -83,7 +83,9 @@ import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.health
@@ -118,7 +120,7 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
  * the ways to the objects around it, then the tabs, Overview, the objects of [objects] when
  * given, the fields of a kind's [schema] when given, Metrics when [metrics] is given, Events when
  * the model has them (a failed read of them with [seeAccess] when a role may not list them), YAML, and last the [admission] tab when a check applies. The Overview holds the state of the object (the
- * headline, the problem under it, then [state]: its alerts), [top], what only one kind has (a
+ * headline, or its card with the [ways] to what tells more, then [state]: its alerts), [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
@@ -137,6 +139,7 @@ fun PageBody(
   overview: LazyListState = rememberLazyListState(),
   banners: @Composable ColumnScope.() -> Unit = {},
   links: @Composable () -> Unit = {},
+  ways: Map<Fix, () -> Unit> = emptyMap(),
   state: (@Composable ColumnScope.() -> Unit)? = null,
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
@@ -160,7 +163,7 @@ fun PageBody(
             banners()
             links()
           }
-          PageTabs(model, tab, onTab, overview, state, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission, explain)
+          PageTabs(model, tab, onTab, overview, ways, state, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission, explain)
         }
         bottom()
       }
@@ -169,23 +172,23 @@ fun PageBody(
 }
 
 /**
- * The state an Overview starts with: the headline, which says it in a few words, what is wrong
- * under it, then [more]. The glyph of the state is beside the name of the page, on every tab.
+ * The state an Overview starts with, then [more]: a headline that says it in a few words, with
+ * what an object under way waits for in gray, or the card of an object in trouble, with the
+ * [ways] to what tells more. The glyph of the state is beside the name of the page, on every tab.
  */
 @Composable
-private fun PageState(model: PageModel, more: (@Composable ColumnScope.() -> Unit)?) {
+private fun PageState(model: PageModel, ways: Map<Fix, () -> Unit>, more: (@Composable ColumnScope.() -> Unit)?) {
   Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    if (model.headline != null || model.problem != null) {
+    val card = model.failure
+    if (card != null) NoticeView(card, fixes = ways, now = rememberNow())
+    else if (model.headline != null || model.problem != null) {
       Selectable {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           model.headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-          // What keeps a page under way is no failure: its words stay gray.
-          val color = if (model.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-          if (model.failure == null) model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = color) }
+          model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       }
     }
-    model.failure?.let { NoticeView(it) }
     more?.invoke(this)
   }
 }
@@ -197,6 +200,7 @@ private fun ColumnScope.PageTabs(
   tab: String,
   onTab: (String) -> Unit,
   overview: LazyListState,
+  ways: Map<Fix, () -> Unit>,
   state: (@Composable ColumnScope.() -> Unit)?,
   top: LazyListScope.() -> Unit,
   metrics: (@Composable () -> Unit)?,
@@ -241,13 +245,13 @@ private fun ColumnScope.PageTabs(
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml, explain)
       PageTab.ADMISSION -> admission?.content?.invoke()
-      else -> Overview(model, overview, state, top, browse)
+      else -> Overview(model, overview, ways, state, top, browse)
     }
   }
 }
 
 @Composable
-private fun Overview(model: PageModel, list: LazyListState, state: (@Composable ColumnScope.() -> Unit)?, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+private fun Overview(model: PageModel, list: LazyListState, ways: Map<Fix, () -> Unit>, state: (@Composable ColumnScope.() -> Unit)?, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
   val hasState = model.headline != null || model.problem != null || model.failure != null || state != null
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
@@ -256,7 +260,7 @@ private fun Overview(model: PageModel, list: LazyListState, state: (@Composable 
   // A condition that asks for a look and that nothing above tells is what the page is opened for: its section comes right under the state.
   val news = conditions != null && ConditionReadings.news(readings, conditions.told)
   val first: LazyListScope.() -> Unit = {
-    if (hasState) item(key = "state") { PageState(model, state) }
+    if (hasState) item(key = "state") { PageState(model, ways, state) }
     if (news) conditionsSection("news", conditions.title, readings, conditions.told)
   }
   val sections: LazyListScope.(IntRange) -> Unit = { shown ->

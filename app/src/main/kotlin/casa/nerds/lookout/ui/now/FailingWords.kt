@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EndedRun
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodFailure
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -16,16 +17,8 @@ import java.time.Instant
 
 /** What Now says of a failing workload, line by line. */
 internal object FailingWords {
-  /**
-   * What is wrong, in the words of the group it would join ([Reason.ofFailure]): a crash loop
-   * reads CrashLoopBackOff, Error or OOMKilled from one poll to the next, and is one state here.
-   */
-  fun state(item: AttentionItem.FailingWorkload): Txt =
-    when (Reason.ofFailure(item.reason)) {
-      Reason.IMAGE -> txt(R.string.now_failing_image)
-      Reason.CONFIG -> txt(R.string.now_failing_config)
-      else -> txt(if (item.restarts > 0 || item.reason == "CrashLoopBackOff") R.string.now_failing_crash else R.string.now_failing_crashed)
-    }
+  /** What is wrong, in the words of the group it would join ([Reason.ofFailure]). */
+  fun state(item: AttentionItem.FailingWorkload): Txt = PodTrouble.words(item.reason, item.restarts)
 
   /** [state], then the minutes within which the kubelet tries again. Once that time is past nothing is said of it: only the next read tells what became of it. */
   fun headline(item: AttentionItem.FailingWorkload, failure: PodFailure, now: Instant): Txt {

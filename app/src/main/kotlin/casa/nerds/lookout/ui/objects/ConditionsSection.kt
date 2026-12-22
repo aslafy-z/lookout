@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -41,8 +41,8 @@ import java.time.Instant
 
 /**
  * The Conditions section of a page: a card with a row for each of [readings] that asks for a
- * person, and one last row that folds the others, those as expected and those the page tells
- * above ([told], by type). [key] tells the sections of a page apart.
+ * person, and one last row that names the others, those as expected and those the page tells
+ * above ([told], by type), and unfolds them. [key] tells the sections of a page apart.
  */
 fun LazyListScope.conditionsSection(key: String, title: Txt, readings: List<ConditionReading>, told: Set<String> = emptySet()) {
   if (readings.isEmpty()) return
@@ -63,7 +63,7 @@ private fun ConditionsCard(key: String, readings: List<ConditionReading>, told: 
       }
       if (folded.isNotEmpty()) {
         if (asking.isNotEmpty()) Hairline()
-        FoldedRow(folded, open) { open = !open }
+        NamesRow(folded, open) { open = !open }
         if (open) folded.forEach { r ->
           Hairline()
           ConditionRow(r, now, "$key-${r.type}")
@@ -117,20 +117,17 @@ private fun ConditionMessage(message: String, key: String) {
   }
 }
 
-/** What asks for nothing more: how many are as expected, how many the page tells above, and their types. Its glyph is that of the worst of them. */
+/** The conditions that ask for nothing more, those the page tells above first: each its glyph and its type as the cluster writes it. */
 @Composable
-private fun FoldedRow(folded: List<ConditionReading>, open: Boolean, onToggle: () -> Unit) {
-  val (fine, above) = folded.partition { it.verdict == Verdict.FINE }
+private fun NamesRow(folded: List<ConditionReading>, open: Boolean, onToggle: () -> Unit) {
   Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    HealthGlyph(folded.minOf { it.verdict }.health)
-    Column(Modifier.weight(1f)) {
-      val counts =
-        listOfNotNull(
-          above.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cond_told, it, it) },
-          fine.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cond_fine, it, it) },
-        )
-      Text(counts.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
-      if (!open) Text((above + fine).joinToString(", ") { it.type }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      folded.forEach { r ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          HealthGlyph(r.verdict.health)
+          Text(r.type, style = MaterialTheme.typography.bodySmall)
+        }
+      }
     }
     FoldChevron(open)
   }

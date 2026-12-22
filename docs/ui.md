@@ -102,8 +102,7 @@ The grammar, in the order a screen is checked against it:
    take a status color. Among counts, what fails takes the weight of a
    label and the first text color ("2 failing"); what is degraded or
    pending stays in the second.
-6. **Status text is for a sentence that stands alone**: the problem line
-   under a headline (gray on a page under way), a read or a
+6. **Status text is for a sentence that stands alone**: a read or a
    write that failed, and the words that say a red row is down ("NotReady
    5 d", "failed" on a Helm release, or "Talos API not answering" on a
    machine still ready, "Keeps crashing · next try within 4 min" on the first
@@ -140,8 +139,10 @@ The grammar, in the order a screen is checked against it:
    fact; its title, reason, parts and icon take the container's own color. A
    failure is the loudest thing on its page on purpose: the person has to
    read it before the content. A notice inside a part of a page (inline)
-   takes no fill, so a failure never draws a box in a card. A condition of an
-   object is not a notice: it is a row of the page's Conditions card.
+   takes no fill, so a failure never draws a box in a card. What is wrong
+   with the object of a page is such a card, with its state as the title
+   (see "A page"); each of its conditions stays a row of the Conditions
+   card.
 8. **What is used is gray until it runs out.** A usage bar (`ProgressBar`,
    `ui/components/ProgressBar.kt`) and the line of a chart are gray. A bar
    of a room that can run out passes `warnFrom` (`USAGE_WARN`, 85 %) and
@@ -408,7 +409,7 @@ From top to bottom, each part only when the page has it:
    right after the name (`TitleWithHealth`), so every tab says it, YAML and
    Events included (`PageModel.health`, `page/PageHealth.kt`): the amber "!"
    circle for what needs a look (a pod stuck terminating), the red "×"
-   circle for what is broken (a problem line in the Overview, a Node not
+   circle for what is broken (an object in trouble, a Node not
    ready, an Argo CD app Degraded or with an error condition) or has a
    critical alert about it, the blue ring for what is under way (a pod
    starting, a rollout, an app Progressing, a claim Pending, an object being
@@ -438,20 +439,26 @@ From top to bottom, each part only when the page has it:
    Events, YAML). With no banner and no link they follow the name.
 5. **State**, the first thing of the Overview: it is read once, so it takes
    no room from the other tabs.
-   - The **headline**: the state of the thing in a few words ("0 of 1
+   - The **headline**: the state of the thing in a few words ("3 of 3
      containers ready", "Ready", "13 things need you"), in the Title slot
-     and the first text color. Its glyph is beside the name, not here.
-   - The **problem line** under it: what is wrong, in the failing color, in
-     the cluster's own words, when it is a short sentence. On a page under
-     way it says what it waits for, in the second text color. A longer
-     failure in the cluster's words is a notice in its place (rule 6): past
-     80 characters of the cluster's words or on a second line, the page of
-     an object and the page of a machine draw it as a notice titled "What
-     the cluster says", red when the object is broken and amber when it asks
-     for a look (`PageProblem`, `page/PageProblem.kt`). What a page under
-     way waits for stays a gray line. The line names what is wrong, never
-     the data the page shows elsewhere: a monitor that selects nothing says
-     "Selects no Service" and its selector stays in its row, once.
+     and the first text color. Its glyph is beside the name, not here. What
+     an object under way waits for is a gray line under it.
+   - The **card** of an object in trouble, in place of the headline
+     (`PageProblem.card`, `page/PageProblem.kt`; `ObjectDetail.card` for an
+     object and a machine): a notice filled red when it is broken and amber
+     when it asks for a look, titled by the state, with since when it is so
+     when a condition tells, and what is wrong under it in the ordinary
+     size. A pod that fails says what happens to it ("Keeps crashing") and
+     the last line of the log of what crashed, or what the kubelet said of a
+     container that cannot start; a workload keeps how many are ready as its
+     title. Past 80 characters of the cluster's words or on a second line,
+     the card starts them and holds the whole under Technical details. It
+     never repeats its title, names what is wrong and never the data the
+     page shows elsewhere (a monitor that selects nothing says "Selects no
+     Service" and its selector stays in its row), and offers the way to the
+     resources that need a look when the page has a Resources tab. The log
+     is one tap away in the action bar, so the card has no button for it. An
+     Argo CD app keeps its headline: its causes are rows under it.
    - The **alerts** about the object (`AlertsAbout`): the critical ones a
      row each in the color of a critical notice
      (`ui/integrations/CriticalAlerts.kt`), the others counted on a chip
@@ -1243,9 +1250,9 @@ glyph color.
 **The footprint** follows from the scope and the freshness, never from the
 caller (`Notice.presentation`), so no screen puts a full card in a chart:
 
-- **Expanded**, a page with nothing to show, a change in a sheet, and a
-  failure the cluster tells about the whole page (a failed Helm revision
-  under its headline): a
+- **Expanded**, a page with nothing to show, a change in a sheet, and the
+  state of an object in trouble (see "A page"), whose title is a size up:
+  a
   card filled with the container of its tone (`NoticeColors.container`, see
   Color, rule 7), with no edge; on a large screen it keeps the readable
   width of a page.
@@ -2175,7 +2182,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
-| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look, one last row that folds the others. The card comes right under the state when one of them is told nowhere above, else after the details | The headline, its problem line and the rollout block tell what stops the object; those conditions are counted "told above" in the folded row |
+| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph, and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |

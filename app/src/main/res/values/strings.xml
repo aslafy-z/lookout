@@ -280,6 +280,8 @@
     <string name="notice_fix_sign_in">Sign in</string>
     <string name="notice_fix_cluster">Cluster settings</string>
     <string name="notice_fix_talos">Talos settings</string>
+    <string name="notice_fix_resources">See resources</string>
+    <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
     <string name="notice_fix_open">Open %1$s</string>
     <string name="notice_fix_allow_installs">Allow installs</string>
@@ -566,14 +568,6 @@
     <string name="cond_not_programmed">Not set up in the data plane</string>
     <string name="cond_refs_found">References found</string>
     <string name="cond_refs_missing">References not found</string>
-    <plurals name="cond_fine">
-        <item quantity="one">%d as expected</item>
-        <item quantity="other">%d as expected</item>
-    </plurals>
-    <plurals name="cond_told">
-        <item quantity="one">%d told above</item>
-        <item quantity="other">%d told above</item>
-    </plurals>
     <string name="object_labels">Labels</string>
     <string name="object_annotations">Annotations</string>
     <string name="updates_toast">Lookout %1$s is ready</string>
@@ -2891,7 +2885,6 @@
     <string name="state_ready">Ready</string>
     <string name="state_not_ready">Not ready</string>
     <string name="state_unknown">Unknown</string>
-    <string name="state_expired">Expired</string>
     <string name="state_expiring">Expiring</string>
     <string name="state_issuing">Issuing</string>
     <string name="state_denied">Denied</string>

@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.ExplainKey
 import kotlinx.serialization.json.JsonObject
@@ -390,7 +394,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // the first frame on the source last found; a phone offers it once the source is read.
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
-        val model = remember(d, context) { d.model(context) }
+        val crashLine = rememberCrashLine(d.failingPod)
+        val model = remember(d, context, crashLine) { d.model(context, crashLine) }
+        // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
+        val ways = if ((fluxManaged ?: composite ?: owned)?.let { it.look > 0 } == true) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
         val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
@@ -440,6 +447,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
             LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
+          ways = ways,
           state =
             if (alerts.isEmpty() && d.versionNote == null) null
             else {
@@ -618,6 +626,16 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
+/** The last line of the log of [pod] when a container of it crashed; null until it is read, and when there is none. */
+@Composable
+private fun rememberCrashLine(pod: KubePod?): String? {
+  if (pod == null || !PodTrouble.crashed(pod)) return null
+  val namespace = pod.metadata.namespace.orEmpty()
+  val target = PodLogs.target(pod, preferPrevious = true)
+  // Another run ended, another line.
+  return rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value?.value
+}
+
 /** What the pod, or the pods of a workload, use of what they ask for and may use. */
 private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit) {
   val asks = d.asks ?: return
@@ -719,7 +737,7 @@ private fun LazyListScope.kindOverview(
     val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
     rowList("container-rows", d.containers) { c ->
       val logsEnabled = d.pod?.let { logsOn(podLogs(it, c.spec.title)) } ?: true
-      ContainerRow(c, d.problem, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !readOnly)
+      ContainerRow(c, d.problem.takeIf { d.failingPod == null }, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !readOnly)
     }
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->

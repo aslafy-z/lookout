@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +65,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.ui.theme.Corners
@@ -184,6 +186,7 @@ private fun Fix.label(n: Notice): String =
     Fix.TALOS_SETTINGS -> stringResource(R.string.notice_fix_talos)
     Fix.SEE_ACCESS -> stringResource(R.string.notice_fix_access)
     Fix.OPEN -> stringResource(R.string.notice_fix_open, n.source?.name?.text().orEmpty())
+    Fix.RESOURCES -> stringResource(R.string.notice_fix_resources)
     Fix.ALLOW_INSTALLS -> stringResource(R.string.notice_fix_allow_installs)
     Fix.SECURITY_SETTINGS -> stringResource(R.string.notice_fix_security_settings)
     Fix.RELEASE_PAGE -> stringResource(R.string.notice_fix_release_page)
@@ -241,7 +244,9 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
         LeadingIcon(n.glyph, tone, ink.icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Headline(n, now, ink, folded = !open)
-          if (open) n.reason()?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
+          // What is wrong with an object is read first on its page, and copied from there.
+          val state = n.scope == Scope.STATE
+          if (open) n.reason()?.let { Selectable(enabled = state) { Text(it, style = if (state) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = ink.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) } }
           else FoldedReason(n, now, ink.body)
         }
         // What unfolds is there to see: the chevron says the strip opens.
@@ -275,9 +280,10 @@ private fun LeadingIcon(glyph: Glyph, tone: Tone, tint: Color) {
 
 @Composable
 private fun Headline(n: Notice, now: Instant, ink: Ink, folded: Boolean) {
-  val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { !folded }?.let { ageOf(it, now).text() }
+  val age = (n.freshness as? Freshness.Stale)?.since?.takeIf { !folded }?.let { ageOf(it, now).text() } ?: n.since?.let { stringResource(R.string.notice_for, ObjectFacts.age(Duration.between(it, now).coerceAtLeast(Duration.ZERO))) }
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
-    Text(n.headline(now), style = MaterialTheme.typography.titleSmall, color = ink.title, maxLines = if (folded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    val state = n.scope == Scope.STATE
+    Text(n.headline(now), style = if (state) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = ink.title, maxLines = if (folded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, modifier = if (state) Modifier.semantics { heading() } else Modifier)
     // The age counts up every minute: kept out of what a screen reader hears, so the live region is not read again for it.
     if (age != null) Text(age, style = MaterialTheme.typography.labelSmall, color = ink.body, modifier = Modifier.clearAndSetSemantics {})
   }

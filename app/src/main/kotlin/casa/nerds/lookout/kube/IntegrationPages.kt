@@ -180,16 +180,17 @@ object IntegrationPages {
       rows,
       txt(R.string.list_names),
       names.map { Entry(it) },
+      // Since when it is expired is all there is to say of it.
       headline =
-        txt(
+        if (expired) trouble?.message
+        else txt(
           when {
-            expired -> R.string.state_expired
             !ready -> if (trouble == null) R.string.state_issuing else R.string.state_not_ready
             trouble != null -> R.string.state_expiring
             else -> R.string.state_ready
           }
         ),
-      problem = trouble?.message,
+      problem = trouble?.message.takeIf { !expired },
       health = trouble?.health,
       links = listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }, secret?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) }),
     )

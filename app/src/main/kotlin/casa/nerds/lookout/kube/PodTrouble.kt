@@ -20,6 +20,27 @@ object PodTrouble {
     return (pod.problem ?: pod.status.reason ?: waitingFor(pod, events))?.let(::raw)
   }
 
+  /**
+   * What is wrong with a workload whose pod fails for [reason], in Lookout's words: a crash loop
+   * reads CrashLoopBackOff, Error or OOMKilled from one poll to the next, and is one state here.
+   */
+  fun words(reason: String?, restarts: Int): Txt =
+    when (reason?.let(Reason::ofFailure)) {
+      Reason.IMAGE -> txt(R.string.now_failing_image)
+      Reason.CONFIG -> txt(R.string.now_failing_config)
+      else -> txt(if (restarts > 0 || reason == "CrashLoopBackOff") R.string.now_failing_crash else R.string.now_failing_crashed)
+    }
+
+  /**
+   * What to read first of [pod], which fails: the last line of the [log] of what crashed, else
+   * what was said of it. Of a container that cannot start, what the kubelet says: a log it has
+   * is of a run before.
+   */
+  fun cause(pod: KubePod, log: String?): String? = log?.takeIf { crashed(pod) } ?: PodFailure.of(pod).said
+
+  /** Whether a container of [pod] ran and failed, so its log tells why. */
+  fun crashed(pod: KubePod): Boolean = pod.problem?.let(Reason::ofFailure) == Reason.CRASH && PodFailure.of(pod).hasLog
+
   /** Why a pod that was [KubePod.replaced] ended, in a few words. */
   fun ending(pod: KubePod): Txt =
     when {
