@@ -3,7 +3,7 @@ package casa.nerds.lookout.text
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** `strings.xml` and the code name the same strings: none is asked for and missing, none is left unused, and the copy says "device". */
+/** `strings.xml` and the code name the same strings: none is asked for and missing, none is left unused, each gets the arguments it shows, and the copy says "device". */
 class StringsTest {
   private fun declared(tag: String): Set<String> = Regex("""<$tag\s+name="(\w+)"""").findAll(MainSources.strings.readText()).map { it.groupValues[1] }.toSet()
 
@@ -21,6 +21,37 @@ class StringsTest {
   fun everyStringIsUsed() {
     assertEquals("Strings of strings.xml that nothing names: delete them", emptySet<String>(), declared("string") - inCode("string") - inXml("string"))
     assertEquals("Plurals of strings.xml that nothing names: delete them", emptySet<String>(), declared("plurals") - inCode("plurals") - inXml("plurals"))
+  }
+
+  /** How many arguments each string or plural of [tag] shows. */
+  private fun shows(tag: String): Map<String, Int> =
+    Regex("""<$tag\s+name="(\w+)"[^>]*>(.*?)</$tag>""", RegexOption.DOT_MATCHES_ALL).findAll(MainSources.strings.readText()).associate { m ->
+      // The items of a plural show the same ones: the most of one counts.
+      m.groupValues[1] to m.groupValues[2].split("</item>").maxOf { item -> PLACEHOLDER.findAll(item).map { it.groupValues[1] }.toList().let { all -> maxOf(all.count(String::isEmpty), all.maxOfOrNull { it.toIntOrNull() ?: 0 } ?: 0) } }
+    }
+
+  /** One that gets fewer than it shows ends the app where it is drawn, and one that gets more was meant to show them. */
+  @Test
+  fun everyStringGetsTheArgumentsItShows() {
+    val shown = mapOf("string" to shows("string"), "plurals" to shows("plurals"))
+    val plurals = setOf("plural", "pluralStringResource", "getQuantityString")
+    val wrong =
+      TxtScan(MainSources.kotlin).calls(plurals + setOf("txt", "stringResource", "getString")).flatMap { call ->
+        // The string, and the count of a plural, come first. A list spread into the arguments is not counted.
+        val given = call.arguments.drop(if (call.name in plurals) 2 else 1)
+        if (call.arguments.isEmpty() || given.any { it.startsWith("*") }) emptyList()
+        else NAMED.findAll(call.arguments.first()).mapNotNull { m ->
+          val (type, name) = m.destructured
+          shown.getValue(type)[name]?.takeIf { it != given.size }?.let { "${call.file}:${call.line}: $name shows $it and gets ${given.size}" }
+        }.toList()
+      }
+    assertEquals("Strings given other arguments than they show", emptyList<String>(), wrong)
+  }
+
+  private companion object {
+    /** `%1$s`, `%1$,d`, `%d`; `%%` and a percent sign before a space are text. */
+    val PLACEHOLDER = Regex("""%(?:(\d+)\$)?[-#+0,(]*(?:\.\d+)?[a-zA-Z]""")
+    val NAMED = Regex("""\bR\.(string|plurals)\.(\w+)""")
   }
 
   /** Strings that name a real phone apart from the device Lookout runs on (docs/ui.md, Words); none does yet. */
