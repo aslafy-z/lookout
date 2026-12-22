@@ -431,7 +431,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
   goes after it. A finished `key:value` is followed by a space, a bare
   `kind:` is not. An empty search is the Browse page: the namespaces on one
-  line that scrolls sideways ("See all (N)" unfolds it), the pinned then the
+  line that scrolls sideways ("See all (N)" unfolds it; a long press on one
+  pins it to Now or takes the pin off), the pinned then the
   recent objects on another, then every indexed kind by what it is for (Workloads, Network, Configuration, Storage,
   Cluster, Access, Integrations), Pod and Deployment first, by its own name
   with its count and how many of its objects have a problem, one tap from
@@ -486,8 +487,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   search that finds nothing counts them. A search that finds nothing says
   that Talos resources are found by type and links to them. Any kind opens, with a generic page
   (its Ready condition or phase, labels, events, YAML) where Lookout has no
-  page of its own. Recent and pinned objects per cluster; pins also show on
-  Now.
+  page of its own. Recent and pinned objects per cluster. Pins also show on
+  Now, under the tiles, with the kind in short and a state each: red or
+  amber as the worst item Now lists about the object (for a namespace, about
+  anything in it), a gray dot when there is none, no mark for a kind Now does
+  not watch, such as a Secret. They take two lines at most; a last chip
+  counts the others, with the worst of their states, and opens Browse.
 - **Made by Crossplane**: an object a composition made names its composite
   in its owner banner ("Owned by PostgresInstance shop-db. Live edits get
   reverted."), which opens it, whatever kinds the cluster composes. One the

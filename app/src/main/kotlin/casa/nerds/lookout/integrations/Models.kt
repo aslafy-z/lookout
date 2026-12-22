@@ -25,6 +25,14 @@ data class AmAlert(
   val silenced: Boolean
     get() = status.silencedBy.isNotEmpty()
 
+  /** The host of its `instance` when that is what it is about: it names nothing else, or only the node exporter's own pod. */
+  val machine: String?
+    get() {
+      val exporter = labels["job"].orEmpty().contains(NODE_EXPORTER) || labels["container"].orEmpty().contains(NODE_EXPORTER)
+      if (targetLabel != "instance" && !exporter) return null
+      return subject("instance")?.replace(PORT, "")?.removeSurrounding("[", "]")
+    }
+
   /** Held back by another alert that fires, under an inhibit rule of Alertmanager. */
   val inhibited: Boolean
     get() = status.inhibitedBy.isNotEmpty()
@@ -66,6 +74,8 @@ data class AmAlert(
   fun subject(label: String): String? = labels["exported_$label"] ?: labels[label]
 }
 
+private const val NODE_EXPORTER = "node-exporter"
+private val PORT = Regex(""":\d+$""")
 private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
 
 /** [silencedBy] holds the ids of silences, [inhibitedBy] the fingerprints of the alerts that inhibit this one. */

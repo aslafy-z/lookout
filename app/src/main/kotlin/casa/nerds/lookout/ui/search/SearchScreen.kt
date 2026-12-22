@@ -1,5 +1,12 @@
 package casa.nerds.lookout.ui.search
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.widthIn
 import casa.nerds.lookout.ui.components.GlyphRoom
@@ -15,6 +22,7 @@ import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.ListSkeleton
 import casa.nerds.lookout.ui.components.KeepSideways
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +49,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -283,7 +290,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             )
         }
         if (state.namespaces.isNotEmpty()) item(key = "namespaces") {
-          NamespaceChips(state.namespaces, allNamespaces, { allNamespaces = !allNamespaces }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }) { ns ->
+          NamespaceChips(state.namespaces, allNamespaces, { allNamespaces = !allNamespaces }, marked = { ns -> isSelected(ObjectKey("Namespace", null, ns)) }, pinned = { ns -> ObjectKey("Namespace", null, ns) in pins }, onPin = { ns -> app.recents.togglePin(ObjectKey("Namespace", null, ns)) }) { ns ->
             focusManager.clearFocus()
             viewModel.query.value = "ns:$ns "
           }
@@ -500,15 +507,17 @@ private fun foldLabel(all: Boolean, hidden: Int, total: Int): String? =
 
 /**
  * The namespaces with their counts, the busiest first: one line that scrolls sideways past the
- * page's edges, or every one with [all] ([onAll] changes it). A tap on a chip browses it.
+ * page's edges, or every one with [all] ([onAll] changes it). A tap on a chip browses it, a long
+ * press pins its namespace to Now, or takes the pin off ([onPin]).
  */
 @Composable
-private fun NamespaceChips(namespaces: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, marked: @Composable (String) -> Boolean, onPick: (String) -> Unit) {
+private fun NamespaceChips(namespaces: List<Pair<String, Int>>, all: Boolean, onAll: () -> Unit, marked: @Composable (String) -> Boolean, pinned: (String) -> Boolean, onPin: (String) -> Unit, onPick: (String) -> Unit) {
   val row = rememberLazyListState()
   Column {
     SectionHeader(stringResource(R.string.search_namespaces), foldLabel(all, if (row.scrolls()) 1 else 0, namespaces.size), onAll)
-    if (all) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { namespaces.forEach { (name, count) -> NamespaceChip(name, count, marked(name)) { onPick(name) } } }
-    else ChipLine(row) { items(namespaces, key = { it.first }) { (name, count) -> NamespaceChip(name, count, marked(name)) { onPick(name) } } }
+    val chip: @Composable (Pair<String, Int>) -> Unit = { (name, count) -> NamespaceChip(name, count, marked(name), pinned(name), { onPin(name) }) { onPick(name) } }
+    if (all) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { namespaces.forEach { chip(it) } }
+    else ChipLine(row) { items(namespaces, key = { it.first }) { chip(it) } }
   }
 }
 
@@ -563,8 +572,8 @@ private fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints 
 }
 
 @Composable
-private fun NamespaceChip(name: String, count: Int, mark: Boolean, onClick: () -> Unit) {
-  BrowseChip(mark, onClick) {
+private fun NamespaceChip(name: String, count: Int, mark: Boolean, pinned: Boolean, onPin: () -> Unit, onClick: () -> Unit) {
+  BrowseChip(mark, onClick, onLong = onPin, longLabel = stringResource(if (pinned) R.string.search_unpin else R.string.search_pin), leading = if (pinned) { { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = stringResource(R.string.search_pinned), modifier = Modifier.size(20.dp)) } } else null) {
     Text(
       buildAnnotatedString {
         append(name)
@@ -575,17 +584,27 @@ private fun NamespaceChip(name: String, count: Int, mark: Boolean, onClick: () -
   }
 }
 
-/** A chip of the browse page. The one of what shows beside the list, at rest the busiest namespace's page, is [mark]ed as its row would be. */
+/**
+ * A chip of the browse page. The one of what shows beside the list, at rest the busiest
+ * namespace's page, is [mark]ed as its row would be. A long press does [onLong], named by
+ * [longLabel] for a screen reader.
+ */
 @Composable
-private fun BrowseChip(mark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, label: @Composable () -> Unit) {
-  AssistChip(
-    onClick = onClick,
-    modifier = modifier,
-    leadingIcon = leading,
-    colors = if (mark) AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.primaryContainer, labelColor = MaterialTheme.colorScheme.onPrimaryContainer) else AssistChipDefaults.assistChipColors(),
-    border = if (mark) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
-    label = label,
-  )
+private fun BrowseChip(mark: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onLong: (() -> Unit)? = null, longLabel: String? = null, label: @Composable () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  val ink = if (mark) colors.onPrimaryContainer else colors.onSurface
+  Surface(
+    shape = AssistChipDefaults.shape,
+    color = if (mark) colors.primaryContainer else Color.Transparent,
+    contentColor = ink,
+    border = if (mark) BorderStroke(2.dp, colors.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
+    modifier = modifier.minimumInteractiveComponentSize().clip(AssistChipDefaults.shape).combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onLong, onClick = onClick),
+  ) {
+    Row(Modifier.heightIn(min = AssistChipDefaults.Height).padding(start = if (leading != null) 8.dp else 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (leading != null) CompositionLocalProvider(LocalContentColor provides if (mark) ink else colors.primary) { leading() }
+      ProvideTextStyle(MaterialTheme.typography.labelLarge) { label() }
+    }
+  }
 }
 
 /** The lines a compact field wraps its query on: it keeps the whole query in sight in 152 dp. */

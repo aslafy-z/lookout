@@ -31,11 +31,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
@@ -146,6 +144,7 @@ import casa.nerds.lookout.ui.search.SearchAction
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.navigation.PinState
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.forward.PortForwardsRow
 import casa.nerds.lookout.ui.components.Health
@@ -496,16 +495,11 @@ private fun NowContent(
       // Ports of this phone open into a cluster are told here while they run, from any cluster.
       if (forwarding) item(key = "forwards") { PortForwardsRow(Modifier.padding(horizontal = 12.dp)) }
       if (pins.isNotEmpty()) {
-        item {
-          LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(pins, key = { "pin-$it" }) { pin ->
-              AssistChip(
-                onClick = { navigate(pin) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_pin_filled), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                label = { Text(pin.name, fontFamily = Mono, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-              )
-            }
-          }
+        item(key = "pins") {
+          // The addresses of the machines pinned, from the nodes Now reads anyway.
+          val nodes = if (cluster != null && pins.any { it.kind == "Node" }) app.data(cluster).nodes.state.collectAsStateWithLifecycle().value.value else null
+          val states = remember(pins, s.list, nodes) { pins.map { pin -> pin to PinState.of(pin, s.list, if (pin.kind == "Node") setOfNotNull(pin.name, nodes?.firstOrNull { it.metadata.name == pin.name }?.address) else emptySet()) } }
+          PinChips(states, onOpen = navigate, onMore = { openTab(TopLevel.SEARCH) }, Modifier.padding(horizontal = 16.dp))
         }
       }
     }

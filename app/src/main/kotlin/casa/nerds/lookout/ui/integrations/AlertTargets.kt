@@ -71,7 +71,7 @@ object AlertTargets {
    * exporter measures (a full disk) names it only by the `instance` it was read from.
    */
   fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
-    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && machineOf(a) in hosts)) }.sortedWith(ORDER)
+    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && a.machine in hosts)) }.sortedWith(ORDER)
 
   /**
    * The critical alerts of [alerts] about a machine, by each name the alert gives it: its Node, or the host its node
@@ -80,7 +80,7 @@ object AlertTargets {
   fun criticalByHost(alerts: List<AmAlert>): Map<String, List<AmAlert>> {
     val byHost = HashMap<String, MutableList<AmAlert>>()
     for (a in alerts.filter { it.counted && it.critical }.sortedWith(ORDER)) {
-      for (host in setOfNotNull(keyOf(a)?.takeIf { it.kind == "Node" }?.name, machineOf(a))) byHost.getOrPut(host) { ArrayList() }.add(a)
+      for (host in setOfNotNull(keyOf(a)?.takeIf { it.kind == "Node" }?.name, a.machine)) byHost.getOrPut(host) { ArrayList() }.add(a)
     }
     return byHost
   }
@@ -88,16 +88,6 @@ object AlertTargets {
   private val ORDER = compareBy<AmAlert>({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint })
 
   private fun names(alert: AmAlert, key: ObjectKey): Boolean = keyOf(alert)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true
-
-  /** The host of the `instance` of [alert] when that is what it is about: it names nothing else, or only the node exporter's own pod. */
-  private fun machineOf(alert: AmAlert): String? {
-    val exporter = alert.labels["job"].orEmpty().contains(NODE_EXPORTER) || alert.labels["container"].orEmpty().contains(NODE_EXPORTER)
-    if (alert.targetLabel != "instance" && !exporter) return null
-    return alert.subject("instance")?.replace(PORT, "")?.removeSurrounding("[", "]")
-  }
-
-  private const val NODE_EXPORTER = "node-exporter"
-  private val PORT = Regex(""":\d+$""")
 }
 
 /**
