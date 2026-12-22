@@ -68,9 +68,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Unit tests
-        run: ./gradlew testDebugUnitTest
-
       - name: Version
         id: version
         run: |
@@ -87,6 +84,17 @@ jobs:
             echo "code=$code"
             echo "name=$name"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests
+        env:
+          CHANNEL: ${{ steps.version.outputs.channel }}
+          LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
+        # Of the app built first below: its sources are compiled once.
+        run: |
+          app=release
+          if [ "$CHANNEL" = edge ]; then app=edge; fi
+          ./gradlew testReleaseUnitTest "-Plookout.channel=$app"
 
       - name: Build the APKs
         env:
