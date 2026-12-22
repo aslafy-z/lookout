@@ -2638,7 +2638,13 @@ own tool does:
   path). Each body carries the `resourceVersion` the page read:
   an object that changed since is refused, by the app before it sends and by
   the API server if it changes in between, and the sheet says so in plain
-  words. The sheet shows a diff of the object as the dry run returned it
+  words. The page goes on reading the object while a form is open. When the
+  value the form was filled with is another one on the cluster, the form
+  says so over its button, which waits for Start over (the value as it is
+  now) or Keep my change (the diff then shows what it undoes); a change
+  elsewhere in the object is no conflict, and a form nobody typed in
+  follows the cluster. Remove is for the name it was asked on: another name,
+  picked or typed, turns it off. The sheet shows a diff of the object as the dry run returned it
   against the object now, as YAML: only the changed lines, three lines
   around them and the keys above them
   (`spec › template › spec › containers › name: web`), removed lines in the

@@ -1779,6 +1779,8 @@
     <string name="edit_memory_request">Memory request</string>
     <string name="edit_memory_limit">Memory limit</string>
     <string name="edit_review">Review the change</string>
+    <string name="edit_changed">This value changed on the cluster since you opened it.</string>
+    <string name="edit_keep">Keep my change</string>
     <string name="edit_back">Back to the list of edits</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>

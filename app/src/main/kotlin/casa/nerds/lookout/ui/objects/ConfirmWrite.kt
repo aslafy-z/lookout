@@ -156,6 +156,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
         }
         Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
+        // While the request is out the change stays the one that was sent: its answer is about that one.
         when (val a = action) {
           is WriteAction.Scale -> {
             // The page read another count than the cluster has now: the stepper counts from the live one.
@@ -165,15 +166,16 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
                 Text(stringResource(R.string.write_scale_live, a.from, shown), style = MaterialTheme.typography.bodyMedium)
               }
             }
-            a.autoscaler?.let { hold -> AutoscalerOwns(hold) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
-            Stepper(stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+            a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
+            Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
           }
           is WriteAction.AutoscalerRange -> {
-            Stepper(stringResource(R.string.write_range_min, a.fromMin, a.min), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
-            Stepper(stringResource(R.string.write_range_max, a.fromMax, a.max), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
           }
           is WriteAction.ArgoSync ->
             Options(
+              !busy,
               Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
               Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
               Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
@@ -182,17 +184,18 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           is WriteAction.ArgoRollback -> {
             Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
             Options(
+              !busy,
               Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
               Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
             )
           }
-          is WriteAction.FluxReconcile -> if (a.helm) Options(Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
+          is WriteAction.FluxReconcile -> if (a.helm) Options(!busy, Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
           is WriteAction.DatabasePromote -> {
             Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               a.candidates.forEach { instance ->
-                FilterChip(selected = a.instance == instance, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+                FilterChip(selected = a.instance == instance, enabled = !busy, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
               }
             }
           }
@@ -203,7 +206,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           is WriteAction.KopiurBackupNow -> Text(stringResource(R.string.write_kopiur_snapshot_name, a.snapshot), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           is WriteAction.KopiurRestore -> Text(stringResource(R.string.write_kopiur_restore_names, a.restore, a.target), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
+          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(!busy, Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -212,7 +215,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
                 Selectable { Text(a.fromImages.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
               }
             }
-            RollbackHistory(a) { picked -> action = a.copy(holder = picked.holder, revision = picked.revision, images = picked.images) }
+            RollbackHistory(a, enabled = !busy) { picked -> action = a.copy(holder = picked.holder, revision = picked.revision, images = picked.images) }
           }
           else -> Unit
         }
@@ -284,11 +287,11 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
 
 /** A count to step down or up, [shown] between its two buttons. */
 @Composable
-private fun Stepper(shown: String, down: () -> Unit, up: () -> Unit) {
+private fun Stepper(enabled: Boolean, shown: String, down: () -> Unit, up: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    FilledTonalButton(onClick = down, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
+    FilledTonalButton(onClick = down, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
     Text(shown, style = MaterialTheme.typography.titleMedium)
-    FilledTonalButton(onClick = up, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+    FilledTonalButton(onClick = up, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
   }
 }
 
@@ -297,12 +300,12 @@ private fun Stepper(shown: String, down: () -> Unit, up: () -> Unit) {
  * sync, and its range is what to change; [edit] turns the sheet to that change.
  */
 @Composable
-private fun AutoscalerOwns(hold: AutoscalerHold, edit: () -> Unit) {
+private fun AutoscalerOwns(hold: AutoscalerHold, enabled: Boolean, edit: () -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
     Text(stringResource(R.string.write_scale_autoscaled, hold.name, hold.min, hold.max), style = MaterialTheme.typography.bodyMedium)
   }
-  TextButton(onClick = edit) { Text(stringResource(R.string.write_scale_edit_range)) }
+  TextButton(onClick = edit, enabled = enabled) { Text(stringResource(R.string.write_scale_edit_range)) }
 }
 
 /**
@@ -388,9 +391,9 @@ private fun DiffBlock(lines: List<DiffLine>) {
 /** The choices of a change, as chips: each a label, whether it is on, and what a tap does. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Options(vararg options: Triple<Int, Boolean, () -> Unit>) {
+private fun Options(enabled: Boolean, vararg options: Triple<Int, Boolean, () -> Unit>) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    options.forEach { (label, on, toggle) -> FilterChip(selected = on, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+    options.forEach { (label, on, toggle) -> FilterChip(selected = on, enabled = enabled, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
   }
 }
 
