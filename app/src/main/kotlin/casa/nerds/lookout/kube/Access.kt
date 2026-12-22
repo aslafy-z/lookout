@@ -187,7 +187,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
   suspend fun view(): AccessView {
     askOnce()
     if (!learned) throw AccessUnknownException()
-    return AccessView(everyNamespace = Listed.PODS !in refused, namespaces = namespaces(), nodes = Listed.NODES !in refused, refused = refused.keys.toSet())
+    return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet())
   }
 
   /**
