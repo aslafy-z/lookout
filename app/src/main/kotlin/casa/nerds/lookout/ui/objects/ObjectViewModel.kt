@@ -170,6 +170,15 @@ import kotlinx.serialization.json.jsonObject
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
 data class Link(val label: Txt, val name: String, val target: NavKey)
 
+/**
+ * [links] after the chip of [namespace], which every page of an object in one starts with: its
+ * place is then the same on all of them. A link that opens the same page is left out.
+ */
+fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
+  val own = ObjectKey("Namespace", null, namespace ?: return links)
+  return listOf(Link(txt(R.string.link_ns), namespace, own)) + links.filter { it.target != own }
+}
+
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
 private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> =
   if (namespace == null) emptyList()
