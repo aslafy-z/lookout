@@ -61,6 +61,7 @@ import casa.nerds.lookout.navigation.helmObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.CopyButton
@@ -214,7 +215,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
   // The older revisions wait for the page's own read to end, well or not.
   val settled = payload != null || read.error != null
   LaunchedEffect(data, release.history, settled) { if (settled) data.helmHistory.fill(release) }
-  // Helm's words on a failed revision are told as a notice; a pending one that stopped says for how long in a line.
+  // A failed revision says why in Helm's words; a pending one that stopped says for how long.
   val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
   val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }
   val model =
@@ -223,9 +224,8 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       subtitle = release.namespace,
       copies = emptyList(),
       headline = raw(latest.status),
-      problem = problem,
       health = Helm.pageHealth(latest.status, stuck != null),
-      failure = failure,
+      failure = failure ?: PageProblem.card(raw(latest.status), problem, Helm.pageHealth(latest.status, stuck != null)),
       yaml = payload?.manifest.orEmpty(),
       maskedYaml = MASK,
     )

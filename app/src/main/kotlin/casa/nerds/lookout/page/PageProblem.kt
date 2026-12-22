@@ -1,38 +1,61 @@
 package casa.nerds.lookout.page
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Recovery
+import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
-import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 
 /**
- * The problem under a page's headline, as the page draws it (docs/ui.md, "A page", rule 6): a
- * short sentence stands alone in the failing color; a failure told at length in the cluster's
- * words is a notice in its place, the start of those words under a title in Lookout's words and
- * the whole of them as the technical details.
+ * The state of an object in trouble as the page draws it (docs/ui.md, "A page", rule 5): one
+ * card, the state as its title and what is wrong under it.
  */
 object PageProblem {
-  /** The most characters of the cluster's words a problem line holds; past it, or on a second line, it is a notice. */
+  /** The most characters of the cluster's words a card shows as they are; past it, or on a second line, it starts them and holds the whole under its details. */
   const val SHORT = 80
 
-  /** Whether [problem] says too much of the cluster's words for one line. Lookout's own words are short by design and do not count. */
+  /** Whether [problem] says too much of the cluster's words for a sentence. Lookout's own words are short by design and do not count. */
   fun long(problem: Txt): Boolean = said(problem).let { it.length > SHORT || '\n' in it.trim() }
 
   /**
-   * [problem] as a notice when it is [long] and the headline is broken or asks for a look; null when
-   * it stays a line. What a page under way waits for stays a gray line under its ring: no failure.
+   * The card of an object whose state is [headline] and whose trouble is [problem], [since] then:
+   * red when [health] is broken, amber when it asks for a look. Null when the object is as
+   * expected, and when it is under way, whose state stays a headline. [said] is what the cluster
+   * wrote, kept whole under the details when it is [long]; the problem itself unless given.
    */
-  fun notice(problem: Txt?, health: PageHealth?): Notice? {
-    if (problem == null || !long(problem)) return null
+  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, said: Txt? = problem): Notice? {
     val tone =
       when (health) {
         PageHealth.PENDING -> return null
         PageHealth.WARN -> Tone.CAUTION
-        PageHealth.FAIL, null -> Tone.CRITICAL
+        PageHealth.FAIL -> Tone.CRITICAL
+        null -> if (problem == null) return null else Tone.CRITICAL
       }
-    return saidFailure(txt(R.string.page_problem_said), problem, tone = tone)
+    val whole = said?.takeIf(::long)
+    return Notice(
+      Cause.FAILED,
+      headline ?: txt(R.string.page_problem_said),
+      problem?.let { withoutState(it, headline) },
+      whole,
+      tone = tone,
+      recovery = Recovery.PERSON,
+      scope = Scope.STATE,
+      fixes = listOf(Fix.RESOURCES),
+      excerpt = whole != null,
+      since = since,
+    )
+  }
+
+  /** [problem] without the state it starts with when the title says it: "Creating: Unready resources" under "Creating". */
+  private fun withoutState(problem: Txt, headline: Txt?): Txt {
+    if (problem !is Txt.Raw || headline !is Txt.Raw || !problem.value.startsWith(headline.value + ": ")) return problem
+    return raw(problem.value.removePrefix(headline.value + ": "))
   }
 
   /** The words of [txt] that come from the cluster: its raw parts and text arguments, joined. */

@@ -1,11 +1,12 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.rememberNow
+import casa.nerds.lookout.ui.objects.card
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.page.PageHealth
-import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PageTabItem
 import casa.nerds.lookout.ui.components.TabPager
@@ -251,21 +252,21 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // What the Overview starts with: the state of the machine, what is wrong with it and the alerts about it.
           val told: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              // What the kubelet says at length of a node not ready is a notice under the headline, in place of the line.
-              val said = detail?.let { PageProblem.notice(it.problem, it.health) }
+              // A machine in trouble says its state and why in one card.
+              val card = detail?.card()
+              card?.let { NoticeView(it, now = rememberNow()) }
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   val headline =
                     when {
-                      detail != null -> detail.headline
+                      detail != null -> detail.headline.takeIf { card == null }
                       s is ObjectUiState.Loading -> null
                       s is ObjectUiState.Failed -> txt(R.string.machine_node_not_read)
                       else -> txt(R.string.machine_no_node)
                     }
                   headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
-                  // What keeps a machine under way is no failure: its words stay gray.
-                  val problemColor = if (detail?.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                  detail?.problem?.takeIf { said == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = problemColor) }
+                  // What a machine under way waits for stays gray.
+                  detail?.problem?.takeIf { card == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                   // The Talos version is told here and nowhere else on the page: by the machine itself
                   // when it answers, else as its Node names its image.
                   if (talos || kubeNode?.runsTalos == true) {
@@ -286,7 +287,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   }
                 }
               }
-              said?.let { NoticeView(it) }
               // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
               (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
               AlertsAbout(alerts, navigate)

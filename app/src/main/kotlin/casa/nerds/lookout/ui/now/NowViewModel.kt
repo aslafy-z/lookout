@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
@@ -496,7 +497,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         // The container and run its Logs opens on, so the line shown is the first one read there.
         val target = PodLogs.target(firstFailing, preferPrevious = true)
-        val log = runCatching { lastLogLine(data, firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, previous = target.previous) }.getOrNull()
+        val log = runCatching { data.call { it.lastLogLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
         update { it.copy(firstFailureLog = log) }
       }
     }
@@ -800,20 +801,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           .flowOn(Dispatchers.Default)
           .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
       }
-  }
-
-  /**
-   * The kubelet answers 200 with "unable to retrieve container logs ..." once a previous run's
-   * log is gone, so that text counts as no log and the current run is read instead.
-   */
-  private suspend fun lastLogLine(data: ClusterData, ns: String, pod: String, container: String?, previous: Boolean): String? {
-    for (prev in listOf(previous, false).distinct()) {
-      val text = runCatching { data.call { it.logs(ns, pod, container, prev, tailLines = 3) } }.getOrNull()?.trim().orEmpty()
-      if (text.isNotEmpty() && !text.startsWith("unable to retrieve container logs")) {
-        return casa.nerds.lookout.ui.logs.LogLine.parse(text.lines().last()).text
-      }
-    }
-    return null
   }
 
   private companion object {

@@ -100,11 +100,11 @@ data class PageModel(
   val subtitle: String,
   val copies: List<PageCopy>,
   val headline: Txt? = null,
-  /** What is wrong, in the source's own words, under the headline: a short sentence that stands alone. */
+  /** What an object under way waits for, a gray line under the headline. */
   val problem: Txt? = null,
   /** The state of the object when it is not as expected, a glyph beside its name; null when it is. */
   val health: PageHealth? = null,
-  /** A failure in the source's own words, too long for a line: a notice under the headline, in place of [problem]. */
+  /** The state of an object in trouble and what is wrong with it, one card in place of [headline] and [problem] ([PageProblem.card]). */
   val failure: Notice? = null,
   val sections: List<PageSection> = emptyList(),
   val yaml: String,
