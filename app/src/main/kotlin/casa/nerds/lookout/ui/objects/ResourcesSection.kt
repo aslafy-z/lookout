@@ -33,12 +33,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NodeResources
@@ -49,10 +51,13 @@ import casa.nerds.lookout.kube.PodShare
 import casa.nerds.lookout.kube.PodsUse
 import casa.nerds.lookout.kube.ResourceLine
 import casa.nerds.lookout.kube.ResourceUse
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -74,10 +79,10 @@ import kotlinx.coroutines.coroutineScope
  * What the pods of a page use now against what they ask for and may use: of one pod ([one]), or
  * of the [pods] of a workload together. A line per resource; a tap opens the same in words, with
  * the split by container and by pod. Without a source of metrics the lines tell what is asked
- * for, and with no pod running, what one asks for ([asks]).
+ * for, and with no pod running, what one asks for ([asks]). The [devices] claimed come after them.
  */
 @Composable
-internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubePod>, one: Boolean, openPod: (String) -> Unit) {
+internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubePod>, one: Boolean, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit) {
   val running = remember(pods) { ResourceUse.running(pods) }
   val read = podsUse(namespace, running.map { it.metadata.name })
   val use = read?.value
@@ -93,7 +98,7 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
         if (use == null && read?.error != null) stringResource(R.string.res_use_unread) else null,
       )
       .joinToString(" \u00b7 ")
-  ResourceCard(about, lines, { it.words(USAGE_WARN.toDouble()) }) {
+  ResourceCard(about, lines, { it.words(USAGE_WARN.toDouble()) }, devices, navigate) {
     if (asks.containers.size > 1) {
       Hairline()
       Split("containers", stringResource(R.string.res_by_container), "${asks.containers.size}") {
@@ -105,7 +110,7 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
       val shares = remember(running, use) { ResourceUse.pods(running, use) }
       Hairline()
       Split("pods", stringResource(R.string.res_by_pod), shares.firstOrNull()?.let { tightest(it) } ?: "${running.size}") {
-        shares.take(ObjectLists.CAP).forEach { share -> Share(share.pod, share.lines) { openPod(share.pod) } }
+        shares.take(ObjectLists.CAP).forEach { share -> Share(share.pod, share.lines) { navigate(ObjectKey("Pod", namespace, share.pod)) } }
       }
     }
   }
@@ -113,15 +118,16 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
 
 /**
  * The Resources section of a page: a line for each of [lines], with [about] at the end of its
- * title. A tap opens each with its bar over the whole width and its [words], then [more].
+ * title, then one for each group of [devices]. A tap opens each with its bar over the whole width
+ * and its [words], each device, which opens its claim, then [more].
  * [flagged] is what else needs a look and shows folded too. Without a line it says that nothing
  * is asked for.
  */
 @Composable
-internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (ResourceLine) -> Txt?, flagged: (@Composable () -> Unit)? = null, more: @Composable ColumnScope.() -> Unit = {}) {
+internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (ResourceLine) -> Txt?, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit, flagged: (@Composable () -> Unit)? = null, more: @Composable ColumnScope.() -> Unit = {}) {
   var open by rememberSaveable("resources") { mutableStateOf(false) }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val fold = lines.isNotEmpty()
+    val fold = lines.isNotEmpty() || devices.isNotEmpty()
     SectionTitle(stringResource(R.string.res_title), if (fold) Modifier.clickable { open = !open } else Modifier) {
       if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (fold) FoldChevron(open, Modifier.padding(start = 4.dp))
@@ -134,6 +140,7 @@ internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (Reso
       if (!open) {
         Column(Modifier.clickable { open = true }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           lines.forEach { ShortLine(it) }
+          devices.forEach { ShortDevices(it) }
           flagged?.invoke()
         }
       } else {
@@ -141,6 +148,10 @@ internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (Reso
           lines.forEachIndexed { i, line ->
             if (i > 0) Hairline()
             FullLine(line, words(line))
+          }
+          devices.forEachIndexed { i, group ->
+            if (i > 0 || lines.isNotEmpty()) Hairline()
+            FullDevices(group, navigate)
           }
           more()
         }
@@ -179,6 +190,35 @@ private fun ShortLine(line: ResourceLine) {
     Text(label(line.resource), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = named)
     if (fill != null) UseBar(line, fill, Modifier.weight(1f))
     Text(line.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = if (fill != null) Modifier.weight(VALUE_WEIGHT) else Modifier)
+  }
+}
+
+/** The devices of a claim or of a driver on one line, with a bar where it is known how many of them are held. */
+@Composable
+private fun ShortDevices(group: DeviceGroup) {
+  val held = group.held
+  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(group.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    if (group.look) HealthGlyph(Health.WARN, size = 10.dp)
+    Text(if (held != null) "$held / ${group.of}" else group.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+  }
+}
+
+/** The devices of a claim or of a driver, each a row that opens the claim that holds it. */
+@Composable
+private fun FullDevices(group: DeviceGroup, navigate: (NavKey) -> Unit) {
+  val held = group.held
+  Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(group.name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+      Text(if (held != null) "$held / ${group.of}" else group.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+    }
+    if (held != null) ProgressBar({ held.toFloat() / group.of!!.coerceAtLeast(1) }, Modifier.padding(vertical = 4.dp))
+    group.words?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val glyphs = group.devices.any { it.look }
+    group.devices.take(DEVICES).forEach { device -> EntryRow(if (glyphs && !device.look) device.copy(ok = true) else device, glyphs, navigate) {} }
+    val more = group.devices.size - DEVICES
+    if (more > 0) Text(pluralStringResource(R.plurals.dra_more, more, more), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -298,6 +338,9 @@ private val NAME_WIDTH: Dp = 64.dp
 
 /** The room of a value beside its bar, of 1. */
 private const val VALUE_WEIGHT = 1.2f
+
+/** The most devices of a group that are listed: a machine has 8 GPUs, a network driver many more. */
+private const val DEVICES = 16
 
 private val MARK_WIDTH = 2.dp
 private val MARK_DASH = 3.dp

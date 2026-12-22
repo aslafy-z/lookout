@@ -91,7 +91,7 @@ import casa.nerds.lookout.data.ReadFailure
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -105,7 +105,7 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
     if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
     if (stats != null || detail?.room != null) item(key = "resources") {
       // A way to the cluster that fails is told once, by the page's strip.
-      MachineResources(name, detail?.room, stats, cpu, usage, pods, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
+      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
     }
   }
   val facts: LazyListScope.() -> Unit = {

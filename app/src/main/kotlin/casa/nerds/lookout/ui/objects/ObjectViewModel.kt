@@ -109,6 +109,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
+import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
@@ -224,6 +225,8 @@ data class ObjectDetail(
   val pods: List<KubePod>,
   /** What the pod, or a pod the workload makes, asks for; null on any other page. */
   val asks: PodAsks? = null,
+  /** The devices given through claims: those of a pod or of the pods of a workload, or those a Node offers. */
+  val devices: List<DeviceGroup> = emptyList(),
   /** What a Node has and what its pods may have of it; null on any other page. */
   val room: NodeRoom? = null,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
@@ -901,6 +904,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (key.builtIn != "Service" || ns == null) return@async null
         runCatching { versionOf(EndpointSlices.GROUP, "EndpointSlice")?.let { version -> client.raw(EndpointSlices.listPath(version, ns, key.name)) } }
       }
+    val deviceReads = async { DeviceReads.read(key, objectRead.await()) { group, kind, path -> versionOf(group, kind)?.let { v -> runCatching { items(client.raw(path(v))) }.getOrNull() } } }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
@@ -1260,6 +1264,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       containers = containers,
       pods = pods,
       asks = key.builtIn?.takeIf { it == "Pod" || it in WORKLOADS }?.let { ResourceUse.asks(raw, it) },
+      devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = podsRefused,
       endpointsUnread = endpointsUnread,

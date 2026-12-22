@@ -319,7 +319,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
-              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, (s as? ObjectUiState.Ready)?.problem, retryStats)
+              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats)
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }

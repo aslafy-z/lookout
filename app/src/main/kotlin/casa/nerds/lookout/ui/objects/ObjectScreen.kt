@@ -640,7 +640,7 @@ private fun rememberCrashLine(pod: KubePod?): String? {
 private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit) {
   val asks = d.asks ?: return
   val namespace = d.key.namespace ?: return
-  item(key = "resources") { ResourcesSection(namespace, asks, d.pod?.let(::listOf) ?: d.pods, one = d.pod != null) { navigate(ObjectKey("Pod", namespace, it)) } }
+  item(key = "resources") { ResourcesSection(namespace, asks, d.pod?.let(::listOf) ?: d.pods, one = d.pod != null, d.devices, navigate) }
 }
 
 /**
