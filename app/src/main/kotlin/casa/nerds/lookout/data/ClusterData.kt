@@ -747,6 +747,13 @@ class ClusterData(
       withContext(Dispatchers.Default) { KopiurRead(Attention.kopiur(read.schedules, read.snapshots, read.repositories, read.restores, read.maintenances, Instant.now()), read.schedules) }
     }
 
+  /** The Crossplane composites and packages that need a person. Each kind of composite is a list of its own, so they are read seldom. */
+  val crossplaneTrouble: Resource<List<AttentionItem>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val read = IntegrationReads.crossplane(kube(), ::versionOf)
+      withContext(Dispatchers.Default) { Attention.crossplane(read, Instant.now()) }
+    }
+
   /**
    * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
    * before they are ready. Both are cluster-wide; none where the cluster serves them at no
@@ -882,6 +889,7 @@ class ClusterData(
       IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.VELERO to velero,
       IntegrationKind.KOPIUR to kopiur,
+      IntegrationKind.CROSSPLANE to crossplaneTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.

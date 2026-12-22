@@ -91,6 +91,9 @@ sealed interface WriteAction {
   /** Asks Flux to reconcile the object at [path] now; [force] makes a HelmRelease ([helm]) upgrade even when nothing changed. */
   data class FluxReconcile(val path: String, override val namespace: String, override val name: String, val helm: Boolean, val force: Boolean = false) : WriteAction
 
+  /** Tells Crossplane to leave the composite or managed resource at [path] alone, or to act on it again. [namespace] is empty for one of the whole cluster. */
+  data class CrossplanePause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
+
   /** Suspends the Flux object at [path], or resumes it. */
   data class FluxSuspend(val path: String, override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
 
@@ -258,6 +261,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         send("PATCH", path, IntegrationWrites.argoTerminate(get(path)), MERGE, dryRun)
       }
       is WriteAction.FluxReconcile -> send("PATCH", action.path, IntegrationWrites.fluxReconcile(action.force, Instant.now()), MERGE, dryRun)
+      is WriteAction.CrossplanePause -> send("PATCH", action.path, IntegrationWrites.crossplanePause(action.pause), MERGE, dryRun)
       is WriteAction.FluxSuspend -> send("PATCH", action.path, IntegrationWrites.fluxSuspend(action.suspend), MERGE, dryRun)
       is WriteAction.DatabaseRestart -> send("PATCH", action.path, IntegrationWrites.databaseRestart(Instant.now()), MERGE, dryRun)
       // cert-manager and CloudNativePG keep their status behind the status subresource.

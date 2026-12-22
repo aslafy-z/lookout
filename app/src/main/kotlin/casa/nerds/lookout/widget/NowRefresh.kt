@@ -203,6 +203,7 @@ object NowRefresh {
     val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val velero = async { listed(IntegrationKind.VELERO, data.velero)?.trouble }
     val kopiur = async { listed(IntegrationKind.KOPIUR, data.kopiur)?.trouble }
+    val crossplane = async { listed(IntegrationKind.CROSSPLANE, data.crossplaneTrouble) }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
     // One list covers both operators: it is read under the first one found.
@@ -219,7 +220,7 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
     // Read last: the lists refused across the cluster are known once every read above was made.
-    listOf(alerts, apps, ceph, certificates, databases, vpas, flux, velero, kopiur, karpenter, autoscaler, scrapes, helm).awaitAll()
+    listOf(alerts, apps, ceph, certificates, databases, vpas, flux, velero, kopiur, crossplane, karpenter, autoscaler, scrapes, helm).awaitAll()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
     NowReads(
@@ -244,6 +245,7 @@ object NowRefresh {
       admission = admission.await(),
       velero = velero.await(),
       kopiur = kopiur.await(),
+      crossplane = crossplane.await(),
       failed = failed,
       refused =
         refused +

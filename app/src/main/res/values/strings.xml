@@ -1420,6 +1420,10 @@
     <string name="managed_source_lookout">Lookout</string>
     <string name="managed_missing">Missing</string>
     <string name="crossplane_paused">Paused</string>
+    <string name="crossplane_paused_for">Paused for %1$s</string>
+    <string name="now_group_crossplane_packages">%1$d Crossplane packages not healthy</string>
+    <string name="now_group_crossplane_failing">%1$d Crossplane composites not ready</string>
+    <string name="now_group_crossplane_look">%1$d Crossplane composites paused or slow</string>
     <string name="crossplane_not_synced">Not synced</string>
     <string name="crossplane_link_composite">composite</string>
     <string name="crossplane_link_composition">composition</string>
@@ -2077,6 +2081,12 @@
     <string name="write_argo_rollback_to">Deployment %1$d · %2$s</string>
     <string name="write_argo_terminate_effect">Argo CD stops the sync where it is. What it already applied stays applied.</string>
     <string name="write_flux_reconcile">Reconcile</string>
+    <string name="write_crossplane_pause">Pause</string>
+    <string name="write_crossplane_resume">Resume</string>
+    <string name="write_crossplane_pause_title">Pause this object?</string>
+    <string name="write_crossplane_resume_title">Resume this object?</string>
+    <string name="write_crossplane_pause_effect">Crossplane leaves it alone until it is resumed. What it made stays as it is, and its parts are still kept as asked.</string>
+    <string name="write_crossplane_resume_effect">Crossplane acts on it again, starting now.</string>
     <string name="write_flux_suspend">Suspend</string>
     <string name="write_flux_resume">Resume</string>
     <string name="write_flux_reconcile_title">Reconcile now?</string>

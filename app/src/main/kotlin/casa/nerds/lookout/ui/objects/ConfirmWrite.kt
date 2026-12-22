@@ -400,6 +400,7 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.ArgoSync -> R.string.write_argo_sync
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause else R.string.write_crossplane_resume
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
     is WriteAction.RenewCertificate -> R.string.write_renew
     is WriteAction.DatabasePromote -> R.string.write_promote
@@ -449,6 +450,7 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.ArgoRollback -> R.string.write_argo_rollback_title
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_title
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_title else R.string.write_crossplane_resume_title
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
     is WriteAction.RenewCertificate -> R.string.write_renew_title
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
@@ -516,6 +518,7 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.ArgoRollback -> R.string.write_argo_rollback_effect
     is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect
     is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_effect
+    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_effect else R.string.write_crossplane_resume_effect
     is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_effect else R.string.write_flux_resume_effect
     is WriteAction.RenewCertificate -> R.string.write_renew_effect
     is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect

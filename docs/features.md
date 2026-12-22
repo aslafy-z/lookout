@@ -222,6 +222,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     over 30 min past (not while suspended); restores that failed in the
     last day, that wait on something for over 15 min, or that run for over
     6 h; Maintenances whose quick or full pass failed on its last runs;
+  - with Crossplane found: composites of any kind that are not synced or not
+    ready for over 5 min, with what Crossplane says, the ones paused for
+    over 24 h, and providers, functions and configurations that are not
+    installed or healthy. The definitions name the kinds that are listed. A
+    managed resource that no composite made is not told here;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
@@ -2789,6 +2794,8 @@ own tool does:
 - Flux Kustomizations and HelmReleases: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume.
+- Crossplane composites and managed resources, of any kind: Pause and Resume
+  (the `crossplane.io/paused` annotation).
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status).
 - Velero Schedules: Back up now, a Backup made from the schedule's

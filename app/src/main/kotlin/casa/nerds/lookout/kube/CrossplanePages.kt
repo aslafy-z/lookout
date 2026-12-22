@@ -29,6 +29,11 @@ object CrossplanePages {
   /** What is not ready for less than this is still being made. */
   private val GRACE: Duration = Duration.ofMinutes(5)
 
+  /** A composite paused for less than this is a change under way. */
+  private val PAUSE_GRACE: Duration = Duration.ofHours(24)
+
+  private const val PAUSED = "ReconcilePaused"
+
   /** The page of [kind] in [group], or null when Crossplane did not make the object. */
   fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now()): KindPage? =
     when {
@@ -66,6 +71,32 @@ object CrossplanePages {
       }
     }
   }
+
+  /**
+   * Why a composite needs a person: Synced or Ready has not held for [GRACE], or it has been
+   * paused for over a day. A composite Crossplane reads too often is told amber: it works, late.
+   */
+  fun compositeTrouble(obj: JsonObject, now: Instant): Trouble? {
+    if (Crossplane.paused(obj)) {
+      val since = obj.condition("Synced")?.takeIf { it.at("reason")?.text() == PAUSED }?.at("lastTransitionTime")?.text()?.let(::time) ?: return null
+      return Trouble(txt(R.string.crossplane_paused_for, ObjectFacts.age(Duration.between(since, now))), failing = false).takeIf { Duration.between(since, now) > PAUSE_GRACE }
+    }
+    val state = state(obj, now) ?: return null
+    return when (state.health) {
+      PageHealth.FAIL -> Trouble(state.problem ?: state.headline, failing = true).takeIf { !obj.condition("Synced").isFalse() || old(obj.condition("Synced"), now) }
+      PageHealth.WARN -> Trouble(state.problem ?: state.headline, failing = false).takeIf { old(obj.condition("Responsive"), now) }
+      else -> null
+    }
+  }
+
+  /** Why a package needs a person: it has not been installed or healthy for [GRACE], so what it makes is not kept as asked. */
+  fun packageTrouble(obj: JsonObject, now: Instant): Trouble? {
+    val broken = listOf("Installed", "Healthy").firstNotNullOfOrNull { type -> obj.condition(type)?.takeIf { it.isFalse() && old(it, now) } } ?: return null
+    return Trouble(why(broken) ?: txt(R.string.crossplane_not_healthy), failing = true)
+  }
+
+  /** Whether [condition] has said the same for longer than [GRACE]; a retry that fails now and then is not told. */
+  private fun old(condition: JsonElement?, now: Instant): Boolean = condition?.at("lastTransitionTime")?.text()?.let(::time)?.let { Duration.between(it, now) >= GRACE } ?: true
 
   /** A composite, or the claim that asks for one: its state and the composition it follows. What it is made of is in its Resources tab. */
   private fun composite(obj: JsonObject, now: Instant): KindPage {
@@ -168,7 +199,12 @@ object CrossplanePages {
 
   private fun groupOf(apiVersion: String?): String? = apiVersion?.takeIf { '/' in it }?.substringBefore('/')
 
-  private fun why(condition: JsonElement?): Txt? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }?.let(::raw)
+  /** What [condition] says. "Creating" is what Crossplane calls any part that is not ready, however old: its message alone tells more. */
+  private fun why(condition: JsonElement?): Txt? {
+    val reason = condition?.at("reason")?.text().orEmpty()
+    val message = condition?.at("message")?.text().orEmpty()
+    return listOf(reason.takeIf { it != "Creating" || message.isEmpty() }.orEmpty(), message).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }?.let(::raw)
+  }
 
   private fun time(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 
