@@ -69,6 +69,7 @@ import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
@@ -138,7 +139,7 @@ fun ConfirmDelete(
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind), style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind))
         OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {

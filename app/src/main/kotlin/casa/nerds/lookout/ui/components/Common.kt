@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
@@ -49,7 +51,7 @@ fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsDa
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     PageBack(onBack)
     Column(Modifier.weight(1f)) {
-      TitleWithHealth(health) { Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) } }
+      TitleWithHealth(health) { Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.semantics { heading() }) } }
       if (secondary != null) {
         Selectable { Text(secondary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
       }

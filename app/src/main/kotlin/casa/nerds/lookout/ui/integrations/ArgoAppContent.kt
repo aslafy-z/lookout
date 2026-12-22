@@ -76,6 +76,7 @@ import casa.nerds.lookout.ui.objects.ResourcesRow
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
+import casa.nerds.lookout.ui.components.SheetTitle
 
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -269,7 +270,7 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
 private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.argo_history_title, entry.id), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.argo_history_title, entry.id))
       val deployed = instant(entry.deployedAt)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Fact(stringResource(R.string.argo_history_deployed), deployed?.let { "${clock(it)} (${agoPhrase(it, now)})" } ?: entry.deployedAt ?: stringResource(R.string.argo_unknown))

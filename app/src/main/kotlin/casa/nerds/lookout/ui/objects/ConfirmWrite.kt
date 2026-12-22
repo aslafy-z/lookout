@@ -77,6 +77,11 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
@@ -84,6 +89,7 @@ import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 
 /**
@@ -147,7 +153,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(titleOf(action)), style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(stringResource(titleOf(action)))
         OnCluster(target)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(16.dp)) {
@@ -167,11 +173,11 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
               }
             }
             a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
-            Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+            Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), stringResource(R.string.write_replicas_fewer), stringResource(R.string.write_replicas_more), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
           }
           is WriteAction.AutoscalerRange -> {
-            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
-            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), stringResource(R.string.write_range_max_lower), stringResource(R.string.write_range_max_raise), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
           }
           is WriteAction.ArgoSync ->
             Options(
@@ -285,13 +291,13 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   }
 }
 
-/** A count to step down or up, [shown] between its two buttons. */
+/** A count to step down or up, [shown] between its two buttons, which a screen reader calls [fewer] and [more]; it reads the count again as it changes. */
 @Composable
-private fun Stepper(enabled: Boolean, shown: String, down: () -> Unit, up: () -> Unit) {
+private fun Stepper(enabled: Boolean, shown: String, fewer: String, more: String, down: () -> Unit, up: () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    FilledTonalButton(onClick = down, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("−") }
-    Text(shown, style = MaterialTheme.typography.titleMedium)
-    FilledTonalButton(onClick = up, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("+") }
+    FilledTonalButton(onClick = down, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("−", modifier = Modifier.clearAndSetSemantics { contentDescription = fewer }) }
+    Text(shown, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite })
+    FilledTonalButton(onClick = up, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("+", modifier = Modifier.clearAndSetSemantics { contentDescription = more }) }
   }
 }
 

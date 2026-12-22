@@ -44,6 +44,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.PortForward
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.theme.Corners
@@ -98,7 +99,7 @@ fun PortForwardsHost() {
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(stringResource(R.string.forwards_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.forwards_title))
       if (forwards.isEmpty()) EmptyNote(stringResource(R.string.forwards_empty))
       forwards.forEach { forward -> ForwardCard(forward) { app.forwards.stop(forward.id) } }
     }

@@ -171,6 +171,15 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aServerCertificateNotValidYetIsTheClockOfTheDevice() {
+    val start = Instant.now().plus(Duration.ofDays(2))
+    serve(HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("127.0.0.1").validityInterval(start.toEpochMilli(), start.plus(Duration.ofDays(365)).toEpochMilli()).build())
+    val e = failureOf(context())
+    assertEquals(FailureKind.CLOCK_LATE, kind(e))
+    assertEquals("The server's certificate is not valid yet by the clock of this device: check its date and time.", ReadFailure.of(e).sentence.en())
+  }
+
+  @Test
   fun androidsAlertsOnTheClientCertificateAreARefusal() {
     // BoringSSL's words for the alerts a Go server (kube-apiserver, apid) sends.
     val expired = SSLException("Read error: ssl=0x7b2c: Failure in SSL library, usually a protocol error\nerror:10000415:SSL routines:OPENSSL_internal:SSLV3_ALERT_CERTIFICATE_EXPIRED (external/boringssl/src/ssl/tls_record.cc:592 alert 45)")

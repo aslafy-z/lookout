@@ -282,7 +282,8 @@ Two families, each with one job (`ui/theme/Type.kt`).
 Five sizes: 28, 22, 16, 14, 12, and 40 on the welcome alone. A screen names a slot and never a size, a
 weight or a family other than `Mono`: a one-off size is how a scale
 drifts. The terminal sets its own size because the person changes it, a
-tile shrinks a value that does not fit, a tab of the navigation bar
+tile shrinks a value that does not fit (never under what it is at its
+smallest at the normal font scale), a tab of the navigation bar
 shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's

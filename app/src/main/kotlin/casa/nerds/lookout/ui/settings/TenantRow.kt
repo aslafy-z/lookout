@@ -37,6 +37,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Loki
 import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.theme.Mono
 
 /** The tenant the Mimir or the Loki of the cluster in use is asked as, and the way to name another: one more line of its row, none for another [kind]. */
@@ -68,7 +69,7 @@ private fun TenantSheet(loki: Boolean, current: String, onSave: (String) -> Unit
   }
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(if (loki) R.string.loki_tenant_title else R.string.mimir_tenant_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(if (loki) R.string.loki_tenant_title else R.string.mimir_tenant_title))
       Text(if (loki) stringResource(R.string.loki_tenant_hint, Mimir.TENANT_HEADER) else stringResource(R.string.mimir_tenant_hint, Mimir.TENANT_HEADER, Mimir.DEFAULT_TENANT), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       InsetField(
         value = typed,

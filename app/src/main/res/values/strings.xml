@@ -260,6 +260,7 @@
     <string name="notice_untrusted">Certificate not trusted</string>
     <string name="notice_wrong_name">Certificate for another name</string>
     <string name="notice_server_expired">Server certificate expired</string>
+    <string name="notice_clock_late">This device\'s clock is late</string>
     <string name="notice_tls">Secure connection failed</string>
     <string name="notice_client_refused">Client certificate refused</string>
     <string name="notice_certificate_ended">Client certificate ended</string>
@@ -339,6 +340,7 @@
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
+    <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>
     <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
     <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
     <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
@@ -1668,6 +1670,13 @@
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
+    <!-- What a screen reader calls the buttons of a count. -->
+    <string name="write_replicas_fewer">One replica fewer</string>
+    <string name="write_replicas_more">One more replica</string>
+    <string name="write_range_min_lower">Lower the minimum</string>
+    <string name="write_range_min_raise">Raise the minimum</string>
+    <string name="write_range_max_lower">Lower the maximum</string>
+    <string name="write_range_max_raise">Raise the maximum</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_confirm">Confirm with screen lock</string>

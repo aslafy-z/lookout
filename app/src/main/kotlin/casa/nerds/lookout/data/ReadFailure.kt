@@ -20,6 +20,7 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -48,6 +49,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
 
   /** The server's certificate has expired. */
   SERVER_EXPIRED(R.string.read_server_expired),
+
+  /** The server's certificate is not valid yet by the clock of the device: that clock is late, most often. */
+  CLOCK_LATE(R.string.read_clock_late),
 
   /** The handshake failed for another reason. */
   TLS(R.string.read_tls),
@@ -211,6 +215,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
       val said = words(chain).uppercase()
       return when {
         chain.any { it is CertificateExpiredException } -> FailureKind.SERVER_EXPIRED
+        chain.any { it is CertificateNotYetValidException } -> FailureKind.CLOCK_LATE
         // The phone's own check of the server's certificate failed.
         chain.any { it is CertificateException } -> FailureKind.UNTRUSTED
         // The alerts a server sends about the client's certificate, as BoringSSL (Android) and the JDK name them.
