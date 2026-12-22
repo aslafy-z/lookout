@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.WriteAction
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,7 @@ class ArgoLive(val designed: DesignedObject.Application, val actions: List<Write
  * read every [gap] ms instead while something is in flight.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<WorkloadLive>?, private val path: (JsonObject) -> String?, private val reread: suspend (soon: Boolean) -> Unit, private val gap: Long) {
+class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<WorkloadLive>?, private val path: (JsonObject) -> String?, private val reread: suspend (soon: Boolean) -> Unit, private val gap: Long, private val clock: () -> Instant = Instant::now) {
 
   private val _follow = MutableStateFlow(ArgoFollow())
 
@@ -56,6 +57,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
 
   /** The app as last read or watched. */
   @Volatile private var latest: ArgoApp? = null
+
+  /** The app as it was when the refresh was asked: until another is read, nothing tells how the refresh goes. */
+  @Volatile private var askedOn: ArgoApp? = null
 
   /** A sync or a rollback was asked from the page, and its operation has not been seen yet. */
   private var syncAsked = false
@@ -111,8 +115,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
   }
 
   private fun inFlight(app: ArgoApp): Boolean {
-    val now = Instant.now()
+    val now = clock()
     val ask = _follow.value.refresh
+    if (ask != null && app == askedOn) return Duration.between(ask.at, now) < ArgoProgress.REFRESH_WAIT
     if (ask != null && refreshDone == null && ArgoProgress.refresh(app, ask, now) is ArgoRefreshState.Done) refreshDone = now
     return ArgoProgress.inFlight(app, ask, now, refreshDone)
   }
@@ -141,7 +146,8 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
   fun refreshAsked(hard: Boolean) {
     val app = latest ?: return
     refreshDone = null
-    _follow.value = ArgoFollow(refresh = ArgoProgress.ask(app, hard, Instant.now()))
+    askedOn = app
+    _follow.value = ArgoFollow(refresh = ArgoProgress.ask(app, hard, clock()))
     watching.value = true
   }
 

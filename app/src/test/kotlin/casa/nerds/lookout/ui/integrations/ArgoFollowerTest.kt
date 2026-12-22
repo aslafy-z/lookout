@@ -1,0 +1,108 @@
+package casa.nerds.lookout.ui.integrations
+
+import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoProgress
+import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** What the page of an Argo CD app follows where the credentials may not watch it: it is read again every second. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ArgoFollowerTest {
+
+  private val json = Json { ignoreUnknownKeys = true }
+  private val t0 = Instant.parse("2026-12-22T10:00:00Z")
+
+  /** An app with auto-sync, compared last at [compared]; [asked] while a refresh is, its operation begun at [started] in [phase]. */
+  private fun app(sync: String, compared: String, asked: Boolean = false, started: String? = null, phase: String = "Running"): ArgoApp =
+    json.decodeFromString(
+      ArgoApp.serializer(),
+      """{"metadata":{"name":"shop","namespace":"argocd","annotations":{${if (asked) "\"${ArgoProgress.REFRESH}\":\"normal\"" else ""}}},"spec":{"syncPolicy":{"automated":{}}},""" +
+        """"status":{"reconciledAt":"$compared","sync":{"status":"$sync"},"health":{"status":"Healthy"}${started?.let { ""","operationState":{"phase":"$phase","startedAt":"$it"}""" }.orEmpty()}}}""",
+    )
+
+  /** The page: [cluster] gives the app at a second of the test, and each read of it is told to the follower. */
+  private class Page(scope: TestScope, start: Instant, private val cluster: (second: Long) -> ArgoApp) {
+    var reads = 0
+    private val now = { scope.testScheduler.currentTime / 1_000 }
+    val follower: ArgoFollower =
+      ArgoFollower(scope.backgroundScope, watch = { null }, path = { null }, reread = { read() }, gap = 1_000, clock = { start.plusMillis(scope.testScheduler.currentTime) })
+
+    fun read() {
+      reads++
+      follower.saw(cluster(now()))
+    }
+
+    init {
+      read()
+      scope.backgroundScope.launch { follower.live.collect {} }
+    }
+  }
+
+  @Test
+  fun theSyncAfterALongRefreshIsSeen() = runTest {
+    val before = app("OutOfSync", "2026-12-22T09:00:00Z")
+    val page =
+      Page(this, t0) { s ->
+        when {
+          s < 30 -> if (s == 0L) before else before.copy(metadata = app("OutOfSync", "2026-12-22T09:00:00Z", asked = true).metadata)
+          s < 40 -> app("OutOfSync", "2026-12-22T10:00:30Z")
+          else -> app("OutOfSync", "2026-12-22T10:00:30Z", started = "2026-12-22T10:00:40Z")
+        }
+      }
+    runCurrent()
+    page.follower.refreshAsked(hard = false)
+    // The wait for the sync counts from the end of the refresh, 30 s after it was asked.
+    advanceTimeBy(42_000)
+    assertEquals(Instant.parse("2026-12-22T10:00:40Z"), page.follower.follow.value.followed)
+    assertFalse("auto-sync started it", page.follower.follow.value.askedHere)
+  }
+
+  @Test
+  fun aRefreshThatFindsNothingEndsWithIt() = runTest {
+    val page = Page(this, t0) { s -> app("Synced", if (s < 5) "2026-12-22T09:00:00Z" else "2026-12-22T10:00:05Z", asked = s in 1..4) }
+    runCurrent()
+    page.follower.refreshAsked(hard = false)
+    advanceTimeBy(10_000)
+    val done = page.reads
+    assertTrue("read while it went on: $done", done >= 5)
+    advanceTimeBy(60_000)
+    assertEquals("back to the page's own poll", done, page.reads)
+    assertNull(page.follower.follow.value.followed)
+  }
+
+  @Test
+  fun aRefreshNothingIsReadAfterIsNotFollowedForEver() = runTest {
+    // Offline: the page shows the app it had.
+    val page = Page(this, t0) { app("Synced", "2026-12-22T09:00:00Z") }
+    runCurrent()
+    page.follower.refreshAsked(hard = false)
+    advanceTimeBy(ArgoProgress.REFRESH_WAIT.toMillis() + 5_000)
+    val reads = page.reads
+    advanceTimeBy(60_000)
+    assertEquals(reads, page.reads)
+  }
+
+  @Test
+  fun aSyncAskedAfterAnotherEndedIsToldAsItsOwn() = runTest {
+    val page = Page(this, t0) { s -> if (s < 3) app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T08:00:00Z", phase = "Succeeded") else app("Synced", "2026-12-22T10:00:03Z", started = "2026-12-22T10:00:03Z", phase = "Succeeded") }
+    runCurrent()
+    page.follower.syncAsked()
+    page.read()
+    assertNull("the one that ended before is another", page.follower.follow.value.followed)
+    advanceTimeBy(3_100)
+    page.read()
+    assertEquals(Instant.parse("2026-12-22T10:00:03Z"), page.follower.follow.value.followed)
+    assertTrue(page.follower.follow.value.askedHere)
+  }
+}
