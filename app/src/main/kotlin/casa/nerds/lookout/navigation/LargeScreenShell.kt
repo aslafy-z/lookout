@@ -37,7 +37,7 @@ import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuite
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
@@ -155,7 +155,7 @@ private const val LAYOUT_WAIT_MS = 2000L
 fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, navigate: (NavKey) -> Unit, label: @Composable (String) -> Unit, content: @Composable () -> Unit) {
   val type =
     when (screen.nav) {
-      NavPlace.PHONE -> NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+      NavPlace.PHONE -> NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfoV2())
       NavPlace.BAR -> NavigationSuiteType.NavigationBar
       NavPlace.RAIL -> NavigationSuiteType.NavigationRail
     }

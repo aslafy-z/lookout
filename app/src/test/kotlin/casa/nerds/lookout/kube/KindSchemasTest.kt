@@ -22,7 +22,7 @@ class KindSchemasTest {
     var found: SchemaEntry? = null
     KindSchemas.locate(schema, path).forEach { p ->
       found = level.first { it.path == p }
-      level = KindSchemas.children(schema, found!!)
+      level = KindSchemas.children(schema, found)
     }
     return found!!.also { assertEquals(path, it.path) }
   }

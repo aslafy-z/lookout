@@ -15,7 +15,7 @@ class OidcReturnTest {
 
   @Test
   fun theReturnActivityTakesTheSchemeOfTheAppId() {
-    val manifest = File(MainSources.strings.parentFile.parentFile.parentFile, "AndroidManifest.xml").readText()
+    val manifest = MainSources.strings.resolveSibling("../../AndroidManifest.xml").readText()
     val oidc = manifest.substringAfter("android:name=\".OidcReturnActivity\"").substringBefore("</activity>")
     assertTrue(oidc, oidc.contains("<data android:scheme=\"\${applicationId}\" />"))
   }

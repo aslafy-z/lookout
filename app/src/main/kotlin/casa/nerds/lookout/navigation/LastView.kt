@@ -100,7 +100,7 @@ class LastView(private val file: File, installedAt: () -> Long, private val now:
       file.delete()
       return
     }
-    runCatching {
+    val _ = runCatching {
       val next = File(file.parentFile, file.name + ".new")
       next.writeText(text)
       if (!next.renameTo(file)) next.delete()

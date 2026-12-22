@@ -148,7 +148,7 @@ fun RangeItems(window: MetricWindow?, offered: List<MetricWindow> = MetricWindow
   }
   if (offered.isNotEmpty()) HorizontalDivider()
   DropdownMenuItem(
-    text = { Text(if (picked) stringResource(R.string.range_picked, window!!.label) else stringResource(R.string.range_pick)) },
+    text = { Text(if (picked) stringResource(R.string.range_picked, window.label) else stringResource(R.string.range_pick)) },
     onClick = {
       close()
       onPickWindow()

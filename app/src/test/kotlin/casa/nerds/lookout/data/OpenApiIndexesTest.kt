@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,6 +17,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.fail
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OpenApiIndexesTest {
   private val apps = javaClass.getResource("/openapi/apps-v1.json")!!.readText()
 
