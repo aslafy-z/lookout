@@ -1185,7 +1185,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the sites). Beyond 12 (`FleetLayout`,
   `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
   thing to know of it when there is one, the worst first (NotReady and for
-  how long, a silent Talos API, a pressure, cordoned, unhealthy Talos
+  how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
   services, a KubeSpan link down, a finding of the fleet's health, a load
   above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
   pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
@@ -1208,7 +1208,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   under Machines; saving another label hands the grouping back to the tab, saving the same
   one keeps it. A group's header has the glyph of its
   worst machine, its name, how many of its machines are ready and, when
-  some need a look, how many by rank ("2 down · 1 to look at"). The control
+  some need a look, how many by rank ("2 down · 1 with a critical alert · 1 to look at"). The control
   planes are a group of their own, always the first, whatever the grouping
   (a node with the `node-role.kubernetes.io/control-plane`, `master` or
   `controlplane` label, or tainted with one of them); a managed cluster that shows none has no

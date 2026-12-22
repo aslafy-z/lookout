@@ -89,7 +89,7 @@ The grammar, in the order a screen is checked against it:
 5. **A row shows its state once, in its glyph.** Red is for what does
    not answer, amber for what answers and needs a look, whatever the
    count: a machine is red when its Node is not ready or its Talos API is
-   silent, and amber when it is overloaded, cordoned, under pressure, or
+   silent, red too while a critical alert is about it, as on its page, and amber when it is overloaded, cordoned, under pressure, or
    something else about the machine itself is off (`MachineRank`,
    `kube/Fleet.kt`). Its pods make it amber only when they run because of
    it: a DaemonSet's pod or a static pod that fails or is degraded there
@@ -916,7 +916,7 @@ The machines of a large cluster (more than 12, `FleetLayout`) are such rows
 too, in place of the cards (`ui/orbit/CompactFleet.kt`): the glyph, the name
 in Mono, and at the end of the row the one thing to know of the machine,
 only when there is one. The words of a machine that is down take the
-failing color, what makes it need a look the first text color, a usage that
+failing color, a critical alert's name and what makes it need a look the first text color, a usage that
 nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
 role), its count of ready machines and a chevron, down while folded and up
@@ -2134,7 +2134,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones | Machines counts pods per machine only |
-| Alerts firing | Alerts | Now tile, which says how many are critical and is red then, gray otherwise; an object's or a machine's page shows the critical alerts about it under its headline, in the Overview, and counts the others on a chip there; one that is critical puts the red glyph beside the name |
+| Alerts firing | Alerts | Now tile, which says how many are critical and is red then, gray otherwise; an object's or a machine's page shows the critical alerts about it under its headline, in the Overview, and counts the others on a chip there; one that is critical puts the red glyph beside the name. The Machines list names the critical ones on their machine, red there too |
 | The cluster in use | Now's pill, or the rail's top beside the panes | Its color on the status bar and the tabs' edge, on every page; its name on each change sheet and in the unlock |
 | Who a cluster acts as (impersonation): its user, groups, UID and extra fields | The cluster's page, Act as | "as alice" after the cluster's name: Now's pill and compact line, the rail, the rows that pick a cluster, each change sheet ("On ● homelab as alice") and the unlock's subtitle; the user only |
 | The AWS role an EKS cluster's token is made with | The cluster's page, "Role assumed" under the cloud sign-in | The sign-in sheet's role field, where an access key's role is entered; the line of the credentials kept leaves it out |

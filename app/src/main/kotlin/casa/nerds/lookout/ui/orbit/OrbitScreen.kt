@@ -256,6 +256,10 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
           color = if (m.cordoned) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      // Why its glyph is red while it answers: the alerts, which its page opens.
+      if (m.criticalAlerts.isNotEmpty()) {
+        Text(pluralStringResource(R.plurals.fleet_critical_alerts, m.criticalAlerts.size, m.criticalAlerts.joinToString(", ")), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
       Counts(m)
       Usage(m)
       LoadLine(m)

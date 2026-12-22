@@ -130,7 +130,22 @@ class FleetTest {
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
     // Its Node may still say Ready while its Talos API is silent.
     assertEquals(MachineRank.DOWN, up.copy(talosError = raw("no answer in 10 s")).rank)
-    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, flagged = true, load = LoadLevel.OVERLOADED))
+    assertEquals(MachineRank.DOWN, MachineRank.of(ready = false, talosSilent = true, critical = true, flagged = true, load = LoadLevel.OVERLOADED))
+  }
+
+  @Test
+  fun aCriticalAlertIsWorseThanALookAndLessThanDown() {
+    val up = Fleet.machine(node("alerted", "space"), now)
+    val alerted = up.copy(criticalAlerts = listOf("NodeFilesystemAlmostOutOfSpace"))
+    assertEquals(MachineRank.ALERT, alerted.rank)
+    assertEquals(MachineRank.ALERT, alerted.copy(cordoned = true, load1 = 96.7, cpus = 24).rank)
+    assertEquals(MachineRank.DOWN, alerted.copy(ready = false).rank)
+    assertTrue(alerted.trouble)
+    val look = up.copy(name = "a-look", cordoned = true)
+    val down = up.copy(name = "z-down", ready = false)
+    assertEquals(listOf("z-down", "alerted", "a-look"), Fleet.worstFirst(listOf(look, alerted, down)).map { it.name })
+    // A site with an alert stands before one with a look, whatever their names.
+    assertEquals(listOf("b", "a"), Fleet.sites(listOf(look.copy(zone = "a"), alerted.copy(zone = "b"))).map { it.name })
   }
 
   @Test
