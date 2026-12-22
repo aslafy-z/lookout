@@ -53,7 +53,6 @@ import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
-import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
@@ -227,17 +226,18 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
       Text(stringResource(R.string.delete_goes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       when {
         scope != null -> {
+          scope.uncounted?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
           Deletes.summary(action.kind, action.group, scope).forEach { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
           // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
           scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
           // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
-          if (!(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
+          if (scope.uncounted == null && !(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
             Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (scope.unlisted.isNotEmpty()) Text(stringResource(R.string.delete_unlisted, scope.unlisted.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (scope.unread.isNotEmpty()) Text(stringResource(R.string.delete_unread, scope.unread.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
-        failed != null -> Selectable { Text(failed.line(R.string.delete_count_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        failed != null -> Selectable { Text(stringResource(R.string.delete_count_failed, failed.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
