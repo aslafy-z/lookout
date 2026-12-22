@@ -40,6 +40,13 @@ jobs:
       - name: Release build
         run: ./gradlew assembleRelease -Plookout.channel=dev
 
+      # What makes the APK jump (a library that ships its debug symbols) shows here, not on a phone's data plan.
+      - name: Size of the APK
+        run: |
+          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
+          echo "$size bytes"
+          test "$size" -lt 28000000
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
