@@ -11,12 +11,15 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
   toolchain (`jvmToolchain(17)` in `app/build.gradle.kts`): Gradle uses an
   installed JDK 17, or downloads one (the foojay resolver in
   `settings.gradle.kts`).
-- Android SDK in `/opt/android-sdk` with cmdline-tools, platform 37.2
+- Android SDK where `ANDROID_HOME` says, `/opt/android-sdk` when it is not
+  set, with cmdline-tools, platform 37.2
   (`sdkmanager "platforms;android-37.2"`), build-tools 37 and the emulator.
   On Arch, the AUR packages `android-sdk-cmdline-tools-latest`,
   `android-sdk-build-tools` and `android-emulator` provide the tools.
-- Write access to the SDK for Gradle (group `android-sdk` with an ACL on
-  `/opt/android-sdk`).
+- Write access to the SDK for Gradle (for one in `/opt/android-sdk`, a group
+  `android-sdk` with an ACL on it).
+- The `android` command line tool, which the emulator and run tasks call:
+  [Android CLI](https://developer.android.com/tools/agents/android-cli).
 - An emulator named `medium_phone`: `android emulator create medium_phone`.
 
 The SDK names the platform `android-37.2`, so `app/build.gradle.kts` declares
@@ -1250,7 +1253,7 @@ take each other's sign-ins or files; `lookout://` links are shared, and
 Android asks which app opens one.
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests then `assembleRelease -Plookout.channel=dev`, and keeps
+same way, unit tests of the release build then `assembleRelease -Plookout.channel=dev`, and keeps
 the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
 `dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an

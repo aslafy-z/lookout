@@ -1,6 +1,6 @@
 [env]
-ANDROID_HOME = "/opt/android-sdk"
-_.path = ["/opt/android-sdk/cmdline-tools/latest/bin", "/opt/android-sdk/platform-tools"]
+ANDROID_HOME = "{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}"
+_.path = ["{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}/cmdline-tools/latest/bin", "{{ get_env(name='ANDROID_HOME', default='/opt/android-sdk') }}/platform-tools"]
 
 [tasks.build]
 description = "Build the debug APK"
