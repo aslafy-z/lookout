@@ -18,6 +18,7 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.ListRefusedException
@@ -70,9 +71,11 @@ object NowRefresh {
     val clusters = RefreshSchedule.clusters(ids.map { settings.clusters(it) }, app.clusters.clusters.value, app.clusters.selected.value)
     val interval = settings.interval.millis.takeIf { it > 0 } ?: RefreshInterval.DEFAULT.millis
     val now = System.currentTimeMillis()
-    val due = clusters.filter { RefreshSchedule.due(statuses[it.key], now, interval) }
+    // The snapshot is opened only for a cluster that failed: the app may have read it since.
+    val standing = clusters.associate { c -> c.key to statuses[c.key].let { s -> if (s?.trouble == null) s else RefreshSchedule.standing(s, app.nowSnapshots.read(c.key)?.savedAt) } }
+    val due = clusters.filter { RefreshSchedule.due(standing[it.key], now, interval) }
     if (due.isEmpty()) NowWidgets.draw(app)
-    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(statuses[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
+    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
   }
 
   private val _reading = MutableStateFlow(emptySet<String>())
@@ -156,25 +159,30 @@ object NowRefresh {
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
-    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
+    data.refresh(data.nodes, data.pods, data.jobRuns, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
     // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so. The read just made
     // tells: a list read before and refused now (a role taken away) is refused, not the failure of the whole widget read.
     val nodesRefused = refusedNow(data.nodes.state.value)
     val nodes = if (nodesRefused) emptyList<KubeNode>() else data.nodes.fresh(start)
     val podsRefused = refusedNow(data.pods.state.value)
     val lines = if (podsRefused) emptyList() else data.pods.fresh(start).map { it.asPod() }
-    // Null when the credentials may not read events in any namespace.
+    // Caught here: a coroutine that fails would end the whole read, and the events are often the slowest list to answer.
     val warnings =
       async {
         try {
-          data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } }
+          Warnings(data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } })
         } catch (_: ListRefusedException) {
-          null
+          Warnings(refused = true)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          Warnings(failed = true)
         }
       }
+    val jobs = data.jobRuns.last.value.value ?: JobHistory()
     val whole =
-      Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
-    val failed = mutableSetOf<IntegrationKind>()
+      Attention.troubled(lines, jobs.over).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
+    val failed: MutableSet<IntegrationKind> = ConcurrentHashMap.newKeySet()
     val refused = Collections.synchronizedSet(mutableSetOf<NowTile>())
     suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
       if (on(kind) == null) null
@@ -218,7 +226,7 @@ object NowRefresh {
         runCatching { data.admission.fresh(at) }.getOrNull()
       }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
-    val warned = runCatching { warnings.await() }.getOrDefault(emptyList<KubeEvent>())
+    val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
     listOf(alerts, apps, ceph, certificates, databases, vpas, flux, velero, kopiur, crossplane, karpenter, autoscaler, scrapes, helm).awaitAll()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
@@ -226,8 +234,8 @@ object NowRefresh {
     NowReads(
       nodes = nodes,
       pods = Attention.withDetails(lines, detailed),
-      cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
-      warnings = warned.orEmpty(),
+      jobs = jobs,
+      warnings = warned.events,
       claims = data.pendingClaims.state.value.value.orEmpty(),
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
@@ -247,12 +255,25 @@ object NowRefresh {
       kopiur = kopiur.await(),
       crossplane = crossplane.await(),
       failed = failed,
+      unread =
+        setOfNotNull(
+          CoreList.WARNINGS.takeIf { warned.failed },
+          CoreList.CLAIMS.takeIf { neverRead(data.pendingClaims) },
+          CoreList.CRON_JOBS.takeIf { neverRead(data.jobRuns) },
+          CoreList.WORKLOADS.takeIf { neverRead(data.shortWorkloads) },
+        ),
       refused =
         refused +
-          setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned == null }, NowTile.INTEGRATIONS.takeIf { access != null && NowRefusals.partly(access, inUse) }),
+          setOfNotNull(NowTile.NODES.takeIf { nodesRefused }, NowTile.PODS.takeIf { podsRefused }, NowTile.WARNINGS.takeIf { warned.refused }, NowTile.INTEGRATIONS.takeIf { access != null && NowRefusals.partly(access, inUse) }),
       limited = access?.let(NowRefusals::limited),
     )
   }
+
+  /** The warning events, or why there are none: the credentials may not read them in any namespace, or the read failed. */
+  private class Warnings(val events: List<KubeEvent> = emptyList(), val refused: Boolean = false, val failed: Boolean = false)
+
+  /** Whether nothing is known of a list because its read failed; one refused is empty for good. */
+  private fun neverRead(resource: Resource<*>): Boolean = resource.last.value.let { it.value == null && it.error != null && it.error.kind != FailureKind.FORBIDDEN }
 
   /** Whether the latest read of a list was refused, whatever an earlier one read. */
   private fun refusedNow(loaded: Loaded<*>): Boolean = loaded.error?.kind == FailureKind.FORBIDDEN

@@ -56,4 +56,55 @@ class AttentionFluxTest {
     assertEquals(listOf("a-broken", "b-paused"), items.map { it.id.name })
     assertEquals(listOf(Reason.FAILING, Reason.SUSPENDED), items.map { it.trouble })
   }
+
+  private fun retrying(name: String, last: String) =
+    json("""{"metadata":{"namespace":"flux-system","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"Unknown","reason":"Progressing","message":"Reconciliation in progress"}],"history":[{"lastReconciledStatus":"$last"},{"lastReconciledStatus":"ReconciliationSucceeded"}]}}""")
+
+  private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
+
+  @Test
+  fun aKustomizationThatTriesAgainAfterAFailureStaysListed() {
+    val items = Attention.flux("Kustomization", listOf(retrying("apps", "HealthCheckFailed"), retrying("infra", "ReconciliationSucceeded")), now)
+    assertEquals(listOf(AttentionItem.Flux("Kustomization", "flux-system", "apps", raw("Last attempt failed (HealthCheckFailed), trying again"), failing = true)), items.map { it.en() })
+  }
+
+  @Test
+  fun aHelmReleaseThatTriesAgainAfterAFailureStaysListed() {
+    fun release(name: String, failures: Int) = json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{},"status":{"failures":$failures,"conditions":[{"type":"Ready","status":"Unknown"}],"history":[{"status":"deployed"}]}}""")
+    val items = Attention.flux("HelmRelease", listOf(release("web", 2), release("db", 0)), now)
+    assertEquals(listOf(AttentionItem.Flux("HelmRelease", "media", "web", raw("Last attempt failed, trying again"), failing = true)), items.map { it.en() })
+  }
+
+  @Test
+  fun anOlderControllerThatTriesAgainKeepsTheItemOfTheLastRead() {
+    val failed = Attention.flux("Kustomization", listOf(flux("apps", ready = "False")), now)
+    assertEquals(failed, Attention.flux("Kustomization", listOf(flux("apps", ready = "Unknown")), now, before = failed))
+    assertEquals(emptyList<AttentionItem>(), Attention.flux("Kustomization", listOf(flux("apps")), now, before = failed))
+    // A HelmRelease of the same name is another object.
+    assertEquals(emptyList<AttentionItem>(), Attention.flux("HelmRelease", listOf(flux("apps", ready = "Unknown")), now, before = failed))
+  }
+
+  @Test
+  fun aSourceThatFailsIsListed() {
+    val sources = listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed", message = "authentication required")), "HelmRepository" to listOf(flux("charts")))
+    val items = Attention.fluxSources(sources, emptyList(), now)
+    assertEquals(listOf(AttentionItem.Flux("GitRepository", "flux-system", "homelab", raw("GitOperationFailed: authentication required"), failing = true)), items.map { it.en() })
+    assertEquals("source.toolkit.fluxcd.io", IntegrationPages.fluxGroup(items.single().kind))
+  }
+
+  @Test
+  fun anOciHelmRepositoryHasNoStateToTell() {
+    val oci = json("""{"metadata":{"namespace":"flux-system","name":"oci","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"type":"oci"},"status":{"conditions":[{"type":"Ready","status":"False","reason":"x"}]}}""")
+    assertEquals(emptyList<AttentionItem>(), Attention.fluxSources(listOf("HelmRepository" to listOf(oci)), emptyList(), now))
+  }
+
+  @Test
+  fun aHelmChartIsToldOnceWithItsReleaseOrItsSource() {
+    fun chart(name: String, source: String) =
+      json("""{"metadata":{"namespace":"flux-system","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"sourceRef":{"kind":"HelmRepository","name":"$source"}},"status":{"conditions":[{"type":"Ready","status":"False","reason":"ChartPullError"}]}}""")
+    val charts = listOf(chart("media-web", "charts"), chart("media-db", "broken"), chart("media-api", "charts"))
+    val deployed = listOf(AttentionItem.Flux("HelmRelease", "media", "web", raw("HelmChart not ready"), failing = true))
+    val items = Attention.fluxSources(listOf("HelmRepository" to listOf(flux("broken", ready = "False"), flux("charts")), "HelmChart" to charts), deployed, now)
+    assertEquals(listOf("HelmRepository" to "broken", "HelmChart" to "media-api"), items.map { it.kind to it.name })
+  }
 }

@@ -29,7 +29,13 @@ package `casa.nerds.lookout`).
   `onLowMemory`); merely going to the background drops nothing. A read that the
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
-  reads again soon after the network is back. Clearing the cache forgets
+  reads again soon after the network is back; a connection cut on the way
+  (a phone that changes networks) is such a failure. The page of an object
+  or a machine come back to after more than a poll is read at once
+  (`ui/objects/PollWhileShown.kt`). A watch that ends is opened again as
+  `data/StreamRetry.kt` says: at once when the server closed one that ran,
+  else after a wait that doubles until one stays open, and Events says it
+  follows the cluster only once the watch has answered. Clearing the cache forgets
   all of it. Three shared lists are also kept on disk, encrypted as every
   snapshot is (`store/HeldLists.kt`, `Resource.saved`): the nodes, the
   pods and Search's index, written whole (a file moved over the last) at
@@ -172,7 +178,9 @@ package `casa.nerds.lookout`).
   `data/PortForwards.kt`) reaches inside the cluster as a shell does, so it
   starts only with a proof and passes the read-only gate when it starts and
   at every connection made to it; a cluster set read-only loses its
-  forwards at once. Reading a file of Velero (a log, a resource list,
+  forwards at once. One that follows a Service or a workload finds another
+  ready pod of it (`data/ForwardReads.kt`) under the same proof: it is the
+  place the owner confirmed. Reading a file of Velero (a log, a resource list,
   results) is a `WriteAction.VeleroDownload`: its dry run is the
   DownloadRequest's, and its send, in `ClusterData.write`, is one operation
   under one proof that creates the request, waits for Velero's link, reads

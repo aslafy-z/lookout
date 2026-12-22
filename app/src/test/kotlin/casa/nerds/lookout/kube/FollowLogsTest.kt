@@ -31,6 +31,17 @@ class FollowLogsTest {
   }
 
   @Test
+  fun aQuietWatchOverHttp1EndsAsIfTheServerClosedIt() {
+    val event = """{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"50"}}}""" + "\n"
+    server.enqueue(MockResponse.Builder().body(event + event).throttleBody(event.length.toLong(), 5, TimeUnit.SECONDS).build())
+    val client = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient())
+    var answered = 0
+    val got = runBlocking { client.watch("/api/v1/events", "42", KubeEvent.serializer(), answered = { answered++ }, idleMs = 300).toList() }
+    assertEquals(listOf(WatchEvent.Bookmark("50")), got)
+    assertEquals(1, answered)
+  }
+
+  @Test
   fun aStreamThatKeepsTalkingIsNotIdle() {
     server.enqueue(MockResponse.Builder().body("2026-12-09T05:51:00Z a\n2026-12-09T05:51:01Z b\n").build())
     val client = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient())

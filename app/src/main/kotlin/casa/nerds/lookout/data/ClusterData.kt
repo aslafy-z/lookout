@@ -52,6 +52,7 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFetched
@@ -503,7 +504,7 @@ class ClusterData(
   val nodeShells = NodeShells(gate, ::opened) { kube().nodeShell }
 
   /** Port-forwards to pods of this cluster; starting one passes the same gate as [write], every connection made to it the read-only gate. */
-  val forwards = ClusterForwards(key, gate) { kube().portForward }
+  val forwards = ClusterForwards(key, gate, again = { ForwardReads.again(kube(), it) }) { kube().portForward }
 
   /** Holds each change to a Talos machine to the one its page names. */
   private val talosTarget = TalosTarget { talos().hostname(it) }
@@ -643,7 +644,7 @@ class ClusterData(
    * changed them.
    */
   suspend fun namespacesChanged() {
-    val _ = runCatching { refresh(access, pods, metadata, cronJobsOfJobs, pendingClaims, shortWorkloads, volumeUse) }
+    val _ = runCatching { refresh(access, pods, metadata, jobRuns, pendingClaims, shortWorkloads, volumeUse) }
     val _ = runCatching { events.refresh() }
   }
 
@@ -685,9 +686,9 @@ class ClusterData(
       read + others
     }
 
-  /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item. */
-  val cronJobsOfJobs: Resource<Map<Pair<String, String>, String>> =
-    Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }.values.fold(emptyMap()) { all, some -> all + some } } }
+  /** Which CronJob started each Job, so Now shows a CronJob's failed runs as one item, and which Jobs are over, whose failed pods are no trouble. */
+  val jobRuns: Resource<JobHistory> =
+    Resource(scope, queue) { kube().let { kube -> kube.access.perScope(Listed.JOBS) { kube.jobRuns(it) }.values.fold(JobHistory()) { all, some -> all + some } } }
 
   /** The CronJobs as their list tells them, for the runs Now tells ahead. Schedules change seldom, so they are read seldom. */
   val cronJobs: Resource<List<JsonObject>> =
@@ -695,7 +696,7 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed("batch", "cronjobs")) { namespace -> items(kube.raw(KubeClient.collection("/apis/batch/v1", "cronjobs", namespace) + "?resourceVersion=0")) } }
     }
 
-  val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
+  val events = EventsFeed(scope, queue, key, eventSnapshots, client = ::kube)
 
   /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
   val argoApps: Resource<List<ArgoApp>> =
@@ -819,13 +820,19 @@ class ClusterData(
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
 
-  /** The Flux Kustomizations and HelmReleases that need a person. */
+  /** What [fluxTrouble] listed last: an object that fails is reconciling again for most of each try. */
+  @Volatile private var fluxListed: List<AttentionItem> = emptyList()
+
+  /** The Flux Kustomizations, HelmReleases and sources that need a person. */
   val fluxTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue) {
-      val (kustomizations, releases) = IntegrationReads.flux(kube(), ::versionOf)
+      val lists = IntegrationReads.flux(kube(), ::versionOf)
       withContext(Dispatchers.Default) {
         val now = Instant.now()
-        (Attention.flux("Kustomization", kustomizations, now) + Attention.flux("HelmRelease", releases, now)).sortedBy { it.severity }
+        val before = fluxListed
+        val deployed = Attention.flux("Kustomization", lists.kustomizations, now, before) + Attention.flux("HelmRelease", lists.releases, now, before)
+        // The sources first: one that fails holds back all it feeds.
+        (Attention.fluxSources(lists.sources, deployed, now, before) + deployed).sortedBy { it.severity }.also { fluxListed = it }
       }
     }
 
@@ -1126,7 +1133,12 @@ class ClusterData(
         (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable).mapNotNull { t ->
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
-      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
+      suspend fun list(type: ResourceType) = runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } }
+      val first = coroutineScope { kinds.map { type -> async { list(type) } }.awaitAll() }
+      // A list cut on the way (the phone changed networks) is asked once more: the index would do without it until its next poll.
+      val results = coroutineScope { first.mapIndexed { i, read -> async { if (read.exceptionOrNull()?.let { failure(it).kind.cutsOff } == true) list(kinds[i]) else read } }.awaitAll() }
+      // Without a network the lists that did answer are not the index: it is read again when the network is back.
+      results.firstNotNullOfOrNull { read -> read.exceptionOrNull()?.takeIf { failure(it).kind == FailureKind.OFFLINE } }?.let { throw it }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped.
       metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
     }
@@ -1134,15 +1146,10 @@ class ClusterData(
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
   val catalog: Resource<ApiCatalog> = Resource(scope, queue, poll = CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  private val readingCatalog = Mutex()
+  /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
+  private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  /** The catalog read without a turn, once, for [versionOf] before [catalog] was ever read. */
-  @Volatile private var firstCatalog: ApiCatalog? = null
-
-  override suspend fun versionOf(group: String, kind: String): String? {
-    val known = catalog.last.value.value ?: firstCatalog ?: readingCatalog.withLock { firstCatalog ?: ApiCatalog(kube().discoverKinds()).also { firstCatalog = it } }
-    return known.version(group, kind)
-  }
+  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.get().version(group, kind)
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 

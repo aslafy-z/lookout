@@ -145,7 +145,7 @@ class AccessTest {
     // The reviews fail, so only the 403 tells.
     serve(reviewsWork = false) { target -> if (target.startsWith("/apis/batch/v1/namespaces/media/jobs")) MockResponse(body = """{"items":[{"metadata":{"namespace":"media","name":"run-1","ownerReferences":[{"kind":"CronJob","name":"run"}]}}]}""") else null }
     val kube = client("media", "shop")
-    suspend fun read() = kube.access.perScope(Listed.JOBS) { kube.cronJobsOfJobs(it) }
+    suspend fun read() = kube.access.perScope(Listed.JOBS) { kube.jobRuns(it).cronJobs }
     assertEquals("shop refuses the list and is left out", mapOf("media" to mapOf(("media" to "run-1") to "run")), read())
     assertEquals("GET /apis/batch/v1/jobs?resourceVersion=0", asked.first())
     asked.clear()
@@ -258,5 +258,56 @@ class AccessTest {
     assertFalse(Access.isNamespaceName("-media"))
     assertFalse(Access.isNamespaceName("a,b"))
     assertFalse(Access.isNamespaceName("a".repeat(64)))
+  }
+
+  @Test
+  fun aRefusalIsAskedAgainAfterAWhileAndForgottenOnceTheListIsAllowed() = runTest {
+    var now = 0L
+    var starting = true
+    // An API server that starts refuses everything for a moment, reviews included.
+    serve(reviewsWork = false) { target -> if (!starting && target.startsWith("/api/v1/pods?")) MockResponse(body = podTable("media-a", "shop-b")) else null }
+    val access = Access(server.url("").toString().trimEnd('/'), OkHttpClient(), clock = { now }) { listOf("media") }
+    val kube = client("media")
+    suspend fun pods() = runCatching { access.list(Listed.PODS) { kube.podSummaries(namespace = it) }.map { it.name } }.getOrNull()
+    fun wholeLists() = asked.count { it.startsWith("GET /api/v1/pods?") }
+    assertEquals(null, pods())
+    now += Access.ASK_AGAIN_FIRST - 1
+    assertEquals(null, pods())
+    assertEquals("not asked across the cluster before its time", 1, wholeLists())
+    now += 1
+    assertEquals(null, pods())
+    assertEquals(2, wholeLists())
+    // Refused twice: it holds for twice as long.
+    now += Access.ASK_AGAIN_FIRST
+    pods()
+    assertEquals(2, wholeLists())
+    assertFalse(access.view().everyNamespace)
+    starting = false
+    now += Access.ASK_AGAIN_FIRST
+    assertEquals(listOf("media-a", "shop-b"), pods())
+    assertEquals(AccessView(everyNamespace = true, namespaces = listOf("media"), nodes = true), access.view())
+  }
+
+  @Test
+  fun theRulesOfANamespaceAreAskedAgainToo() = runTest {
+    var now = 0L
+    var granted = false
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          when {
+            request.target.endsWith("selfsubjectrulesreviews") -> MockResponse(body = """{"status":{"incomplete":false,"resourceRules":[${if (granted) """{"verbs":["list"],"apiGroups":[""],"resources":["pods"]}""" else ""}]}}""")
+            granted && request.target.startsWith("/api/v1/namespaces/media/pods?") -> MockResponse(body = podTable("media-a"))
+            else -> forbidden
+          }
+      }
+    val access = Access(server.url("").toString().trimEnd('/'), OkHttpClient(), clock = { now }) { listOf("media") }
+    val kube = client("media")
+    suspend fun pods() = runCatching { access.list(Listed.PODS) { kube.podSummaries(namespace = it) }.map { it.name } }.getOrNull()
+    assertEquals(null, pods())
+    granted = true
+    assertEquals("the rules read a moment ago still hold", null, pods())
+    now += Access.ASK_AGAIN_MOST
+    assertEquals(listOf("media-a"), pods())
   }
 }

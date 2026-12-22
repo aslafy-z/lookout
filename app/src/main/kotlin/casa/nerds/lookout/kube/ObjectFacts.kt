@@ -152,6 +152,22 @@ object ObjectFacts {
       }
     }.distinctBy { it.address }
 
+  /**
+   * What a Service comes to: how many of its [endpoints] are ready, the name an ExternalName one
+   * points to, which has no endpoint of its own, or its type while its endpoints are not known.
+   */
+  fun serviceHeadline(obj: JsonObject, endpoints: List<Endpoint>?): Txt {
+    val type = obj.at("spec", "type")?.text() ?: "ClusterIP"
+    return when {
+      type == EXTERNAL_NAME -> raw(obj.at("spec", "externalName")?.text() ?: type)
+      endpoints == null -> raw(type)
+      endpoints.isEmpty() -> txt(R.string.object_no_endpoint)
+      else -> txt(R.string.object_endpoints_ready, endpoints.count { it.ready }, endpoints.size)
+    }
+  }
+
+  const val EXTERNAL_NAME = "ExternalName"
+
   /** How long ago [then] was: "3 d ago". */
   fun ago(then: Instant, now: Instant): Txt = txt(R.string.time_ago, age(Duration.between(then, now)))
 

@@ -86,6 +86,8 @@ import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.UpdateTestSource
 import casa.nerds.lookout.update.Updater
 import casa.nerds.lookout.widget.NowWidgets
+import casa.nerds.lookout.widget.ReadStatuses
+import casa.nerds.lookout.widget.WidgetSettings
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -447,6 +449,12 @@ class LookoutApplication : Application() {
                 }
               }
               val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+              // An app opened again after a while may find what was installed meanwhile.
+              var discoveredAt = System.currentTimeMillis()
+              foreground.filter { shown -> shown && System.currentTimeMillis() - discoveredAt >= DISCOVER_AGAIN }.collect {
+                val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                discoveredAt = System.currentTimeMillis()
+              }
             }
           }
       }
@@ -544,6 +552,8 @@ class LookoutApplication : Application() {
     heldLists.forget(gone)
     shellSettings.forget(gone)
     machinesViews.forget(gone)
+    WidgetSettings(this).forgetClusters(gone.toSet())
+    ReadStatuses(this).forget(gone)
     signIns.forget(gone)
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)
@@ -631,5 +641,8 @@ class LookoutApplication : Application() {
 
     /** A directory of shell session records that may remain under the app's files. */
     private const val SESSION_RECORDS = "exec"
+
+    /** How old a discovery of the integrations is before an app opened again makes another. */
+    private const val DISCOVER_AGAIN = 60 * 60_000L
   }
 }

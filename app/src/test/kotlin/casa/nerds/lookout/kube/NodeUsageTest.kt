@@ -269,4 +269,11 @@ class NodeUsageTest {
     assertEquals(mapOf("a" to full), usage.byNode)
     assertEquals(mapOf("a" to vm), usage.sourceOf)
   }
+
+  @Test
+  fun aFractionOfABinaryUnitComesBackInMilliUnits() {
+    // What the API server makes of a limit of 1.6Gi, which is no whole number of bytes.
+    assertEquals(1.6 * 1024 * 1024 * 1024, NodeUsageParse.bytes("1717986918400m")!!, 1.0)
+    assertNull(NodeUsageParse.bytes("much"))
+  }
 }

@@ -313,11 +313,13 @@ object KindPages {
     val last = obj.at("status", "lastScheduleTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val suspended = obj.at("spec", "suspend")?.text() == "true"
+    val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
     val stats =
       listOfNotNull(
         stat(obj.at("spec", "schedule")?.text().orEmpty(), if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
-        stat("${(obj.at("status", "active") as? JsonArray)?.size ?: 0}", R.string.stat_running),
-        last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, ok == null || ok.isBefore(it)) },
+        stat("$running", R.string.stat_running),
+        // While a run is under way, the last success is older than the last schedule as it should be.
+        last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, running == 0 && (ok == null || ok.isBefore(it))) },
       )
     val rows =
       listOfNotNull(
@@ -335,7 +337,7 @@ object KindPages {
   fun job(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val s = obj.at("status")
     val start = s?.at("startTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    val end = s?.at("completionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val end = Jobs.finishedAt(obj)
     val stats =
       listOfNotNull(
         stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
@@ -361,14 +363,16 @@ object KindPages {
     return if (completions != null) minOf(parallelism, completions) else parallelism
   }
 
+  /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. */
   private fun jobEntry(j: JsonObject, ns: String?): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
-    val s = j.at("status")
+    val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =
       when {
-        s.int("active") > 0 -> R.string.stat_running to null
-        s.int("succeeded") > 0 -> R.string.stat_succeeded to true
-        s.int("failed") > 0 -> R.string.stat_failed to false
+        ended == Jobs.COMPLETE -> R.string.stat_succeeded to true
+        ended == Jobs.FAILED -> R.string.stat_failed to false
+        j.at("spec", "suspend")?.text() == "true" -> R.string.stat_suspended to null
+        j.at("status").int("active") > 0 -> R.string.stat_running to null
         else -> R.string.word_pending to null
       }
     return Entry(name, txt(state), ok = ok, target = Ref("Job", ns, name))

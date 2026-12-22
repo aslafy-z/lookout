@@ -368,7 +368,7 @@ object Namespaces {
 }
 
 /** A quantity of Kubernetes as a number: `500m` is 0.5, `2Gi` and `2k` their bytes or units, a plain count itself. */
-internal fun quantity(q: String): Double? = if (q.endsWith("m")) q.dropLast(1).toDoubleOrNull()?.div(1000) else NodeUsageParse.bytes(q)
+internal fun quantity(q: String): Double? = ContainerResources.quantity(q)
 
 private fun JsonElement?.int(key: String, default: Int = 0): Int = (this?.at(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: default
 

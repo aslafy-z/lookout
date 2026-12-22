@@ -16,6 +16,9 @@ enum class AlertState {
 
   /** Held back by an alert that fires, and by no silence. */
   INHIBITED,
+
+  /** Of severity `none`: fires at all times by design, and asks for nobody ([AmAlert.counted]). */
+  BY_DESIGN,
 }
 
 /** The alert list as the Alerts screen shows it: filtered, then grouped by name. */
@@ -26,6 +29,7 @@ object AlertGroups {
     when {
       alert.silenced -> AlertState.SILENCED
       alert.inhibited -> AlertState.INHIBITED
+      !alert.counted -> AlertState.BY_DESIGN
       else -> AlertState.FIRING
     }
 

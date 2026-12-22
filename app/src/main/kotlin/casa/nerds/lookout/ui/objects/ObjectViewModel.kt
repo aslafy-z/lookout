@@ -85,6 +85,7 @@ import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
@@ -106,6 +107,7 @@ import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Ref
@@ -218,6 +220,8 @@ data class ObjectDetail(
   val pods: List<KubePod>,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
   val podsRefused: ReadFailure? = null,
+  /** Why the endpoints of a Service could not be read: [endpoints] is then empty and says nothing. */
+  val endpointsUnread: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
   val events: List<EventRow>,
@@ -558,6 +562,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /**
+   * The page is on screen again: what it shows may be old by now (the device was locked, a log
+   * was read), so it is read at once when a poll is due, and the page waits for that read as it
+   * does for an overdue [Resource].
+   */
+  fun shownAgain() {
+    val age = System.currentTimeMillis() - readAt
+    if (readAt == 0L || age < Resource.POLL || reading?.isActive == true) return
+    reading = read(Wait.OVERDUE.takeIf { age >= Resource.POLL + Resource.OVERDUE_SLACK })
+  }
+
+  /**
    * Reads the page. Its page waits for it ([Waiting]) when a person asked ([why]) or a change
    * was sent since the last read; the first read and the polls are not waited for.
    */
@@ -875,8 +890,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
-        val version = if (key.builtIn == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
-        if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
+        if (key.builtIn != "Service" || ns == null) return@async null
+        runCatching { versionOf(EndpointSlices.GROUP, "EndpointSlice")?.let { version -> client.raw(EndpointSlices.listPath(version, ns, key.name)) } }
       }
     val raw = objectRead.await()
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
@@ -901,6 +916,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var pod: KubePod? = null
     var pods: List<KubePod> = emptyList()
     var podsRefused: ReadFailure? = null
+    var endpointsUnread: ReadFailure? = null
     var latestRun: String? = null
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
@@ -978,21 +994,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+        if (problem == null) {
+          ObjectStates.unscheduled(pods, java.time.Instant.now())?.let {
+            problem = it.problem
+            health = it.health
+          }
+        }
         underWay = ready < want
-        // A Job that ended has no pod to be ready: its headline is how it ended.
+        // A Job is no number of pods to be ready: its headline is how it ended, or what it does.
         if (key.kind == "Job") {
-          val ended = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            .firstOrNull { c -> c.path("status")?.str() == "True" && c.path("type")?.str() in setOf("Complete", "Failed") }
+          val ended = Jobs.ended(raw)
+          headline = Jobs.headline(raw)
           // A suspended Job waits for a person, not for itself: no ring.
           underWay = ended == null && raw.path("spec", "suspend")?.str() != "true"
           when (ended?.path("type")?.str()) {
-            "Complete" -> {
-              headline = txt(R.string.object_job_complete)
-              // A try that failed before the one that completed is no problem of the Job any more.
-              problem = null
-            }
-            "Failed" -> {
-              headline = txt(R.string.state_failed)
+            // A try that failed before the one that completed is no problem of the Job any more.
+            Jobs.COMPLETE -> problem = null
+            Jobs.FAILED -> {
               health = PageHealth.FAIL
               problem = problem ?: ended.path("message")?.str()?.let(::raw)
             }
@@ -1040,6 +1058,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
         // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
         if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
+        // Its fill is on the page as a bar, told by nothing else: the glyph is the one Now gives it.
+        else if (problem == null && ns != null) health = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
         val own =
@@ -1089,6 +1109,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
+        ObjectStates.cronJob(raw, jobs, java.time.Instant.now()).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
         podLabels = TemplateRefs.podLabels(raw, key.kind)
         servicesAt = links.size
         links += templateLinks(raw, key.kind, ns)
@@ -1098,10 +1123,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         urls = ObjectFacts.serviceUrls(raw)
         forwardBlock = ForwardPorts.serviceBlock(raw)
         val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
-        val slices = endpointSlices.await()
+        val read = endpointSlices.await()
+        val slices = read?.getOrNull()
+        if (raw.path("spec", "type")?.str() != ObjectFacts.EXTERNAL_NAME) endpointsUnread = read?.exceptionOrNull()?.let { if (it is CancellationException) throw it else app.failure(it) }
         val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
         val eps = all.orEmpty()
-        headline = if (eps.isEmpty()) txt(R.string.object_no_endpoint) else txt(R.string.object_endpoints_ready, eps.count { it.ready }, eps.size)
+        headline = ObjectFacts.serviceHeadline(raw, all)
         // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
         endpoints = eps.filter { !it.ready }
         slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
@@ -1109,15 +1136,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
       }
       else -> {
-        // Any other kind, CRDs included: the condition most kinds report, or else the phase.
-        val conditions = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val ready = conditions.firstOrNull { it.path("type")?.str() in STATUS_CONDITIONS }
-        headline =
-          ready?.let { c -> if (c.path("status")?.str() == "True") raw(c.path("type")?.str().orEmpty()) else txt(R.string.object_not_condition, c.path("type")?.str().orEmpty().lowercase()) }
-            ?: raw(raw.path("status", "phase")?.str() ?: key.kind)
-        // A condition that is not known yet is under way, its reason under a ring; one that is False is broken.
-        if (ready?.path("status")?.str() == "Unknown") health = PageHealth.PENDING
-        if (ready != null && ready.path("status")?.str() != "True") problem = listOfNotNull(ready.path("reason")?.str(), ready.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+        // Any other kind, CRDs included, as the list of its kind reads it.
+        ObjectStates.custom(raw).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
+        }
         val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
         // Kinds of the integrations without a screen get their own page, with its reading of the state.
         val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
@@ -1155,6 +1179,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           it.headline?.let { h ->
             headline = h
             problem = it.problem
+            // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
+            health = health.takeIf { it == PageHealth.PENDING }
           }
           health = it.health ?: health
           facts = facts + it.details
@@ -1226,6 +1252,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       containers = containers,
       pods = pods,
       podsRefused = podsRefused,
+      endpointsUnread = endpointsUnread,
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
@@ -1315,10 +1342,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
    */
   private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
-    val shared = data?.cronJobsOfJobs?.last?.value?.takeIf { it.value != null }?.let { Runs(it.value!!, it.fetchedAt) }
+    val shared = data?.jobRuns?.last?.value?.let { l -> l.value?.let { Runs(it.cronJobs, l.fetchedAt) } }
     val owners =
       listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
-        ?: client.cronJobsOfJobs(namespace).also { knownRuns = Runs(it, System.currentTimeMillis()) }
+        ?: client.jobRuns(namespace).cronJobs.also { knownRuns = Runs(it, System.currentTimeMillis()) }
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
@@ -1509,6 +1536,3 @@ private fun listPath(type: ResourceType, namespace: String?): String {
 private fun items(list: JsonObject?): List<JsonObject> = (list?.get("items") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
 private fun JsonElement.int(): Int? = (this as? JsonPrimitive)?.intOrNull
-
-/** Conditions that say whether an object of any kind is working, in the order they are looked for. */
-private val STATUS_CONDITIONS = setOf("Ready", "Available", "Healthy", "Synced", "Established")

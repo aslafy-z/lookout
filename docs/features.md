@@ -57,7 +57,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and the Argo CD app that lists the workload among its resources as a line
   that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
-  one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
+  one per Job; a failed pod is no item once its Job completed on another
+  try, or once a later run of its CronJob completed, nor is it failing in
+  Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an
   error on (a ComparisonError, SyncError or InvalidSpecError condition,
   with its message; such an app may be neither out of sync nor unhealthy,
@@ -66,7 +68,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   creation), Ceph health,
   cert-manager Certificates that are not Ready,
   expired, or within 7 days of their end with their renewal overdue, and
-  CloudNativePG clusters without a primary or short of ready instances.
+  CloudNativePG clusters without a primary or short of ready instances,
+  whose WAL has not been archived for over 10 min, or whose last backup
+  failed (as the status tells it of backups set in the cluster itself).
   With the Vertical Pod Autoscaler found, a workload with a container
   OOMKilled in the last hour whose memory limit, or else request, is below
   the target of the VPA that sizes it: one item per workload, naming the
@@ -192,8 +196,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     those 30 min, an app out of sync or missing what its sync has not
     created yet is no item: it is under way;
   - with Flux found: Kustomizations and HelmReleases whose reconciliation
-    failed (Ready is False, not while reconciling nor in their first
-    5 min), and the ones suspended for over 24 h, dated by when
+    failed (Ready is False, not in their first 5 min), and which stay
+    listed while the controller tries again after a failure ("Last attempt
+    failed (HealthCheckFailed), trying again"): it says Reconciling at the
+    start of every try, for as long as the health checks take. So are the
+    sources (GitRepository, OCIRepository, Bucket, HelmRepository,
+    HelmChart) that fail, one item each: what they feed stays Ready at the
+    old revision. A HelmChart is not listed beside its HelmRelease or the
+    source it is read from. And the ones suspended for over 24 h, dated by when
     `spec.suspend` was written (managed fields; not listed when they do not
     tell);
   - with Velero found: the backups that failed or partly failed in the last
@@ -299,7 +309,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   object's item is set aside with that item; another critical alert that
   starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
   some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
-  running of those that are to run, a Completed pod in neither), then one per integration in use,
+  running of those that are to run, a Completed pod in neither, nor one its
+  ReplicaSet replaced, and opens the failing ones in Search when there are
+  some, else every pod), then one per integration in use,
   each opening its view: Argo CD apps synced, Ceph health and fill, etcd
   members, Helm releases deployed (the Argo CD tile is amber only while an
   app has an item). Now lists no event: the warnings tile and the Events tab open
@@ -355,7 +367,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   the title under it, with where to go ("Credentials refused. Open Lookout
   to see why."). It is asked less often after each failure (up
   to every 4 h); a lapsed sign-in and refused credentials are asked at the
-  longest wait, as only the person can end them, in the app.
+  longest wait, as only the person can end them, in the app. Once the app
+  read the cluster itself, that failure is over: the widget says no more of
+  it, and the next run asks as usual. A list that fails (events, claims,
+  Jobs, the workloads short of pods, an integration) does not fail the
+  read: it keeps what the last one said.
+  A widget whose chosen clusters were all removed says "Cluster removed",
+  and how to choose another.
   Each cluster is drawn as soon as its own read ends; one that is slow to
   answer (a read gives up after 60 s), when the widget is drawn meanwhile
   for another, is told as Now tells a read under way: "As of Mon 14:02 ·
@@ -499,7 +517,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   under it; one a ReplicaSet replaced (its node shut down or evicted it, its
   phase is Failed) says why it ended and is no trouble of its workload, of
   Now or of a machine: its row comes last on the workload's page, in gray,
-  "Stopped by a node shutdown · Fri 21:00", with no glyph; its containers, init containers and sidecars
+  "Stopped by a node shutdown · Fri 21:00", with no glyph; an init
+  container or a sidecar that fails is the pod's problem as a regular
+  container is, here and on every list of pods; its containers, init containers and sidecars
   first, one row each with its state, restarts and how its last run ended
   (a container that ended in error because its pod was asked to go reads
   Stopped, in gray: the deletion stopped it, whatever its exit code; one of
@@ -512,7 +532,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   init containers included, and Open a
   shell on a running container or sidecar, never on a plain init container;
   the phase under Details only while no container has a state),
-  Services (how many endpoints are ready, its EndpointSlices one row each,
+  Services (how many endpoints are ready, or its type and why they were not
+  read, or the name an ExternalName one points to, its EndpointSlices one row each,
   and the endpoints that are not ready with their pods; ports),
   EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
   each endpoint with its pod, node, zone and hints, and its state in words
@@ -533,7 +554,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Prometheus operator writes its configuration) unpacks to the text it
   holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
   as sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
+  HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
+  red while its last run failed, its last runs, jobs, each by how it ended)
+  and Jobs (headed by how they ended or what they do, "Running ·
+  2 of 5 done", "Waiting to try again", never by pods ready),
   HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
   each metric of any type, resource, pods, object or external, its current
   value against its target, the conditions in plain words, can it scale,
@@ -925,7 +949,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Alerts**: the active alerts of Alertmanager, grouped by name with their
   count and severities, the group with the most severe alert first; a group
   shows 3 alerts until opened whole. Chips filter firing or silenced, and by
-  severity, each with its glyph. An "Inhibited N" chip shows while Alertmanager holds alerts back
+  severity, those that ask for someone with their glyph. "Firing" counts what
+  Now's tile counts: alerts of severity `none`, which fire at all times by
+  design, are under an "Always on N" chip of their own, with no Silence. An "Inhibited N" chip shows while Alertmanager holds alerts back
   under an inhibit rule: they are listed there, each with the alert that
   inhibits it, and count neither as firing (the Now tile, a view's line, an
   object's "alerts N" chip) nor as silenced; an alert both silenced and
@@ -1414,7 +1440,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found"; one that failed is made again once the cluster's nodes and pods
-  answer, so the cluster page stops saying why it could not be read. Each
+  answer, so the cluster page stops saying why it could not be read, and an
+  app opened again more than an hour after the last one looks again. Each
   designed page, screen, Now item and action of an
   integration knows the CRD versions it was written for, and reads the
   newest of them the cluster serves, so an operator upgrade that adds a
@@ -2114,9 +2141,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   cluster); it names every other list refused across the cluster the way
   kubectl does (`jobs.batch`), and the integrations in use whose read was
   refused, so the line Now links from always lands on what it means. The
-  section does not show for credentials that may read all of it. What is
-  learned lasts as long as the connection: Clear cache or importing the
-  kubeconfig again asks anew. Writes, shells and port-forwards name their
+  section does not show for credentials that may read all of it. A refusal
+  is not for good: the list is asked across the cluster again with a later
+  read, after 25 s at first, then twice as long each time, up to 5 min, so
+  what an API server refuses while it starts, or a role given meanwhile, is
+  read without anything to do. Clear cache or importing the kubeconfig
+  again asks anew at once. Writes, shells and port-forwards name their
   namespace and are sent as before, behind the same gate.
 - **OIDC sign-in**: a kubeconfig user that runs the kubelogin exec plugin
   (`kubectl oidc-login get-token`, `kubelogin get-token` or
@@ -2390,7 +2420,7 @@ place:
     below ordinal 2 keep the current revision").
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
-    deleted.
+    deleted, and the rollout is over once every pod took it.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the
@@ -2689,8 +2719,12 @@ own tool does:
   character, pasted), a document that is not an object, or a changed
   `apiVersion`, `kind`, name or namespace is marked on its line with the
   reason, a tap on the reason goes to the line, and Review stays off until
-  the text reads and differs from the object. A plain `yes`, `no`, `on` or
-  `off` is a string, as YAML 1.2 has it. Find, in the header, opens the
+  the text reads and differs from the object. A word or a number without
+  quotes is what kubectl makes of it, here and in Create: `yes`, `no`, `on`,
+  `off`, `y` and `n` are booleans, `0755` is octal (493), `0x1F` and `1_000`
+  are numbers, and so are those of a key, which is their value as text. In
+  quotes each is a string, and Lookout writes a string that reads as one of
+  them in quotes. Find, in the header, opens the
   same search field as the YAML tab over the text being edited: the marks
   follow what is typed, a step scrolls sideways too when the line is longer
   than the screen, and the cursor and the selection stay where they were.
@@ -3171,6 +3205,13 @@ ready pod. The local port is the pod's own number when it is free and above
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the
 browser, at `http://127.0.0.1:<port>`.
+
+A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
+or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
+connection goes to the pod that is ready there now, with nothing to do and
+nothing lost of what the browser sent. With no ready pod, or for a forward
+to a pod by its name once that pod is gone, the list, the notification and
+the row on Now say that it leads nowhere, until a connection opens again.
 
 A forward passes the same gate as a shell: a read-only cluster refuses it,
 and the screen lock is asked each time one starts. It then stays open when

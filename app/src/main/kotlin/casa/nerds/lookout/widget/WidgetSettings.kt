@@ -19,6 +19,10 @@ class WidgetSettings(context: Context) {
 
   fun forget(ids: IntArray) = prefs.edit().apply { ids.forEach { remove("$it.clusters").remove("$it.names") } }.apply()
 
+  /** Takes the clusters [gone] from the phone out of what each widget was set to show. */
+  fun forgetClusters(gone: Set<String>) =
+    prefs.edit().apply { prefs.all.forEach { (key, value) -> if (key.endsWith(".clusters") && value is String) putString(key, WidgetClusters.of(value).without(gone).stored) } }.apply()
+
   val interval: RefreshInterval
     get() = RefreshInterval.of(prefs.getInt(INTERVAL, RefreshInterval.DEFAULT.minutes))
 
@@ -47,4 +51,5 @@ class ReadStatuses(context: Context) {
   operator fun set(cluster: String, status: ReadStatus) =
     prefs.edit().putLong("$cluster.tried", status.triedAt).putInt("$cluster.failures", status.failures).putString("$cluster.failure", status.trouble?.name).remove("$cluster.trouble").apply()
 
+  fun forget(clusters: Collection<String>) = prefs.edit().apply { clusters.forEach { c -> listOf("tried", "failures", "failure", "trouble").forEach { remove("$c.$it") } } }.apply()
 }

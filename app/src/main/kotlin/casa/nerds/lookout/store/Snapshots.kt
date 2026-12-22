@@ -4,6 +4,7 @@ import android.content.Context
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Saved
 import casa.nerds.lookout.integrations.HelmSummary
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.WorkloadRef
@@ -29,6 +30,8 @@ data class NowSummary(
   val nodesReady: Int? = null,
   val nodes: Int? = null,
   val podsRunning: Int? = null,
+  /** The pods Search finds as failing: one with a problem, or that no node can take. */
+  val podsFailing: Int? = null,
   val pods: Int? = null,
   val warningsLastHour: Int? = null,
   /** Null when no Alertmanager is found or it is turned off, or until it answers. */
@@ -70,11 +73,12 @@ data class NowSummary(
 
   /**
    * The pods tile: the pods running of the pods that are to run. A pod that finished (phase
-   * Succeeded, "Completed") is in neither number, so "pods running" counts only what runs.
+   * Succeeded, "Completed") is in neither number, nor is one that was replaced
+   * ([KubePod.replaced]) or whose Job is over ([jobsOver]), so "pods running" counts only what runs.
    */
-  fun withPods(pods: List<KubePod>): NowSummary {
-    val toRun = pods.filter { it.status.phase != "Succeeded" }
-    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, pods = toRun.size)
+  fun withPods(pods: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): NowSummary {
+    val toRun = pods.filter { it.status.phase != "Succeeded" && !it.replaced && !Attention.ofJobOver(it, jobsOver) }
+    return copy(podsRunning = toRun.count { it.status.phase == "Running" }, podsFailing = toRun.count { it.problem != null || it.isUnschedulable }, pods = toRun.size)
   }
 }
 
@@ -129,8 +133,15 @@ data class NowSnapshot(
  */
 @Serializable data class HelmSnapshot(val charts: Map<String, HelmSummary>)
 
+/** What is kept of each cluster across a restart of the app: its last value, by the cluster's key. */
+interface Kept<T> {
+  suspend fun read(cluster: String): T?
+
+  suspend fun keep(cluster: String, value: T)
+}
+
 /** One encrypted file per cluster in the app's private storage: what a screen last showed. */
-class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) {
+class Snapshots<T>(context: Context, name: String, private val serializer: KSerializer<T>, private val box: KeystoreBox = KeystoreBox()) : Kept<T> {
   private val dir = File(context.filesDir, name).apply { mkdirs() }
   private val json = Json { ignoreUnknownKeys = true }
   private val _changes = MutableStateFlow(0)
@@ -138,7 +149,11 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
   /** Moves on every write and every [forget], so a reader on the side (the home-screen widget) knows to read again. */
   val changes: StateFlow<Int> = _changes.asStateFlow()
 
-  suspend fun read(cluster: String): T? =
+  override suspend fun keep(cluster: String, value: T) {
+    val _ = write(cluster, value)
+  }
+
+  override suspend fun read(cluster: String): T? =
     withContext(Dispatchers.IO) {
       // A snapshot from an older build that no longer decodes is just ignored.
       runCatching { json.decodeFromString(serializer, box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()

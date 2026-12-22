@@ -46,7 +46,8 @@ object NowWidgets {
 
   private suspend fun model(app: LookoutApplication, settings: WidgetSettings, statuses: ReadStatuses, id: Int): NowWidgetModel {
     val stored = app.clusters.clusters.value
-    val clusters = settings.clusters(id).resolve(stored, app.clusters.selected.value)
+    val choice = settings.clusters(id)
+    val clusters = choice.resolve(stored, app.clusters.selected.value)
     val hidden = app.lock.enabled.value && !settings.namesWhenLocked(id)
     val now = System.currentTimeMillis()
     val reading = NowRefresh.reading.value
@@ -54,10 +55,10 @@ object NowWidgets {
       clusters.map { cluster ->
         val snapshot = app.nowSnapshots.read(cluster.key)
         val snoozes = app.snoozes.all.value[cluster.key].orEmpty()
-        val trouble = statuses[cluster.key]?.trouble
+        val trouble = RefreshSchedule.standing(statuses[cluster.key], snapshot?.savedAt)?.trouble
         withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster), checking = cluster.key in reading) }
       }
-    return NowWidgetModels.of(reports, hidden)
+    return NowWidgetModels.of(reports, hidden, chosenGone = choice is WidgetClusters.Chosen && stored.isNotEmpty())
   }
 
   /**

@@ -78,8 +78,11 @@ data class ClusterReport(
 
 /** What a widget shows. */
 sealed interface NowWidgetModel {
-  /** No cluster: none is stored, or none the widget was set to is left. */
+  /** No cluster is stored. */
   data object NoCluster : NowWidgetModel
+
+  /** The clusters the widget was set to were all removed from the phone, which has others. */
+  data object ChosenGone : NowWidgetModel
 
   /**
    * The [clusters] the widget reports on, in the order it names them. With several, their
@@ -159,9 +162,9 @@ object NowWidgetModels {
     return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking)
   }
 
-  /** The widget of [reports]. One of several clusters opens Now on the cluster in use. */
-  fun of(reports: List<ClusterReport>, namesHidden: Boolean): NowWidgetModel =
-    if (reports.isEmpty()) NowWidgetModel.NoCluster else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
+  /** The widget of [reports], none with [chosenGone] when the ones it was set to are gone. One of several clusters opens Now on the cluster in use. */
+  fun of(reports: List<ClusterReport>, namesHidden: Boolean, chosenGone: Boolean = false): NowWidgetModel =
+    if (reports.isEmpty()) (if (chosenGone) NowWidgetModel.ChosenGone else NowWidgetModel.NoCluster) else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
 
   /**
    * The items of several clusters as one list, worst first. Within a severity the clusters take
@@ -208,7 +211,7 @@ object NowWidgetModels {
       is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
-      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, if (item.kind == "HelmRelease") IntegrationPages.FLUX_HELM else IntegrationPages.FLUX_KUSTOMIZE)
+      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, IntegrationPages.fluxGroup(item.kind))
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)

@@ -11,7 +11,7 @@ sealed interface WidgetClusters {
   /** Every stored cluster, the one in use first. */
   data object All : WidgetClusters
 
-  /** These clusters, by key, in the order the phone stores them. */
+  /** These clusters, by key, in the order the phone stores them; none once every one of them was removed from the phone. */
   data class Chosen(val keys: Set<String>) : WidgetClusters
 
   /** The clusters this choice names now, given what is [stored] and [selected]. */
@@ -22,18 +22,22 @@ sealed interface WidgetClusters {
       is Chosen -> stored.filter { it.key in keys }
     }
 
+  /** This choice once the clusters [gone] were removed from the phone: one left with none stays a choice of none, not of the cluster in use. */
+  fun without(gone: Set<String>): WidgetClusters = if (this is Chosen) Chosen(keys - gone) else this
+
   /** As kept in the widget's settings. */
   val stored: String
     get() =
       when (this) {
         InUse -> IN_USE
         All -> ALL
-        is Chosen -> keys.sorted().joinToString(SEPARATOR)
+        is Chosen -> if (keys.isEmpty()) NONE_LEFT else keys.sorted().joinToString(SEPARATOR)
       }
 
   companion object {
     private const val IN_USE = "in-use"
     private const val ALL = "all"
+    private const val NONE_LEFT = "none-left"
 
     /** Cluster keys are `<file id>/<context>`; a context may hold any character but a newline. */
     private const val SEPARATOR = "\n"
@@ -43,6 +47,7 @@ sealed interface WidgetClusters {
         null,
         IN_USE -> InUse
         ALL -> All
+        NONE_LEFT -> Chosen(emptySet())
         else -> stored.split(SEPARATOR).filter { it.isNotEmpty() }.toSet().let { if (it.isEmpty()) InUse else Chosen(it) }
       }
   }
@@ -105,6 +110,12 @@ object RefreshSchedule {
     if (status == null || status.failures == 0) return true
     return now - status.triedAt >= backoff(status.failures, status.trouble, intervalMs) - intervalMs / 3
   }
+
+  /**
+   * [status] unless the app itself read the cluster since and saved it at [savedAt]: what failed
+   * in the background before that (a sign-in that lapsed, a server that was down) is over.
+   */
+  fun standing(status: ReadStatus?, savedAt: Long?): ReadStatus? = status?.takeUnless { it.trouble != null && savedAt != null && savedAt > it.triedAt }
 
   /** The status after a read at [now]: [trouble] null when it worked. */
   fun after(status: ReadStatus?, now: Long, trouble: FailureKind?): ReadStatus =

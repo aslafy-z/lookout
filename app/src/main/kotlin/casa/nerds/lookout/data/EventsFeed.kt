@@ -6,7 +6,7 @@ import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.WatchEvent
 import casa.nerds.lookout.store.EventsSnapshot
-import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.Kept
 import casa.nerds.lookout.text.Words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What is known of a cluster's events. */
 data class EventsFeedState(
@@ -64,7 +65,8 @@ class EventsFeed(
   scope: CoroutineScope,
   private val queue: FetchQueue,
   private val clusterKey: String,
-  private val snapshots: Snapshots<EventsSnapshot>,
+  private val snapshots: Kept<EventsSnapshot>,
+  private val retries: () -> StreamRetry = { StreamRetry() },
   private val client: suspend () -> KubeClient,
 ) : Awaited {
   private val diagnosis = scope.coroutineContext[ReadDiagnosis]
@@ -148,16 +150,19 @@ class EventsFeed(
         saving =
           launch {
             delay(SAVE_DELAY)
-            snapshots.write(clusterKey, EventsSnapshot(newest(events.values), listedAt ?: System.currentTimeMillis()))
+            snapshots.keep(clusterKey, EventsSnapshot(newest(events.values), listedAt ?: System.currentTimeMillis()))
           }
       }
     }
 
     // The resource version each list was read at, by its namespace (null for the whole cluster); null when a list is due.
     var versions: MutableMap<String?, String?>? = null
-    var backoff = 1_000L
+    val retry = retries()
+    // Counts the tries: a watch that answered just before it failed says nothing of the next one.
+    var attempt = 0
     while (true) {
       try {
+        val listing = versions == null
         val known =
           versions
             ?: run {
@@ -169,11 +174,23 @@ class EventsFeed(
               listedAt = System.currentTimeMillis()
               lists.mapValuesTo(mutableMapOf()) { it.value.metadata.resourceVersion }.also { versions = it }
             }
-        publish(done = true)
-        backoff = 1_000L
+        // Current as of the list just made; without one, only once every watch is open again.
+        if (listing) publish(done = true)
         val kube = client()
+        val toOpen = AtomicInteger(known.size)
+        val mine = ++attempt
+        val answered = {
+          if (toOpen.decrementAndGet() == 0) {
+            launch {
+              if (mine != attempt) return@launch
+              retry.opened()
+              if (!current.connected) publish(done = true)
+            }
+          }
+          Unit
+        }
         // A watch the server closed ends them all, so every one starts again from where it was.
-        known.map { (namespace, version) -> kube.watchEvents(version, namespace).map { namespace to it }.onCompletion { e -> if (e == null) throw WatchClosed() } }.merge().collect { (namespace, event) ->
+        known.map { (namespace, version) -> kube.watchEvents(version, namespace, answered).map { namespace to it }.onCompletion { e -> if (e == null) throw WatchClosed() } }.merge().collect { (namespace, event) ->
           when (event) {
             is WatchEvent.Added -> events[event.obj.metadata.uid] = event.obj
             is WatchEvent.Modified -> events[event.obj.metadata.uid] = event.obj
@@ -196,8 +213,11 @@ class EventsFeed(
       } catch (e: CancellationException) {
         throw e
       } catch (e: WatchClosed) {
-        batching?.cancel()
+        // What the watch said before it ended is still to be shown: the batch goes on.
+        attempt++
+        retry.again(failed = false)
       } catch (e: Exception) {
+        attempt++
         batching?.cancel()
         if (e is KubeApiException && e.code == 410) versions = null
         current =
@@ -212,8 +232,7 @@ class EventsFeed(
             skipped = skipped,
           )
         send(current)
-        delay(backoff)
-        backoff = (backoff * 2).coerceAtMost(30_000L)
+        retry.again(failed = true)
       }
     }
   }

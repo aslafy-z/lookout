@@ -89,4 +89,14 @@ class AlertGroupsTest {
     // Older Alertmanagers leave isEqual out: it is true then.
     assertEquals(listOf(AmMatcher("alertname", "Crash"), AmMatcher("pod", "a.*", isRegex = true)), silence.matchers)
   }
+
+  @Test
+  fun anAlertThatAlwaysFiresIsNotCountedAsFiringJustAsOnNow() {
+    val all = alerts + alert("InfoInhibitor", "none", "n1") + alert("Watchdog", "none", "n2", silenced = true)
+    val counts = AlertGroups.counts(all)
+    assertEquals(1, counts[AlertState.BY_DESIGN])
+    assertEquals(all.count { it.counted }, counts[AlertState.FIRING])
+    // One without a severity label asks for someone still.
+    assertEquals(AlertState.FIRING, AlertGroups.stateOf(alerts.first()))
+  }
 }

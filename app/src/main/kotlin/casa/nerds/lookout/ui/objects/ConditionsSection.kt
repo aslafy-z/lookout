@@ -33,6 +33,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -51,7 +52,7 @@ fun LazyListScope.conditionsSection(key: String, title: Txt, readings: List<Cond
 
 @Composable
 private fun ConditionsCard(key: String, readings: List<ConditionReading>, told: Set<String>) {
-  val now = Instant.now()
+  val now = rememberNow()
   val (folded, asking) = readings.partition { it.verdict == Verdict.FINE || it.type in told }
   var open by rememberSaveable("$key-open") { mutableStateOf(false) }
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

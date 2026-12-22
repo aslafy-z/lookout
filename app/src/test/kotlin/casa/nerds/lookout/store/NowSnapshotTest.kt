@@ -19,7 +19,7 @@ class NowSnapshotTest {
     // "2/4 pods running": the Completed pods are not to run, the pending and failed ones are.
     assertEquals(2, summary.podsRunning)
     assertEquals(4, summary.pods)
-    assertEquals(NowSummary(podsRunning = 0, pods = 0), NowSummary().withPods(listOf(pod("Succeeded"))))
+    assertEquals(NowSummary(podsRunning = 0, podsFailing = 0, pods = 0), NowSummary().withPods(listOf(pod("Succeeded"))))
   }
 
   @Test

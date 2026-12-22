@@ -29,6 +29,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Shown
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
@@ -309,7 +310,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
               combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
-                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.cronJobsOfJobs, data.alertRules, data.admission) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.jobRuns, data.alertRules, data.admission) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
               }
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
@@ -320,7 +321,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             while (true) {
               refreshRequests.receive()
               coroutineScope {
-                launch { data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, data.admission, *(followed + etcd).toTypedArray()) }
+                launch { data.refresh(data.nodes, data.pods, data.jobRuns, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, data.admission, *(followed + etcd).toTypedArray()) }
                 launch { data.events.refresh() }
               }
             }
@@ -366,7 +367,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private fun CoroutineScope.follow(data: ClusterData, current: () -> NowUiState.Ready, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     var pods: List<KubePod>? = null
     var nodes: List<KubeNode>? = null
-    var cronJobs: Map<Pair<String, String>, String>? = null
+    var jobs: JobHistory? = null
     var warnings: Map<Pair<String, String>, String> = emptyMap()
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
@@ -376,8 +377,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     suspend fun reassess() {
       val p = pods ?: return
       val n = nodes ?: return
-      val c = cronJobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), c, warnings, replicas, workloadWarnings, scaleUps) }
+      val j = jobs ?: return
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas, workloadWarnings, scaleUps, j.over) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
     }
@@ -441,8 +442,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
-      data.cronJobsOfJobs.state.mapNotNull { it.value ?: emptyMap<Pair<String, String>, String>().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { c ->
-        cronJobs = c
+      data.jobRuns.state.mapNotNull { it.value ?: JobHistory().takeIf { _ -> it.error != null } }.distinctUntilChanged().collect { j ->
+        jobs = j
+        pods?.let { p -> update { it.copy(summary = it.summary.withPods(p, j.over)) } }
         reassess()
       }
     }
@@ -457,7 +459,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     launch { data.pods.state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.PODS, r)) } } }
     launch { data.events.state.map { NowRefusals.refused(it.events, it.problem) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(NowTile.WARNINGS, r)) } } }
-    val coreReads = listOf(data.nodes, data.pods, data.cronJobsOfJobs, data.shortWorkloads, data.pendingClaims, data.cronJobs)
+    val coreReads = listOf(data.nodes, data.pods, data.jobRuns, data.shortWorkloads, data.pendingClaims, data.cronJobs)
     launch {
       // A list refused across the cluster is learned when it is first read: what the access said before every list Now
       // reads answered could call a limited cluster quiet, so an empty Now says it is checking until the access is read after them.
@@ -482,11 +484,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       data.pods.state.filter { !it.held }.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
         val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
         pods = light
-        update { it.copy(summary = it.summary.withPods(light)) }
+        update { it.copy(summary = it.summary.withPods(light, jobs?.over.orEmpty())) }
         reassess()
         // The few pods that need a person are read whole: container names, the scheduler's message,
         // and for a running pod not ready, since when (the table line carries no time).
-        val troubled = Attention.troubled(light)
+        val troubled = Attention.troubled(light, jobs?.over.orEmpty())
         if (troubled.isEmpty()) return@collectLatest
         val whole = coroutineScope { troubled.map { t -> async { runCatching { data.call { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }.awaitAll() }.filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
         pods = Attention.withDetails(light, whole)
