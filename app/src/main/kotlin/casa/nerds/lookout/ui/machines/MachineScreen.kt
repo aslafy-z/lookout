@@ -169,8 +169,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // opened the page read it there already, or its Node says it runs Talos.
   val paired by produceState<Boolean?>(null, data) { value = data?.hasTalos() == true }
   val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
-  val talos = paired == true && (key.node != null || kubeNode?.runsTalos == true)
-  val address = key.node ?: kubeNode?.internalIp
+  val address = key.node ?: kubeNode?.address
+  // Without an address its calls would be answered by the endpoint's machine, so the page offers none of them.
+  val talos = paired == true && address != null && (key.node != null || kubeNode?.runsTalos == true)
   val infoRead = if (talos) rememberRead("machine|info|$address") { talosCall { talos().node(address) } } else null
   val statsRead = if (talos) remember(data, address) { data?.talosStats(address) } else null
   val info = loaded(infoRead)
@@ -288,6 +289,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                       style = MaterialTheme.typography.bodyMedium,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (paired == true && address == null) Text(stringResource(R.string.machine_talos_no_address), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                   } else if (kubeNode != null) {
                     // Any other node: how it was installed, the version it runs, its system and its cloud, told here and
                     // left out of its details.
@@ -414,8 +416,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   talosOp?.let { op ->
-    // Only a machine known to hold no etcd member skips the quorum guard: a worker, by its node or by its services.
-    val worker = kubeNode?.isControlPlane == false || info.value?.runsEtcd == false
+    // Only a machine known to hold no etcd member skips the quorum guard: a worker by its services, or by its node while they are not read.
+    val worker = (info.value?.runsEtcd ?: kubeNode?.isControlPlane) == false
     TalosOpSheet(
       op,
       key.name,

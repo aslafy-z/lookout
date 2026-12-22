@@ -440,7 +440,10 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
       val started = mutableSetOf<String>()
       data.nodes.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { nodes ->
         val now = Instant.now()
-        val fresh = nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos && started.add(it.address.orEmpty()) }
+        val (reached, unreached) = nodes.map { Fleet.machine(it, now) }.filter { it.runsTalos }.partition { it.address != null }
+        // A call that names no address is answered by the endpoint's machine: nothing is asked for these.
+        unreached.forEach { m -> update { s -> s.withTalos(m.name) { it.copy(error = txt(R.string.fleet_talos_no_address)) } } }
+        val fresh = reached.filter { started.add(it.address.orEmpty()) }
         fresh.forEach { m ->
           val node = data.talosNode(m.address)
           followed += node

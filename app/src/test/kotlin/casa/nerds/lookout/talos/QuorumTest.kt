@@ -72,10 +72,15 @@ class QuorumTest {
   }
 
   @Test
-  fun aMachineWithoutAMemberOrWithALearnerIsSafe() {
+  fun aMachineWithALearnerIsSafe() {
     val members = listOf(up(1, "a"), up(2, "b"), up(3, "c"), up(4, "new", learner = true))
-    assertTrue(Quorum.verdict(members, null) is QuorumVerdict.Safe)
     assertTrue(Quorum.verdict(members, members[3]) is QuorumVerdict.Safe)
+  }
+
+  @Test
+  fun aMachineWhoseMemberIsNotFoundIsRefused() {
+    val v = Quorum.verdict(listOf(up(1, "a"), up(2, "b"), up(3, "c")), null)
+    assertTrue(v.reason.en(), v is QuorumVerdict.Refused)
   }
 
   @Test
@@ -90,8 +95,10 @@ class QuorumTest {
   }
 
   @Test
-  fun theMemberOfAMachineIsFoundByAddressThenByName() {
+  fun theMemberOfAMachineIsFoundByItsOwnIdThenByAddressThenByName() {
     val members = listOf(up(1, "a"), up(2, "b"))
+    assertEquals("a", Quorum.memberOf(members, "10.0.0.2", "b", id = 1)?.member?.hostname)
+    assertEquals("b", Quorum.memberOf(members, "10.0.0.2", "a", id = 0)?.member?.hostname)
     assertEquals("b", Quorum.memberOf(members, "10.0.0.2", "a")?.member?.hostname)
     assertEquals("a", Quorum.memberOf(members, null, "a")?.member?.hostname)
     assertEquals("a", Quorum.memberOf(members, "192.168.1.9", "a")?.member?.hostname)
