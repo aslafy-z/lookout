@@ -1,9 +1,12 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ExecChannel
 import casa.nerds.lookout.kube.KubePortForward
 import casa.nerds.lookout.kube.PortForwardChannel
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -333,7 +336,7 @@ class PortForwardsTest {
     var pod: String? = null
     val forward = cluster { t -> pod?.let { t.copy(pod = it) } }.startNow(forwards, behind, localPort = 0)
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
-    eventually { running().single().let { it.lost && it.problem == "No ready pod to forward to now" && it.open == 0 } }
+    eventually { running().single().let { it.lost && it.problem == Words.say(txt(R.string.forward_none_ready)) && it.open == 0 } }
     pod = "web-3"
     connect(forward).use { socket ->
       socket.say("hi")
@@ -348,7 +351,7 @@ class PortForwardsTest {
     server.enqueue(missing)
     val forward = cluster { throw AssertionError("another pod is not what was asked") }.startNow(forwards, target, localPort = 0)
     connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
-    eventually { running().single().problem == "Pod web-1 is gone. Stop this forward and start another." }
+    eventually { running().single().problem == Words.say(txt(R.string.forward_pod_gone, "web-1")) }
     assertTrue(running().single().lost)
   }
 
