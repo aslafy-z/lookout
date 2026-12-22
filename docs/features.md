@@ -569,6 +569,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   such control. The host stays text to select and copy.
   A Node has no object page: it opens on the page of its machine (see
   "Machine page").
+  A custom kind named as a built-in one (a Service of
+  `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
+  and the actions of a custom kind: Restart, Scale, the pods and the
+  endpoints belong to the built-in kind of the built-in API group.
   The page of an object of a custom kind has a Resources tab when it owns
   objects in its namespace through ownerReferences, at any depth: what its
   operator made for it (a CloudNativePG Cluster's pods, claims, Services

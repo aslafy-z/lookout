@@ -126,6 +126,7 @@ import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.SearchKey
@@ -484,7 +485,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     rolling
       .flatMapLatest { on ->
         val data = data
-        val type = ResourceTypes.forKind(key.kind)
+        val type = key.builtIn?.let(ResourceTypes::forKind)
         val namespace = key.namespace
         if (!on || data == null || type == null || namespace == null) flowOf<Rollout?>(null)
         else
@@ -598,7 +599,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
-            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.kind in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
+            admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.builtIn in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
@@ -747,7 +748,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** The shared read of the Services of the object's namespace, for the kinds whose page links those in front of their pods. */
-  private fun services(data: ClusterData?) = key.namespace?.takeIf { key.kind in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
+  private fun services(data: ClusterData?) = key.namespace?.takeIf { key.builtIn in WITH_SERVICES }?.let { data?.serviceSelectors(it) }
 
   /**
    * [designed] is false for a kind of an integration served at no version its designed page
@@ -816,15 +817,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val selector =
       async {
         when {
-          key.kind !in SELECTED -> null
+          key.builtIn !in SELECTED -> null
           known != null -> known.query
           else -> LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) }
         }
       }
     val bySelector: suspend () -> String = { selector.await()?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
-    val workloadPods = async { if (ns != null && key.kind in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
-    val replicaSetList = async { if (ns != null && key.kind == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
-    val revisionList = async { if (ns != null && (key.kind == "StatefulSet" || key.kind == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
+    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
+    val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
+    val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
@@ -871,10 +872,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           .firstOrNull { (name, text) -> "cluster-autoscaler" in name || "cluster-autoscaler" in text }
           ?.first
       }
-    val jobList = async { if (key.kind == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
+    val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
-        val version = if (key.kind == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
+        val version = if (key.builtIn == "Service" && ns != null) versionOf(EndpointSlices.GROUP, "EndpointSlice") else null
         if (version != null) runCatching { client.raw(EndpointSlices.listPath(version, ns!!, key.name)) }.getOrNull() else null
       }
     val raw = objectRead.await()
@@ -926,7 +927,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var servicesAt = 0
     var policies: PodPolicies? = null
 
-    when (key.kind) {
+    // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
+    when (key.builtIn) {
       "Pod" -> {
         val p = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
         pod = p
@@ -1178,7 +1180,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
     val finalizers = listOfNotNull(raw.path("metadata", "finalizers"), raw.path("spec", "finalizers").takeIf { namespaced }).flatMap { (it as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { f -> (f as? JsonPrimitive)?.contentOrNull } }
-    if (deleting != null && key.kind != "Pod") {
+    if (deleting != null && key.builtIn != "Pod") {
       val now = java.time.Instant.now()
       headline = ObjectFacts.deleting(deleting, finalizers, now)
       runCatching { java.time.Instant.parse(deleting) }.getOrNull()?.let { health = PageHealth.deletion(it, finalizers.isNotEmpty(), now) }
@@ -1189,7 +1191,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     val crossplane = crossplaneRead.await()
-    if (key.kind != "Pod" && managedBy == null && crossplane == null) {
+    if (key.builtIn != "Pod" && managedBy == null && crossplane == null) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
         links.add(0, Link(raw(o.kind.lowercase()), o.name, ownerKey(o)))
       }

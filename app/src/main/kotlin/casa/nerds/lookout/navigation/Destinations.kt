@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.talos.TalosDebugRun
 import kotlinx.serialization.Serializable
 
@@ -33,6 +34,14 @@ enum class TopLevel(@StringRes val label: Int, @DrawableRes val icon: Int) {
 /** Any object the API can name; pods get their containers and logs on top. */
 /** One object; [group] tells kinds of the same name apart (null for Lookout's built-in kinds). */
 @Serializable data class ObjectKey(val kind: String, val namespace: String?, val name: String, val group: String? = null) : NavKey
+
+/**
+ * The built-in kind this key is of, null for a custom kind that only shares its name: a Service of
+ * serving.knative.dev has neither the page nor the actions of the core one. A kind no built-in one
+ * shares its name with is itself.
+ */
+val ObjectKey.builtIn: String?
+  get() = kind.takeIf { group.isNullOrEmpty() || (ResourceTypes.forKind(kind)?.group ?: group) == group }
 
 /**
  * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in
