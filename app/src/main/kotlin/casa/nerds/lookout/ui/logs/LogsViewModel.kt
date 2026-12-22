@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import android.os.SystemClock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -17,6 +18,8 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.PodsNow
+import casa.nerds.lookout.data.followPods
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.ui.components.pageScope
@@ -35,6 +38,7 @@ import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ContainerRole
 import casa.nerds.lookout.kube.LogContainer
+import casa.nerds.lookout.kube.PodList
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
@@ -613,7 +617,12 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   val arrival: StateFlow<Arrival?> = arrivals.current
 
   /** Whether the screen is in the foreground: streams are opened again only then. */
-  private var foreground = true
+  private var foreground: Boolean
+    get() = front.value
+    set(value) {
+      front.value = value
+    }
+  private val front = MutableStateFlow(true)
 
   /** Every pod by name, in the order they are taken to be read: the ones a person picked, then [PodLogs.followed]'s. */
   private var order: List<String> = emptyList()
@@ -711,24 +720,34 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     super.onCleared()
   }
 
+  /** The pods of the workload of [key] that have not ended ([ofWorkload]); none when it is gone. */
+  private suspend fun workloadPods(c: KubeClient): List<KubePod> = workloadList(c)?.items.orEmpty().ofWorkload()
+
   /**
-   * The pods of the workload of [key] that have not ended. They are listed by the workload's
-   * label selector, then kept by owner, since selectors of two workloads can overlap; a kind with
-   * no selector to read lists its namespace. None when the workload is gone.
+   * The pods the label selector of the workload of [key] picks, every pod of its namespace for a
+   * kind with no selector to read; null when the workload is gone.
    */
-  private suspend fun workloadPods(c: KubeClient): List<KubePod> {
+  private suspend fun workloadList(c: KubeClient): PodList? {
     val workload =
       ResourceTypes.forKind(key.kind)?.let { type ->
         try {
           c.raw(type.path(key.namespace, key.name))
         } catch (e: KubeApiException) {
-          if (e.code == 404) return emptyList() else throw e
+          if (e.code == 404) return null else throw e
         }
       }
-    val selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
+    selector = LabelSelectors.query((workload?.get("spec") as? JsonObject)?.get("selector"))
+    return c.listPods(key.namespace, selector)
+  }
+
+  /** The label selector [workloadList] last read its pods by. */
+  @Volatile private var selector: String? = null
+
+  /** Those of these pods that the workload of [key] owns, since selectors of two workloads can overlap, and that have not ended. */
+  private fun List<KubePod>.ofWorkload(): List<KubePod> {
     val ref = WorkloadRef(key.kind, key.namespace, key.name)
     // A Job's pods that ended are what it ran; a pod of another workload that ended is long gone.
-    return c.listPods(key.namespace, selector).items.filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
+    return filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
   }
 
   /** Whether [ref] is [pod]'s controller itself: a ReplicaSet of a Deployment, which [KubePod.workload] names instead. */
@@ -1030,7 +1049,10 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     _state.update { it.copy(allPods = it.allPods - stream.pod) }
   }
 
-  /** Reads the pods every [WATCH_MS] while the log is live and in the foreground. */
+  /**
+   * Looks at the pods every [WATCH_MS] while the log is live and in the foreground: a pod's own is
+   * read each time, a workload's are listed once and watched ([followPods]).
+   */
   private fun watchPods() {
     watchJob?.cancel()
     restarts.clear()
@@ -1038,23 +1060,48 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     restartHeld.clear()
     again.clear()
     revived.clear()
-    watchJob =
-      viewModelScope.launch {
-        while (true) {
-          delay(WATCH_MS)
-          val d = data ?: continue
-          if (!foreground) continue
-          val found =
-            try {
-              d.call(Priority.VISIBLE) { c -> if (tagged) workloadPods(c) else listOf(c.getPod(key.namespace, key.name)) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-              throw e
-            } catch (_: Exception) {
-              continue
-            }
-          seen(found)
+    watchJob = viewModelScope.launch { if (tagged) lookAtWorkload() else lookAtPod() }
+  }
+
+  private suspend fun lookAtWorkload() = coroutineScope {
+    val held = MutableStateFlow<PodsNow?>(null)
+    launch {
+      front.collectLatest { shown ->
+        held.value = null
+        val d = data
+        if (shown && d != null) {
+          followPods({ d.call(Priority.VISIBLE) { c -> workloadList(c) } }) { version -> flow { emitAll(d.kube().watchPods(key.namespace, selector, version)) } }
+            .flowOn(Dispatchers.Default)
+            .collect { held.value = it }
         }
       }
+    }
+    var last: PodsNow? = null
+    while (true) {
+      delay(WATCH_MS)
+      val now = held.value ?: continue
+      // Pods no watch keeps current are looked at once: they say nothing new until the next list.
+      if (!now.current && now === last) continue
+      last = now
+      seen(now.pods.ofWorkload())
+    }
+  }
+
+  private suspend fun lookAtPod() {
+    while (true) {
+      delay(WATCH_MS)
+      val d = data ?: continue
+      if (!foreground) continue
+      val found =
+        try {
+          d.call(Priority.VISIBLE) { c -> listOf(c.getPod(key.namespace, key.name)) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          continue
+        }
+      seen(found)
+    }
   }
 
   /** The pods read now: markers for the containers that restarted and the pods that joined, whose streams open. */

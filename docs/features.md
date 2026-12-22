@@ -1165,7 +1165,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   proxy's access log does not bury the application's. At most 30 streams
   are followed, a stream being one container of one pod: 24 pods of 2
   containers follow 15 pods, and the list of pods says so ("Following 15
-  of 24 pods, failing and newest first, 30 containers at most"). Previous reads the run before of every container read that
+  of 24 pods, failing and newest first, 30 containers at most"). The pods of a
+  workload are listed once and then watched for the ones that join, leave or
+  restart; where the credentials may list pods and not watch them, they are
+  listed again every 5 s, 15 s past 50 pods, 30 s past 200. Previous reads the run before of every container read that
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.
