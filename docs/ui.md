@@ -427,9 +427,9 @@ From top to bottom, each part only when the page has it:
 3. **Links row** (`LinksRow`): chips that open the objects around this one,
    by name. It stands above the tabs, as the banner does: the way to the
    owner is wanted from the YAML and the events too, and it keeps its place
-   when the tab changes. The namespace of the object comes first, on every
-   page of an object in one (`withNamespace`), so it is always found at the
-   same place.
+   when the tab changes. The namespace of the object comes last, on every
+   page of an object in one (`withNamespace`): the objects around it tell
+   more.
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.

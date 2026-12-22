@@ -171,12 +171,12 @@ import kotlinx.serialization.json.jsonObject
 data class Link(val label: Txt, val name: String, val target: NavKey)
 
 /**
- * [links] after the chip of [namespace], which every page of an object in one starts with: its
- * place is then the same on all of them. A link that opens the same page is left out.
+ * [links], then the chip of [namespace], on every page of an object in one: last, as what is
+ * around the object tells more of it. A link that opens the same page is left out.
  */
 fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
   val own = ObjectKey("Namespace", null, namespace ?: return links)
-  return listOf(Link(txt(R.string.link_ns), namespace, own)) + links.filter { it.target != own }
+  return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
 }
 
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
