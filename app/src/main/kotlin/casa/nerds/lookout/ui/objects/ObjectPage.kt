@@ -12,7 +12,6 @@ import casa.nerds.lookout.ui.components.TabPager
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +58,8 @@ import casa.nerds.lookout.kube.Verdict
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.components.PageBack
+import casa.nerds.lookout.ui.components.TitleWithHealth
+import casa.nerds.lookout.ui.components.headerPadding
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.ui.components.CopyButton
@@ -77,7 +78,6 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
-import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
@@ -90,17 +90,17 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The header of an object's page: Back, the name and what it is under it, both data, then the
+ * The header of an object's page: Back, the name with the glyph of its [health] and what it is under it, both data, then the
  * copies of [copies] in one menu and [trailing], the markers of the page's state (the pin of a
  * Kubernetes object, how a Talos resource is kept current).
  */
 @Composable
-fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: () -> Unit, health: PageHealth? = null, trailing: @Composable RowScope.() -> Unit = {}) {
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     PageBack(onBack)
     Selectable(Modifier.weight(1f)) {
       Column {
-        Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+        TitleWithHealth(health) { Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
     }
@@ -110,10 +110,11 @@ fun PageHeader(title: String, subtitle: String, copies: List<PageCopy>, onBack: 
 }
 
 /**
- * The page of one object under its header, from its [model]: the banners, the headline and the
- * problem under it, the [links] row, then the tabs, Overview, the objects of [objects] when
+ * The page of one object under its header, from its [model]: the [banners] and the [links] row,
+ * the ways to the objects around it, then the tabs, Overview, the objects of [objects] when
  * given, the fields of a kind's [schema] when given, Metrics when [metrics] is given, Events when
- * the model has them (a failed read of them with [seeAccess] when a role may not list them), YAML, and last the [admission] tab when a check applies. The Overview holds [top], what only one kind has (a
+ * the model has them (a failed read of them with [seeAccess] when a role may not list them), YAML, and last the [admission] tab when a check applies. The Overview holds the state of the object (the
+ * headline, the problem under it, then [state]: its alerts), [top], what only one kind has (a
  * rollout, tiles, pods), then the sections of the model. The header scrolls away with a tab's
  * content, the tab row stays. A pull reads the object again when [onPull] is given; [bottom]
  * goes under the tabs (the action bar and its sheets). A published host among the details is
@@ -132,6 +133,7 @@ fun PageBody(
   overview: LazyListState = rememberLazyListState(),
   banners: @Composable ColumnScope.() -> Unit = {},
   links: @Composable () -> Unit = {},
+  state: (@Composable ColumnScope.() -> Unit)? = null,
   top: LazyListScope.() -> Unit = {},
   metrics: (@Composable () -> Unit)? = null,
   objects: ObjectsTab? = null,
@@ -150,22 +152,11 @@ fun PageBody(
         // The action bar keeps its height first; in a short window (a phone on its side) the header leaves the tab row and a
         // row of content above it, and shows the rest as the content scrolls it away.
         Column(Modifier.weight(1f)) {
-          Column(with(collapsing) { Modifier.header() }.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Column(with(collapsing) { Modifier.header() }.headerPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             banners()
-            if (model.headline != null || model.problem != null) {
-              Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  model.headline?.let { PageHeadline(it.text(), model.glyph) }
-                  // What keeps a page under way is no failure: its words stay gray under the ring.
-                  val color = if (model.glyph == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                  if (model.failure == null) model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = color) }
-                }
-              }
-            }
-            model.failure?.let { NoticeView(it) }
             links()
           }
-          PageTabs(model, tab, onTab, overview, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission, explain)
+          PageTabs(model, tab, onTab, overview, state, top, metrics, objects, resources, schema, browse, onPull, seeAccess, admission, explain)
         }
         bottom()
       }
@@ -174,19 +165,24 @@ fun PageBody(
 }
 
 /**
- * The headline of a page: the state in a few words, after the glyph of [health] when it is not as
- * expected, the glyph in the height of its first line. The words keep the first text color.
+ * The state an Overview starts with: the headline, which says it in a few words, what is wrong
+ * under it, then [more]. The glyph of the state is beside the name of the page, on every tab.
  */
 @Composable
-internal fun PageHeadline(text: String, health: PageHealth?) {
-  if (health == null) {
-    Text(text, style = MaterialTheme.typography.headlineSmall)
-    return
-  }
-  val line = with(LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() }
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.height(line), contentAlignment = Alignment.Center) { HealthGlyph(health.health, size = 16.dp) }
-    Text(text, style = MaterialTheme.typography.headlineSmall)
+private fun PageState(model: PageModel, more: (@Composable ColumnScope.() -> Unit)?) {
+  Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (model.headline != null || model.problem != null) {
+      Selectable {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          model.headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+          // What keeps a page under way is no failure: its words stay gray.
+          val color = if (model.health == PageHealth.PENDING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+          if (model.failure == null) model.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = color) }
+        }
+      }
+    }
+    model.failure?.let { NoticeView(it) }
+    more?.invoke(this)
   }
 }
 
@@ -197,6 +193,7 @@ private fun ColumnScope.PageTabs(
   tab: String,
   onTab: (String) -> Unit,
   overview: LazyListState,
+  state: (@Composable ColumnScope.() -> Unit)?,
   top: LazyListScope.() -> Unit,
   metrics: (@Composable () -> Unit)?,
   objects: ObjectsTab?,
@@ -240,20 +237,24 @@ private fun ColumnScope.PageTabs(
       PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml, explain)
       PageTab.ADMISSION -> admission?.content?.invoke()
-      else -> Overview(model, overview, top, browse)
+      else -> Overview(model, overview, state, top, browse)
     }
   }
 }
 
 @Composable
-private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+private fun Overview(model: PageModel, list: LazyListState, state: (@Composable ColumnScope.() -> Unit)?, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
+  val hasState = model.headline != null || model.problem != null || model.failure != null || state != null
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
   val conditions = model.sections.filterIsInstance<PageSection.Conditions>().firstOrNull()
   val readings = remember(conditions?.conditions) { ConditionReadings.of(conditions?.conditions.orEmpty()) }
-  // A condition that asks for a look and that nothing above tells is what the page is opened for: its section goes first.
+  // A condition that asks for a look and that nothing above tells is what the page is opened for: its section comes right under the state.
   val news = conditions != null && ConditionReadings.news(readings, conditions.told)
-  val first: LazyListScope.() -> Unit = { if (news) conditionsSection("news", conditions.title, readings, conditions.told) }
+  val first: LazyListScope.() -> Unit = {
+    if (hasState) item(key = "state") { PageState(model, state) }
+    if (news) conditionsSection("news", conditions.title, readings, conditions.told)
+  }
   val sections: LazyListScope.(IntRange) -> Unit = { shown ->
     model.sections.forEachIndexed { i, section ->
       if (i !in shown || (news && section is PageSection.Conditions)) return@forEachIndexed
@@ -297,23 +298,24 @@ private fun Overview(model: PageModel, state: LazyListState, top: LazyListScope.
     val columns = pageColumns(width, hasTop, weights)
     if (pageColumnCount(width) == 1 || columns.size + (if (hasTop) 1 else 0) < 2) {
       // One column in a wide pane (a page with no sections, a Helm release) keeps a reader's line.
-      LazyColumn(Modifier.readableWidth(), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      LazyColumn(Modifier.readableWidth(), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         first()
         top()
         sections(model.sections.indices)
       }
     } else {
-      // Wide enough for two phone columns: each scrolls by itself, so a long list of keys does not push the state away.
+      // Wide enough for two phone columns: each scrolls by itself, so a long list of keys does not push the state away, at the head of the first.
       Row(Modifier.fillMaxSize()) {
-        if (hasTop) LazyColumn(Modifier.weight(1f), state = state, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (hasTop) LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           first()
           top()
         }
         columns.forEachIndexed { at, shown ->
           if (shown.isEmpty()) return@forEachIndexed
+          val leads = at == 0 && !hasTop
           // A column of sections starts with a title, which brings its own gap: its top stands level with a card's.
-          LazyColumn(Modifier.weight(1f), state = if (at == 0 && !hasTop) state else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (at == 0 && !hasTop) first()
+          LazyColumn(Modifier.weight(1f), state = if (leads) list else rememberLazyListState(), contentPadding = PaddingValues(start = 16.dp, top = if (leads && hasState) 16.dp else 0.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (leads) first()
             sections(shown)
           }
         }

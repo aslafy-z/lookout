@@ -177,7 +177,10 @@ fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey
   // The tab shown, kept here so the list read again does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true)
+    // As the page under it last read the list: the header asks for no read of its own.
+    val list by data.helmReleases.last.collectAsStateWithLifecycle()
+    val health = list.value?.releases?.firstOrNull { it.namespace == key.namespace && it.name == key.name }?.let { Helm.pageHealth(it.latest.status, Helm.stuckSince(it, Instant.now()) != null) }
+    ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true, health = health)
     WhenOn(IntegrationKind.HELM) {
       LoadContent(data.helmReleases, navigate) { list ->
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }

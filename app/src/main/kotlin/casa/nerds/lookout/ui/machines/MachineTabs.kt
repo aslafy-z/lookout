@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -85,7 +84,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.data.ReadFailure
 
 /**
- * The machine now, then its Node. CPU and memory come from the metrics store in use where it
+ * What the page says of the machine first ([state]), the machine now, then its Node. CPU and memory come from the metrics store in use where it
  * read this machine, so they agree with the Metrics tab; else from Talos's own count in [stats]
  * when the machine is read through Talos (its load always is), else from metrics-server where the
  * cluster serves it. The store and metrics-server are read for all machines at once, the read
@@ -94,7 +93,7 @@ import casa.nerds.lookout.data.ReadFailure
  * its taints and labels.
  */
 @Composable
-fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -102,13 +101,12 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
   val read = usage?.value
   val store = read?.sourceOf?.get(name)?.takeIf { it != NodeUsageParse.METRICS_SERVER }
   val stored = read?.byNode?.get(name)?.takeIf { store != null }
-  // "Right now" comes once Talos, a store or metrics-server is known to tell it: the list then starts at it, not under it.
-  val list = remember(stats != null || top) { LazyListState() }
   // The headline tells whether the machine is ready.
   val readings = remember(detail?.conditions) { ConditionReadings.of(detail?.conditions.orEmpty()) }
   val told = detail?.toldConditions.orEmpty() + READY
   val news = ConditionReadings.news(readings, told)
   val live: LazyListScope.() -> Unit = {
+    item(key = "state") { state() }
     if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
     if (stats != null || top) item(key = "now-title") { SectionTitle(stringResource(R.string.machine_live)) }
     if (stats != null) item(key = "now") { LiveStats(stats, cpu, stored, store, retryStats) }
@@ -158,7 +156,7 @@ fun MachineOverview(name: String, detail: ObjectDetail?, stats: Loaded<MachineSt
       }
     Row(Modifier.fillMaxSize()) {
       columns.forEachIndexed { at, parts ->
-        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = if (at == 0) list else rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { it() } }
+        LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = rememberLazyListState(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { parts.forEach { it() } }
       }
     }
   }

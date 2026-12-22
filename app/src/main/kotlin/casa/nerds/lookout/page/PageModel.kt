@@ -102,7 +102,7 @@ data class PageModel(
   val headline: Txt? = null,
   /** What is wrong, in the source's own words, under the headline: a short sentence that stands alone. */
   val problem: Txt? = null,
-  /** The state of the headline when it is not as expected; null when it is. */
+  /** The state of the object when it is not as expected, a glyph beside its name; null when it is. */
   val health: PageHealth? = null,
   /** A failure in the source's own words, too long for a line: a notice under the headline, in place of [problem]. */
   val failure: Notice? = null,
@@ -114,11 +114,7 @@ data class PageModel(
   val events: List<EventRow>? = null,
   /** Why [events] could not be read; they are then empty, and the Events tab says so rather than count them. */
   val eventsFailure: ReadFailure? = null,
-) {
-  /** The glyph before the headline: its [health], unless the [failure] under it already tells it. */
-  val glyph: PageHealth?
-    get() = health.takeIf { failure == null }
-}
+)
 
 /** What stands for a value that is hidden until shown. */
 const val MASK = "••••••••"

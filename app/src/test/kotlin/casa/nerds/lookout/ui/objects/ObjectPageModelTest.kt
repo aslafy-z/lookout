@@ -96,10 +96,10 @@ class ObjectPageModelTest {
   }
 
   @Test
-  fun aHeadlineKeepsTheStateOfItsObject() {
+  fun aPageKeepsTheStateOfItsObject() {
     val detail = detail(ObjectKey("ConfigMap", "shop", "settings"), """{"data":{}}""")
-    assertNull(detail.model(null).glyph)
-    for (health in PageHealth.entries) assertEquals(health, detail.copy(health = health).model(null).glyph)
+    assertNull(detail.model(null).health)
+    for (health in PageHealth.entries) assertEquals(health, detail.copy(health = health).model(null).health)
   }
 
   @Test
@@ -170,12 +170,11 @@ class ObjectPageModelTest {
     assertNull(page.problem)
     assertEquals("What the cluster says", page.failure!!.title.en())
     assertEquals(said, page.failure!!.detail!!.en())
-    // The notice tells the failure: the headline keeps no glyph.
-    assertNull(page.glyph)
-    // A short one stays the red line under the glyph.
+    assertEquals(PageHealth.FAIL, page.health)
+    // A short one stays the red line.
     val short = detail(key, "{}").copy(problem = raw("CrashLoopBackOff"), health = PageHealth.FAIL).model(null)
     assertEquals("CrashLoopBackOff", short.problem!!.en())
     assertNull(short.failure)
-    assertEquals(PageHealth.FAIL, short.glyph)
+    assertEquals(PageHealth.FAIL, short.health)
   }
 }
