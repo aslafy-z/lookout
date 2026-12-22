@@ -8,12 +8,6 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.oidc.ExecUser
 import casa.nerds.lookout.oidc.KubeloginExec
 import casa.nerds.lookout.oidc.OidcConfig
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlNull
-import com.charleskorn.kaml.YamlScalar
-import com.charleskorn.kaml.YamlTaggedNode
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -33,14 +27,14 @@ data class Kubeconfig(
   val contexts: List<NamedContext> = emptyList(),
   @SerialName("current-context") val currentContext: String? = null,
   /** The file as it was read, for the line of a field a problem names. */
-  @Transient val node: YamlNode? = null,
+  @Transient val node: YamlTree? = null,
 ) {
   /** What is wrong with `current-context` when it names no context of the file; nothing keeps the file out for it. */
   val currentContextProblem: Txt?
     get() {
       val current = currentContext?.takeIf { it.isNotBlank() } ?: return null
       if (contexts.any { it.name == current }) return null
-      return ConfigYaml.at(ConfigYaml.line(node as? YamlMap, "current-context"), txt(R.string.kubeconfig_current_context, current))
+      return ConfigYaml.at(ConfigYaml.line(node as? YamlTree.Mapping, "current-context"), txt(R.string.kubeconfig_current_context, current))
     }
 
   /** The server each context names, null where the file has none for it: known whether or not the context can be opened. */
@@ -164,11 +158,11 @@ data class Kubeconfig(
       val kept = config.contexts.filter { it.name in contexts }
       if (kept.size == config.contexts.size) return text
       val names = mapOf("contexts" to contexts, "clusters" to kept.map { it.context.cluster }.toSet(), "users" to kept.map { it.context.user }.toSet())
-      val root = config.node as? YamlMap ?: return text
+      val root = config.node as? YamlTree.Mapping ?: return text
       return JsonObject(
-          root.entries.entries.associate { (key, value) ->
+          root.entries.associate { (key, value) ->
             val section = names[key.content]
-            key.content to if (section != null && value is YamlList) JsonArray(value.items.filter { (it as? YamlMap)?.getScalar("name")?.content in section }.map(::json)) else json(value)
+            key.content to if (section != null && value is YamlTree.Sequence) JsonArray(value.items.filter { (it as? YamlTree.Mapping)?.text("name") in section }.map(::json)) else json(value)
           }
         )
         .toString()
@@ -211,13 +205,13 @@ data class Kubeconfig(
     }
 
     /** [node] as JSON. Every scalar is a string there: YAML does not tell, and the reader takes `"true"` for a boolean. */
-    private fun json(node: YamlNode): JsonElement =
+    private fun json(node: YamlTree): JsonElement =
       when (node) {
-        is YamlScalar -> JsonPrimitive(node.content)
-        is YamlNull -> JsonNull
-        is YamlList -> JsonArray(node.items.map(::json))
-        is YamlMap -> JsonObject(node.entries.entries.associate { (key, value) -> key.content to json(value) })
-        is YamlTaggedNode -> json(node.innerNode)
+        is YamlTree.Scalar -> JsonPrimitive(node.content)
+        is YamlTree.Null -> JsonNull
+        is YamlTree.Sequence -> JsonArray(node.items.map(::json))
+        is YamlTree.Mapping -> JsonObject(node.entries.associate { (key, value) -> key.content to json(value) })
+        is YamlTree.Tagged -> json(node.inner)
       }
 
     private fun fail(line: Int?, what: Txt, fix: Txt?): Nothing = throw KubeconfigException(ConfigYaml.at(line, what), fix = fix)

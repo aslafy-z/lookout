@@ -1,11 +1,6 @@
 package casa.nerds.lookout.talos
 
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlConfiguration
-import com.charleskorn.kaml.YamlList
-import com.charleskorn.kaml.YamlMap
-import com.charleskorn.kaml.YamlNode
-import com.charleskorn.kaml.YamlScalar
+import casa.nerds.lookout.kube.YamlTree
 import kotlinx.serialization.Serializable
 
 /** A column `talosctl get` prints for a type: a title and where its value sits in the spec. */
@@ -51,12 +46,12 @@ data class TalosType(
 }
 
 /** The plain value at [path] under this node, a list of plain values joined; null for anything deeper or absent. */
-internal fun YamlNode?.valueAt(path: List<String>): String? {
+internal fun YamlTree?.valueAt(path: List<String>): String? {
   var node = this
-  for (key in path) node = (node as? YamlMap)?.get<YamlNode>(key) ?: return null
+  for (key in path) node = (node as? YamlTree.Mapping)?.get(key) ?: return null
   return when (node) {
-    is YamlScalar -> node.content
-    is YamlList -> node.items.mapNotNull { (it as? YamlScalar)?.content }.joinToString(", ")
+    is YamlTree.Scalar -> node.content
+    is YamlTree.Sequence -> node.items.mapNotNull { (it as? YamlTree.Scalar)?.content }.joinToString(", ")
     else -> null
   }
 }
@@ -121,14 +116,12 @@ class TalosCatalog(all: List<TalosType>) {
         "ExtensionStatuses.runtime.talos.dev",
       )
 
-    private val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
-
     /** The catalog of the resource definitions a machine listed; one that does not parse is skipped. */
     fun of(definitions: List<CosiResource>): TalosCatalog = TalosCatalog(definitions.mapNotNull { parse(it.yamlSpec) })
 
     /** One type from the spec of its resource definition, or null when it names no type. */
     fun parse(yamlSpec: String): TalosType? {
-      val d = runCatching { yaml.decodeFromString(Definition.serializer(), yamlSpec) }.getOrNull() ?: return null
+      val d = runCatching { YamlTree.decode(yamlSpec, Definition.serializer()).first }.getOrNull() ?: return null
       if (d.type.isEmpty()) return null
       return TalosType(
         type = d.type,

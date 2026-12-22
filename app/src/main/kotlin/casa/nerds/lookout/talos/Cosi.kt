@@ -1,8 +1,6 @@
 package casa.nerds.lookout.talos
 
-import com.charleskorn.kaml.Yaml
-import com.charleskorn.kaml.YamlConfiguration
-import com.charleskorn.kaml.YamlNode
+import casa.nerds.lookout.kube.YamlTree
 import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -28,10 +26,10 @@ data class CosiResource(
   val updated: Instant? = null,
   val labels: Map<String, String> = emptyMap(),
 ) {
-  fun <T> spec(serializer: KSerializer<T>): T = yaml.decodeFromString(serializer, yamlSpec)
+  fun <T> spec(serializer: KSerializer<T>): T = YamlTree.decode(yamlSpec, serializer).first
 
   /** The spec as a tree, for reading any field by its path; null when the server sent no YAML. */
-  fun specTree(): YamlNode? = runCatching { yaml.parseToYamlNode(yamlSpec) }.getOrNull()
+  fun specTree(): YamlTree? = runCatching { YamlTree.parse(yamlSpec) }.getOrNull()
 
   /** The metadata as `talosctl get -o yaml` lays it out, without the spec. */
   fun metadataYaml(): String = buildString {
@@ -56,10 +54,6 @@ data class CosiResource(
   /** The spec under a `spec:` key, indented as the server wrote it. */
   fun specYaml(): String =
     if (yamlSpec.isBlank()) "spec: {}\n" else "spec:\n" + yamlSpec.trimEnd().lines().joinToString("\n") { if (it.isEmpty()) it else "    $it" } + "\n"
-
-  private companion object {
-    val yaml = Yaml(configuration = YamlConfiguration(strictMode = false))
-  }
 }
 
 @Serializable
