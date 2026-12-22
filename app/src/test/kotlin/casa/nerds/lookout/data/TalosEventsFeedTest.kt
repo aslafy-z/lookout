@@ -75,7 +75,8 @@ class TalosEventsFeedTest {
         batch = 10,
       )
     val broken = feed.await { it.problems.isNotEmpty() }
-    assertEquals(mapOf("cp1" to raw("connection reset")), broken.problems.mapValues { it.value.sentence })
+    assertEquals(mapOf("cp1" to raw("connection reset")), broken.problems.mapValues { it.value.said })
+    assertEquals(FailureKind.NO_ANSWER, broken.problems.getValue("cp1").kind)
     assertEquals(listOf("a", "b"), broken.events!!.map { it.event.id })
     val resumed = feed.await { it.events?.size == 3 }
     assertEquals(listOf("a", "b", "c"), resumed.events!!.map { it.event.id })
