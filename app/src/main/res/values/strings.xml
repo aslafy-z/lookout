@@ -2672,6 +2672,10 @@
     <string name="list_keys">Keys</string>
     <string name="list_routes">Routes</string>
     <string name="object_job_complete">Complete</string>
+    <string name="object_job_running">Running</string>
+    <string name="object_job_running_of">Running · %1$d of %2$d done</string>
+    <string name="object_job_retrying">Waiting to try again</string>
+    <string name="object_job_waiting">Waiting for a pod</string>
     <string name="list_jobs">Jobs (%1$d)</string>
     <string name="list_names">Names</string>
     <string name="list_instances">Instances</string>

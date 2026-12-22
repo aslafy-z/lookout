@@ -177,26 +177,18 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
-  /**
-   * The CronJob that owns each Job it started, by the Job's namespace and name, from a
-   * metadata-only list of every Job, or of those of [namespace].
-   */
-  suspend fun cronJobsOfJobs(namespace: String? = null): Map<Pair<String, String>, String> =
+  /** Which CronJob started each Job and which Jobs are over, from the Table lines of every Job, or of those of [namespace], without the objects. */
+  suspend fun jobRuns(namespace: String? = null): JobRuns =
     withContext(Dispatchers.IO) {
       val req =
         Request.Builder()
           .url(server + collection("/apis/batch/v1", "jobs", namespace) + "?resourceVersion=0")
-          .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
+          .header("Accept", PodTable.ACCEPT)
           .get()
           .build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
-        json.decodeFromString(MetadataList.serializer(), response.body.string()).items
-          .mapNotNull { job ->
-            val owner = job.metadata.ownerReferences.firstOrNull { it.kind == "CronJob" } ?: return@mapNotNull null
-            (job.metadata.namespace.orEmpty() to job.metadata.name) to owner.name
-          }
-          .toMap()
+        JobRuns.of(Jobs.parse(response.body.string()))
       }
     }
 

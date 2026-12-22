@@ -197,7 +197,8 @@ object Search {
    * The index of a cluster: its pods with their machine, address and problem, then [others] (the
    * metadata of every other indexed kind) with workloads marked failing through their pods and
    * nodes carrying their addresses from [nodeAddresses] and their pool from [nodePools]. A workload short of pods with no pod to
-   * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too.
+   * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too; a pod of a Job of [jobsOver]
+   * ([JobRuns.over]) is not.
    */
   fun index(
     pods: List<PodSummary>,
@@ -207,15 +208,16 @@ object Search {
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     now: Instant = Instant.now(),
     nodePools: Map<String, String> = emptyMap(),
+    jobsOver: Set<Pair<String, String>> = emptySet(),
   ): List<IndexedObject> {
     val kubePods = pods.map { it.asPod() }
     val short = Attention.shortWorkloads(replicas, kubePods, workloadWarnings, now).filterIsInstance<AttentionItem.ShortWorkload>().associateBy { it.workload }
-    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short)
+    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short, jobsOver)
   }
 
   /** Pods with their machine and problem, and workloads marked failing through their pods or as [short] of them. */
-  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>): List<IndexedObject> {
-    val troubles = pods.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>, jobsOver: Set<Pair<String, String>>): List<IndexedObject> {
+    val troubles = pods.filterNot { Attention.ofJobOver(it, jobsOver) }.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
     val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
     val workloads =
       others.map { o ->

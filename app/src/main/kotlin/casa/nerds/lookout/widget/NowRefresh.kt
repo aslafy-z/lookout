@@ -18,6 +18,7 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.JobRuns
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.ListRefusedException
@@ -158,7 +159,7 @@ object NowRefresh {
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
-    data.refresh(data.nodes, data.pods, data.cronJobsOfJobs, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
+    data.refresh(data.nodes, data.pods, data.jobRuns, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
     // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so. The read just made
     // tells: a list read before and refused now (a role taken away) is refused, not the failure of the whole widget read.
     val nodesRefused = refusedNow(data.nodes.state.value)
@@ -178,8 +179,9 @@ object NowRefresh {
           Warnings(failed = true)
         }
       }
+    val jobs = data.jobRuns.last.value.value ?: JobRuns()
     val whole =
-      Attention.troubled(lines).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
+      Attention.troubled(lines, jobs.over).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
     val failed: MutableSet<IntegrationKind> = ConcurrentHashMap.newKeySet()
     val refused = Collections.synchronizedSet(mutableSetOf<NowTile>())
     suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
@@ -232,7 +234,7 @@ object NowRefresh {
     NowReads(
       nodes = nodes,
       pods = Attention.withDetails(lines, detailed),
-      cronJobs = data.cronJobsOfJobs.state.value.value.orEmpty(),
+      jobs = jobs,
       warnings = warned.events,
       claims = data.pendingClaims.state.value.value.orEmpty(),
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
@@ -257,7 +259,7 @@ object NowRefresh {
         setOfNotNull(
           CoreList.WARNINGS.takeIf { warned.failed },
           CoreList.CLAIMS.takeIf { neverRead(data.pendingClaims) },
-          CoreList.CRON_JOBS.takeIf { neverRead(data.cronJobsOfJobs) },
+          CoreList.CRON_JOBS.takeIf { neverRead(data.jobRuns) },
           CoreList.WORKLOADS.takeIf { neverRead(data.shortWorkloads) },
         ),
       refused =

@@ -1,0 +1,111 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.text.en
+import java.time.Instant
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class JobsTest {
+  private val now = Instant.parse("2026-12-22T08:00:00Z")
+
+  private fun json(text: String) = KubeClient.json.parseToJsonElement(text) as JsonObject
+
+  /** A row of the Table of Jobs; [cronJob] owns it. */
+  private fun row(name: String, status: String?, completions: String, created: String, cronJob: String? = "backup") =
+    """{"cells":["$name"${status?.let { ""","$it"""" }.orEmpty()},"$completions"],"object":{"metadata":{"name":"$name","namespace":"shop","creationTimestamp":"$created"
+      ${cronJob?.let { ""","ownerReferences":[{"kind":"CronJob","name":"$it","controller":true}]""" }.orEmpty()}}}}"""
+
+  private fun table(vararg rows: String, status: Boolean = true) =
+    """{"columnDefinitions":[{"name":"Name"},${if (status) """{"name":"Status"},""" else ""}{"name":"Completions"}],"rows":[${rows.joinToString(",")}]}"""
+
+  private fun over(text: String) = JobRuns.of(Jobs.parse(text)).over.map { it.second }.sorted()
+
+  @Test
+  fun aJobThatCompletedIsOverAndSoIsARunBeforeALaterSuccess() {
+    val runs =
+      JobRuns.of(
+        Jobs.parse(
+          table(
+            row("backup-1", "Failed", "0/1", "2026-12-01T02:00:00Z"),
+            row("backup-2", "Complete", "1/1", "2026-12-02T02:00:00Z"),
+            row("backup-3", "Failed", "0/1", "2026-12-03T02:00:00Z"),
+            row("migrate", "Complete", "1/1", "2026-12-03T02:00:00Z", cronJob = null),
+            row("import", "Failed", "0/1", "2026-12-01T02:00:00Z", cronJob = null),
+          )
+        )
+      )
+    assertEquals(setOf("backup-1", "backup-2", "migrate"), runs.over.map { it.second }.toSet())
+    assertEquals(setOf("backup-1", "backup-2", "backup-3"), runs.cronJobs.keys.map { it.second }.toSet())
+  }
+
+  @Test
+  fun aRunStillGoingIsNotOverThoughALaterOneCompleted() {
+    assertEquals(listOf("backup-2"), over(table(row("backup-1", "Running", "0/1", "2026-12-01T02:00:00Z"), row("backup-2", "Complete", "1/1", "2026-12-02T02:00:00Z"))))
+  }
+
+  @Test
+  fun aServerWithoutTheStatusColumnTellsByTheCompletions() {
+    assertEquals(listOf("a"), over(table(row("a", null, "3/3", "2026-12-01T02:00:00Z"), row("b", null, "2/3", "2026-12-01T02:00:00Z"), row("c", null, "1/1 of 4", "2026-12-01T02:00:00Z"), status = false)))
+  }
+
+  @Test
+  fun thePlainListTellsByTheConditions() {
+    val list = """{"items":[{"metadata":{"name":"a","namespace":"shop"},"status":{"conditions":[{"type":"Complete","status":"True"}]}},{"metadata":{"name":"b","namespace":"shop"},"status":{"conditions":[{"type":"Suspended","status":"True"}]}}]}"""
+    assertEquals(listOf("a"), over(list))
+  }
+
+  private fun failed(job: String) =
+    KubePod(
+      PodMeta(name = "$job-x", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", job, controller = true))),
+      status = PodStatus(phase = "Failed", containerStatuses = listOf(ContainerStatus("main", state = ContainerState(terminated = StateTerminated("Error", 1, finishedAt = "2026-12-01T02:01:00Z"))))),
+    )
+
+  @Test
+  fun aFailedPodOfAJobThatIsOverIsNoTrouble() {
+    val pods = listOf(failed("migrate"), failed("import"))
+    val over = setOf("shop" to "migrate")
+    assertEquals(listOf("import"), Attention.items(pods, emptyList(), now, jobsOver = over).map { (it as AttentionItem.FailingWorkload).workload.name })
+    assertEquals(listOf("import-x"), Attention.troubled(pods, over).map { it.metadata.name })
+    assertEquals(NowSummary(podsRunning = 0, podsFailing = 1, pods = 1), NowSummary().withPods(pods, over))
+    // A Deployment of the same name is no Job.
+    assertEquals(false, Attention.ofJobOver(KubePod(PodMeta(name = "migrate-1", namespace = "shop", ownerReferences = listOf(OwnerReference("StatefulSet", "migrate", controller = true)))), over))
+  }
+
+  @Test
+  fun aJobSaysWhatItDoesNotHowManyPodsAreReady() {
+    fun said(spec: String, status: String) = Jobs.headline(json("""{"spec":$spec,"status":$status}""")).en()
+    assertEquals("Running", said("""{"completions":1}""", """{"active":1,"ready":1}"""))
+    assertEquals("Running · 2 of 5 done", said("""{"completions":5}""", """{"active":2,"succeeded":2,"failed":1}"""))
+    assertEquals("Suspended", said("""{"suspend":true}""", "{}"))
+    assertEquals("Waiting for a pod", said("{}", "{}"))
+    assertEquals("Waiting to try again", said("{}", """{"failed":2}"""))
+    assertEquals("Complete", said("{}", """{"succeeded":1,"failed":1,"conditions":[{"type":"SuccessCriteriaMet","status":"True"},{"type":"Complete","status":"True"}]}"""))
+    assertEquals("Failed", said("{}", """{"failed":3,"conditions":[{"type":"Failed","status":"True"}]}"""))
+  }
+
+  @Test
+  fun aFailedJobTookTheTimeUntilItFailed() {
+    val job = json("""{"spec":{},"status":{"startTime":"2026-12-17T08:00:00Z","failed":3,"conditions":[{"type":"Failed","status":"True","lastTransitionTime":"2026-12-17T08:20:00Z"}]}}""")
+    assertEquals(Instant.parse("2026-12-17T08:20:00Z"), Jobs.finishedAt(job))
+    assertEquals(casa.nerds.lookout.kube.StatEn("20 min", "took"), KindPages.job(job, now).en().stats.last().let { StatEn(it.value, it.label) })
+    assertNull(Jobs.finishedAt(json("""{"status":{"active":1}}""")))
+  }
+
+  @Test
+  fun theRunsOfACronJobAreToldByHowTheyEnded() {
+    fun job(name: String, status: String) = json("""{"metadata":{"name":"$name"},"spec":{},"status":$status}""")
+    val jobs =
+      listOf(
+        job("partial", """{"succeeded":2,"failed":7,"conditions":[{"type":"Failed","status":"True"}]}"""),
+        job("again", """{"failed":1}"""),
+        job("well", """{"succeeded":1,"failed":1,"conditions":[{"type":"Complete","status":"True"}]}"""),
+      )
+    val obj = json("""{"spec":{"schedule":"0 2 * * *"},"status":{"active":[{"name":"again"}],"lastScheduleTime":"2026-12-22T02:00:00Z","lastSuccessfulTime":"2026-12-21T02:05:00Z"}}""")
+    val page = KindPages.cronJob(obj, jobs, now).en()
+    assertEquals(listOf("failed" to false, "pending" to null, "succeeded" to true), page.entries.map { it.detail to it.ok })
+    assertEquals("a run is under way: the last success is as old as it should be", false, page.stats.first { it.label == "last run" }.warn)
+  }
+}

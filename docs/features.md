@@ -57,7 +57,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   and the Argo CD app that lists the workload among its resources as a line
   that opens the app), CronJobs with failed runs (one
   item per CronJob, with the count of failed runs and the last failure, not
-  one per Job), NotReady nodes, pods the scheduler cannot place, Argo CD
+  one per Job; a failed pod is no item once its Job completed on another
+  try, or once a later run of its CronJob completed, nor is it failing in
+  Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, Argo CD
   apps that are degraded, missing or out of sync, or that Argo CD reports an
   error on (a ComparisonError, SyncError or InvalidSpecError condition,
   with its message; such an app may be neither out of sync nor unhealthy,
@@ -552,7 +554,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Prometheus operator writes its configuration) unpacks to the text it
   holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
   as sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs) and Jobs,
+  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs, each by
+  how it ended) and Jobs (headed by how they ended or what they do, "Running ·
+  2 of 5 done", "Waiting to try again", never by pods ready),
   HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
   each metric of any type, resource, pods, object or external, its current
   value against its target, the conditions in plain words, can it scale,

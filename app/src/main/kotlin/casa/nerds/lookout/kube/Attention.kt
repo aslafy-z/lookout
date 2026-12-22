@@ -486,6 +486,7 @@ object Attention {
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
    * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
+   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobRuns.over]).
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
    * told on a pod the scheduler cannot place. A pod in trouble on a node a node autoscaler is
    * taking away ([NodeRemovals]) says so on its item.
@@ -499,11 +500,12 @@ object Attention {
     replicas: List<ReplicaCount> = emptyList(),
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     scaleUps: Map<Pair<String, String>, String> = emptyMap(),
+    jobsOver: Set<Pair<String, String>> = emptySet(),
   ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val removing = NodeRemovals.of(nodes)
     val removalOf: (List<KubePod>) -> NodeRemoval? = { group -> if (removing.isEmpty()) null else group.firstNotNullOfOrNull { p -> p.spec.nodeName?.let { removing[it] } } }
-    val (runs, others) = pods.filter { it.problem != null }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
+    val (runs, others) = pods.filter { it.problem != null && !ofJobOver(it, jobsOver) }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
     val failing =
       others
         .map { (workload, group) ->
@@ -784,12 +786,15 @@ object Attention {
    * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
    * places are theirs whatever fails; and one pod of each workload goes before a second of any.
    */
-  fun troubled(lines: List<KubePod>): List<KubePod> {
-    val failing = eachWorkloadFirst(lines.filter { it.problem != null || it.isUnschedulable })
+  fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
+    val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
     val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
     val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
     return first + notReady.take(DETAILED - first.size)
   }
+
+  /** Whether [pod] is one of a Job of [jobsOver] ([JobRuns.over]): that it failed is no trouble any more. */
+  fun ofJobOver(pod: KubePod, jobsOver: Set<Pair<String, String>>): Boolean = jobsOver.isNotEmpty() && pod.workload.let { it.kind == "Job" && (it.namespace to it.name) in jobsOver }
 
   /** [pods] with the first of each workload, then the second of each, and so on. */
   private fun eachWorkloadFirst(pods: List<KubePod>): List<KubePod> =
