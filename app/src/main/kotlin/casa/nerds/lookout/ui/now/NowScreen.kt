@@ -73,7 +73,6 @@ import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
-import casa.nerds.lookout.navigation.LocalClusterSwitch
 import casa.nerds.lookout.navigation.ClusterMenu
 import casa.nerds.lookout.navigation.LocalPane
 import androidx.compose.runtime.compositionLocalOf
@@ -168,7 +167,7 @@ import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
-import casa.nerds.lookout.ui.settings.ClusterPickRow
+import casa.nerds.lookout.ui.settings.ClusterSwitch
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -324,35 +323,14 @@ private fun clockTime(epochMillis: Long): String {
   return DateTimeFormatter.ofPattern(if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "EEE HH:mm").format(at)
 }
 
-/**
- * Switches cluster without leaving Now: a tap on a cluster puts it in use and closes the sheet.
- * Adding one, and the page of each, are in Settings, which the last row opens.
- */
+/** Switches cluster without leaving Now, or opens the page of one ([ClusterSwitch]). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClusterSheet(onDismiss: () -> Unit, navigate: (NavKey) -> Unit) {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
-  val selected by app.clusters.selected.collectAsStateWithLifecycle()
   Sheet(onDismissRequest = onDismiss) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Text(stringResource(R.string.now_switch_cluster), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-      clusters.forEach { c ->
-        val switch = LocalClusterSwitch.current
-        ClusterPickRow(c, c == selected) {
-          switch(c)
-          onDismiss()
-        }
-      }
-      TextButton(
-        onClick = {
-          onDismiss()
-          navigate(SettingsKey)
-        },
-        modifier = Modifier.heightIn(min = 48.dp),
-      ) {
-        Text(stringResource(R.string.now_manage_clusters))
-      }
+      ClusterSwitch(onDismiss, navigate)
     }
   }
 }
@@ -393,7 +371,7 @@ private fun NowContent(
       item {
         Box {
           Text(listOfNotNull(clusterName(s.key, s.cluster), actAsLabel(rememberActAs(cluster))).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.now_switch_cluster), onClick = onSwitch).heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 16.dp))
-          if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+          if (pane.beside) ClusterMenu(switching, onSwitched, navigate)
         }
       }
     } else if (!pane.clusterInRail) {
@@ -401,7 +379,7 @@ private fun NowContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.weight(1f)) {
             ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, actAs = actAsLabel(rememberActAs(cluster)), onClick = onSwitch)
-            if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
+            if (pane.beside) ClusterMenu(switching, onSwitched, navigate)
           }
           SearchAction(Modifier.padding(top = 12.dp))
           SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
