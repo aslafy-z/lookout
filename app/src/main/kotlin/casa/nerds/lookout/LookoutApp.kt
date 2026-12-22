@@ -354,10 +354,10 @@ fun LookoutApp() {
       onTab = onTab,
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
-      onSettings = {
-        askingShell({ underDock(docked) { openFrom(Tabs, SettingsKey) } }) {
+      navigate = { key ->
+        askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
           panes.dockExpanded = false
-          backStack.underDock(docked) { openFrom(Tabs, SettingsKey) }
+          backStack.underDock(docked) { openFrom(Tabs, key) }
         }
       },
       label = { TabLabel(it) },

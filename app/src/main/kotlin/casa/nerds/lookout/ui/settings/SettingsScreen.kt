@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import casa.nerds.lookout.ui.components.PaneDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -214,10 +215,11 @@ private fun ClusterRow(cluster: StoredCluster, inUse: Boolean, onUse: () -> Unit
 /**
  * A cluster to put in use: its name and what stands in the way, the one in use marked. One that
  * waits for a sign-in has its Sign in button; one that cannot be read says why and cannot be
- * picked. Without [radio] the row only tells, for a list where nothing is to choose.
+ * picked. Without [radio] the row only tells, for a list where nothing is to choose. With
+ * [onEdit] it ends with a pencil, which opens the page of the cluster, one that cannot be picked too.
  */
 @Composable
-internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onSelect: () -> Unit) {
+internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: Boolean = true, onEdit: (() -> Unit)? = null, onSelect: () -> Unit) {
   val usable = cluster.problem == null
   val status = ContextStatus.of(cluster, rememberSignInStatus(cluster), System.currentTimeMillis() / 1000)
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
@@ -239,6 +241,7 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
     if (status is ContextStatus.CloudSignIn || status is ContextStatus.OidcSignIn) {
       FilledTonalButton(onClick = { signingIn = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.oidc_sign_in)) }
     }
+    if (onEdit != null) IconButton(onClick = onEdit) { Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.cluster_edit, clusterName(cluster)), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
   }
   if (signingIn) {
     if (cluster.cloud != null) CloudSignInSheet(cluster) { signingIn = false } else SignInSheet(cluster) { signingIn = false }

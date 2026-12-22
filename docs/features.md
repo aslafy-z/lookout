@@ -27,9 +27,9 @@ beside them show their skeleton or the page each list offered when that
 cluster was last in use. The rules are in [ui.md](ui.md), "Large
 screens". A phone, also on its side, keeps one page at a time.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
-cluster sheet (beside a page, a menu by the pill), which only switches: a tap on a cluster puts it in use and
-closes the sheet, and its last row opens Settings, where clusters are added
-and each has its page; there too, the radio of a cluster puts it in use and
+cluster sheet (beside a page, a menu by the pill): a tap on a cluster puts it in use and
+closes the sheet, its pencil opens its page without switching, and "Add a
+cluster" opens Settings, where clusters are added; there too, the radio of a cluster puts it in use and
 the rest of its row opens its page. Every
 screen keeps its last data per cluster in memory: opened again it shows at
 once and refreshes behind, after 30 s or when pulled down. Now and Machines

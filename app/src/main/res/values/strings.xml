@@ -549,7 +549,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_clusters">Clusters</string>
     <string name="now_switch_cluster">Switch cluster</string>
-    <string name="now_manage_clusters">Add or manage clusters</string>
+    <string name="cluster_edit">Edit %1$s</string>
     <string name="settings_add_cluster">Add a cluster</string>
     <string name="settings_add_text">Stored encrypted on this device.</string>
     <string name="demo_tag">Demo</string>
