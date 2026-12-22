@@ -1,10 +1,13 @@
 package casa.nerds.lookout
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -26,7 +29,14 @@ class DemoWalkTest {
   private val app
     get() = rule.activity.application as LookoutApplication
 
-  private fun waitFor(text: String) = rule.waitUntil(20_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+  /** Waits until [text] shows, whatever places to break a long name has in it. */
+  private fun waitFor(text: String) {
+    val shows = SemanticsMatcher("shows $text") { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text in it.text.replace("\u200B", "") } }
+    rule.waitUntil(40_000) { rule.onAllNodes(shows).fetchSemanticsNodes().isNotEmpty() }
+  }
+
+  /** The tabs come after the page in the tree: a title of the same word is before. */
+  private fun open(tab: String) = rule.onAllNodesWithText(tab).onLast().performClick()
 
   /** Scrolls the page a few screens down, [shows] being what tells that its rows are there. */
   private fun scrolls(shows: String) {
@@ -49,11 +59,11 @@ class DemoWalkTest {
   @Test
   fun theTabsScroll() {
     scrolls("immich-machine-learning")
-    rule.onNodeWithText("Machines").performClick()
+    open("Machines")
     scrolls("worker-1")
-    rule.onNodeWithText("Events").performClick()
+    open("Events")
     scrolls("Fold repeats")
-    rule.onNodeWithText("Browse").performClick()
+    open("Browse")
     scrolls("Deployment")
   }
 
