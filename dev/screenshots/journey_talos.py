@@ -109,8 +109,7 @@ def record(theme, pin):
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
-    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering")
-    wait(until=lambda s: any(seen == SERVICE for seen, _ in s))
+    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering", "1 service unhealthy")
     shots["machines"] = still()
     shots["on_machine"] = touch(at(MACHINE))
     wait("Kubernetes node not read", "member of", "System")
@@ -151,7 +150,8 @@ def record(theme, pin):
     wait("3 members", "quorum 2")
     shots["etcd"] = still()
     shots["on_now"] = exact("Now")
-    wait(IN_USE, "Nothing needs you")
+    # The tiles of the integrations are read after the rest.
+    wait(IN_USE, "Nothing needs you", "7/7", "3/3", "Ceph, 34% full")
     shots["after"] = still()
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     return shots
