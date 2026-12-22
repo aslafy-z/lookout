@@ -11,6 +11,7 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.CrossplaneLists
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -211,6 +212,16 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class Velero(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
+    override val severity: Severity
+      get() = if (failing) Severity.FAIL else Severity.WARN
+  }
+
+  /**
+   * A Crossplane composite of any kind that is not synced, not ready or paused for long, or a
+   * package (a provider, a function) that is not healthy, in the trouble [Reason] names.
+   */
+  @Serializable
+  data class Crossplane(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -861,6 +872,14 @@ object Attention {
   /** The Flux objects of [kind] (Kustomization, HelmRelease) of a list answer (its `items`) that need a person, failing first. */
   fun flux(kind: String, items: List<JsonObject>, now: Instant): List<AttentionItem> =
     troubled(items) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+
+  /** What of Crossplane needs a person, failing first: the packages, which every composite needs, then the composites. */
+  fun crossplane(read: CrossplaneLists, now: Instant): List<AttentionItem> =
+    (read.packages.flatMap { (kind, items) -> troubled(items) { CrossplanePages.packageTrouble(it, now) }.map { (_, name, t) -> AttentionItem.Crossplane(kind, CrossplanePages.PACKAGES, "", name, t.message, t.failing, Reason.PACKAGE) } } +
+        read.composites.flatMap { (type, items) ->
+          troubled(items) { CrossplanePages.compositeTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Crossplane(type.kind, type.group, namespace, name, t.message, t.failing, if (t.failing) Reason.FAILING else Reason.DEGRADED) }
+        })
+      .sortedBy { it.severity }
 
   /**
    * What of Velero needs a person, from the list answers (their `items`) of its Schedules,

@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageHealth
@@ -81,6 +82,18 @@ object Crossplane {
   fun parts(obj: JsonObject): List<Ref> {
     val refs = (obj.at("spec", "crossplane", "resourceRefs") ?: obj.at("spec", "resourceRefs")) as? JsonArray
     return refs.orEmpty().mapNotNull { r -> Ref(r.at("kind")?.text() ?: return@mapNotNull null, r.at("namespace")?.text(), r.at("name")?.text()?.ifEmpty { null } ?: return@mapNotNull null, groupOf(r.at("apiVersion")?.text())) }
+  }
+
+  /**
+   * The kind of the composites the definition [xrd] makes, at the version it is referenced at.
+   * They are in a namespace by default since Crossplane 2, whose definitions tell their scope,
+   * and of the whole cluster before.
+   */
+  fun type(xrd: JsonObject): ResourceType? {
+    val spec = xrd.at("spec") ?: return null
+    val versions = (spec.at("versions") as? JsonArray).orEmpty().filter { it.at("served")?.text() != "false" }
+    val version = (versions.firstOrNull { it.at("referenceable")?.text() == "true" } ?: versions.firstOrNull())?.at("name")?.text() ?: return null
+    return ResourceType(spec.at("names", "kind")?.text() ?: return null, spec.at("group")?.text() ?: return null, version, spec.at("names", "plural")?.text() ?: return null, spec.at("scope")?.text() == "Namespaced")
   }
 
   /** A part of a composite as read: the object, null when it is not in the cluster, or the [failure] that kept it from being read. */

@@ -22,6 +22,7 @@ enum class NowPart {
   WEBHOOKS,
   VELERO,
   KOPIUR,
+  CROSSPLANE,
   VOLUMES,
   ALERT_RULES,
 }
@@ -63,6 +64,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.VELERO -> s.copy(velero = emptyList())
       NowPart.KOPIUR -> s.copy(kopiur = emptyList())
+      NowPart.CROSSPLANE -> s.copy(crossplane = emptyList())
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

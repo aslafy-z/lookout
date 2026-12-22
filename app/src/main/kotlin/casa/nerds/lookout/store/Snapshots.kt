@@ -99,6 +99,7 @@ data class NowSnapshot(
   val helm: List<AttentionItem> = emptyList(),
   val velero: List<AttentionItem> = emptyList(),
   val kopiur: List<AttentionItem> = emptyList(),
+  val crossplane: List<AttentionItem> = emptyList(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),

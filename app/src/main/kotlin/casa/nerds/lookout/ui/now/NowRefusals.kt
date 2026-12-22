@@ -66,6 +66,8 @@ object NowRefusals {
       IntegrationKind.FLUX -> setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases"))
       IntegrationKind.VELERO -> IntegrationReads.VELERO.map { Listed(VeleroPages.GROUP, it.second) }.toSet()
       IntegrationKind.KOPIUR -> IntegrationReads.KOPIUR.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + IntegrationReads.KOPIUR_SHARED
+      // The composites are of the cluster's own kinds: the definitions stand for them.
+      IntegrationKind.CROSSPLANE -> IntegrationReads.CROSSPLANE.toSet()
       IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> emptySet()

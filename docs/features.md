@@ -222,6 +222,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     over 30 min past (not while suspended); restores that failed in the
     last day, that wait on something for over 15 min, or that run for over
     6 h; Maintenances whose quick or full pass failed on its last runs;
+  - with Crossplane found: composites of any kind that are not synced or not
+    ready for over 5 min, with what Crossplane says, the ones paused for
+    over 24 h, and providers, functions and configurations that are not
+    installed or healthy. The definitions name the kinds that are listed. A
+    managed resource that no composite made is not told here;
   - with Helm found: releases whose latest revision failed, and the ones in
     a pending status (install, upgrade, rollback) for over 10 min, dated by
     the `modifiedAt` label of the revision: Helm was interrupted. An item
