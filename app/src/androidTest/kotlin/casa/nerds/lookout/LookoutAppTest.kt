@@ -34,8 +34,8 @@ class LookoutAppTest {
   }
 
   @Test
-  fun searchIsATab() {
-    rule.onNodeWithText("Search").performClick()
+  fun browseIsATab() {
+    rule.onNodeWithText("Browse").performClick()
     rule.onNodeWithText(rule.activity.getString(R.string.search_placeholder)).assertExists()
   }
 

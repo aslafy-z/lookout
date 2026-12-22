@@ -71,6 +71,8 @@ data class SearchUiState(
   val completions: List<String> = emptyList(),
   /** Every indexed kind and every namespace, most objects first, for browsing with an empty query. */
   val kinds: List<Pair<String, Int>> = emptyList(),
+  /** How many objects of a kind of [kinds] have a problem, for the kinds with some. */
+  val failing: Map<String, Int> = emptyMap(),
   val namespaces: List<Pair<String, Int>> = emptyList(),
   /** How many kinds beyond the indexed ones the cluster serves (CRDs, mostly). */
   val otherKinds: Int = 0,
@@ -441,6 +443,7 @@ internal fun searchUiState(
       },
     completions = if (typeCompletions.isEmpty()) completions else (completions + typeCompletions).take(BAR),
     kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
+    failing = if (blank) idx.orEmpty().filter { it.problem != null }.groupingBy { it.kind }.eachCount() else emptyMap(),
     namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
     otherKinds = if (blank) cat?.kinds?.count { !it.builtIn } ?: 0 else 0,
     talos = talos,

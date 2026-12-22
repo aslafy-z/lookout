@@ -372,8 +372,8 @@ of the navigation bar stay as Material draws them.
   filling). A tab's icon in the bar or the rail sinks a little under the
   finger, and the icon of the tab just opened, by a tap or a swipe, plays
   its own motion once in 560 ms and ends on its drawing: Now's trace draws
-  itself, the machines rise in turn, the events' lines fill in, the search
-  glass looks left and right. Only the tab that changed moves (`TabIcon`,
+  itself, the machines rise in turn, the events' lines fill in, the
+  squares of Browse rise in turn. Only the tab that changed moves (`TabIcon`,
   `TabMotion`, `navigation/`). Lines arriving in a followed log are what changed: each batch
   gets a tint of `surfaceContainerHighest` that fades in 800 ms, the batch
   together, so the log's pace reads as pulses (`Arrivals`,
@@ -413,7 +413,9 @@ From top to bottom, each part only when the page has it:
    deleted until finalizers hold it past 10 min, then amber). A healthy
    object has none, and a long name is cut before the glyph. A tab screen
    (Machines, Events) has a page title and no Back; Now has the cluster pill
-   and Settings, which a rail takes over ("Large screens").
+   and Settings. A magnifier ends the header of Now, Machines and Events
+   (`SearchAction`): it opens Browse ready to type. A rail takes over all
+   three ("Large screens").
 2. **Owner banner** (`OwnerBanner`, `ui/objects/OwnerBanner.kt`), a note
    with the managed icon, when something else owns the object: who (an Argo CD app, a Flux
    Kustomization or HelmRelease, a Helm release, the Deployment of a
@@ -493,11 +495,11 @@ phone either way up, the cover of a foldable) nothing here applies.
 From 880 dp, the width of a rail and two panes of 400 dp, they are a rail:
 the cluster in use at its top, its circle in the cluster's color, on one line (smaller down to 11 sp, then
 cut in its middle; a tap opens the clusters to pick from in a menu beside
-it, which names them whole), the four tabs at mid-height, Settings at its foot. Under a
+it, which names them whole), the magnifier under it, the four tabs at mid-height, Settings at its foot. Under a
 bar, Now's pill opens the same menu by the pill while a page shows beside
 the list (`ClusterMenu`): a sheet in the middle of the window would cross a
 fold. With a rail no page names the cluster or
-holds the gear: Now loses its pill.
+holds the gear or the magnifier: Now loses its pill.
 
 **Two panes** take two phone widths (720 dp) beside the rail. Under that,
 one pane.
@@ -741,6 +743,8 @@ page the person came from: the back stack, never a page Lookout picks for
 them. A docked log is the top of that stack ("Large screens"). A page
 that belongs to another gives the way there as a link forward instead: the
 owner banner of an object. Predictable Back matters more than a shorter path.
+Browse is a page and its lists in one: Back clears the search first, then
+leaves the tab; beside another page it is that page's.
 
 Logs are the one exception: Back from a log lands on what it belongs to.
 A log opened from a list rather than a page (Logs on an item of Now, a
@@ -1906,10 +1910,11 @@ it a list of `PageAction` and never lays out action buttons itself.
   Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
   Create in this namespace (on a Namespace) and Duplicate (on any other
   object but a Secret) are changes, seldom needed (`PageAction.menu`).
-  Search has no action bar: it starts a creation
-  from a row, at the end of its browse page and over a list of one kind or
-  one namespace (`CreateRow` in `ui/objects/CreateFlow.kt`), dimmed with the
-  read-only reason on a read-only cluster.
+  Browse has no action bar: it starts a creation from Material's floating
+  button, "Create", the only one of the app, on its page and on a list of
+  one kind or one namespace. Its word goes once the list scrolls, the last
+  rows scroll clear of it, and it is not there while the person types, in a
+  compact list, or where changes are off.
   Node shell is a change, unlike Shell: it creates a pod. So is Debug shell
   on a Talos machine: it has the machine pull an image and run a privileged
   container. Reboot is a change, not a removal: the machine comes back. The
@@ -2179,8 +2184,8 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What an object of a custom kind owns through ownerReferences (what its operator made for it), a failing pod with its problem, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What the containers of a pod or a workload ask for and may use: requests and limits of CPU and memory, ephemeral storage and extended resources when set | Each container's row, under its image ("CPU 100m–500m · memory 128Mi, no limit", one value when request and limit are equal, "No requests or limits" when nothing is set). A Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob adds rows "Resources per pod" and "for all N pods" (a Job and a CronJob: "at once") after its other rows, counted as the scheduler does (sidecars added to the app containers, the largest init container when it is more, with an "Init containers" note) | The Metrics tab draws the requests and limits of the pods that run against their use; the Edit sheet changes them; the YAML holds them as written |
-| Objects opened lately | Search (empty search) | Nowhere |
-| Kinds and namespaces with their counts | Search (empty search) | Nowhere |
+| Objects opened lately | Browse (last, first once the field is tapped) | Nowhere |
+| Kinds and namespaces with their counts, and how many of a kind have a problem | Browse | Nowhere |
 
 A list of links (the chips of the Talos page, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.

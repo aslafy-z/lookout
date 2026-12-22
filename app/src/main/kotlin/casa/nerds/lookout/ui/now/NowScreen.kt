@@ -143,6 +143,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.ui.objects.ownerLink
 import casa.nerds.lookout.navigation.SearchKey
+import casa.nerds.lookout.ui.search.SearchAction
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.talos.FleetHealth
@@ -402,6 +403,7 @@ private fun NowContent(
             ClusterPill(clusterName(s.key, s.cluster), s.server, demo = cluster?.demo == true, actAs = actAsLabel(rememberActAs(cluster)), onClick = onSwitch)
             if (pane.beside) ClusterMenu(switching, onSwitched, onManage = { navigate(SettingsKey) })
           }
+          SearchAction(Modifier.padding(top = 12.dp))
           SettingsGear(onClick = { navigate(SettingsKey) }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
         }
       }

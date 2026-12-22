@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.ui.objects.CreateStart
+
 internal const val TALOS_TOKEN = "talos:"
 internal const val POOL_TOKEN = "pool:"
 
@@ -35,4 +38,16 @@ internal fun pick(query: String, token: String): String {
   val before = if (replaces) query.dropLast(word.length) else if (query.isEmpty() || query.last().isWhitespace()) query else "$query "
   val gap = if (token.endsWith(':') || token.endsWith('=')) "" else " "
   return before + token + gap
+}
+
+/**
+ * What Create starts from over the list of [query]: nothing named on the browse page, else the one
+ * kind, the one namespace, or both that the list is of. Null for any other list: what fails, runs
+ * on a machine, is owned or is found by its name is not where an object is made.
+ */
+internal fun createStart(query: String): CreateStart? {
+  if (query.isBlank()) return CreateStart("search", null)
+  val q = Search.parse(query)
+  if (q.kind == null && q.namespace == null) return null
+  return CreateStart("search ${q.kind} ${q.namespace}", q.namespace, q.kind).takeIf { q == Search.parse("").copy(kind = q.kind, namespace = q.namespace) }
 }

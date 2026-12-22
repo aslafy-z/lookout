@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.ui.search.SearchAction
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import androidx.activity.compose.LocalActivity
@@ -190,10 +191,12 @@ fun Navigation(screen: LargeScreen, current: TopLevel, onTab: (TopLevel) -> Unit
   }
 }
 
-/** The rail: the cluster in use, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
+/** The rail: the cluster in use, the magnifier, the tabs at mid-height where the hands hold a tablet, Settings at the foot. */
 @Composable
 private fun Rail(current: TopLevel, onTab: (TopLevel) -> Unit, switching: Boolean, onSwitching: (Boolean) -> Unit, onSettings: () -> Unit, label: @Composable (String) -> Unit, fill: Color?) {
   NavigationRail(header = { RailCluster(switching, onSwitching, onSettings) }, modifier = if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.END)) {
+    // With a rail the top of the screen is the rail's: the magnifier stands there once, for every tab.
+    SearchAction()
     Spacer(Modifier.weight(1f))
     TopLevel.entries.forEach { tab ->
       val interaction = remember { MutableInteractionSource() }
