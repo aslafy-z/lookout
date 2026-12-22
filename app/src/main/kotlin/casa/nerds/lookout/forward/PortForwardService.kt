@@ -49,8 +49,8 @@ class PortForwardService : Service() {
   override fun onCreate() {
     super.onCreate()
     notifications.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.forwards_title), NotificationManager.IMPORTANCE_LOW))
-    // Connections come and go: only a forward started or stopped changes what is shown.
-    scope.launch { app.forwards.running.map { list -> list.map { it.copy(open = 0, served = 0, problem = null) } }.distinctUntilChanged().collect(::show) }
+    // Connections come and go: only a forward started or stopped, or one that leads nowhere, changes what is shown.
+    scope.launch { app.forwards.running.map { list -> list.map { it.copy(open = 0, served = 0, problem = it.problem.takeIf { _ -> it.lost }) } }.distinctUntilChanged().collect(::show) }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,6 +92,8 @@ class PortForwardService : Service() {
     if (foreground != first.id) {
       enterForeground(notificationId(first.id), notification(first))
       foreground = first.id
+    } else {
+      notifications.notify(notificationId(first.id), notification(first))
     }
     forwards.drop(1).forEach { notifications.notify(notificationId(it.id), notification(it)) }
     val now = forwards.map { it.id }.toSet()
@@ -118,7 +120,7 @@ class PortForwardService : Service() {
     val copy = Intent(this, PortForwardService::class.java).setAction(ACTION_COPY).putExtra(EXTRA_ID, forward.id)
     return builder()
       .setContentTitle(getString(R.string.forwards_notify_title, forward.address, forward.name))
-      .setContentText(getString(R.string.write_target, forward.target.namespace, (application as LookoutApplication).clusters.names.value[forward.clusterKey] ?: forward.cluster))
+      .setContentText(forward.problem?.takeIf { forward.lost } ?: getString(R.string.write_target, forward.target.namespace, (application as LookoutApplication).clusters.names.value[forward.clusterKey] ?: forward.cluster))
       .setContentIntent(PendingIntent.getActivity(this, requestCode(forward.id, LIST), listIntent(this), immutable))
       .apply {
         forward.url?.let { url ->

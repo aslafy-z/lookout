@@ -1939,6 +1939,8 @@
         <item quantity="other">%1$d connections open</item>
     </plurals>
     <string name="forwards_connections">%1$s · %2$d since the start</string>
+    <!-- %1$s names one forward or more, such as svc/web:80. -->
+    <string name="forwards_lost">No pod to lead to: %1$s</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
     <string name="host_open_browser">Open %1$s in the browser</string>
@@ -3433,6 +3435,8 @@
     <string name="forward_protocol">The API server answered with the port-forward protocol %1$s, which Lookout does not speak</string>
     <string name="forward_protocol_none">none</string>
     <string name="forward_dropped">The connection to the API server dropped</string>
+    <string name="forward_pod_gone">Pod %1$s is gone. Stop this forward and start another.</string>
+    <string name="forward_none_ready">No ready pod to forward to now</string>
     <string name="forward_no_port">No port to listen on</string>
 
     <!-- Failures worded outside the UI: the links to the API server and to the Talos API -->
