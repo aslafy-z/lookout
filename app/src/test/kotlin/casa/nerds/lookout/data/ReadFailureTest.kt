@@ -117,6 +117,21 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aConnectionCutOnTheWayIsNoAnswer() {
+    val cut =
+      listOf(
+        java.net.SocketException("Software caused connection abort"),
+        java.net.SocketException("Connection reset"),
+        IOException("unexpected end of stream on https://10.0.0.1:6443/...", java.io.EOFException("\\n not found: limit=0 content=")),
+        IOException("stream was reset: CANCEL"),
+        javax.net.ssl.SSLException("Read error: ssl=0x7b: I/O error during system call, Software caused connection abort"),
+      )
+    for (e in cut) assertEquals("$e", FailureKind.NO_ANSWER, kind(e))
+    // A server that breaks the protocol is not the way failing.
+    assertEquals(FailureKind.OTHER, kind(IOException("stream was reset: PROTOCOL_ERROR")))
+  }
+
+  @Test
   fun aCancelledCallIsNotATimeout() {
     assertEquals(FailureKind.OTHER, kind(IOException("Canceled")))
     assertEquals(FailureKind.OTHER, kind(InterruptedIOException("Canceled")))
@@ -194,7 +209,7 @@ class ReadFailureTest {
     val e = failureOf(context(Auth.ClientCertificate(client.certificatePem(), client.privateKeyPkcs8Pem())))
     // The JDK names the alert in its message; TLS 1.3 may also tell it as the socket closing.
     val k = kind(e)
-    assert(k == FailureKind.CLIENT_REFUSED || k == FailureKind.TLS || k == FailureKind.OTHER) { "$k: $e" }
+    assert(k == FailureKind.CLIENT_REFUSED || k == FailureKind.TLS || k == FailureKind.OTHER || k == FailureKind.NO_ANSWER) { "$k: $e" }
   }
 
   @Test

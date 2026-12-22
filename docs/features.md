@@ -86,8 +86,7 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   item, opening its page. The tiles of the integrations
   stand three to a row, as many rows as they need.
   With Karpenter found, its NodePools that launch no node (at 95 % of a
-  limit, or not Ready: a NodeClass not ready, a spec not valid, nodes that
-  fail to register), only while pods wait for a node, with how many wait;
+  limit, or not Ready: a NodeClass not ready, a spec not valid), only while pods wait for a node, with how many wait;
   and its NodeClaims stuck before they are ready: a launch failing for over
   2 min, a node not joined 10 min after the launch, a node not finished
   starting 10 min after it joined, each with what Karpenter says. With
@@ -401,7 +400,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
 - **Search**: indexes object names of the common kinds with metadata-only
   lists (pods whole, for their machine and problem), then matches as you type
   (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
-  pasted `kubectl` line). `pool:batch` lists the nodes of that pool, as
+  pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
+  with its labels and `kind/name` count; its verb, its other flags with
+  their values and what follows `--` do not. Among other words a verb is a
+  word (`logs` finds `victoria-logs-0`). A bare word that names a kind before
+  others (`node exporter`) lists the objects of that kind first, then every
+  object whose name holds all the words. `pool:batch` lists the nodes of that pool, as
   Machines groups them, and is offered where a node has one. `of:deploy/web` lists what that object owns, following
   owner references at any depth (its ReplicaSets and their pods;
   `of:cronjob/backup` gives the Jobs and their pods), and narrows with
@@ -439,8 +443,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   writes `kind:` into the query (or replaces it), "All" takes it out. The
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
-  typing `kind:` lists the matching kinds, and a custom kind's objects are
-  read only while a search shows them. A search of one word that names a
+  typing `kind:` lists the matching kinds, and the objects of a custom kind, or
+  of one of Kubernetes the index leaves out (PersistentVolume,
+  ServiceAccount, ResourceQuota, LimitRange), are read only while a search
+  shows them. A kind is named by its name, its plural or a short name the
+  cluster gives it. A search of one word that names a
   custom kind (`cephcluster`, `certs`) lists its objects first, then the
   names that match. Helm releases, which are no API kind, are indexed from
   their own list while Helm is found and on, under the kind `Release`:
@@ -554,8 +561,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Prometheus operator writes its configuration) unpacks to the text it
   holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
   as sensitive content), Ingresses and
-  HTTPRoutes (each route to its Service), CronJobs (last runs, jobs, each by
-  how it ended) and Jobs (headed by how they ended or what they do, "Running ·
+  HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
+  red while its last run failed, its last runs, jobs, each by how it ended)
+  and Jobs (headed by how they ended or what they do, "Running ·
   2 of 5 done", "Waiting to try again", never by pods ready),
   HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
   each metric of any type, resource, pods, object or external, its current
@@ -704,7 +712,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   when its nodes expire, each disruption budget with how many nodes may go
   at a time, for which reasons, and for a scheduled one its window and
   whether it holds now (in UTC, as Karpenter reads it), its weight, taints
-  and NodeClass, its conditions in plain words, and its NodeClaims with their
+  and NodeClass, its conditions in plain words (nodes that fail to register
+  are told in amber: Karpenter still calls the pool ready and launches), and
+  its NodeClaims with their
   instance, capacity type, zone and node. A NodeClaim says where it stands
   (launching, registering, initializing, ready, being replaced and why), its
   instance, capacity type, zone and age, when it expires, whether it drifted
@@ -1161,8 +1171,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     included, each line tagged with its pod.
   - **What is asked.** The namespace and the pod name, by the fields the
     collector sets. Loki: the labels `namespace`, `pod` and `container`
-    (promtail's and Alloy's Kubernetes defaults; labels named otherwise, such
-    as OpenTelemetry's `k8s_pod_name`, are not found). VictoriaLogs: any of
+    (promtail's and Alloy's Kubernetes defaults); where they find no line,
+    the pod and the container as structured metadata, then OpenTelemetry's
+    `k8s_namespace_name`, `k8s_pod_name` and `k8s_container_name`. The form
+    that finds lines is the only one asked until Lookout starts again.
+    VictoriaLogs: any of
     `kubernetes.pod_namespace` / `kubernetes.pod_name` (vlagent, Vector),
     `kubernetes.namespace_name` (Fluent Bit), `k8s.namespace.name` /
     `k8s.pod.name` (OpenTelemetry) and the plain `namespace` / `pod`. A
@@ -1177,15 +1190,16 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     pod open on its history too.
   - **When the store does not answer**, one line says why: no running pod
     behind its Service, unreachable from the API server, overloaded, the
-    query refused (with what the store said), a login or a tenant Lookout
-    does not send, no answer in 20 s.
+    query refused (with what the store said), a login Lookout does not
+    have, a tenant to name on the cluster page, no answer in 20 s.
 - **Events**: list then watch, paged. Warnings and Fold repeats are two
   toggles; next to them Namespace, Kind and Reason each open the values the
   listed events carry as chips, the most frequent first with its count, the
   rest behind "more". The values of one kind add up, the kinds narrow each
   other, and a text field looks for every word typed in the object's name,
   the reason and the message. All of them combine; a line says how many
-  rows show and clears the chips and the text. Narrowing runs off the main
+  rows show and clears the chips and the text. They stay when Android ends
+  the process and the app comes back. Narrowing runs off the main
   thread over rows folded once, so a keystroke does not fold again. A
   message shows 3 lines; a tap on a longer one opens it whole in place, and
   again closes it. A tap anywhere else on the card opens the object, whose
@@ -1407,15 +1421,23 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   actions.
 - **Integrations**: found from nodes, API groups and services, reached through
   the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
-  (a Prometheus found next to one of the other two starts off; Mimir at the
+  (as their operators install them, or the community chart of Prometheus and
+  the charts of VictoriaMetrics; a Prometheus or an Alertmanager of an
+  operator is asked under the `routePrefix` and over the TLS its object sets,
+  one installed otherwise at the root and over HTTP; two of them in one
+  namespace have a row each, the first one on being asked;
+  a Prometheus found next to one of the other two starts off; Mimir at the
   gateway of its chart, nginx in older versions, else its query frontend,
   else the single binary on 8080 or 9009, always under `/prometheus`; its row on the cluster
   page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
   kept per cluster),
   VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
   are on; Loki at its gateway, else its query frontend, read path or querier,
-  else the single binary),
-  Alertmanager (alerts, their silences), Argo CD (apps, resources, history),
+  else the single binary; its row has the tenant sent as `X-Scope-OrgID`,
+  none until one is named, kept per cluster),
+  Alertmanager (alerts, their silences), Argo CD (apps, resources, history;
+  only where its group serves Applications, as Argo Rollouts, Workflows and
+  Events share it),
   Rook Ceph
   (every CephCluster: health, capacity, placement groups, OSDs, and a page
   per pool, filesystem and object store), plus

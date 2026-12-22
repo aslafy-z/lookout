@@ -1,0 +1,87 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. */
+data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?)
+
+/**
+ * The states of objects whose page would otherwise judge them apart from the lists that show
+ * them: an object is broken, asks for a look or is under way in one way, on Now, in the list of
+ * its kind and on its page.
+ */
+object ObjectStates {
+  /**
+   * An object of a kind without a page of its own, as the list of its kind reads it
+   * ([CustomKinds.instance]): headed by the condition or the phase that decides its health, with
+   * the words of that condition when it is not as expected. No headline when its status says nothing.
+   */
+  fun custom(obj: JsonObject): ObjectState {
+    val health = CustomKinds.instance(obj).health
+    val told = CustomKinds.deciding(ObjectFacts.conditions(obj))
+    val headline =
+      told?.let { c -> if (c.status == "True") raw(c.type) else txt(R.string.object_not_condition, c.type.lowercase()) }
+        ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
+    // An object being deleted says so in its headline, which the page writes.
+    if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
+    val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: obj.text("status", "health", "message")
+    return when (health) {
+      InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
+      InstanceHealth.PENDING -> ObjectState(headline, said?.let(::raw), PageHealth.PENDING)
+      InstanceHealth.OK, null -> ObjectState(headline, null, null)
+    }
+  }
+
+  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, as Now lists it. */
+  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant): ObjectState {
+    val next = obj.text("spec", "schedule")?.let { CronSchedule.parse(it, obj.text("spec", "timeZone")) }?.next(now, RUN_WITHIN)
+    val headline =
+      when {
+        obj.text("spec", "suspend") == "true" -> txt(R.string.state_suspended)
+        !(obj.at("status", "active") as? JsonArray).isNullOrEmpty() -> txt(R.string.object_job_running)
+        next != null -> txt(R.string.object_cron_next, ObjectFacts.age(Duration.between(now, next)))
+        else -> null
+      }
+    val last = jobs.filter { Jobs.ended(it) != null }.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }
+    val failed = last != null && Jobs.ended(last)?.text("type") == Jobs.FAILED
+    return ObjectState(headline, txt(R.string.object_cron_failed).takeIf { failed }, PageHealth.FAIL.takeIf { failed })
+  }
+
+  /**
+   * A workload with a pod of [pods] no node takes, in the scheduler's words: under way at first,
+   * then a look, as Now lists it past [Attention.PENDING_GRACE]. Null when every pod has its node.
+   */
+  fun unscheduled(pods: List<KubePod>, now: Instant): ObjectState? {
+    val waiting = pods.filter { it.isUnschedulable }
+    val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return null
+    val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
+    return ObjectState(null, raw(said), if (long) PageHealth.WARN else PageHealth.PENDING)
+  }
+
+  /** A claim by how full its volume is, as Now lists it ([Attention.volumes]); null while it has room, or when that is not known. */
+  fun filling(fill: ClaimFill?): PageHealth? =
+    fill?.let { Attention.volumes(VolumeUse(mapOf("" to it))) }?.firstOrNull()?.let { if (it.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN }
+
+  /** How far ahead a CronJob's next run is looked for. */
+  private val RUN_WITHIN: Duration = Duration.ofDays(31)
+
+  private fun JsonElement.at(vararg keys: String): JsonElement? {
+    var current: JsonElement = this
+    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
+    return current
+  }
+
+  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+}

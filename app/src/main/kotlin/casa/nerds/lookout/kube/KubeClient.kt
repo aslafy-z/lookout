@@ -222,10 +222,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** The tag of a [probe]'s request: its own timeout says nothing more than the ask does. */
   object Probe
 
-  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document. */
-  suspend fun text(path: String): String =
+  /** The body of [path] as text, for a service behind the proxy that answers something else than one JSON document, with [headers] on the request. */
+  suspend fun text(path: String, headers: Map<String, String> = emptyMap()): String =
     withContext(Dispatchers.IO) {
-      http.newCall(request(path)).await().use { response ->
+      http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
       }
@@ -328,10 +328,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun CoroutineScope.unlessLeft(e: Exception): Exception? = e.takeIf { isActive }
 
   /**
-   * Streams watch events from [path] (a collection URL) starting after [resourceVersion].
-   * The flow ends when the server closes the watch; callers restart it.
+   * Streams watch events from [path] (a collection URL) starting after [resourceVersion];
+   * [answered] is called, on the stream's thread, once the server opened the watch. The flow
+   * ends when the server closes the watch; callers restart it. So it does over HTTP/1.1, which
+   * has no ping, after [idleMs] with nothing said: a server sends a bookmark about every minute,
+   * and a connection quiet for longer may be gone without a word.
    */
-  fun <T> watch(path: String, resourceVersion: String?, objectSerializer: KSerializer<T>): Flow<WatchEvent<T>> =
+  fun <T> watch(path: String, resourceVersion: String?, objectSerializer: KSerializer<T>, answered: () -> Unit = {}, idleMs: Long = WATCH_IDLE_MS): Flow<WatchEvent<T>> =
     callbackFlow {
       val separator = if ('?' in path) '&' else '?'
       val url = buildString {
@@ -343,9 +346,17 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
         try {
           call.execute().use { response ->
             if (!response.isSuccessful) throw KubeApiException.from(response)
+            answered()
             val source = response.body.source()
+            val pinged = response.protocol == Protocol.HTTP_2
+            if (!pinged) source.timeout().timeout(idleMs, TimeUnit.MILLISECONDS)
             while (true) {
-              val line = source.readUtf8Line() ?: break
+              val line =
+                try {
+                  source.readUtf8Line() ?: break
+                } catch (e: java.net.SocketTimeoutException) {
+                  if (pinged) throw e else break
+                }
               if (line.isBlank()) continue
               send(decodeWatchLine(line, objectSerializer))
             }
@@ -359,8 +370,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /** The events of [namespace], or of every namespace, as they change. */
-  fun watchEvents(resourceVersion: String?, namespace: String? = null): Flow<WatchEvent<KubeEvent>> =
-    watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer())
+  fun watchEvents(resourceVersion: String?, namespace: String? = null, answered: () -> Unit = {}): Flow<WatchEvent<KubeEvent>> =
+    watch(collection("/api/v1", "events", namespace), resourceVersion, KubeEvent.serializer(), answered)
 
   /**
    * For streams that stay open (watches, followed logs): no read timeout, and a ping that fails a
@@ -389,6 +400,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
     /** How long a followed log over HTTP/1.1 (no ping) may stay quiet before it is opened again. */
     const val STREAM_IDLE_MS = 120_000L
+
+    /** How long a watch over HTTP/1.1 (no ping) may stay quiet before it is opened again: three bookmarks missed. */
+    const val WATCH_IDLE_MS = 180_000L
 
     /** The API server writes an empty list as `null` (a Go nil slice): a null takes the field's default. */
     val json = Json {

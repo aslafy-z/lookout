@@ -119,7 +119,7 @@ object CustomKinds {
         else -> Instance(namespace, name, InstanceHealth.PENDING, said(ready)?.let(::raw) ?: txt(R.string.instances_ready_unknown))
       }
     }
-    conditions.firstOrNull { (it.trouble && it.status == "True") || (it.type in AVAILABLE && it.status == "False") }?.let { bad ->
+    conditions.firstOrNull(::bad)?.let { bad ->
       return Instance(namespace, name, InstanceHealth.FAIL, raw(said(bad) ?: bad.type))
     }
     if (conditions.any { it.type in AVAILABLE && it.status == "True" }) return Instance(namespace, name, InstanceHealth.OK, null)
@@ -140,6 +140,18 @@ object CustomKinds {
       else -> Instance(namespace, name, null, raw(phase))
     }
   }
+
+  /**
+   * Which of [conditions] decides the health [instance] gives: Ready, else one that says
+   * something is wrong, else one that says it serves, else that it was applied. Null when none does.
+   */
+  fun deciding(conditions: List<Condition>): Condition? =
+    conditions.firstOrNull { it.type == "Ready" }
+      ?: conditions.firstOrNull(::bad)
+      ?: conditions.firstOrNull { it.type in AVAILABLE }
+      ?: conditions.firstOrNull { it.type in APPLIED }
+
+  private fun bad(c: Condition): Boolean = (c.trouble && c.status == "True") || ((c.type in AVAILABLE || c.type in APPLIED) && c.status == "False")
 
   /** Worst first (failing, then under way), then by namespace and name: what needs a look is at the top of a long list. */
   fun sorted(rows: List<Instance>): List<Instance> = rows.sortedWith(compareBy<Instance> { rank(it.health) }.thenBy { it.namespace.orEmpty() }.thenBy { it.name })
@@ -234,6 +246,9 @@ object CustomKinds {
 
   /** Conditions that say the object serves, as Ready does on others. */
   private val AVAILABLE = setOf("Available", "Healthy")
+
+  /** Conditions that say what the object asks for is in place: their being true tells no health, their being false is a failure. */
+  private val APPLIED = setOf("Synced", "Established")
 
   private val OK_PHASES = setOf("running", "ready", "active", "bound", "succeeded", "completed", "complete", "healthy", "available", "established", "deployed", "synced")
 

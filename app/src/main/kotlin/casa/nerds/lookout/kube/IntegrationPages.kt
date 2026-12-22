@@ -21,7 +21,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** What is wrong with an object, and whether it already fails ([failing]) or is about to. */
-data class Trouble(val message: Txt, val failing: Boolean)
+data class Trouble(val message: Txt, val failing: Boolean) {
+  /** The state its page carries, the severity Now gives it. */
+  val health: PageHealth
+    get() = if (failing) PageHealth.FAIL else PageHealth.WARN
+}
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
@@ -186,6 +190,7 @@ object IntegrationPages {
           }
         ),
       problem = trouble?.message,
+      health = trouble?.health,
       links = listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }, secret?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) }),
     )
   }
@@ -398,6 +403,7 @@ object IntegrationPages {
           }
         ),
       problem = trouble?.message ?: archivingFails,
+      health = trouble?.health ?: PageHealth.WARN.takeIf { archivingFails != null },
       links =
         listOfNotNull(
           status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
@@ -594,7 +600,7 @@ object IntegrationPages {
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
         needs.takeIf { it.isNotEmpty() }?.let { n -> row(R.string.label_depends_on, n.joinToString { it.name }) },
       )
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it }, health = fluxHealth(headline))
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it }, health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health)
   }
 
   /** A Flux HelmRelease: whether it is Ready, the chart version it runs, and where the chart comes from. */
@@ -628,7 +634,7 @@ object IntegrationPages {
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = fluxHealth(headline))
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health)
   }
 
   /**

@@ -361,7 +361,8 @@ class Resource<T>(
               val retryAt = clock() + LIVE_RETRY
               while (stream == null || clock() < retryAt) {
                 if (dueIn() <= 0) refresh(Priority.VISIBLE).await()
-                delay(dueIn().coerceAtLeast(MIN_GAP))
+                // Never one long wait: a read made meanwhile (a pull) that the way failed is due again sooner.
+                delay(dueIn().coerceIn(MIN_GAP, POLL))
               }
             }
           }

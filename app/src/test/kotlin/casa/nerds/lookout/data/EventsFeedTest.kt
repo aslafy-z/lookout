@@ -1,9 +1,26 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.ObjectMeta
+import casa.nerds.lookout.store.EventsSnapshot
+import casa.nerds.lookout.store.Kept
 import java.time.Instant
 import java.net.ConnectException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +65,55 @@ class EventsFeedTest {
     assertTrue(EventsFeedState(events = emptyList(), stale = true, asOf = 10_000).answered)
     // Before the first list answered or failed.
     assertFalse(EventsFeedState(stale = true).answered)
+  }
+
+  private object Nothing : Kept<EventsSnapshot> {
+    override suspend fun read(cluster: String): EventsSnapshot? = null
+
+    override suspend fun keep(cluster: String, value: EventsSnapshot) = Unit
+  }
+
+  @Test
+  fun eventsAreFollowedAgainOnlyOnceTheWatchAnswers() {
+    val watches = AtomicInteger()
+    val lists = AtomicInteger()
+    val server = MockWebServer()
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          when {
+            request.target.startsWith("/apis/authorization.k8s.io/") -> MockResponse(body = """{"status":{"allowed":true}}""")
+            "watch=1" !in request.target -> MockResponse(body = """{"metadata":{"resourceVersion":"1"},"items":[]}""").also { lists.incrementAndGet() }
+            watches.incrementAndGet() <= 3 -> MockResponse(code = 503, body = "down")
+            else -> MockResponse(body = """{"type":"ADDED","object":{"metadata":{"name":"e1","uid":"e1","resourceVersion":"2"},"type":"Warning"}}""" + "\n")
+          }
+      }
+    server.start()
+    val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    try {
+      val client = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()) { emptyList() }
+      val feed = EventsFeed(scope, FetchQueue(), "lab", Nothing, retries = { StreamRetry(first = 5, most = 20) }) { client }
+      val states =
+        runBlocking {
+          withTimeout(20_000) {
+            feed.state
+              .transformWhile {
+                emit(it)
+                it.events.isNullOrEmpty()
+              }
+              .toList()
+          }
+        }
+      val failed = states.filter { it.problem != null }
+      assertEquals("each watch that failed says so", 3, failed.size)
+      assertEquals("dated by when they were lost, not by the last try", 1, failed.map { it.since }.distinct().size)
+      // Followed after the list, lost, and followed again: not in between, as each try starts.
+      val connected = states.map { it.connected }.dropWhile { !it }.fold(emptyList<Boolean>()) { all, c -> if (all.lastOrNull() == c) all else all + c }
+      assertEquals(listOf(true, false, true), connected)
+      assertEquals("the watches go on from the one list", 1, lists.get())
+    } finally {
+      scope.cancel()
+      server.close()
+    }
   }
 }

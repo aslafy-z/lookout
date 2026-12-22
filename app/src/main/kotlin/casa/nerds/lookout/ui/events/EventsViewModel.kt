@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.events
 
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.ui.components.pageScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -34,7 +35,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** [talos] merges the events of the Talos machines into the list, where a talosconfig is paired. */
-data class EventFilters(val warningsOnly: Boolean = true, val foldRepeats: Boolean = true, val query: EventQuery = EventQuery(), val talos: Boolean = true)
+data class EventFilters(val warningsOnly: Boolean = true, val foldRepeats: Boolean = true, val query: EventQuery = EventQuery(), val talos: Boolean = true) {
+  companion object {
+    /** Keeps the filters with the screen's state, which outlives the process and with it the view model. */
+    val Saver =
+      listSaver<EventFilters, Any>(
+        save = { listOf(it.warningsOnly, it.foldRepeats, it.talos, it.query.text, ArrayList(it.query.namespaces), ArrayList(it.query.kinds), ArrayList(it.query.reasons)) },
+        restore = {
+          fun set(at: Int) = (it[at] as List<*>).filterIsInstance<String>().toSet()
+          EventFilters(it[0] as Boolean, it[1] as Boolean, EventQuery(set(4), set(5), set(6), it[3] as String), it[2] as Boolean)
+        },
+      )
+  }
+}
 
 /** The three kinds of chips the list is narrowed by. */
 enum class EventFacet {
@@ -80,9 +93,9 @@ sealed interface EventsUiState {
 
 /** The selected cluster's events from the shared feed, folded and filtered off the main thread. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EventsViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
+class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kept: EventFilters = EventFilters()) : ViewModel(pageScope(page)) {
 
-  val filters = MutableStateFlow(EventFilters())
+  val filters = MutableStateFlow(kept)
 
   /** The events stay on screen while the list is read again. */
   fun refresh() {

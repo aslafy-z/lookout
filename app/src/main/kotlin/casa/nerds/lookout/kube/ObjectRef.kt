@@ -48,6 +48,9 @@ object ResourceTypes {
   /** The kinds the search index covers. */
   val searchable: List<ResourceType> = builtIn.filter { it.kind !in setOf("ReplicaSet", "ServiceAccount", "PersistentVolume", "ResourceQuota", "LimitRange") }
 
+  /** The built-in kinds the search index holds: those Search lists, and the ReplicaSets it follows owners through. */
+  val indexed: Set<String> = searchable.mapTo(HashSet()) { it.kind } + "ReplicaSet"
+
   /**
    * The kinds of integrations the search index covers too, read at the version Lookout knows
    * that the cluster serves, and left out where it serves none: Velero's backups, restores,

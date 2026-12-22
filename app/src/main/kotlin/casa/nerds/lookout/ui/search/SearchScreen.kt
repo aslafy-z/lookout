@@ -359,7 +359,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           if (group != null && changed) {
             item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
           }
-          item(key = "${hit.obj.group}/${hit.obj.kind}/${hit.obj.namespace}/${hit.obj.name}") {
+          item(key = rowKey(hit.obj)) {
             val target = ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)
             Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target), shown = told[hit.obj.kind to hit.obj.name]) { navigate(target) }
           }

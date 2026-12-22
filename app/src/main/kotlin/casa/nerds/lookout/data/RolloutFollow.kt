@@ -13,12 +13,11 @@ import kotlinx.coroutines.flow.transformWhile
 
 /**
  * The rollout of a workload of [kind] for as long as it runs, from [watch] (a
- * [ClusterData.workloadWatch], started again when the API server closes it or it fails). When
+ * [ClusterData.workloadWatch], started again as [StreamRetry] says when the API server closes it or it fails). When
  * the rollout is over its last state, complete, stays for [shown] ms and the flow ends. It ends
  * at once, on a null, when the workload is gone or the cluster does not let it be watched.
  */
-fun followRollout(kind: String, watch: () -> Flow<WorkloadLive>, shown: Long = ROLLOUT_DONE_SHOWN, retry: Long = ROLLOUT_RETRY): Flow<Rollout?> = flow {
-  var wait = retry
+fun followRollout(kind: String, watch: () -> Flow<WorkloadLive>, shown: Long = ROLLOUT_DONE_SHOWN, retry: StreamRetry = StreamRetry()): Flow<Rollout?> = flow {
   while (true) {
     var last: Rollout? = null
     var told = false
@@ -30,25 +29,25 @@ fun followRollout(kind: String, watch: () -> Flow<WorkloadLive>, shown: Long = R
           rollout.rolls()
         }
         .collect { rollout ->
+          retry.opened()
           last = rollout
           told = true
           emit(rollout)
         }
-      wait = retry
     } catch (e: Exception) {
       currentCoroutineContext().ensureActive()
       if (e is KubeApiException && e.code in NOT_WATCHABLE) {
         emit(null)
         return@flow
       }
-      delay(wait)
-      wait = (wait * 2).coerceAtMost(ROLLOUT_RETRY_MAX)
+      retry.again(failed = true)
       continue
     }
     if (told && !last.rolls()) {
       if (last != null) delay(shown)
       return@flow
     }
+    retry.again(failed = false)
   }
 }
 
@@ -57,10 +56,6 @@ private fun Rollout?.rolls(): Boolean = this != null && (running || settling)
 
 /** How long a page says that a rollout is complete before it folds the block away. */
 const val ROLLOUT_DONE_SHOWN = 4_000L
-
-private const val ROLLOUT_RETRY = 1_000L
-
-private const val ROLLOUT_RETRY_MAX = 30_000L
 
 /** Forbidden, not found, method not allowed: a watch that asking again will not open. */
 internal val NOT_WATCHABLE = setOf(403, 404, 405)

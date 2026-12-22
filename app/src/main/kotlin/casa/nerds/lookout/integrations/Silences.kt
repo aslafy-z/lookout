@@ -189,10 +189,10 @@ object Silences {
   fun request(am: Integration, write: AlertWrite): Sent {
     val service = am.service ?: refuse(txt(R.string.silence_no_service))
     return when (write) {
-      is AlertWrite.Silence -> Sent("POST", service.proxyPath("/api/v2/silences"), body(write))
+      is AlertWrite.Silence -> Sent("POST", service.proxyPath(am.pathPrefix + "/api/v2/silences"), body(write))
       is AlertWrite.Expire -> {
         checkTxt(ID.matches(write.id)) { txt(R.string.silence_bad_id, write.id) }
-        Sent("DELETE", service.proxyPath("/api/v2/silence/${write.id}"), null)
+        Sent("DELETE", service.proxyPath(am.pathPrefix + "/api/v2/silence/${write.id}"), null)
       }
     }
   }

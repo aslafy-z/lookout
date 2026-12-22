@@ -47,10 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
@@ -107,13 +104,13 @@ import casa.nerds.lookout.ui.objects.AlertsAbout
 import casa.nerds.lookout.ui.objects.LinksRow
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
+import casa.nerds.lookout.ui.objects.PollWhileShown
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import casa.nerds.lookout.ui.components.clusterFixes
@@ -148,16 +145,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // The Talos reads (kernel log, files, an etcd snapshot) change nothing: only a phone offline turns them off.
   val talosReads = rememberTalosReadOff() == null
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  // While the page is on screen it reads the Node again now and then, as the shared lists poll.
-  val lifecycle = LocalLifecycleOwner.current.lifecycle
-  LaunchedEffect(viewModel) {
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      while (true) {
-        delay(Resource.POLL)
-        viewModel.poll()
-      }
-    }
-  }
+  PollWhileShown(viewModel)
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.

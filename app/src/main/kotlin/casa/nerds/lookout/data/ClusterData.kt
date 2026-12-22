@@ -23,6 +23,7 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
+import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
@@ -683,7 +684,7 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed("batch", "cronjobs")) { namespace -> items(kube.raw(KubeClient.collection("/apis/batch/v1", "cronjobs", namespace) + "?resourceVersion=0")) } }
     }
 
-  val events = EventsFeed(scope, queue, key, eventSnapshots, ::kube)
+  val events = EventsFeed(scope, queue, key, eventSnapshots, client = ::kube)
 
   /** The Argo CD Applications; none where the cluster serves them at no version Lookout knows. */
   val argoApps: Resource<List<ArgoApp>> =
@@ -1045,6 +1046,8 @@ class ClusterData(
       integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI)
     }
 
+  private val lokiForm = LokiFormKept()
+
   /**
    * Up to [limit] lines of [subject] written in [start, before), the newest first, from the log
    * store in use. A person scrolls for them, so the read goes ahead of the background ones.
@@ -1053,7 +1056,7 @@ class ClusterData(
     call(Priority.USER) { kube ->
       integrations.ready(kube)
       val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: refuse(txt(R.string.error_no_log_store))
-      LogStore(kube, store).page(subject, start, before, limit)
+      LogStore(kube, store, lokiForm).page(subject, start, before, limit)
     }
 
   /**
@@ -1120,7 +1123,12 @@ class ClusterData(
         (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable).mapNotNull { t ->
           if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
         }
-      val results = coroutineScope { kinds.map { type -> async { runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } } } }.awaitAll() }
+      suspend fun list(type: ResourceType) = runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } }
+      val first = coroutineScope { kinds.map { type -> async { list(type) } }.awaitAll() }
+      // A list cut on the way (the phone changed networks) is asked once more: the index would do without it until its next poll.
+      val results = coroutineScope { first.mapIndexed { i, read -> async { if (read.exceptionOrNull()?.let { failure(it).kind.cutsOff } == true) list(kinds[i]) else read } }.awaitAll() }
+      // Without a network the lists that did answer are not the index: it is read again when the network is back.
+      results.firstNotNullOfOrNull { read -> read.exceptionOrNull()?.takeIf { failure(it).kind == FailureKind.OFFLINE } }?.let { throw it }
       // Kinds the cluster does not serve (no Gateway API, say) are skipped.
       metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
     }

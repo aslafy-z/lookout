@@ -11,9 +11,12 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.io.EOFException
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import java.security.cert.CertificateExpiredException
@@ -198,7 +201,10 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
           is TimeoutCancellationException -> return FailureKind.NO_ANSWER
           // OkHttp's hostname check, after a handshake that passed.
           is SSLPeerUnverifiedException -> return if (c.message.orEmpty().startsWith("Hostname")) FailureKind.WRONG_NAME else FailureKind.UNTRUSTED
-          is SSLException -> return tlsKind(chain.dropWhile { it !== c })
+          is SSLException -> return chain.dropWhile { it !== c }.let { if (cut(words(it))) FailureKind.NO_ANSWER else tlsKind(it) }
+          // A connection that was up and is gone: the phone changed networks, the server or a proxy dropped it.
+          is SocketException, is EOFException -> return FailureKind.NO_ANSWER
+          is IOException -> if (cut(c.message.orEmpty())) return FailureKind.NO_ANSWER
         }
       }
       return FailureKind.OTHER
@@ -217,6 +223,11 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
         else -> FailureKind.TLS
       }
     }
+
+    /** Whether [said] is of a connection cut on the way, in the words of the socket, of the TLS layer over it, or of OkHttp for a stream the server never judged. */
+    private fun cut(said: String): Boolean = said.lowercase().let { s -> CUT.any { it in s } }
+
+    private val CUT = listOf("connection abort", "connection reset", "broken pipe", "i/o error during system call", "unexpected end of stream", "stream was reset: cancel", "stream was reset: refused_stream")
 
     private val CLIENT_ALERTS = listOf("CERTIFICATE_EXPIRED", "BAD_CERTIFICATE", "UNKNOWN_CA", "CERTIFICATE_REQUIRED", "CERTIFICATE_REVOKED", "CERTIFICATE_UNKNOWN")
 

@@ -1164,6 +1164,10 @@
     <string name="mimir_tenant_hint">Sent as %1$s with every request to this Mimir. Empty means %2$s, the tenant Mimir uses when multitenancy is off.</string>
     <string name="mimir_tenant_invalid">A tenant holds letters, digits and !-_.*\'() only, 150 at most. A | joins several.</string>
     <string name="mimir_tenant_save">Use %1$s</string>
+    <string name="loki_tenant_unnamed">None</string>
+    <string name="loki_tenant_title">Loki tenant</string>
+    <string name="loki_tenant_hint">Sent as %1$s with every request to this Loki. Empty sends none: right when Loki keeps its logs in one place, or when its gateway names the tenant.</string>
+    <string name="loki_tenant_send_nothing">Send none</string>
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>
@@ -2682,6 +2686,9 @@
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
     <string name="list_routes">Routes</string>
+    <!-- %1$s is a length of time, such as "3 h". -->
+    <string name="object_cron_next">Next run in %1$s</string>
+    <string name="object_cron_failed">The last run failed</string>
     <string name="object_job_complete">Complete</string>
     <string name="object_job_running">Running</string>
     <string name="object_job_running_of">Running · %1$d of %2$d done</string>
@@ -3375,7 +3382,7 @@
     <string name="log_store_unreachable">%1$s is unreachable from the API server</string>
     <string name="log_store_overloaded">%1$s is overloaded and refused the query (HTTP %2$d).</string>
     <string name="log_store_refused_query">%1$s refused the query</string>
-    <string name="log_store_tenant">%1$s keeps its logs per tenant and Lookout names none (HTTP 401).</string>
+    <string name="log_store_tenant">%1$s keeps its logs per tenant (HTTP 401). Name yours on the cluster\'s page, under %1$s.</string>
     <string name="log_store_no_proxy_access">These credentials may not reach %1$s through the API server (no access to services/proxy).</string>
     <string name="log_store_login">%1$s asks for a login Lookout does not have (HTTP %2$d).</string>
     <string name="log_store_not_found">%1$s does not answer queries at this Service (HTTP 404).</string>
