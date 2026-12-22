@@ -54,7 +54,7 @@ class KopiurPagesTest {
   fun aScheduleWhoseHookFails() {
     val page = KopiurPages.schedule(named("snapshotschedules", "notes-often"), labelled(KopiurPages.SCHEDULE_LABEL, "notes-often"), now).en()
     assertEquals("Needs a look", page.headline)
-    assertTrue(page.problem!!, page.problem!!.startsWith("1 snapshot failed in the last day, "))
+    assertTrue(page.problem!!, page.problem.startsWith("1 snapshot failed in the last day, "))
     assertEquals(false, page.entries.single().ok)
   }
 
@@ -108,7 +108,7 @@ class KopiurPagesTest {
   fun aSnapshotWhoseHookFailedSaysWhy() {
     val page = KopiurPages.snapshot(named("snapshots", "notes-often-20261209012201"), now).en()
     assertEquals("Failed", page.headline)
-    assertTrue(page.problem!!, page.problem!!.startsWith("beforeSnapshot hook #0 (HttpRequest) failed"))
+    assertTrue(page.problem!!, page.problem.startsWith("beforeSnapshot hook #0 (HttpRequest) failed"))
   }
 
   @Test
@@ -150,7 +150,7 @@ class KopiurPagesTest {
     assertTrue(done.links.contains("snapshot" to Ref("Snapshot", "media", "photos-hourly-20261209010959", KopiurPages.GROUP)))
     val failed = KopiurPages.restore(named("restores", "photos-old"), now).en()
     assertEquals("Failed", failed.headline)
-    assertTrue(failed.problem!!, failed.problem!!.startsWith("snapshot restore failed (class NotFound)"))
+    assertTrue(failed.problem!!, failed.problem.startsWith("snapshot restore failed (class NotFound)"))
     assertEquals("NotFound · snapshot restore", row(failed, "Failure"))
   }
 
@@ -163,13 +163,13 @@ class KopiurPagesTest {
     assertTrue(primary.links.contains("maintenance" to Ref("Maintenance", "media", "primary", KopiurPages.GROUP)))
     val offsite = KopiurPages.repository("Repository", named("repositories", "offsite"), now).en()
     assertEquals("Failed", offsite.headline)
-    assertTrue(offsite.problem!!, offsite.problem!!.contains("no such host"))
+    assertTrue(offsite.problem!!, offsite.problem.contains("no such host"))
     // A shared repository whose maintenance could not be made answers, and asks for a look.
     val sharedPage = KopiurPages.repository("ClusterRepository", named("clusterrepositories", "shared"), now)
     assertEquals(PageHealth.WARN, sharedPage.health)
     val shared = sharedPage.en()
     assertEquals("Ready", shared.headline)
-    assertTrue(shared.problem!!, shared.problem!!.startsWith("maintenance is enabled for ClusterRepository shared"))
+    assertTrue(shared.problem!!, shared.problem.startsWith("maintenance is enabled for ClusterRepository shared"))
     assertEquals("home", row(shared, "Namespaces allowed"))
   }
 

@@ -122,8 +122,8 @@ fun NodeTop(node: String, usage: Loaded<NodeUsages>?, modifier: Modifier = PANEL
     val failure = usage?.error
     when {
       // The page's notice already tells this cause: the numbers keep their last values, dated, and say no more.
-      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source_at, source, clockOf(Instant.ofEpochMilli(usage?.fetchedAt ?: 0), rememberNow()).text()))
-      failure != null -> TopFailed(failure, now != null, usage?.fetchedAt ?: 0) { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } }
+      failure != null && toldAbove -> if (now != null) SourceLine(stringResource(R.string.top_source_at, source, clockOf(Instant.ofEpochMilli(usage.fetchedAt), rememberNow()).text()))
+      failure != null -> TopFailed(failure, now != null, usage.fetchedAt) { app.clusters.selected.value?.let { app.data(it).nodeUsage.refresh(Priority.USER) } }
       usage == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       now != null -> SourceLine(stringResource(R.string.top_source, source))
       read == null -> Reading(stringResource(R.string.metrics_reading_now), style = MaterialTheme.typography.labelSmall)
@@ -167,7 +167,7 @@ private fun <T> TopPanel(read: casa.nerds.lookout.data.Resource<T>?, modifier: M
     loaded?.value?.let { cards(it) }
     val failure = loaded?.error
     when {
-      failure != null -> TopFailed(failure, loaded?.value != null, loaded?.fetchedAt ?: 0) { read.refresh(Priority.USER) }
+      failure != null -> TopFailed(failure, loaded.value != null, loaded.fetchedAt) { read.refresh(Priority.USER) }
       read == null -> NoticeView(Notice(Cause.INFO, txt(R.string.load_no_cluster), scope = Scope.ROW))
       loaded?.value == null -> Reading(stringResource(R.string.metrics_reading, METRICS_SERVER), style = MaterialTheme.typography.labelSmall)
       else -> SourceLine(stringResource(R.string.top_source, METRICS_SERVER))
