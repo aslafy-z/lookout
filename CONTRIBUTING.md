@@ -24,8 +24,8 @@ mise run emulator          # start the medium_phone emulator
 mise run run               # build, install and launch
 ```
 
-A change is ready when `mise run test` and `./gradlew assembleRelease` both
-pass, and UI changes have been looked at on the emulator in light and dark. The
+A Kotlin warning stops the build. A change is ready when `mise run test` and
+`./gradlew assembleRelease` both pass, and UI changes have been looked at on the emulator in light and dark. The
 CI workflow runs both on every pull request.
 
 Test against local clusters only: a `kind` cluster filled with

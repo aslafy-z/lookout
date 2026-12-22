@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
@@ -179,7 +180,8 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           typed?.let { text ->
             InsetField(
               value = text,
-              onValueChange = { new -> typed = new.filter(Char::isDigit).take(5) },
+              onValueChange = { typed = it },
+              input = PortDigits,
               placeholder = stringResource(R.string.forward_other_hint),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -242,4 +244,10 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
 private fun portLabel(port: ForwardPort): String {
   val number = if (port.servicePort != null && port.servicePort != port.port) stringResource(R.string.forward_port_leads, port.servicePort, port.port) else port.port.toString()
   return port.name?.let { "$it $number" } ?: number
+}
+
+/** Takes the digits of what is typed or pasted, five at most, as a port has. */
+private val PortDigits = InputTransformation {
+  val digits = asCharSequence().filter(Char::isDigit).take(5)
+  if (!digits.contentEquals(asCharSequence())) replace(0, length, digits)
 }

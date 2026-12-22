@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -136,7 +135,7 @@ private fun AddNamespace(taken: List<String>, onAdd: (String) -> Unit) {
       placeholder = label,
       label = label,
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { add() }),
+      onDone = { add() },
     )
     TextButton(onClick = ::add, enabled = valid, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_add)) }
   }

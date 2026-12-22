@@ -394,7 +394,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       ExtendedFloatingActionButton(
         text = { Text(stringResource(R.string.search_create)) },
         icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.search_create)) },
-        onClick = { start?.let(create) },
+        onClick = { create(start) },
         expanded = top,
         modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).onSizeChanged { button = it.height }.padding(16.dp),
       )

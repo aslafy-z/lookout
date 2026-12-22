@@ -66,7 +66,9 @@ class YamlFind {
   var layout by mutableStateOf<TextLayoutResult?>(null)
 
   /** Where a character of the text is in [layout], which may draw more than the text (the hints of a skeleton's empty values). */
+  @Suppress("DEPRECATION")
   var mapping: OffsetMapping = OffsetMapping.Identity
+
   var visible: () -> ClosedFloatingPointRange<Float> = { 0f..0f }
 
   /** The first and last character on screen, from what shows the text line by line. */

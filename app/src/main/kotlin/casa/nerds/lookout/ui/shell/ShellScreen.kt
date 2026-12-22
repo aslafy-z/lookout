@@ -24,8 +24,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
@@ -53,11 +56,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -129,7 +130,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val viewModel: ShellViewModel = viewModel(key = key.toString()) { ShellViewModel(app, key) }
   val state by viewModel.state.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
-  var input by remember { mutableStateOf(TextFieldValue("")) }
+  val input = remember { TextFieldState() }
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
   val list = rememberLazyListState()
@@ -139,8 +140,8 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val rows = remember(state.blocks) { rowsOf(state.blocks).asReversed() }
   val send = {
     if (input.text.isNotBlank() && !state.running) {
-      viewModel.run(input.text)
-      input = TextFieldValue("")
+      viewModel.run(input.text.toString())
+      input.clearText()
       scope.launch { list.scrollToItem(0) }
     }
   }
@@ -193,7 +194,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       if (earlier.isNotEmpty()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(earlier) { command ->
-            SuggestionChip(onClick = { input = TextFieldValue(command, TextRange(command.length)) }, label = { Text(command, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            SuggestionChip(onClick = { input.setTextAndPlaceCursorAtEnd(command) }, label = { Text(command, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) })
           }
         }
       }
@@ -205,13 +206,12 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
               if (input.text.isEmpty()) Text(stringResource(R.string.shell_input), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               NoImeLearning {
                 BasicTextField(
-                  value = input,
-                  onValueChange = { input = it },
-                  singleLine = true,
+                  state = input,
+                  lineLimits = TextFieldLineLimits.SingleLine,
                   textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
                   cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                   keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Send),
-                  keyboardActions = KeyboardActions(onSend = { send() }),
+                  onKeyboardAction = { send() },
                   modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
               }

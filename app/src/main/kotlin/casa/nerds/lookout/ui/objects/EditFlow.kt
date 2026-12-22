@@ -57,7 +57,8 @@ object YamlDrafts {
     val sealed = kept?.takeUnless { InlineCredentials.named(it.text) || InlineCredentials.named(it.opened) }?.let { runCatching { store.seal(it) }.getOrNull() }
     synchronized(this) {
       if (drafts[id] !== draft) return
-      if (sealed == null) store.drop(id) else runCatching { store.write(id, sealed) }
+      // A text that cannot be written stays in memory.
+      if (sealed == null) store.drop(id) else { val _ = runCatching { store.write(id, sealed) } }
     }
   }
 

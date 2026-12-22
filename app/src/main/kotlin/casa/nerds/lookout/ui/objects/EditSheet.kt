@@ -421,7 +421,11 @@ private fun Field(
  * in clear ([InlineCredentials]). Until [revealed] it shows as dots, what is
  * there and what is typed alike, and a field of dots offers no copy or cut. The keyboard is
  * asked for a password, so it keeps and suggests nothing of it.
+ *
+ * On the text field that takes a value: the masked one that holds a state gives an accessibility
+ * service the secret behind its dots, and holds a single line, which would break a certificate.
  */
+@Suppress("DEPRECATION")
 @Composable
 private fun SecretField(value: TextFieldValue, revealed: Boolean, error: String?, onReveal: () -> Unit, onChange: (TextFieldValue) -> Unit) {
   SecureWindow(revealed)

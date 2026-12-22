@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
@@ -75,7 +74,7 @@ private fun TenantSheet(loki: Boolean, current: String, onSave: (String) -> Unit
         value = typed,
         onValueChange = { typed = it },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { save() }),
+        onDone = { save() },
       )
       if (tenant == null) Text(stringResource(R.string.mimir_tenant_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       Button(enabled = tenant != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (tenant == Loki.NO_TENANT) stringResource(R.string.loki_tenant_send_nothing) else stringResource(R.string.mimir_tenant_save, tenant ?: typed.trim())) }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -128,7 +127,7 @@ internal fun PoolLabelSheet(app: LookoutApplication, cluster: StoredCluster, onD
         placeholder = NodePools.LABELS.first().key,
         label = stringResource(R.string.cluster_pool_label),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { save() }),
+        onDone = { save() },
       )
       if (!blank && key == null) Text(stringResource(R.string.cluster_pool_label_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       // The way back to Lookout's own pools is a choice of its own, before the labels the nodes carry.
