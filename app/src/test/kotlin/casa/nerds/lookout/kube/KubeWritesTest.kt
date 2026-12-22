@@ -18,13 +18,28 @@ class KubeWritesTest {
 
   @Test
   fun restartPatchesThePodTemplateAndCanDryRun() = runTest {
+    server.enqueue(MockResponse(body = """{"spec":{"paused":false}}"""))
     server.enqueue(MockResponse(body = "{}"))
     writes().apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true)
+    assertEquals("GET", server.takeRequest().method)
     val r = server.takeRequest()
     assertEquals("PATCH", r.method)
     assertEquals("/apis/apps/v1/namespaces/media/deployments/jellyfin?fieldManager=lookout&dryRun=All", r.target)
     assertEquals("application/strategic-merge-patch+json; charset=utf-8", r.headers["Content-Type"])
     assertTrue(r.body!!.utf8().contains("kubectl.kubernetes.io/restartedAt"))
+  }
+
+  @Test
+  fun aPausedDeploymentIsNotRestarted() = runTest {
+    // The patch would be accepted and replace no pod: nothing is sent, in the dry run either.
+    server.enqueue(MockResponse(body = """{"spec":{"paused":true}}"""))
+    val error = runCatching { writes().apply(WriteAction.Restart("Deployment", "media", "jellyfin"), dryRun = true) }.exceptionOrNull()
+    assertTrue(error.toString(), error!!.en().contains("paused"))
+    assertEquals("GET", server.takeRequest().method)
+    // Only a Deployment can be paused: another workload is restarted at once.
+    server.enqueue(MockResponse(body = "{}"))
+    writes().apply(WriteAction.Restart("StatefulSet", "db", "pg"), dryRun = true)
+    assertEquals("PATCH", server.takeRequest().method)
   }
 
   private fun scale(replicas: Int?, version: String) = MockResponse(body = """{"metadata":{"resourceVersion":"$version"},"spec":{${replicas?.let { "\"replicas\":$it" }.orEmpty()}}}""")

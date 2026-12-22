@@ -130,6 +130,15 @@ class DrainTest {
   }
 
   @Test
+  fun aPodNotRunningYetOrLeavingIsNotHeldByABudget() {
+    // As the eviction handler decides it (canIgnorePDB): neither counts for the budget.
+    val budget = listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0))
+    val app = """{"app":"api"}"""
+    val p = plan(listOf(pod("starting", labels = app, phase = "Pending"), pod("leaving", labels = app, annotations = """{},"deletionTimestamp":"2026-12-22T05:00:00Z""""), pod("up", labels = app)), budget)
+    assertEquals(mapOf("starting" to emptyList(), "leaving" to emptyList(), "up" to listOf("api-pdb")), p.pods.associate { it.name to it.blockedBy })
+  }
+
+  @Test
   fun thePlanListsEvictionsFirstThenBareThenLeft() {
     val p = plan(listOf(pod("proxy", owner = "DaemonSet"), pod("lonely", owner = null), pod("web-2"), pod("web-1")))
     assertEquals(listOf("web-1", "web-2", "lonely", "proxy"), p.pods.map { it.name })

@@ -221,6 +221,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     when (action) {
       is WriteAction.Restart -> {
         val type = type(action.kind, RESTARTABLE)
+        // A paused Deployment takes the change and replaces no pod until it is resumed: refused, as kubectl refuses it.
+        if (action.kind == "Deployment") WorkloadWrites.checkRestart(get(type.path(action.namespace, action.name)))
         // What `kubectl rollout restart` does: a new pod template annotation starts a rollout.
         val body = """{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"${Instant.now()}"}}}}}"""
         send("PATCH", type.path(action.namespace, action.name), body, STRATEGIC_MERGE, dryRun)
