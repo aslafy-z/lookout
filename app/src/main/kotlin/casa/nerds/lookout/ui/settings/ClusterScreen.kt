@@ -188,7 +188,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           ClusterPart.INTEGRATIONS -> {
             item { Section(stringResource(R.string.fleet_integrations)) }
-            item { IntegrationList(app, integrations, notRead = connection != null, navigate) }
+            item { IntegrationList(app, integrations, notRead = connection != null, gives = !cluster.demo, navigate) }
           }
           ClusterPart.MACHINES ->
             item {
@@ -339,10 +339,11 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
 
 /**
  * What discovery found in the cluster of the page, Talos aside. A row whose integration adds a
- * view opens it; a switch shows where turning it off changes the app.
+ * view opens it; a switch shows where turning it off changes the app. With [gives], a person may
+ * name a service that was not found.
  */
 @Composable
-private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, notRead: Boolean, navigate: (NavKey) -> Unit) {
+private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, notRead: Boolean, gives: Boolean, navigate: (NavKey) -> Unit) {
   // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
   val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
@@ -356,9 +357,11 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
           IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
           TenantRow(app, row.integration.kind)
           StoreClusterRow(app, row.integration)
+          row.integration.given?.let { GivenRow(it, app.integrations::takeBack) }
         }
       }
     }
+    if (integrations is ClusterIntegrations.Found && gives) GiveServiceRow(app)
   }
 }
 
@@ -370,7 +373,7 @@ private fun IntegrationRow(integration: Integration, enabled: Boolean, view: Vie
   // Cut in the middle so the port stays; selectable where the row opens nothing.
   val detail: @Composable () -> Unit = {
     Selectable(enabled = view == null) {
-      Text(integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      Text(integration.given?.address ?: integration.service?.toString() ?: integration.detail.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     }
   }
   // What cannot be read adds nothing to turn off.

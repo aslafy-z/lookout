@@ -1485,7 +1485,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   YAML tabs, Edit and Delete of every object. An object of an integration
   with a screen of its own opens on it: an ApplicationSet on the apps;
   an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
-  log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster. The last
+  log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster.
+  A metrics store, a log store or an Alertmanager that is not found, or is
+  taken for something else, is added by hand on the cluster's page (`integrations/GivenService.kt`):
+  what it is and its address as the pods use it, `https://prometheus.monitoring:9090/path`,
+  where the scheme gives the port when none is typed. It is reached through
+  the API server proxy like the others, so an address outside the cluster is
+  refused; a Service the last discovery did not see is told, and may be saved. It is asked before those found, until it is
+  turned off or removed, and is kept per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found"; one that failed is made again once the cluster's nodes and pods
   answer, so the cluster page stops saying why it could not be read, and an

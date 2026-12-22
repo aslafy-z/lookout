@@ -46,7 +46,10 @@ data class Operated(val kind: IntegrationKind, val namespace: String, val name: 
     }
 
     /** What goes before the paths of what [obj] runs; empty for the root, which both operators default to. */
-    fun prefix(obj: JsonObject): String = obj.at("spec", "routePrefix").text()?.trim('/')?.let { "/$it" }?.takeIf(PREFIX::matches).orEmpty()
+    fun prefix(obj: JsonObject): String = obj.at("spec", "routePrefix").text()?.let(::path).orEmpty()
+
+    /** [typed] as what goes before a path: empty for the root, null when it cannot go into a request as it is. */
+    fun path(typed: String): String? = typed.trim('/').let { if (it.isEmpty()) "" else "/$it".takeIf(PREFIX::matches) }
 
     /** Whether what [obj] runs serves TLS: `web.tlsConfig` of the Prometheus operator, `webConfig.tls_server_config` of the VictoriaMetrics one. */
     fun https(obj: JsonObject): Boolean = obj.at("spec", "web", "tlsConfig") is JsonObject || obj.at("spec", "webConfig", "tls_server_config") is JsonObject

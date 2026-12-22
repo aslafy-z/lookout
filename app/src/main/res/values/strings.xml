@@ -230,8 +230,8 @@
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch and the sign-in.</string>
-    <string name="cluster_clear_cache_text_talos">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, the read-only switch, the sign-in and the talosconfig.</string>
+    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, services added by hand, the read-only switch and the sign-in.</string>
+    <string name="cluster_clear_cache_text_talos">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, services added by hand, the read-only switch, the sign-in and the talosconfig.</string>
     <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
@@ -1192,6 +1192,16 @@
     <string name="loki_tenant_hint">Sent as %1$s with every request to this Loki. Empty sends none: right when Loki keeps its logs in one place, or when its gateway names the tenant.</string>
     <string name="loki_tenant_send_nothing">Send none</string>
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
+    <string name="integration_given">Added by hand</string>
+    <string name="given_remove">Remove</string>
+    <string name="given_other">A service not listed here</string>
+    <string name="given_add">Add</string>
+    <string name="given_title">Add a service</string>
+    <string name="given_hint">A Service of this cluster, by the address its pods use. Lookout reaches it through the Kubernetes API.</string>
+    <string name="given_address">Address</string>
+    <string name="given_invalid">An address is name.namespace, with a scheme, a port and a path when it has them.</string>
+    <string name="given_unseen">No Service %1$s in %2$s with port %3$d at the last look.</string>
+    <string name="given_save">Add %1$s</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>
     <string name="top_source_at">From %1$s at %2$s</string>
