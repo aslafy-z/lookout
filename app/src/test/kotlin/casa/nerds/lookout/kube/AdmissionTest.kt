@@ -167,7 +167,8 @@ class AdmissionTest {
     assertTrue(!Admission.resourceCatches("*", "pods", "exec"))
     assertTrue(Admission.resourceCatches("*/*", "pods", ""))
     assertTrue(Admission.resourceCatches("*/*", "pods", "exec"))
-    assertTrue(!Admission.resourceCatches("pods/*", "pods", ""))
+    // A star after the resource catches the resource itself too, as the API server matches it.
+    assertTrue(Admission.resourceCatches("pods/*", "pods", ""))
     assertTrue(Admission.resourceCatches("pods/*", "pods", "exec"))
     assertTrue(Admission.resourceCatches("*/scale", "deployments", "scale"))
     assertTrue(!Admission.resourceCatches("*/scale", "deployments", ""))
