@@ -585,6 +585,9 @@ class ClusterData(
   /** Drops the API server's client: the next call connects with the credentials stored by then. */
   suspend fun reconnect() = connecting.withLock { client = null }
 
+  /** The credentials of the cluster or of its Talos API are new: what the old ones failed is read again, not at its next poll. */
+  fun retryRefused() = scope.coroutineContext[ResourceRegistry]?.retryRefused()
+
   /** Forgets everything read for this cluster, in memory: every read, the events, the connection. Screens read again. */
   suspend fun clearCache() {
     reconnect()

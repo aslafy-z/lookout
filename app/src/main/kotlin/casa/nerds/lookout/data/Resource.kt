@@ -36,7 +36,12 @@ class ResourceRegistry : AbstractCoroutineContextElement(ResourceRegistry) {
   fun clearAll() = synchronized(resources) { resources.toList() }.forEach { it.clear() }
 
   /** Every read held whose last read failed on the way is read again: now where a screen shows it, else by the next one that does; no page waits for it. */
-  fun retryFailed() = synchronized(resources) { resources.toList() }.filter { it.last.value.error?.kind?.passes == true }.forEach { it.stale(Priority.VISIBLE) }
+  fun retryFailed() = retry { it.passes }
+
+  /** Every read held that failed for its credentials, or on the way to the server, is read again the same way: they were just replaced. */
+  fun retryRefused() = retry { it.connection || it == FailureKind.FORBIDDEN }
+
+  private fun retry(which: (FailureKind) -> Boolean) = synchronized(resources) { resources.toList() }.filter { r -> r.last.value.error?.kind?.let(which) == true }.forEach { it.stale(Priority.VISIBLE) }
 }
 
 /** The last value read, when it was read, and how the latest read went. */

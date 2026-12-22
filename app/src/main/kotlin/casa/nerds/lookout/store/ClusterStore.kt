@@ -209,7 +209,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
       val written =
         plan.taken.mapValues { (id, names) -> Kubeconfig.taking(open(id), text, if (id == plan.home) names + plan.added else names) } +
           (if (plan.added.isNotEmpty() && plan.home == null) mapOf(UUID.randomUUID().toString() to Kubeconfig.keeping(text, plan.added)) else emptyMap())
-      written.forEach { (id, kept) -> File(dir, "$id.enc").writeBytes(box.seal(kept.toByteArray())) }
+      written.forEach { (id, kept) -> File(dir, "$id.enc").writeWhole(box.seal(kept.toByteArray())) }
       refresh()
       // An imported cluster takes over from the demo in use.
       if (_selected.value?.demo != false) {
@@ -250,7 +250,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
       val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
-      if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").delete()
+      if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").deleteWhole()
       val wasSelected = _selected.value?.fileId == fileId
       if (wasSelected) prefs.edit().remove(KEY_SELECTED).apply()
       keepReadOnly(_readOnly.value - gone.toSet())

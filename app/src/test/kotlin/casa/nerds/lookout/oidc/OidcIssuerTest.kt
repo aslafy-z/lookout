@@ -42,6 +42,20 @@ class OidcIssuerTest {
   private val idToken = jwt("""{"sub":"u1","exp":1796560000}""")
 
   @Test
+  fun aDiscoveryPageThatFailsRefusesNoRefreshToken() {
+    // A new process has not read the discovery yet, and the issuer restarts behind its ingress.
+    val issuer = issuer()
+    server.enqueue(MockResponse(code = 502, body = "bad gateway"))
+    assertTrue(issuer.refresh("r1") is RefreshReply.Unreachable)
+    server.enqueue(MockResponse(body = "<html>starting</html>"))
+    assertTrue(issuer.refresh("r1") is RefreshReply.Unreachable)
+    // Back up, the same token renews.
+    server.enqueue(discovery())
+    server.enqueue(MockResponse(body = """{"id_token":"$idToken"}"""))
+    assertEquals(RefreshReply.Refreshed(TokenReply(idToken, null)), issuer.refresh("r1"))
+  }
+
+  @Test
   fun readsTheDiscoveryDocumentOnce() {
     server.enqueue(discovery())
     val issuer = issuer()
@@ -164,8 +178,18 @@ class OidcIssuerTest {
     server.enqueue(MockResponse(code = 400, body = """{"error":"invalid_grant","error_description":"Refresh token expired"}"""))
     val refused = issuer.refresh("r2") as RefreshReply.Refused
     assertTrue("Refresh token expired" in refused.reason)
-    server.enqueue(MockResponse(code = 503, body = "down"))
-    assertTrue(issuer.refresh("r2") is RefreshReply.Unreachable)
+    // What says nothing of the refresh token: a server error, a rate limit, the page of a proxy, an issuer that asks to wait.
+    val passing =
+      listOf(
+        MockResponse(code = 503, body = "down"),
+        MockResponse(code = 429, body = """{"error":"invalid_grant"}"""),
+        MockResponse(code = 404, body = "<html>default backend</html>"),
+        MockResponse(code = 400, body = """{"error":"temporarily_unavailable"}"""),
+      )
+    for (answer in passing) {
+      server.enqueue(answer)
+      assertTrue(answer.toString(), issuer.refresh("r2") is RefreshReply.Unreachable)
+    }
     server.close()
     assertTrue(issuer.refresh("r2") is RefreshReply.Unreachable)
   }

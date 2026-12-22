@@ -509,6 +509,11 @@ class ResourceTest {
     assertEquals("nodes", cut.state.value.value)
     // A refusal is no failure of the way: it waits for its poll.
     assertEquals(1, refusals)
+    // New credentials are what it waited for; what was read well is left alone.
+    registry.retryRefused()
+    runCurrent()
+    assertEquals(2, refusals)
+    assertEquals(2, reads)
     shown.cancel()
     shownToo.cancel()
   }
