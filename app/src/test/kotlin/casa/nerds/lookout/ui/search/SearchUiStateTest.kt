@@ -103,6 +103,25 @@ class SearchUiStateTest {
     assertEquals(listOf("exporter-host"), asked("kind:node exporter").hits.map { it.obj.name })
   }
 
+  @Test
+  fun theKindPickerStartsWithTheKindsBrowseHasNoRowFor() {
+    val cat = ApiCatalog(listOf(builtIn("Pod", "po"), builtIn("ConfigMap", "cm"), ApiKind(ResourceType("Widget", "example.com", "v1", "widgets", namespaced = true), "widget", emptyList())))
+    fun choices(q: String) = searchUiState("c", index, null, q, 50, cat, null, talos = false)
+    assertEquals(listOf("Widget", "ConfigMap", "Pod"), choices("kind:").kindChoices.map { it.kind })
+    // The bar over the keyboard keeps the common kinds first, as the list does once a letter is typed.
+    assertEquals(listOf("kind:cm", "kind:pod", "kind:widget"), choices("kind:").completions)
+    assertEquals(listOf("Pod"), choices("kind:po").kindChoices.map { it.kind })
+  }
+
+  @Test
+  fun aKindOfBrowseWhoseNameIsAnothersIsAskedByItsGroup() {
+    val database = ApiKind(ResourceType("Cluster", "postgresql.cnpg.io", "v1", "clusters", namespaced = true), "cluster", emptyList())
+    val fleet = ApiKind(ResourceType("Cluster", "cluster.x-k8s.io", "v1", "clusters", namespaced = true), "cluster", emptyList())
+    val idx = index + IndexedObject("Cluster", "db", "pg-main", group = "postgresql.cnpg.io")
+    assertEquals(mapOf("Cluster" to "clusters.postgresql.cnpg.io"), searchUiState("c", idx, null, "", 50, ApiCatalog(listOf(database, fleet)), null, talos = false).kindWords)
+    assertEquals(emptyMap<String, String>(), searchUiState("c", idx, null, "", 50, ApiCatalog(listOf(database)), null, talos = false).kindWords)
+  }
+
   /** Two rows with one key would end the app. */
   @Test
   fun anObjectReadAtTwoMomentsIsOneRow() {

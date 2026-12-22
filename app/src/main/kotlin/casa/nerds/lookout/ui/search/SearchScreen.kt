@@ -103,6 +103,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExtendedFloatingActionButton
 import casa.nerds.lookout.ui.objects.CreateStart
+import casa.nerds.lookout.ui.integrations.rememberViews
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
@@ -135,6 +136,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val state by viewModel.state.collectAsStateWithLifecycle()
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()
+  val views = rememberViews()
   val focus = remember { FocusRequester() }
   var typing by remember { mutableStateOf(false) }
   // Text set by a chip or handed over by another screen goes into the field, cursor at its end.
@@ -299,11 +301,19 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             items(recent, key = { "r-$it" }) { row(it) }
           }
         }
-        items(KindSection.of(state.kinds), key = { it.first.name }) { (section, counts) ->
+        val sections = KindSection.of(state.kinds)
+        items(sections, key = { it.first.name }) { (section, counts) ->
           KindRows(section, counts, state.failing) { kind ->
             // Browsing reads the list, so the keyboard steps aside.
             focusManager.clearFocus()
-            viewModel.query.value = Search.withKind("", kind)
+            viewModel.query.value = Search.withKind("", state.kindWords[kind] ?: kind)
+          }
+        }
+        // The screens of the integrations close their section, which is the last one.
+        if (views.isNotEmpty() && !state.indexing) item(key = "views") {
+          Column {
+            if (sections.lastOrNull()?.first != KindSection.OTHER) SectionTitle(stringResource(KindSection.OTHER.title))
+            views.forEach { view -> MoreKindsRow(view.title.text()) { navigate(view.key) } }
           }
         }
         // Custom kinds can number in the hundreds: they are picked by name, not shown all at once.

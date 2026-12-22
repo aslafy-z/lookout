@@ -74,6 +74,8 @@ data class SearchUiState(
   /** How many objects of a kind of [kinds] have a problem, for the kinds with some. */
   val failing: Map<String, Int> = emptyMap(),
   val namespaces: List<Pair<String, Int>> = emptyList(),
+  /** The word that names a kind of [kinds] where its own name is another group's kind in this cluster. */
+  val kindWords: Map<String, String> = emptyMap(),
   /** How many kinds beyond the indexed ones the cluster serves (CRDs, mostly). */
   val otherKinds: Int = 0,
   /** Whether a talosconfig is paired: Search then finds the Talos resource types too. */
@@ -368,15 +370,17 @@ internal fun searchUiState(
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
   val talosScope = parsed.talos != null
-  val kindChoices =
-    completing?.takeIf { it.first == "kind:" && !talosScope }?.let { (_, typed) -> cat?.matching(typed)?.take(KIND_CHOICES)?.map { KindChoice(cat.token(it), it.kind, it.type.group, it.type.namespaced) } }.orEmpty()
+  val matching = completing?.takeIf { it.first == "kind:" && !talosScope }?.let { (_, typed) -> cat?.matching(typed) }.orEmpty()
+  // Before a letter is typed, the kinds Browse has no row for come first: the others are a tap away there.
+  val rows = if (matching.isNotEmpty() && completing?.second.isNullOrEmpty()) idx.orEmpty().mapTo(HashSet()) { it.kind } else emptySet()
+  val kindChoices = matching.sortedBy { it.kind in rows }.take(KIND_CHOICES).mapNotNull { k -> cat?.let { KindChoice(it.token(k), k.kind, k.type.group, k.type.namespaced) } }
   // Names and kinds are lower case; a phone keyboard may capitalize what is typed.
   val completions =
     completing?.let { (prefix, typed) ->
       when (prefix) {
         "kind:" ->
           if (talosScope) emptyList()
-          else if (kindChoices.isNotEmpty()) kindChoices.take(BAR).map { prefix + it.token }
+          else if (cat != null && matching.isNotEmpty()) matching.take(BAR).map { prefix + cat.token(it) }
           else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed, ignoreCase = true) }.sorted().map { prefix + it }
         "talos:" -> emptyList()
         "pool:" -> idx.orEmpty().mapNotNull { it.pool }.distinct().filter { it.startsWith(typed) }.sorted().take(30).map { prefix + it }
@@ -465,6 +469,7 @@ internal fun searchUiState(
     kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
     failing = if (blank) idx.orEmpty().filter { it.problem != null }.groupingBy { it.kind }.eachCount() else emptyMap(),
     namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
+    kindWords = if (blank && cat != null) idx.orEmpty().filter { it.group != null }.distinctBy { it.kind }.mapNotNull { o -> cat.find(o.kind, o.group)?.takeIf { it != cat.resolve(o.kind) }?.let { o.kind to cat.token(it) } }.toMap() else emptyMap(),
     otherKinds = if (blank) idx.orEmpty().mapTo(HashSet()) { it.kind to it.group }.let { shown -> cat?.kinds?.count { !it.indexed && (it.kind to it.type.group) !in shown } } ?: 0 else 0,
     talos = talos,
     pools = idx.orEmpty().any { it.pool != null },
