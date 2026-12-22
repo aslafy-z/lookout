@@ -20,9 +20,10 @@ import casa.nerds.lookout.text.txt
 sealed interface ConfigPreview {
   /**
    * A kubeconfig; [note] is what is wrong with the file that keeps none of its contexts out.
-   * [routes] tells the ways to a cluster of Rancher apart, when the file has both.
+   * [routes] tells the ways to a cluster of Rancher apart, when the file has both. [servers] is
+   * the server each context names, one that cannot be opened too.
    */
-  class Kube(val text: String, val contexts: List<Line>, val note: Txt? = null) : ConfigPreview {
+  class Kube(val text: String, val contexts: List<Line>, val note: Txt? = null, val servers: Map<String, String?> = emptyMap()) : ConfigPreview {
     val routes: Txt?
       get() = txt(R.string.import_rancher_routes).takeIf { contexts.any { it.rancher is RancherRoute.ThroughRancher } && contexts.any { it.rancher is RancherRoute.Direct } }
   }
@@ -70,7 +71,7 @@ sealed interface ConfigPreview {
     private fun kubeconfig(text: String): ConfigPreview {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) return Refused(txt(R.string.kubeconfig_no_context), txt(R.string.kubeconfig_fix_export))
-      return Kube(text, config.contexts.map { named -> runCatching { config.resolve(named.name) }.fold({ Line(named.name, it.server, null, rancher = it.rancher) },{ problem(named.name, null, it) }) }, config.currentContextProblem)
+      return Kube(text, config.contexts.map { named -> runCatching { config.resolve(named.name) }.fold({ Line(named.name, it.server, null, rancher = it.rancher) },{ problem(named.name, null, it) }) }, config.currentContextProblem, config.servers)
     }
 
     private fun talosconfig(text: String): ConfigPreview {

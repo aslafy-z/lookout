@@ -46,6 +46,7 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.store.TalosImport
 
 /**
@@ -119,9 +120,15 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           MainButton(stringResource(R.string.drain_close), onClick = onClose)
         }
         preview is ConfigPreview.Kube -> {
-          val replaces = clusters.groupBy { it.fileId }.values.any { stored -> stored.map { it.context to it.server }.toSet() == preview.contexts.map { it.name to it.where }.toSet() }
+          val plan = remember(clusters, preview) { KubeImport.plan(clusters, preview.servers) }
           Text(stringResource(R.string.import_title_kube), style = MaterialTheme.typography.headlineSmall)
-          Consequence(stringResource(if (replaces) R.string.import_replaces_kube else R.string.settings_add_text))
+          Consequence(
+            when {
+              plan.known.isEmpty() -> stringResource(R.string.settings_add_text)
+              plan.added.isEmpty() -> stringResource(R.string.import_replaces_kube)
+              else -> stringResource(R.string.import_replaces_some_kube, plan.known.joinToString(", "))
+            }
+          )
           preview.note?.let { Consequence(it.text()) }
           preview.routes?.let { Consequence(it.text()) }
           Contexts(preview.contexts)
