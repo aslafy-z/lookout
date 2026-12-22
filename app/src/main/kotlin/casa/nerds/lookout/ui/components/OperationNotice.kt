@@ -124,6 +124,9 @@ private fun unanswered(failure: ReadFailure, dryRun: Boolean, recheck: Boolean):
 private fun notChecked(failure: ReadFailure, recheck: Boolean): Notice =
   Notice(Cause.DISCONNECTED, txt(R.string.notice_op_not_checked), failure.sentence, failure.said, tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
 
+/** Whether a send that ended with [e] may have gone through: it left and no answer came back, which [operationNotice] tells as not confirmed. */
+fun mayHaveGone(e: Throwable): Boolean = operationNotice(e, ReadFailure.of(e), dryRun = false).title == txt(R.string.notice_op_unknown)
+
 private fun recheckIf(recheck: Boolean): List<Fix> = if (recheck) listOf(Fix.RECHECK) else emptyList()
 
 private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): Notice =

@@ -47,6 +47,9 @@ class DeleteScopesTest {
   @Test
   fun aListThatFailedOtherwiseLeavesTheIndexUnknown() {
     assertNull(deleteIndex(Loaded(error = offline), Loaded(value = deployment, fetchedAt = 1)))
+    // The sheet says why, from the list that failed: a refusal counts as none and is told apart.
+    assertEquals(offline, deleteUncounted(Loaded(error = offline), Loaded(value = deployment, fetchedAt = 1)))
+    assertEquals(offline, deleteUncounted(Loaded(error = forbidden), Loaded(error = offline)))
   }
 
   @Test

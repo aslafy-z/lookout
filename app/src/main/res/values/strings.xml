@@ -1836,6 +1836,7 @@
     <string name="create_step_sending">Creating…</string>
     <string name="create_step_created">Created as %1$s</string>
     <string name="create_step_failed">Failed: %1$s</string>
+    <string name="create_step_unconfirmed">No answer came back: it may have been created. %1$s</string>
     <string name="create_step_not_sent">Not sent</string>
     <plurals name="create_status_checking">
         <item quantity="one">Checking it with a server-side dry run…</item>
@@ -1854,6 +1855,7 @@
         <item quantity="other">All %d created.</item>
     </plurals>
     <string name="create_status_partial">%1$d of %2$d created. Document %3$d failed and nothing after it was sent. Nothing was undone.</string>
+    <string name="create_status_unconfirmed">%1$d of %2$d created. Document %3$d got no answer: look at what the cluster holds before sending it again. Nothing after it was sent.</string>
     <string name="create_status_sending">Creating, in order…</string>
     <string name="create_back">Back to the text</string>
     <string name="create_open">Open</string>

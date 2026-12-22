@@ -6,6 +6,9 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlCreate
 import casa.nerds.lookout.navigation.ObjectKey
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +88,21 @@ class CreateBatchTest {
     assertEquals(2, b.failed)
     assertEquals(1, b.createdCount)
     assertTrue(b.done)
+  }
+
+  @Test
+  fun aRequestWithoutAnAnswerIsNotToldAsFailed() = runTest {
+    for ((lost, step) in listOf(SocketTimeoutException("timeout") to CreateStep.UNCONFIRMED, IOException("unexpected end of stream") to CreateStep.UNCONFIRMED, ConnectException("refused") to CreateStep.FAILED)) {
+      val cluster = Cluster()
+      val b = batch()
+      b.check(cluster::write)
+      b.send { action, dryRun -> if (action.name == "b") throw lost else cluster.write(action, dryRun) }
+      assertEquals(lost.toString(), listOf(CreateStep.CREATED, step, CreateStep.NOT_SENT), b.steps.toList())
+      assertEquals(2.takeIf { step == CreateStep.UNCONFIRMED }, b.unconfirmed)
+      assertEquals(2.takeIf { step == CreateStep.FAILED }, b.failed)
+      assertNull("no page to open: its name is not known", b.key(1))
+      assertTrue(b.done)
+    }
   }
 
   @Test
