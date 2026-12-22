@@ -89,6 +89,11 @@
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
     <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
+    <string name="now_pin_calm">nothing needs you</string>
+    <plurals name="now_pins_more">
+        <item quantity="one">%d more pinned object, in Browse</item>
+        <item quantity="other">%d more pinned objects, in Browse</item>
+    </plurals>
     <string name="now_failing_crash">Keeps crashing</string>
     <string name="now_failing_crashed">Crashed</string>
     <string name="now_failing_image">Cannot pull its image</string>
@@ -1129,6 +1134,8 @@
     <string name="search_indexing_here">Indexing the objects…</string>
     <string name="search_recent">Recent</string>
     <string name="search_pinned">Pinned</string>
+    <string name="search_pin">Pin to Now</string>
+    <string name="search_unpin">Unpin from Now</string>
     <string name="object_pin">Pin</string>
     <string name="object_unpin">Unpin</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
