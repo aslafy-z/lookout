@@ -1645,7 +1645,7 @@
     <string name="write_restart_title">Restart this workload?</string>
     <string name="write_scale_title">Scale this workload?</string>
     <string name="write_delete_pod_title">Delete this pod?</string>
-    <string name="write_restart_effect">Replaces its pods one at a time, as kubectl rollout restart does.</string>
+    <string name="write_restart_effect">Replaces its pods as its update strategy says, as kubectl rollout restart does.</string>
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
@@ -3102,6 +3102,7 @@
     <string name="write_cronjob_no_template">This CronJob has no job template</string>
     <string name="write_cronjob_no_name">This CronJob has no name</string>
     <string name="write_cronjob_no_uid">This CronJob has no uid</string>
+    <string name="write_restart_paused">This Deployment is paused: no pod would be replaced until it is resumed. Resume it first</string>
     <string name="write_rollback_paused">This Deployment is paused; resume it before rolling back</string>
     <string name="write_rollback_not_owned">This ReplicaSet does not belong to the Deployment</string>
     <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the page again</string>

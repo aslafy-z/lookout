@@ -161,7 +161,10 @@ object Drain {
           val namespace = pod.text("metadata", "namespace") ?: return@mapNotNull null
           val labels = (pod.at("metadata", "labels") as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
           val controller = (pod.at("metadata", "ownerReferences") as? JsonArray).orEmpty().firstOrNull { it.text("controller") == "true" }
-          val finished = pod.text("status", "phase") in FINISHED
+          val phase = pod.text("status", "phase")
+          val finished = phase in FINISHED
+          // The API server lets a pod go whatever its budgets say once it has finished, before it runs, and while it is being deleted.
+          val exempt = finished || phase == "Pending" || pod.text("metadata", "deletionTimestamp") != null
           val fate =
             when {
               (pod.at("metadata", "annotations") as? JsonObject)?.containsKey(MIRROR) == true -> DrainFate.MIRROR
@@ -177,9 +180,8 @@ object Drain {
             owner = controller?.let { "${it.text("kind").orEmpty()} ${it.text("name").orEmpty()}" },
             fate = fate,
             emptyDirs = (pod.at("spec", "volumes") as? JsonArray).orEmpty().filter { it.at("emptyDir") != null }.mapNotNull { it.text("name") },
-            // The API server lets a finished pod go whatever its budgets say.
-            blockedBy = if (finished) emptyList() else budgets.filter { it.allowed <= 0 && it.selects(namespace, labels) }.map { it.name },
-            budgets = if (finished) emptyList() else budgets.filter { it.selects(namespace, labels) }.map { it.name },
+            blockedBy = if (exempt) emptyList() else budgets.filter { it.allowed <= 0 && it.selects(namespace, labels) }.map { it.name },
+            budgets = if (exempt) emptyList() else budgets.filter { it.selects(namespace, labels) }.map { it.name },
           )
         }
         .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))

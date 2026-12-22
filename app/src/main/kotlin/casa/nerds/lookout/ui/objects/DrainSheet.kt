@@ -292,11 +292,12 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
       }
       Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      // What held it at the time of the plan says nothing of a pod that has left.
+      // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
+      // the API server's answer is the better one.
       // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
       // selects it may be the one (one that allowed a disruption may have given it to another pod).
       val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
-      if (holding.isNotEmpty() && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (!started) {
         // What the API server said of the dry run is worth a line only when it is not a plain yes.
         if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
