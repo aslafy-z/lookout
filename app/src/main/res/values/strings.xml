@@ -2954,6 +2954,7 @@
     <string name="intg_suspended_for">Suspended for %1$s</string>
     <string name="intg_no_reason">It reports no reason.</string>
     <string name="link_namespace">namespace</string>
+    <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
     <string name="link_statefulset">statefulset</string>
     <string name="link_daemonset">daemonset</string>

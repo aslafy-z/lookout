@@ -423,7 +423,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { d.links.filter { it.target !in d.listed() } }, navigate)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }, navigate)
           },
           state =
             if (alerts.isEmpty() && d.versionNote == null) null

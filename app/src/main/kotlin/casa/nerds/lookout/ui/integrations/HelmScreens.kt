@@ -3,14 +3,12 @@ package casa.nerds.lookout.ui.integrations
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.EmptyNote
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,7 +80,8 @@ import casa.nerds.lookout.ui.machines.StateLine
 import casa.nerds.lookout.ui.machines.loaded
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.Link
-import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.objects.LinksRow
+import casa.nerds.lookout.ui.objects.withNamespace
 import casa.nerds.lookout.ui.objects.PageBody
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.ResourcesRow
@@ -251,14 +249,9 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
     // No action bar: the tabs end above the navigation bar themselves.
     bottom = { Spacer(Modifier.navigationBarsPadding()) },
     links = {
-      Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        payload?.flux?.let { (namespace, name) ->
-          val target = ObjectKey("HelmRelease", namespace, name, IntegrationPages.FLUX_HELM)
-          LinkChip(Link(txt(R.string.helm_link_flux), name, target)) { navigate(target) }
-        }
-        val stored = ObjectKey(latest.storage.kind, latest.namespace, latest.storedAs)
-        LinkChip(Link(txt(R.string.helm_link_stored), latest.storedAs, stored)) { navigate(stored) }
-      }
+      val flux = payload?.flux?.let { (namespace, name) -> Link(txt(R.string.helm_link_flux), name, ObjectKey("HelmRelease", namespace, name, IntegrationPages.FLUX_HELM)) }
+      val stored = Link(txt(R.string.helm_link_stored), latest.storedAs, ObjectKey(latest.storage.kind, latest.namespace, latest.storedAs))
+      LinksRow(withNamespace(release.namespace, listOfNotNull(flux, stored)), navigate)
     },
     top = {
       item(key = "stats") {
