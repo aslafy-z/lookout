@@ -61,7 +61,7 @@ object ContainerResources {
   /**
    * What a pod of [podSpec] asks for, as the scheduler and the kubelet count it: its app containers
    * and sidecars added up, or its largest init container with the sidecars started before it, when
-   * that is more. A pod has a limit only when every container has one. Pod-level resources win.
+   * that is more, and the overhead of its runtime class. A pod has a limit only when every container has one. Pod-level resources win.
    */
   fun pod(podSpec: JsonElement?): PodAsk {
     val inits = podSpec.list("initContainers")
@@ -70,7 +70,8 @@ object ContainerResources {
     val appAsks = apps.map(::of)
     val podRequests = amounts(podSpec.at("resources", "requests"))
     val podLimits = amounts(podSpec.at("resources", "limits"))
-    val keys = ordered(initAsks.flatMap { it.second.keys } + appAsks.flatMap { it.keys } + podRequests.keys + podLimits.keys)
+    val overhead = amounts(podSpec.at("overhead"))
+    val keys = ordered(initAsks.flatMap { it.second.keys } + appAsks.flatMap { it.keys } + podRequests.keys + podLimits.keys + overhead.keys)
     // The Kubernetes rule (PodRequests in k8s.io/component-helpers): sidecars add to the app containers, and an
     // init container runs beside the sidecars started before it.
     // The two phases of a pod: its app containers with the sidecars running, and its largest init step.
@@ -100,7 +101,9 @@ object ContainerResources {
         // name an extended resource or hugepages gets none of it, so only those who name it count.
         val bounded = k !in UNBOUNDED_WITHOUT_LIMIT
         val limit = podLimits[k] ?: if (every.isNotEmpty() && every.all { it[k]?.limit != null || (bounded && it[k] == null) }) effective { it[k]?.limit } else null
-        Ask(request, limit)
+        // The overhead raises a limit, and makes none.
+        val more = overhead[k] ?: 0.0
+        Ask(request?.plus(more) ?: overhead[k], limit?.plus(more))
       }
     // Said only when an init step is what the pod's request comes to, for one resource at least.
     val initCounted = podRequests.isEmpty() && keys.any { k -> phases { it[k]?.request }.let { (running, init) -> init > running } }

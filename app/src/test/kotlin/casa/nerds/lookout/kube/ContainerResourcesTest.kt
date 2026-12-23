@@ -223,4 +223,12 @@ class ContainerResourcesTest {
     val silent = ContainerResources.pod(json("""{"resources":{"limits":{"memory":"4Gi"}},"containers":[{"name":"web"}]}"""))
     assertEquals(Ask(4.0 * 1024 * 1024 * 1024, 4.0 * 1024 * 1024 * 1024), silent.asks.getValue("memory"))
   }
+
+
+  @Test
+  fun theOverheadOfTheRuntimeAddsToTheRequestAndToALimitThatIsSet() {
+    val pod = ContainerResources.pod(json("""{"overhead":{"cpu":"250m","memory":"160Mi"},"containers":[{"name":"a","resources":{"requests":{"cpu":"1"},"limits":{"cpu":"2"}}}]}""")).asks
+    assertEquals(Ask(1.25, 2.25), pod["cpu"])
+    assertEquals(Ask(160.0 * 1024 * 1024, null), pod["memory"])
+  }
 }

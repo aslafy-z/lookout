@@ -165,6 +165,8 @@ data class PodSpec(
   val initContainers: List<ContainerSpec> = emptyList(),
   /** Requests and limits set for the pod as a whole, which then stand for its containers'. */
   val resources: ResourceBounds = ResourceBounds(),
+  /** What its runtime class takes for each pod, on top of its containers. */
+  val overhead: Map<String, String> = emptyMap(),
   val volumes: List<Volume> = emptyList(),
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
 ) {

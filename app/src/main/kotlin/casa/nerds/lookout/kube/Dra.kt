@@ -39,8 +39,8 @@ object Dra {
   /** Whether [podSpec] names a claim at all: only then are the claims read. */
   fun claimsAny(podSpec: JsonElement?): Boolean = podSpec.at("resourceClaims").list().isNotEmpty()
 
-  /** One device the scheduler gave a claim: for its request [request], [device] of [pool] of [driver]. */
-  data class Given(val request: String, val driver: String, val pool: String, val device: String) {
+  /** One device the scheduler gave a claim: for its request [request], [device] of [pool] of [driver]; to watch it only when [admin], which leaves it free for others. */
+  data class Given(val request: String, val driver: String, val pool: String, val device: String, val admin: Boolean = false) {
     val key: Key
       get() = Key(driver, pool, device)
   }
@@ -53,13 +53,21 @@ object Dra {
 
   fun claim(obj: JsonElement): Claim {
     val requests = obj.at("spec", "devices", "requests").list()
-    // v1 and v1beta2 put the class under `exactly`; a request of `firstAvailable` names several, the first of each counts here.
-    val classes = requests.mapNotNull { r -> r.at("exactly", "deviceClassName").text() ?: r.at("firstAvailable").list().firstOrNull().at("deviceClassName").text() ?: r.at("deviceClassName").text() }.distinct()
     val allocation = obj.at("status", "allocation")
     val given =
       allocation.at("devices", "results").list().mapNotNull { g ->
-        Given(g.at("request").text().orEmpty(), g.at("driver").text() ?: return@mapNotNull null, g.at("pool").text().orEmpty(), g.at("device").text() ?: return@mapNotNull null)
+        Given(g.at("request").text().orEmpty(), g.at("driver").text() ?: return@mapNotNull null, g.at("pool").text().orEmpty(), g.at("device").text() ?: return@mapNotNull null, g.at("adminAccess").text() == "true")
       }
+    // v1 and v1beta2 put the class under `exactly`; a request of `firstAvailable` names several, of which
+    // a result names the one it was given for ("gpu/large"): the first until then.
+    val classes =
+      requests
+        .mapNotNull { r ->
+          val choices = r.at("firstAvailable").list()
+          val chosen = choices.firstOrNull { c -> given.any { it.request == "${r.at("name").text()}/${c.at("name").text()}" } } ?: choices.firstOrNull()
+          r.at("exactly", "deviceClassName").text() ?: chosen.at("deviceClassName").text() ?: r.at("deviceClassName").text()
+        }
+        .distinct()
     val owner = obj.at("metadata", "ownerReferences").list().firstOrNull { it.at("kind").text() == "Pod" }.at("name").text()
     val reserved = obj.at("status", "reservedFor").list().filter { it.at("resource").text() == "pods" }.mapNotNull { it.at("name").text() }
     return Claim(obj.at("metadata", "namespace").text(), obj.at("metadata", "name").text().orEmpty(), classes, given, owner, reserved, allocation != null)
@@ -88,7 +96,7 @@ object Dra {
         !read.allocated -> DeviceGroup(name, txt(R.string.dra_waiting), look = true, words = classes(read))
         else -> {
           val others = read.reservedFor.filter { it != own }
-          val given = read.given.map { g -> Entry(g.device, joined(" \u00b7 ", offered[g.key]?.said, shared(others)), look = offered[g.key]?.tainted == true, target = ref(read)) }
+          val given = read.given.map { g -> Entry(g.device, joined(" \u00b7 ", txt(R.string.dra_admin).takeIf { g.admin }, offered[g.key]?.said, shared(others)), look = offered[g.key]?.tainted == true, target = ref(read)) }
           DeviceGroup(name, given(read.given.map { it.device }), words = classes(read), devices = given)
         }
       }
@@ -119,32 +127,39 @@ object Dra {
   /**
    * The devices a node offers, a group per driver: each with its model and memory and the pods
    * that hold it. [slices] are the node's ResourceSlices; [claims] those of the cluster, null when
-   * they could not be read, which leaves out who holds a device.
+   * they could not be read, which leaves out who holds a device. A device in parts (a GPU offered
+   * whole and cut up) draws on counters the others of its set share: it is told free only while
+   * none of them is held, and a driver of such devices is given no count of those held.
    */
   fun node(slices: List<JsonObject>, claims: List<JsonObject>?): List<DeviceGroup> {
-    val holders = claims.orEmpty().map(::claim).flatMap { c -> c.given.map { it.key to c } }.groupBy({ it.first }, { it.second })
-    return devices(slices).entries.groupBy { it.key.driver }.toSortedMap().map { (driver, offered) ->
+    val (watching, holding) = claims.orEmpty().map(::claim).flatMap { c -> c.given.map { it to c } }.partition { it.first.admin }
+    val holders = holding.groupBy({ it.first.key }, { it.second })
+    val watchers = watching.groupBy({ it.first.key }, { it.second })
+    val all = devices(slices)
+    val drawn = all.filterKeys { it in holders }.values.flatMap { it.counters }.toSet()
+    return all.entries.groupBy { it.key.driver }.toSortedMap().map { (driver, offered) ->
       val entries =
         offered.map { (key, device) ->
           val claimed = holders[key].orEmpty()
           val pods = claimed.flatMap { it.reservedFor }
+          val watched = watchers[key].orEmpty().flatMap { c -> c.reservedFor.ifEmpty { listOf(c.name) } }.distinct()
           val state =
             when {
               pods.isNotEmpty() -> txt(R.string.dra_held_by, pods.joinToString(", "))
               claimed.isNotEmpty() -> txt(R.string.dra_held_by, claimed.first().name)
-              claims != null -> txt(R.string.dra_free)
+              claims != null && device.counters.none { it in drawn } -> txt(R.string.dra_free)
               else -> null
             }
           val named = device.pool.takeIf { it.isNotEmpty() }?.let { row(R.string.label_dra_pool, it) }
-          Entry(key.device, joined(" \u00b7 ", device.taint?.let { txt(R.string.dra_tainted, it) }, state, device.said), look = device.tainted, target = claimed.firstOrNull()?.let(::ref), more = listOfNotNull(named) + device.facts)
+          Entry(key.device, joined(" \u00b7 ", device.taint?.let { txt(R.string.dra_tainted, it) }, state, watched.takeIf { it.isNotEmpty() }?.let { txt(R.string.dra_watched_by, it.joinToString(", ")) }, device.said), look = device.tainted, target = (claimed.firstOrNull() ?: watchers[key]?.firstOrNull())?.let(::ref), more = listOfNotNull(named) + device.facts)
         }
       val held = offered.count { it.key in holders }
-      DeviceGroup(driver, plural(R.plurals.dra_devices, entries.size, entries.size), look = entries.any { it.look }, held = held.takeIf { claims != null }, of = entries.size, devices = entries.sortedWith(compareBy(NaturalOrder) { it.title }))
+      DeviceGroup(driver, plural(R.plurals.dra_devices, entries.size, entries.size), look = entries.any { it.look }, held = held.takeIf { claims != null && offered.all { it.value.counters.isEmpty() } }, of = entries.size, devices = entries.sortedWith(compareBy(NaturalOrder) { it.title }))
     }
   }
 
-  /** A device as its slice offers it: what it is in a few words ([said]), all it says of itself ([facts]) and what taints it. */
-  private class Offered(val pool: String, val said: Txt?, val facts: List<Pair<Txt, Txt>>, val taint: String?, val tainted: Boolean)
+  /** A device as its slice offers it: what it is in a few words ([said]), all it says of itself ([facts]), what taints it, and the [counters] it draws on, each a set of its pool. */
+  private class Offered(val pool: String, val said: Txt?, val facts: List<Pair<Txt, Txt>>, val taint: String?, val tainted: Boolean, val counters: List<String>)
 
   private fun devices(slices: List<JsonObject>): Map<Key, Offered> =
     slices
@@ -157,7 +172,7 @@ object Dra {
           val model = attributes["model"] ?: attributes["productName"] ?: attributes["type"]
           val taints = d.at("taints").list()
           Key(driver, pool, d.at("name").text().orEmpty()) to
-            Offered(pool, joined(", ", model?.let(::raw), capacity["memory"]?.let(::raw)), (attributes.toSortedMap() + capacity.toSortedMap()).map { (k, v) -> raw(k) to raw(v) }, taints.firstNotNullOfOrNull { it.at("key").text() }, taints.isNotEmpty())
+            Offered(pool, joined(", ", model?.let(::raw), capacity["memory"]?.let(::raw)), (attributes.toSortedMap() + capacity.toSortedMap()).map { (k, v) -> raw(k) to raw(v) }, taints.firstNotNullOfOrNull { it.at("key").text() }, taints.isNotEmpty(), d.at("consumesCounters").list().mapNotNull { c -> c.at("counterSet").text()?.let { "$driver/$pool/$it" } })
         }
       }
       .toMap()

@@ -133,4 +133,20 @@ class ResourceUseTest {
   private companion object {
     const val GI = 1024.0 * 1024 * 1024
   }
+
+
+  @Test
+  fun podsNoSourceMeasuredAreTold() {
+    val pods = listOf(pod("a"), pod("b"), pod("c"))
+    val cpu = ResourceUse.lines(asks(), pods, use(Triple("a", 0.4, 3.4), Triple("b", 0.2, 1.0))).first()
+    assertEquals("of the 3 asked for · limit 6 · measured on 2 of 3 pods · a pod: 1–2", words(cpu))
+  }
+
+  @Test
+  fun theTotalAskedForCountsTheInitStepAsOnePodDoes() {
+    val init = """{"initContainers":[{"name":"migrate","resources":{"requests":{"cpu":"2"}}}],"containers":[{"name":"app","resources":{"requests":{"cpu":"100m"}}}]}"""
+    val pods = listOf(pod("a", init), pod("b", init))
+    val cpu = ResourceUse.lines(asks(init), pods, PodsUse(pods.associate { it.metadata.name to mapOf("app" to NodeUsage(0.05, 1e6)) })).first()
+    assertEquals("of the 4 asked for · no limit · a pod: 2, no limit", words(cpu))
+  }
 }

@@ -42,7 +42,8 @@ data class PodsUse(val byPod: Map<String, Map<String, NodeUsage>>) {
 /**
  * One resource as a page tells it: what is [used] now, null when it is not known, against the
  * [request] and the [limit], null where there is none. [each] is what one pod asks for, told
- * when the line adds up several. [unbounded] of [containers] have no limit.
+ * when the line adds up several. [unbounded] of [containers] have no limit. [measured] of [pods]
+ * are in what is used, told when some are not. [look] marks one that cannot all be given.
  */
 data class ResourceLine(
   val resource: String,
@@ -52,6 +53,9 @@ data class ResourceLine(
   val each: Ask? = null,
   val unbounded: Int = 0,
   val containers: Int = 0,
+  val measured: Int = 0,
+  val pods: Int = 0,
+  val look: Boolean = false,
 ) {
   /** Where the bar ends: the limit, or without one the request, or the use once it is past it. */
   private val end: Double?
@@ -104,7 +108,8 @@ data class ResourceLine(
         used != null -> txt(R.string.metrics_no_limit)
         else -> null
       }
-    return listOfNotNull(asked, most, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
+    val part = if (used != null && measured in 1..<pods) txt(R.string.res_measured, measured, pods) else null
+    return listOfNotNull(asked, most, part, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
   }
 }
 
@@ -136,13 +141,17 @@ object ResourceUse {
     val used = use?.all(pods.map { it.metadata.name })
     val cpu = PodResources.cpu(pods).takeIf { pods.isNotEmpty() }
     val memory = PodResources.memory(pods).takeIf { pods.isNotEmpty() }
+    val measured = pods.mapNotNull { use?.pod(it.metadata.name) }
     val lines =
       ContainerResources.ordered(total.keys + listOf(ContainerResources.CPU, ContainerResources.MEMORY)).map { k ->
         val each = asks.each.asks[k]?.takeIf { pods.size > 1 && (it.request != null || it.limit != null) }
         val levels = if (k == ContainerResources.CPU) cpu else if (k == ContainerResources.MEMORY) memory else null
         val now = if (k == ContainerResources.CPU) used?.cpuCores else if (k == ContainerResources.MEMORY) used?.memoryBytes else null
-        if (levels != null) ResourceLine(k, now, levels.request, levels.limit, each, levels.unbounded, levels.containers)
-        else ResourceLine(k, now, total[k]?.request, total[k]?.limit, each)
+        if (levels != null) {
+          val isCpu = k == ContainerResources.CPU
+          val kept = if (isCpu) PodResources.cpuKept(pods) else PodResources.memoryKept(pods)
+          ResourceLine(k, now, kept, levels.limit, each, levels.unbounded, levels.containers, measured.count { (if (isCpu) it.cpuCores else it.memoryBytes) != null }, pods.size)
+        } else ResourceLine(k, now, total[k]?.request, total[k]?.limit, each)
       }
     return if (lines.all { it.used == null && it.request == null && it.limit == null }) emptyList() else lines
   }
