@@ -145,9 +145,20 @@ class KubeNodeShellTest {
       )
     val pods = KubeNodeShell.pods(list)
     assertEquals(listOf("lookout-node-a-11111", "lookout-node-b-22222"), pods.map { it.name })
-    assertEquals(NodeShellPod("kube-system", "lookout-node-a-11111", "a", "Succeeded", "2026-12-06T09:00:00Z"), pods.first())
+    assertEquals(NodeShellPod("kube-system", "lookout-node-a-11111", "a", "Succeeded", "2026-12-06T09:00:00Z", built = false), pods.first())
     assertFalse(pods.first().running)
     assertTrue(pods.last().running)
+  }
+
+  @Test
+  fun onlyAPodBuiltAsLookoutsIsOne() {
+    assertTrue(KubeNodeShell.built(body()))
+    assertFalse("another name", KubeNodeShell.built(body(name = "web-0")))
+    for (part in listOf("\"hostPID\":true", "\"privileged\":true", "\"path\":\"/\"", "\"mountPath\":\"/host\"", "\"name\":\"shell\"")) {
+      val text = body().toString()
+      assertTrue(part, part in text)
+      assertFalse(part, KubeNodeShell.built(json(text.replace(part, "\"other\":1"))))
+    }
   }
 
   @Test

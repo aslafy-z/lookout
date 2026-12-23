@@ -107,6 +107,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.SensitiveCopies
+import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.EditHistory
 import casa.nerds.lookout.kube.Typed
 import casa.nerds.lookout.kube.YamlComplete
@@ -331,6 +334,9 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         }
         close()
       }
+      // A manifest of a Secret, or of a kind that takes a credential in clear, is one from the word that names it.
+      val secret = remember(draft.value.text) { InlineCredentials.named(draft.value.text) }
+      SecureWindow(secret)
       // The editor covers the tabs and the status bar: it carries the cluster's color on both itself.
       val fill = inUseFill()
       val dialogWindow = (view.parent as? DialogWindowProvider)?.window
@@ -374,7 +380,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             }
             banner()
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { SensitiveCopies(secret) { Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.fillMaxSize()) } }
             if (problem == null && hint != null) {
               Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
             }
