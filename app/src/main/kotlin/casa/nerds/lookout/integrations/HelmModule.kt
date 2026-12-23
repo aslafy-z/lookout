@@ -12,7 +12,9 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
+import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -92,6 +94,15 @@ object HelmModule : IntegrationModule<HelmList> {
     ModuleTile(read?.releases?.let { all -> raw("${all.count { it.latest.status == Helm.DEPLOYED }}/${all.size}") }, plural(R.plurals.now_tile_helm, read?.releases?.size ?: 0))
 
   override val screen = HelmReleasesKey
+
+  /** The release the annotations of [obj] name. Helm puts nothing back between two upgrades. */
+  override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? =
+    if (reads.on(kind)) Helm.managing(obj.annotations)?.let { (namespace, name) -> Owner(kind, name, txt(R.string.gitops_helm, name), HelmReleaseKey(namespace, name)) } else null
+
+  override val settles = true
+
+  /** Null for a release Helm does not store: the annotations outlive it. */
+  override fun settled(owner: Owner, read: HelmList?): Owner? = owner.takeIf { o -> (o.target as? HelmReleaseKey)?.let { Helm.stores(read, it.namespace, it.name) } == true }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending
 }

@@ -1,11 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.ObjectFacts
-import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.OwnerKind
-import casa.nerds.lookout.navigation.Owners
-import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -54,14 +49,5 @@ class CrossplaneTest {
     assertTrue(Crossplane.reverts(json("""{"spec":{}}""")))
     assertTrue(Crossplane.reverts(wrapper("""["Observe","Create","Update"]""")))
     assertFalse(Crossplane.reverts(wrapper("""["Observe","Create"]""")))
-  }
-
-  @Test
-  fun theBannerNamesTheCompositeAfterArgoAndFluxAndBeforeHelm() {
-    val made = Owner(OwnerKind.CROSSPLANE, "shop", ObjectKey("Website", "web", "shop", "platform.example.com"), "Website")
-    assertEquals("Website shop", made.label.en())
-    assertTrue(made.gitOps)
-    assertEquals(made, Owners.of(null, false, null, null, false, null, made))
-    assertEquals(OwnerKind.ARGO_APP, Owners.of("web", false, null, null, false, null, made)?.kind)
   }
 }

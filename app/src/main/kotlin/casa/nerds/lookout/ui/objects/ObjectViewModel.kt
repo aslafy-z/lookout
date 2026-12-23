@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
@@ -14,7 +13,6 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
-import casa.nerds.lookout.ui.integrations.argoRead
 import casa.nerds.lookout.ui.integrations.cephRead
 import casa.nerds.lookout.ui.integrations.helmRead
 import kotlin.coroutines.EmptyCoroutineContext
@@ -38,15 +36,16 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.integrations.Argo
-import casa.nerds.lookout.integrations.ArgoDrift
 import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
-import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.MarkedObject
+import casa.nerds.lookout.integrations.OwnerReads
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.AdmissionRead
@@ -136,11 +135,8 @@ import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ExplainKey
-import casa.nerds.lookout.navigation.FluxOwner
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.OwnerKind
-import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.builtIn
@@ -218,19 +214,8 @@ data class ObjectDetail(
   val problem: Txt?,
   /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
-  /** The Argo CD app that manages the object. */
-  val gitOpsOwner: String?,
-  /** What that app does with a live edit; null when the app could not be read. */
-  val gitOpsDrift: ArgoDrift? = null,
-  /** The Flux object that manages it. */
-  val fluxOwner: FluxOwner? = null,
-  /** What made the object through Crossplane, and whether it puts back a live edit. */
-  val crossplaneOwner: Owner? = null,
-  val crossplaneReverts: Boolean = false,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
   val owner: Owner? = null,
-  /** What that Flux object does with a live edit; null when it could not be read. */
-  val fluxDrift: FluxDrift? = null,
   val links: List<Link>,
   val pod: KubePod?,
   /** The containers of a Pod, each with what its spec says and how it runs. */
@@ -650,25 +635,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
             admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.builtIn in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
-          // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
-          // banner, else the list of apps, and its sync policy words the banner.
-          val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
-          val apps = if (detail.gitOpsOwner != null && argoOn) (data.argoRead.last.value.value ?: data.argoRead.current())?.of(ArgoModule)?.apps else null
-          val argoApp = detail.gitOpsOwner?.let { Owners.owningApp(apps, it) }
+          // Who manages the object, whole with what its integration reads (the shared read, made here when no screen has):
+          // the banner opens its page and says what becomes of a change.
+          val owner = detail.owner?.let { o -> IntegrationModules.settled(o) { kind -> data.moduleTrouble.getValue(kind).let { it.last.value.value ?: it.current() } } }
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
           // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.
           val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
           val helm = if (managing != null && detail.links.any { it.target == managing }) (data.helmRead.last.value.value ?: data.helmRead.current())?.of(HelmModule) else null
           val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
-          val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } }, detail.crossplaneOwner)
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
           val shown =
             detail.copy(
               // The banner is the link to the owner: no chip repeats it.
-              links = if (owner?.kind == OwnerKind.HELM_RELEASE) links.filter { it.target != owner.target } else links,
-              gitOpsDrift = argoApp?.drift,
+              links = links.filter { it.target != owner?.target },
               owner = owner,
               schemaEpoch = schemaEpoch,
             )
@@ -824,22 +805,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return ObjectKey(o.kind, key.namespace.takeIf { served?.namespaced != false }, o.name, o.group.takeIf { ResourceTypes.forKind(o.kind)?.group != o.group.orEmpty() })
   }
 
-  /**
-   * What made the object [raw] through Crossplane, and whether it puts back a live edit: the
-   * composite, whatever its kind, or the provider's Object where no composite made that one.
-   * Reads that Object, only for an object the provider wrote.
-   */
-  private suspend fun crossplaneOwner(client: KubeClient, raw: JsonObject): Pair<ObjectFacts.Owner, Boolean>? {
-    Crossplane.composite(raw)?.let { return it to true }
-    val name = Crossplane.objectOf(raw) ?: return null
-    for (group in listOf(Crossplane.OBJECTS, Crossplane.CLUSTER_OBJECTS)) {
-      val type = data?.kindOf(Crossplane.OBJECT, group)?.type ?: continue
-      if (type.namespaced && key.namespace == null) continue
-      val wrapper = runCatching { client.raw(type.path(key.namespace, name)) }.getOrNull() ?: continue
-      if (Crossplane.holds(wrapper, key.kind, key.name)) return (Crossplane.composite(wrapper) ?: ObjectFacts.Owner(Crossplane.OBJECT, group, name)) to Crossplane.reverts(wrapper)
+  /** What the integrations may read to tell who manages the object. */
+  private fun ownerReads(client: KubeClient, served: VersionOf): OwnerReads =
+    object : OwnerReads {
+      override val kube = client
+      override val versionOf = served
+
+      override fun on(kind: IntegrationKind) = app.integrations.active(kind) != null
+
+      override suspend fun typeOf(kind: String, group: String) = data?.kindOf(kind, group)?.type
+
+      override suspend fun pageOf(owner: ObjectFacts.Owner) = ownerKey(owner)
     }
-    return null
-  }
 
   private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
@@ -943,21 +920,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-    val gitOps = Owners.argoApp(labels, annotations)
-    val flux = Owners.flux(labels)
-    // The Flux object that manages this one says by its spec what becomes of a live edit, and this one's marks may take it out.
-    val fluxRead =
-      async {
-        val owner = flux ?: return@async null
-        val group = if (owner.kind == "Kustomization") IntegrationPages.FLUX_KUSTOMIZE else IntegrationPages.FLUX_HELM
-        val version = versionOf(group, owner.kind) ?: return@async null
-        val plural = FluxDrift.plural(owner.kind) ?: return@async null
-        val namespace = owner.namespace ?: ns ?: return@async null
-        runCatching { client.raw(ResourceType(owner.kind, group, version, plural, true).path(namespace, owner.name)) }.getOrNull()?.let { FluxDrift.of(owner.kind, it, labels, annotations) }
-      }
-
-    // Argo CD and Flux mark what they apply themselves: Crossplane is looked for on the rest.
-    val crossplaneRead = async { if (gitOps != null || flux != null) null else runCatching { crossplaneOwner(client, raw) }.getOrNull() }
+    val ownerRead = async { IntegrationModules.owner(MarkedObject(raw, key.kind, ns, key.name, labels, annotations), ownerReads(client, versionOf)) }
 
     // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
     val family =
@@ -995,8 +958,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val revisions = family.replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
-    val crossplane = crossplaneRead.await()
-    if (key.builtIn != "Pod" && managedBy == null && crossplane == null) {
+    val owner = ownerRead.await()
+    if (key.builtIn != "Pod" && managedBy == null && owner?.made != true) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
         links.add(0, Link(raw(o.kind.lowercase()), o.name, ownerKey(o)))
       }
@@ -1026,11 +989,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = headline,
       problem = problem,
       health = PageHealth.of(health, problem, underWay),
-      gitOpsOwner = gitOps,
-      fluxOwner = flux,
-      fluxDrift = fluxRead.await(),
-      crossplaneOwner = crossplane?.let { (o, _) -> Owner(OwnerKind.CROSSPLANE, o.name, ownerKey(o), o.kind) },
-      crossplaneReverts = crossplane?.second == true,
+      owner = owner,
       links = links,
       pod = family.pod,
       containers = family.containers,

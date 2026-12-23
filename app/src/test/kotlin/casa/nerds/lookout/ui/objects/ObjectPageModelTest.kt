@@ -33,7 +33,6 @@ class ObjectPageModelTest {
       key = key,
       headline = raw(key.kind),
       problem = null,
-      gitOpsOwner = null,
       links = emptyList(),
       pod = null,
       pods = emptyList(),
