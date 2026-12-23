@@ -93,6 +93,7 @@ link("object/deployment/monitoring/grafana", "Deployment", "Strategy")
 link("logs/home/home-assistant-0", "home-assistant")
 link("object/Application.argoproj.io/argocd/home", "Application · argocd")
 link("machine/worker-1", "worker-1", "System")
-if "FATAL EXCEPTION" in adb("logcat", "-d", "-b", "crash"):
-    fail("a crash in the log")
+# The system's own tools write there too: uiautomator crashes at times as it ends.
+if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
+    fail("the app crashed")
 print("the release build runs")
