@@ -12,12 +12,17 @@ import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
 /** The [status] Cluster Autoscaler publishes in [namespace], null when it has none that reads, and when it was [written]. */
@@ -29,6 +34,9 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
   private const val GROUP = "NodeGroup"
   private const val SILENT = "Silent"
   private const val UNHEALTHY = "Unhealthy"
+
+  /** What the Deployment that runs it holds in its name, its image or its labels. */
+  private const val RUNS = "cluster-autoscaler"
 
   override val kind = IntegrationKind.CLUSTER_AUTOSCALER
 
@@ -93,6 +101,25 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
       }
     return ModuleTile(value, plural(R.plurals.now_tile_node_groups, groups.size), page(read.namespace))
   }
+
+  /** The ConfigMap it keeps its status in, with a link to the Deployment that runs it, in its namespace. */
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
+    val namespace = of.namespace
+    if (of.kind != "ConfigMap" || of.group.isNotEmpty() || of.name != ClusterAutoscaler.STATUS || namespace == null) return@coroutineScope null
+    val deployment = async { deploymentIn(namespace, kube) }
+    val map = of.json()
+    ClusterAutoscaler.status(map)?.let { ClusterAutoscaler.page(map, it, deployment.await()) }
+  }
+
+  /** The first Deployment of [namespace] that names Cluster Autoscaler, in its name or anywhere in it; null when they cannot be listed. */
+  private suspend fun deploymentIn(namespace: String, kube: KubeClient): String? =
+    try {
+      kube.raw("/apis/apps/v1/namespaces/$namespace/deployments").list("items").map { it.text("metadata", "name").orEmpty() to it.toString() }.firstOrNull { (name, text) -> RUNS in name || RUNS in text }?.first
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {

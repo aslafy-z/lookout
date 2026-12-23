@@ -1,11 +1,14 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
 import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -33,13 +36,22 @@ class ModulePagesTest {
   /** The lists served, by path without the query; the rest is 404. */
   private val lists = mutableMapOf<String, List<JsonObject>>()
 
+  /** The paths the credentials may not read. */
+  private val forbidden = mutableSetOf<String>()
+
   private val firstAsk = CompletableDeferred<Unit>()
 
   init {
     server.dispatcher = { request ->
       asked += URLDecoder.decode(request.target, "UTF-8")
       firstAsk.complete(Unit)
-      lists[request.url.encodedPath]?.let { MockResponse(body = JsonObject(mapOf("items" to JsonArray(it))).toString()) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404}""")
+      val path = request.url.encodedPath
+      val list = lists[path]
+      when {
+        path in forbidden -> MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden","message":"pods is forbidden: User \"viewer\" cannot list resource"}""")
+        list != null -> MockResponse(body = JsonObject(mapOf("items" to JsonArray(list))).toString())
+        else -> MockResponse(code = 404, body = """{"kind":"Status","code":404}""")
+      }
     }
   }
 
@@ -106,6 +118,47 @@ class ModulePagesTest {
     asked.clear()
     assertEquals(emptyList<Ref>(), links("""{"metadata":{"name":"$name","labels":{}}}"""))
     assertTrue("a node of no pool asks nothing", asked.isEmpty())
+  }
+
+  private fun document(path: String): JsonObject = Json.parseToJsonElement(javaClass.getResource("/$path.json")!!.readText()).jsonObject
+
+  @Test
+  fun aVpaReadsThePodsOfItsTargetAndTheAutoscalers() {
+    val vpa = document("vpa/vpa-api")
+    lists["/api/v1/namespaces/vpa-lab/pods"] = items("vpa/pods")
+    lists["/apis/autoscaling/v2/namespaces/vpa-lab/horizontalpodautoscalers"] = items("vpa/hpas")
+    assertEquals("Fights an autoscaler", page(Vpas.GROUP, Vpas.KIND, vpa)!!.headline?.en())
+    lists.clear()
+    assertNotNull("without what it cannot list", page(Vpas.GROUP, Vpas.KIND, vpa))
+  }
+
+  @Test
+  fun aVpaSaysThatItsPodsAreRefused() {
+    forbidden += "/api/v1/namespaces/vpa-lab/pods"
+    val page = page(Vpas.GROUP, Vpas.KIND, document("vpa/vpa-api"))!!
+    assertEquals(FailureKind.FORBIDDEN, page.podsRefused?.kind)
+  }
+
+  @Test
+  fun aWorkloadListsTheVpaThatSizesIt() {
+    lists["/apis/autoscaling.k8s.io/v1/namespaces/vpa-lab/verticalpodautoscalers"] = listOf(document("vpa/vpa-api"))
+    fun guards(kind: String, name: String) =
+      runBlocking { withTimeout(10_000) { IntegrationModules.guards(PageObject("apps", kind, "vpa-lab", name) { error("the workload is not waited for") }, kube, versions) } }.map { it.row(emptyList(), emptyList()) }
+    assertEquals(listOf(Ref(Vpas.KIND, "vpa-lab", "api", Vpas.GROUP)), guards("Deployment", "api").map { it.target })
+    assertTrue(guards("Deployment", "web").isEmpty())
+    asked.clear()
+    assertTrue(guards("Pod", "api").isEmpty())
+    assertTrue("a pod is not asked for", asked.isEmpty())
+  }
+
+  @Test
+  fun theStatusOfClusterAutoscalerLinksWhatRunsIt() {
+    lists["/apis/apps/v1/namespaces/kube-system/deployments"] = listOf("coredns", "aws-cluster-autoscaler").map { Json.parseToJsonElement("""{"metadata":{"name":"$it"}}""").jsonObject }
+    val page = page("", "ConfigMap", document("autoscalers/status-structured"))!!
+    assertEquals(listOf(Ref("Deployment", "kube-system", "aws-cluster-autoscaler")), page.links.map { it.second })
+    asked.clear()
+    assertNull(page("", "ConfigMap", Json.parseToJsonElement("""{"metadata":{"name":"settings","namespace":"kube-system"}}""").jsonObject))
+    assertTrue("any other ConfigMap asks nothing", asked.isEmpty())
   }
 
   @Test

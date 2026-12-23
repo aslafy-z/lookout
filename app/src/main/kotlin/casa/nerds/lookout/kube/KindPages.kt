@@ -97,7 +97,8 @@ val Entry.tap: RowTap
  * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a Karpenter
  * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
  * the page's details leave the phase out. [details] are rows of that section, before the ones
- * every object has: facts of the kind that say nothing of its state.
+ * every object has: facts of the kind that say nothing of its state. [podsRefused] is why the
+ * pods the page compares its object with are not known.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -117,6 +118,7 @@ data class KindPage(
   val limits: List<QuotaUse> = emptyList(),
   val phaseTold: Boolean = false,
   val details: List<Pair<Txt, Txt>> = emptyList(),
+  val podsRefused: ReadFailure? = null,
 )
 
 object KindPages {
