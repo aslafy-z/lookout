@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
-  val all = app.data(cluster).argoRead.collectOnPage().value.value?.of(ArgoModule)
+  val all = app.data(cluster).argoRead.collectOnPage().value.value?.of(ArgoModule)?.apps
   val apps by produceState<List<ArgoApp>?>(null, all, scope) { value = all?.let { withContext(Dispatchers.Default) { ArgoProjects.apps(it, scope) } } }
   return apps
 }

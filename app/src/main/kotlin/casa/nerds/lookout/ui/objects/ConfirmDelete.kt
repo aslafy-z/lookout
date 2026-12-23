@@ -120,8 +120,8 @@ fun ConfirmDelete(
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last delete got no answer: the next check may find the object gone, deleted by it.
   var unconfirmed by remember { mutableStateOf(false) }
-  // An Argo CD app's name is typed while its delete may take what it deployed: until the read says it does not.
-  val typing = Deletes.typed(action.kind, action.group) || (Deletes.argoApplication(action.kind, action.group) && goes.let { it == null || (it.argoResources != null && it.argoCascade) })
+  // The name of an Argo CD app, or of a set of them, is typed while its delete may take what was deployed: until the read says it does not.
+  val typing = Deletes.typed(action.kind, action.group) || Deletes.argoTyped(action.kind, action.group, goes)
 
   LaunchedEffect(action, checks) {
     runCatching { send(action, true, null) }
@@ -156,7 +156,7 @@ fun ConfirmDelete(
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
-        if (goes?.let(Deletes::argoWarns) == true) Text(stringResource(R.string.delete_argo_cascade), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (goes?.let(Deletes::argoWarns) == true) Text(stringResource(if (goes?.argoApps == null) R.string.delete_argo_cascade else R.string.delete_argo_set_cascade), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -236,6 +236,7 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
     if (scope != null) {
       Deletes.fates(action.kind, action.group, scope).forEach { (fate, rows) -> FateRows(stringResource(fate.title), rows) }
       if (!scope.argoCascade && !scope.argoResources.isNullOrEmpty()) Text(stringResource(R.string.delete_argo_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (scope.argoKept.isNotEmpty()) Text(stringResource(R.string.delete_argo_set_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
       scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
     } else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

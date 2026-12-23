@@ -22,7 +22,7 @@ import kotlinx.serialization.json.contentOrNull
  * what it owns, from the index Search follows `of:` through (read again first, it may be
  * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, and
  * for a claim the pods that mount it and its volume's reclaim policy, for an Argo CD Application
- * what it deployed and whether Argo CD deletes it too. A part that cannot be read is left out.
+ * what it deployed and whether Argo CD deletes it too, for an ApplicationSet the same of each app it made. A part that cannot be read is left out.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
@@ -60,6 +60,12 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
         }
         .getOrNull()
     }
+  // The Applications of an ApplicationSet, none of which the index has: what each deployed goes with it as its own finalizer says.
+  val argoSet =
+    async {
+      val apps = Deletes.argoSetApps(path).takeIf { Deletes.argoSet(kind, group) } ?: return@async null
+      runCatching { call(Priority.USER) { kube -> Deletes.argoSetScope(kube.raw(apps), uid) } }.getOrNull()
+    }
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
   val namespace = kind == "Namespace" && builtIn
@@ -76,8 +82,10 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     mountedByRefused = read?.users?.refused,
     volume = read?.volume,
     reclaimPolicy = read?.policy,
-    argoResources = argo.await()?.second,
-    argoCascade = argo.await()?.first ?: false,
+    argoResources = argo.await()?.second ?: argoSet.await()?.argoResources,
+    argoCascade = argo.await()?.first ?: argoSet.await()?.argoCascade ?: false,
+    argoApps = argoSet.await()?.argoApps,
+    argoKept = argoSet.await()?.argoKept.orEmpty(),
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
     unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
     uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,

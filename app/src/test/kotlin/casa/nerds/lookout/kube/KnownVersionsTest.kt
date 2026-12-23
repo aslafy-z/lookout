@@ -1,8 +1,5 @@
 package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.navigation.ArgoAppsKey
-import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.integrationScreen
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -70,15 +67,6 @@ class KnownVersionsTest {
     assertEquals(listOf("v1", "v1beta1"), kinds.single { it.kind == "Thing" }.versions)
     assertEquals("v1", kinds.single { it.kind == "Thing" }.type.version)
     assertEquals(listOf("v1beta1"), kinds.single { it.kind == "Old" }.versions)
-  }
-
-  @Test
-  fun aKindServedOnlyAtAnUnknownVersionOpensOnTheGenericPage() {
-    val sets = ObjectKey("ApplicationSet", "argocd", "tenants", "argoproj.io")
-    assertNull(integrationScreen(sets, catalog))
-    assertNull("an event names no group", integrationScreen(sets.copy(group = null), catalog))
-    // Before the catalog is read, and where the version is known, the screen opens.
-    assertEquals(ArgoAppsKey, integrationScreen(sets, null))
   }
 
   @Test

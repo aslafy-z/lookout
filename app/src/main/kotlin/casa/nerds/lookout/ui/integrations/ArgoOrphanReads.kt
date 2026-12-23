@@ -41,7 +41,7 @@ fun rememberArgoOrphans(app: ArgoApp?): ArgoOrphans? {
   val cluster = lookout.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val data = lookout.data(cluster)
   val index = rememberRead("argo-orphan-index|$namespace", ClusterData.SLOW_POLL) { namespaceIndex(namespace) }?.collectOnPage()?.value?.value
-  val apps = data.argoRead.collectOnPage().value.value?.of(ArgoModule)
+  val apps = data.argoRead.collectOnPage().value.value?.of(ArgoModule)?.apps
   // The same read as the Overview's project row: one request for both.
   val projectName = app.spec.project
   val project: Loaded<JsonObject?> =

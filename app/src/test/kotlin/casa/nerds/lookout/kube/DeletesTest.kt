@@ -129,6 +129,31 @@ class DeletesTest {
     assertNull(said("Application", "argoproj.io", DeleteScope(argoResources = bare.second))[Fate.STAYS])
   }
 
+  @Test
+  fun anApplicationSetTakesItsAppsAndWhatThoseWithTheFinalizerDeployed() {
+    fun app(owner: String, finalizer: String, kinds: String) =
+      """{"metadata":{"name":"a","ownerReferences":[{"kind":"ApplicationSet","uid":"$owner"}],"finalizers":[$finalizer]},"status":{"resources":[$kinds]}}"""
+    val cascade = "\"${Deletes.ARGO_FINALIZER}\""
+    val list = json("""{"items":[${app("s1", cascade, """{"kind":"Service"},{"kind":"Deployment"}""")},${app("s1", cascade, """{"kind":"Service"}""")},${app("s1", "", """{"kind":"Secret"}""")},${app("s2", cascade, """{"kind":"Job"}""")}]}""")
+    val scope = Deletes.argoSetScope(list, "s1")
+    val said = said("ApplicationSet", "argoproj.io", scope)
+    assertEquals(listOf("Application 3", "Service 2", "Deployment 1"), said[Fate.DELETED])
+    assertEquals(listOf("Secret 1"), said[Fate.STAYS])
+    assertTrue(Deletes.argoWarns(scope) && Deletes.argoTyped("ApplicationSet", "argoproj.io", scope))
+    val keeps = Deletes.argoSetScope(json("""{"items":[${app("s1", "", """{"kind":"Secret"}""")}]}"""), "s1")
+    assertFalse(Deletes.argoWarns(keeps) || Deletes.argoTyped("ApplicationSet", "argoproj.io", keeps))
+  }
+
+  @Test
+  fun theNameOfAnApplicationSetIsTypedWhileItsAppsAreNotKnown() {
+    assertTrue(Deletes.argoTyped("ApplicationSet", "argoproj.io", null))
+    assertTrue(Deletes.argoTyped("ApplicationSet", "argoproj.io", DeleteScope()))
+    assertEquals("Application not read", said("ApplicationSet", "argoproj.io", DeleteScope())[Fate.NOT_COUNTED]?.first())
+    assertFalse(Deletes.argoTyped("Deployment", "apps", null))
+    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications", Deletes.argoSetApps("/apis/argoproj.io/v1alpha1/namespaces/argocd/applicationsets/tenants"))
+    assertNull(Deletes.argoSetApps("/apis/example.com/v1/namespaces/argocd/applicationsets/tenants"))
+  }
+
   /** Each group of the sheet, a row as its name and what is said of it. */
   private fun said(kind: String, group: String?, scope: DeleteScope): Map<Fate, List<String>> = Deletes.fates(kind, group, scope).mapValues { (_, rows) -> rows.map { listOfNotNull(it.name.en(), it.value?.en()).joinToString(" ") } }
 

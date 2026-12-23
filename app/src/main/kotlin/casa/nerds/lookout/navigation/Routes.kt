@@ -5,23 +5,7 @@ import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmObject
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ResourceTypes
-
-private const val ARGO = KnownVersions.ARGO
-
-/** Whether [catalog] serves the integration kind [key] names, of its group when it names none, only at versions Lookout does not know. */
-private fun unknownVersion(key: ObjectKey, catalog: ApiCatalog): Boolean {
-  val group = key.group ?: ARGO.takeIf { KnownVersions.of(it, key.kind) != null } ?: return false
-  if (KnownVersions.of(group, key.kind) == null) return false
-  return catalog.find(key.kind, group) != null && catalog.version(group, key.kind) == null
-}
-
-/**
- * What generates Argo CD applications: the list of apps is where its effect shows. An
- * Application and an AppProject open on the object page, whose Overview Lookout designed.
- */
-private val ARGO_LIST_KINDS = setOf("ApplicationSet")
 
 /** The machine page a Node opens on: a Node and its machine are one page. */
 fun machineScreen(key: ObjectKey): MachineKey? = if (key.kind == "Node" && key.group.isNullOrEmpty()) MachineKey(null, key.name) else null
@@ -44,22 +28,14 @@ fun objectKeyOf(group: String, kind: String, namespace: String?, name: String, c
 }
 
 /**
- * The integration screen an object has in place of the object page, when Lookout has one: an
- * ApplicationSet opens the list of Argo CD apps, a Helm release its page, whichever way it was reached (Search, Events, a link). A null group (an event names
- * kinds without their group) counts as the integration's, except for a Helm release: it is no
- * API kind, so no event names one and only Lookout's own group for it tells it from a custom
- * kind called Release. Where [catalog] says the cluster serves the kind at no version the screen
- * knows ([KnownVersions]), there is none: the object opens on the generic page. An Argo CD
- * Application, a CephCluster and a Ceph pool, filesystem or object store open on the object
- * page, which draws their designed Overview at a version it knows.
+ * The integration screen an object has in place of the object page, when Lookout has one: a Helm
+ * release its page, whichever way it was reached (Search, Events, a link). Only Lookout's own
+ * group for a release tells it from a custom kind called Release: it is no API kind, so no event
+ * names one. The kinds of Argo CD and Rook Ceph open on the object page, which draws their
+ * designed Overview at a version it knows.
  */
-fun integrationScreen(key: ObjectKey, catalog: ApiCatalog? = null): NavKey? =
-  when {
-    catalog != null && unknownVersion(key, catalog) -> null
-    key.kind in ARGO_LIST_KINDS && key.group in setOf(null, ARGO) -> ArgoAppsKey
-    key.kind == Helm.KIND && key.group == Helm.GROUP -> key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey
-    else -> null
-  }
+fun integrationScreen(key: ObjectKey): NavKey? =
+  if (key.kind == Helm.KIND && key.group == Helm.GROUP) key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey else null
 
 /**
  * Whether the page of [key] reads a Secret as it opens: a core Secret, and a Helm release, whose

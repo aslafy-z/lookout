@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.ArgoSets
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
@@ -129,6 +130,16 @@ class UnknownFieldsTest {
       "status":{"sync":{"status":"Synced","revision":"abc"},"health":{"status":"Healthy"},"resources":[{"kind":"Deployment","name":"web","status":"Synced"}]}}"""
     val decode = { o: JsonObject -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), o) }
     assertEquals(decode(json(text)), decode(extended(json(text))))
+  }
+
+  @Test
+  fun argoApplicationSet() {
+    samePage(
+      ArgoSets.GROUP,
+      ArgoSets.KIND,
+      """{"metadata":{"name":"tenants","namespace":"argocd"},"spec":{"generators":[{"matrix":{"generators":[{"git":{"repoURL":"https://git"}},{"clusters":{}}]}}],
+      "template":{"spec":{"project":"default"}}},"status":{"conditions":[{"type":"ResourcesUpToDate","status":"True"}]}}""",
+    )
   }
 
   @Test

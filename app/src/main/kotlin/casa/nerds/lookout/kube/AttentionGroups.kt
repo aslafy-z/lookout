@@ -68,6 +68,7 @@ object Reason {
   const val DOWN = "down"
   const val SELECTS_NOTHING = "selects-nothing"
   const val SKIPPED = "skipped"
+  const val GENERATOR = "generator"
 
   private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")

@@ -200,6 +200,7 @@
     <string name="now_group_nodes">%1$d nodes NotReady</string>
     <string name="now_group_apps">%1$d Argo CD apps %2$s</string>
     <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
+    <string name="now_group_app_sets">%1$d ApplicationSets with an error</string>
     <string name="now_group_apps_unknown">%1$d Argo CD apps with health Unknown</string>
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
@@ -1575,6 +1576,8 @@
     <string name="crossplane_kind_unknown">The cluster does not serve this kind.</string>
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
+    <string name="argo_set_generators">Generators</string>
+    <string name="argo_set_up_to_date">Apps up to date</string>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
@@ -1810,11 +1813,13 @@
     <string name="delete_fate_not_counted">Not counted</string>
     <string name="delete_policy_unread">reclaimPolicy not read</string>
     <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
+    <string name="delete_argo_set_keeps">Argo CD leaves what the apps with no resources finalizer deployed.</string>
     <string name="delete_gap_denied">may not be listed</string>
     <string name="delete_gap_unread">not read</string>
     <string name="delete_gap_custom">Custom kinds</string>
     <string name="delete_gap_index">not indexed</string>
     <string name="delete_argo_cascade">Argo CD also deletes what this app deployed.</string>
+    <string name="delete_argo_set_cascade">Its apps go with it, and Argo CD also deletes what they deployed.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>

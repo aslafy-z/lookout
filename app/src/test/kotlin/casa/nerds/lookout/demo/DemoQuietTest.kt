@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.ArgoLists
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
@@ -48,7 +49,7 @@ class DemoQuietTest {
     val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
     assertTrue(Integrations.alerts(kube, am).isEmpty())
     val apps = Integrations.argoApps(kube, "v1alpha1")
-    assertTrue(apps.size >= 5 && ArgoModule.problems(apps, now).isEmpty())
+    assertTrue(apps.size >= 5 && ArgoModule.problems(ArgoLists(apps), now).isEmpty())
     val helm = HelmReads.releases(kube)
     val releases = helm.releases
     assertEquals(3, releases.size)

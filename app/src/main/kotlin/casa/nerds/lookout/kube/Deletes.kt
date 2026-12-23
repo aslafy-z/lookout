@@ -27,7 +27,9 @@ data class KindCount(val kind: String, val count: Int)
  * false when there are more than were counted. A claim has the pods that still mount it
  * ([mountedBy]) and the volume it is bound to with its reclaim policy. An Argo CD Application has
  * the resources it deployed by kind ([argoResources], from its status), and whether Argo CD
- * deletes them with it ([argoCascade]: its resources finalizer is set).
+ * deletes them with it ([argoCascade]: its resources finalizer is set). An ApplicationSet has the
+ * number of its apps ([argoApps], null when they could not be read), what goes with those that
+ * have the finalizer ([argoResources]) and what the others leave ([argoKept]).
  */
 data class DeleteScope(
   val owned: List<KindCount> = emptyList(),
@@ -42,6 +44,8 @@ data class DeleteScope(
   val reclaimPolicy: String? = null,
   val argoResources: List<KindCount>? = null,
   val argoCascade: Boolean = false,
+  val argoApps: Int? = null,
+  val argoKept: List<KindCount> = emptyList(),
   /** The kinds the index lacks because the credentials may not list them: not counted in [owned] or [held]. */
   val unlisted: List<String> = emptyList(),
   /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
@@ -109,6 +113,37 @@ object Deletes {
    */
   fun argoApplication(kind: String, group: String?): Boolean = kind == "Application" && group in setOf(null, KnownVersions.ARGO)
 
+  /** Whether [kind] in [group] is an Argo CD ApplicationSet: it owns the Applications it made, which go with it. */
+  fun argoSet(kind: String, group: String?): Boolean = kind == "ApplicationSet" && group in setOf(null, KnownVersions.ARGO)
+
+  /** Where the Applications an ApplicationSet at [path] made are listed: they are in its namespace. */
+  fun argoSetApps(path: String): String? =
+    path.takeIf { it.startsWith("/apis/${KnownVersions.ARGO}/") && "/applicationsets/" in it }?.let { it.substringBeforeLast("/applicationsets/") + "/applications" }
+
+  /** What goes with the ApplicationSet of [uid], of the Applications in [list]: each app it owns goes, with what it deployed when it has the finalizer. */
+  fun argoSetScope(list: JsonObject, uid: String): DeleteScope {
+    val apps =
+      (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { app ->
+        ((app["metadata"] as? JsonObject)?.get("ownerReferences") as? JsonArray).orEmpty().any { ((it as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull == uid }
+      }
+    val (cascading, keeping) = apps.map(::argoScope).partition { it.first }
+    return DeleteScope(argoResources = summed(cascading.flatMap { it.second }), argoCascade = cascading.isNotEmpty(), argoApps = apps.size, argoKept = summed(keeping.flatMap { it.second }))
+  }
+
+  private fun summed(counts: List<KindCount>): List<KindCount> =
+    counts.groupingBy { it.kind }.fold(0) { n, c -> n + c.count }.map { KindCount(it.key, it.value) }.sortedWith(compareByDescending<KindCount> { it.count }.thenBy { it.kind })
+
+  /**
+   * Whether the name is typed because Argo CD may delete what was deployed with the object: until
+   * [scope] is read, and past it unless it says that nothing deployed goes.
+   */
+  fun argoTyped(kind: String, group: String?, scope: DeleteScope?): Boolean =
+    when {
+      argoApplication(kind, group) -> scope == null || (scope.argoResources != null && scope.argoCascade)
+      argoSet(kind, group) -> scope?.argoApps == null || scope.argoCascade
+      else -> false
+    }
+
   /**
    * Whether Argo CD deletes what the Application [app] deployed when it is deleted (its resources
    * finalizer, in the foreground or the background), and those resources by kind, from its status.
@@ -124,7 +159,7 @@ object Deletes {
   /** The finalizer with which Argo CD deletes what an Application deployed before the Application goes. */
   const val ARGO_FINALIZER = "resources-finalizer.argocd.argoproj.io"
 
-  /** Whether the sheet warns first, in the error color, that Argo CD deletes what the app deployed with it. */
+  /** Whether the sheet warns first, in the error color, that Argo CD deletes what the app, or the apps of a set, deployed with it. */
   fun argoWarns(scope: DeleteScope): Boolean = scope.argoCascade && !scope.argoResources.isNullOrEmpty()
 
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
@@ -185,6 +220,7 @@ object Deletes {
     val deleted = buildList {
       if (crd) scope.custom?.takeIf { it > 0 }?.let { n -> add(FateRow(raw(scope.customKind ?: kind), raw(if (scope.customExact) "$n" else "> $n"))) }
       else if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
+      scope.argoApps?.takeIf { it > 0 }?.let { add(FateRow(raw("Application"), raw("$it"))) }
       if (scope.argoCascade) addAll(rows(argo))
       if (scope.reclaimPolicy == "Delete") volume?.let(::add)
     }
@@ -192,13 +228,15 @@ object Deletes {
       if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
       val stays = buildList {
         if (!scope.argoCascade) addAll(rows(argo))
+        addAll(rows(scope.argoKept))
         if (scope.reclaimPolicy == "Retain") volume?.let(::add)
       }
       if (stays.isNotEmpty()) put(Fate.STAYS, stays)
       if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
       scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
       if (!crd && counted) {
-        val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + scope.unread.map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
+        val apps = if (argoSet(kind, group) && scope.argoApps == null) listOf(FateRow(raw("Application"), txt(R.string.delete_gap_unread))) else emptyList()
+        val gaps = apps + scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + scope.unread.map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
         put(Fate.NOT_COUNTED, gaps + FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
       }
     }

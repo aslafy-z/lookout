@@ -37,8 +37,8 @@ class RoutesTest {
   }
 
   @Test
-  fun argoApplicationSetsOpenTheAppList() {
-    assertEquals(ArgoAppsKey, integrationScreen(ObjectKey("ApplicationSet", "argo-system", "tenants", "argoproj.io")))
+  fun argoApplicationSetsOpenTheirObjectPage() {
+    assertNull(integrationScreen(ObjectKey("ApplicationSet", "argo-system", "tenants", "argoproj.io")))
   }
 
   @Test
