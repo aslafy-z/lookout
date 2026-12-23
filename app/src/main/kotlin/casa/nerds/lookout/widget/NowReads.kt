@@ -119,7 +119,7 @@ data class NowReads(
     val held =
       when {
         CoreList.WORKLOADS in unread -> short
-        CoreList.WARNINGS in unread -> short.filter { s -> replicas.any { it.workload == s.workload && it.short } }
+        CoreList.WARNINGS in unread -> short.filter { s -> replicas.any { it.workload == s.workload && it.wants } }
         else -> return items
       }
     val told = items.mapTo(HashSet()) { it.id.let { id -> Triple(id.kind, id.namespace, id.name) } }

@@ -102,6 +102,8 @@ sealed interface NowUiState {
     val storage: List<AttentionItem> = emptyList(),
     /** Last log line of the first failing pod, so the card shows the error at once. */
     val firstFailureLog: String? = null,
+    /** The workload [firstFailureLog] was read for. */
+    val firstFailureOf: WorkloadRef? = null,
     val summary: NowSummary = NowSummary(),
     /** Why pods or nodes could not be read on the last poll. */
     val problem: ReadFailure? = null,
@@ -282,7 +284,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, crossplane = it.crossplane, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, crossplane = it.crossplane, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -303,7 +305,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, velero = fresh.velero, kopiur = fresh.kopiur, crossplane = fresh.crossplane, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, velero = fresh.velero, kopiur = fresh.kopiur, crossplane = fresh.crossplane, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -488,7 +490,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     launch {
       // Pods the credentials may not list in any namespace are none: the other lists are still looked at, and the tile says so.
       data.pods.state.filter { !it.held }.mapNotNull { NowRefusals.listed(it) }.distinctUntilChanged { a, b -> a === b }.collectLatest { lines ->
-        val light = withContext(Dispatchers.Default) { lines.map { it.asPod() } }
+        val before = pods.orEmpty()
+        val light = withContext(Dispatchers.Default) { Attention.withTimesOf(lines.map { it.asPod() }, before) }
         pods = light
         update { it.copy(summary = it.summary.withPods(light, jobs?.over.orEmpty())) }
         reassess()
@@ -503,7 +506,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         // The container and run its Logs opens on, so the line shown is the first one read there.
         val target = PodLogs.target(firstFailing, preferPrevious = true)
         val log = runCatching { data.call { it.lastLogLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
-        update { it.copy(firstFailureLog = log) }
+        update { it.copy(firstFailureLog = log, firstFailureOf = it.core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull { f -> f.pods.any { p -> p.metadata.name == firstFailing.metadata.name && p.metadata.namespace == firstFailing.metadata.namespace } }?.workload) }
       }
     }
   }

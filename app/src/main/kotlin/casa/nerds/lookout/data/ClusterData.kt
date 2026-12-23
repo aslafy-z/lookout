@@ -691,8 +691,9 @@ class ClusterData(
 
   /**
    * The Deployments, StatefulSets, DaemonSets and ReplicaSets of their own short of available
-   * pods, from their Table lines, for Now to find those with no pod to blame. A Deployment says
-   * why in its conditions, read whole for at most [Attention.DETAILED] of them. A shortfall
+   * pods, or of pods of their last template, from their Table lines, for Now to find those with
+   * no pod to blame. A Deployment says why in its conditions, read whole for at most
+   * [Attention.DETAILED] of them, those with a pod to blame last. A shortfall
    * counts only past minutes, so the lines are read less often than the pods.
    */
   val shortWorkloads: Resource<List<ReplicaCount>> =
@@ -712,11 +713,12 @@ class ClusterData(
             }.awaitAll()
           }
           .flatten()
-          .filter { it.short }
+          .filter { it.wants }
       val (deployments, others) = counts.partition { it.workload.kind == "Deployment" }
+      val blamed = if (deployments.size > Attention.DETAILED) withContext(Dispatchers.Default) { Attention.blamed(pods.last.value.value.orEmpty().map { it.asPod() }) } else emptySet()
       val read =
         coroutineScope {
-          deployments.take(Attention.DETAILED).map { c -> async { c.copy(conditions = runCatching { kube.workloadConditions(c.workload.kind, c.workload.namespace, c.workload.name) }.getOrDefault(emptyList())) } }.awaitAll()
+          deployments.sortedBy { it.workload in blamed }.take(Attention.DETAILED).map { c -> async { c.copy(conditions = runCatching { kube.workloadConditions(c.workload.kind, c.workload.namespace, c.workload.name) }.getOrDefault(emptyList())) } }.awaitAll()
         }
       read + others
     }

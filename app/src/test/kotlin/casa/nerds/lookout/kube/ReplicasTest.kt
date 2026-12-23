@@ -48,7 +48,7 @@ class ReplicasTest {
   @Test
   fun aTableLineGivesWhatEachKindWantsAndHas() {
     val deployments = Replicas.parse("Deployment", text("deployments-table.json"))
-    assertEquals(listOf(ReplicaCount(nosa, 2, 0), ReplicaCount(web, 3, 2)), deployments)
+    assertEquals(listOf(ReplicaCount(nosa, 2, 0, updated = 0), ReplicaCount(web, 3, 2, updated = 2)), deployments)
     assertEquals(listOf(ReplicaCount(db, 2, 0)), Replicas.parse("StatefulSet", text("statefulsets-table.json")))
     val daemonSets = Replicas.parse("DaemonSet", text("daemonsets-table.json"))
     assertEquals(listOf("kube-system/kindnet", "kube-system/kube-proxy", "logging/vlagent", "rollout/slow-agent"), daemonSets.map { "${it.workload.namespace}/${it.workload.name}" })
@@ -121,6 +121,16 @@ class ReplicasTest {
     val oldest = newest.copy(metadata = newest.metadata.copy(uid = "older"), firstTimestamp = "2026-12-07T22:20:00Z", lastTimestamp = "2026-12-07T22:20:00Z", count = 1)
     val set = WorkloadRef("DaemonSet", "nr-replicas", "agent")
     assertEquals(Instant.parse("2026-12-07T22:20:00Z"), EventFold.lastWorkloadWarnings(listOf(newest, oldest)).getValue(set).firstSeen)
+  }
+
+  @Test
+  fun aRolloutThatCannotMakeItsPodsIsToldWhileTheOldOnesServe() {
+    fun rollout(vararg conditions: WorkloadCondition) = listOf(ReplicaCount(web, 3, 3, conditions.toList(), updated = 0))
+    val refused = WorkloadCondition("ReplicaFailure", "True", "FailedCreate", "admission webhook \"policy\" denied the request", failed.toString())
+    val item = items(failed.plusSeconds(6 * 60), counts = rollout(refused)).single()
+    assertEquals(listOf<Any?>(3, 3, 0, Severity.WARN), listOf(item.available, item.desired, item.updated, item.severity))
+    assertEquals("under way", emptyList<Any>(), items(failed.plusSeconds(6 * 60), counts = rollout()))
+    assertEquals("whole", emptyList<Any>(), items(failed.plusSeconds(6 * 60), counts = listOf(ReplicaCount(web, 3, 3, listOf(refused), updated = 3))))
   }
 
   @Test
