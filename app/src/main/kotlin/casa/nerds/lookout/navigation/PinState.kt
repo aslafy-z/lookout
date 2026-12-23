@@ -27,9 +27,7 @@ enum class PinState {
 
     /** The other kinds whose trouble Now lists, by group, each with the part of Now that reads them. */
     private val READ: Map<String, Pair<Set<String>, NowPart>> =
-      mapOf(
-      ) +
-        IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
+      IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }.toMap()
 
     /**
      * The state of [pin] from what Now lists ([list], null until it is known): the worst item about
