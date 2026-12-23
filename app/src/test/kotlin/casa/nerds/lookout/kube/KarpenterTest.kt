@@ -159,7 +159,7 @@ class KarpenterTest {
     val stuck = KarpenterModule.ofClaims(claims, now)
     assertEquals(listOf("default-b3n6r" to "Registered", "default-p5t8z" to "Launched"), stuck.map { it.name to it.trouble })
     assertEquals(listOf("NodeNotFound: Node not registered with cluster", "InsufficientCapacityError: creating instance, insufficient capacity, all requested instance types were unavailable during launch"), stuck.map { it.message.en() })
-    assertEquals(listOf("Node not joined" to "2026-12-08T04:56:25Z", "Launch failing" to "2026-12-08T05:02:25Z"), stuck.map { it.event!!.said.en() to it.event!!.at })
+    assertEquals(listOf("Node not joined" to "2026-12-08T04:56:25Z", "Launch failing" to "2026-12-08T05:02:25Z"), stuck.map { it.event!!.said.en() to it.event.at })
     assertEquals("NodeClaim||default-b3n6r|node-claim", stuck[0].id.key)
     assertEquals("Karpenter NodeClaim · default", whereOf(stuck[0])?.en())
     val blocked = KarpenterModule.ofPools(pools)
