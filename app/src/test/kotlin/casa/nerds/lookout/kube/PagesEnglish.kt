@@ -80,7 +80,6 @@ fun List<Pair<Txt, Txt>>.en(): List<Pair<String, String>> = map { it.first.en() 
 fun AttentionItem.en(): AttentionItem =
   when (this) {
     is AttentionItem.OfModule -> copy(message = raw(message.en()))
-    is AttentionItem.Flux -> copy(message = raw(message.en()))
     is AttentionItem.NodePool -> copy(blocked = blocked?.let { raw(it.en()) })
     else -> this
   }

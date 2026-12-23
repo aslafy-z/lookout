@@ -29,7 +29,6 @@ object ReasonClass {
   const val SHORT = "short"
   const val CLAIM = "claim"
   const val VOLUME = "volume"
-  const val FLUX = "flux"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
@@ -114,7 +113,6 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosStage -> ItemId("Machine", "", machine, ReasonClass.TALOS_STAGE)
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
-      is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
@@ -163,7 +161,6 @@ val AttentionItem.trouble: String
       // Another set of versions is a change: an upgrade went on, or a machine came back on an old one.
       is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
-      is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
       is AttentionItem.OfModule -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING

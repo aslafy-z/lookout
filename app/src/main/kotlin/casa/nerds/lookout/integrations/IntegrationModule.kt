@@ -42,6 +42,9 @@ interface IntegrationModule<R> {
   /** What a row calls an item of [kind]: more than the kind for one that several integrations have (a Restore). */
   fun named(kind: String): Txt = raw(kind)
 
+  /** The same when the last read told [before], for an object whose state says nothing while it tries again. */
+  fun problems(read: R, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> = problems(read, now)
+
   /** Whether [trouble] is about when something runs, not about how it went: it is snoozed on its own, so that a failure is still told. */
   fun timing(trouble: String): Boolean = false
 
@@ -60,7 +63,7 @@ class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(CloudNativePgModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { it.kind == kind }
 

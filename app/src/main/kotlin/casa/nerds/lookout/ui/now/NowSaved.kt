@@ -9,7 +9,6 @@ enum class NowPart(val module: IntegrationKind? = null) {
   GIT_OPS,
   STORAGE,
   CLAIMS,
-  FLUX,
   TALOS,
   ETCD,
   ALERTS,
@@ -21,6 +20,7 @@ enum class NowPart(val module: IntegrationKind? = null) {
   SCRAPES,
   WEBHOOKS,
   CLOUDNATIVE_PG(IntegrationKind.CLOUDNATIVE_PG),
+  FLUX(IntegrationKind.FLUX),
   CERT_MANAGER(IntegrationKind.CERT_MANAGER),
   VELERO(IntegrationKind.VELERO),
   KOPIUR(IntegrationKind.KOPIUR),
@@ -59,7 +59,6 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.GIT_OPS -> s.copy(gitOps = emptyList(), argoSyncs = emptyList(), summary = m.copy(appsSynced = null, apps = null, appsWarn = false))
       NowPart.STORAGE -> s.copy(storage = emptyList(), summary = m.copy(cephHealth = null, cephFill = null))
       NowPart.CLAIMS -> s.copy(claims = emptyList())
-      NowPart.FLUX -> s.copy(flux = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
       NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
@@ -71,6 +70,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.CLOUDNATIVE_PG,
+      NowPart.FLUX,
       NowPart.CERT_MANAGER,
       NowPart.VELERO,
       NowPart.KOPIUR,

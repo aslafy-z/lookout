@@ -204,9 +204,9 @@ class HelmTest {
   @Test
   fun aReleaseFluxAlreadyTellsOfIsNotListedTwice() {
     val helm = listOf(AttentionItem.HelmRelease("media", "jellyfin", "failed", 8, null), AttentionItem.HelmRelease("apps", "broken", "failed", 1, null))
-    val flux = listOf(AttentionItem.Flux("HelmRelease", "media", "jellyfin", raw("upgrade failed"), failing = true), AttentionItem.Flux("Kustomization", "apps", "broken", raw("x"), failing = true))
-    assertEquals(listOf(helm[1]), Helm.withoutFluxTwins(helm, flux))
-    assertEquals(helm, Helm.withoutFluxTwins(helm, emptyList()))
+    val flux = listOf(FluxModule.item("HelmRelease", "media", "jellyfin", raw("upgrade failed"), failing = true), FluxModule.item("Kustomization", "apps", "broken", raw("x"), failing = true))
+    assertEquals(listOf(helm[1]), Helm.withoutTwins(helm, flux))
+    assertEquals(helm, Helm.withoutTwins(helm, emptyList()))
   }
 
   @Test
