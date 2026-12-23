@@ -838,8 +838,9 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
   }
 }
 
+/** The Events tab of the object named [of]: a row about another object, a pod of a workload, names it. */
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null) {
+internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null, of: String? = null) {
   val now = rememberNow()
   LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     when {
@@ -853,6 +854,7 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: Rea
         Selectable(Modifier.weight(1f)) {
           Column {
             Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
+            if (of != null && e.objectName != null && e.objectName != of) Text("${e.objectKind?.lowercase()}/${e.objectName}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
             Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }

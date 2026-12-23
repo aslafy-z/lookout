@@ -25,6 +25,9 @@ object EventFold {
   /** The events about the object with [uid]: an earlier object of the same name had its own. */
   fun about(events: Collection<KubeEvent>, uid: String): List<KubeEvent> = events.filter { it.involvedObject.uid == uid }
 
+  /** The events about the objects with [uids]. */
+  fun about(events: Collection<KubeEvent>, uids: Set<String>): List<KubeEvent> = events.filter { e -> e.involvedObject.uid?.takeIf { it.isNotEmpty() } in uids }
+
   /** The warnings of [events] last seen after [since]. */
   fun warningsSince(events: Collection<KubeEvent>, since: Instant): List<KubeEvent> = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(since) }
 

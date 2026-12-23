@@ -931,6 +931,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it; the
   card comes right under the state when a condition is news the state
   does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
+  The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
+  a Job has the events of its pods too, and that of a Deployment those of its
+  ReplicaSets: each names its object (`pod/web-7c9f`). The pods are asked for
+  by name up to 5, else found among the pod events of the namespace.
   The page reads the object again every 30 s while it is shown, and at once
   on a pull.
   The YAML tab shows the object as `kubectl get -o yaml` does, line by
