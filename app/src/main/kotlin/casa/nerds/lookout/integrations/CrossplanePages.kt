@@ -38,7 +38,7 @@ object CrossplanePages {
   /** What is not ready for less than this is still being made. */
   private val GRACE: Duration = Duration.ofMinutes(5)
 
-  /** A composite paused for less than this is a change under way. */
+  /** A pause shorter than this is a change under way. */
   private val PAUSE_GRACE: Duration = Duration.ofHours(24)
 
   private const val PAUSED = "ReconcilePaused"
@@ -82,10 +82,11 @@ object CrossplanePages {
   }
 
   /**
-   * Why a composite needs a person: Synced or Ready has not held for [GRACE], or it has been
-   * paused for over a day. A composite Crossplane reads too often is told amber: it works, late.
+   * Why a composite or a managed resource needs a person: Synced or Ready has not held for
+   * [GRACE], or it has been paused for over a day. A composite Crossplane reads too often is told
+   * amber: it works, late.
    */
-  fun compositeTrouble(obj: JsonObject, now: Instant): Trouble? {
+  fun trouble(obj: JsonObject, now: Instant): Trouble? {
     if (Crossplane.paused(obj)) {
       val since = obj.condition("Synced")?.takeIf { it.at("reason")?.text() == PAUSED }?.at("lastTransitionTime")?.text()?.let(::time) ?: return null
       return Trouble(txt(R.string.crossplane_paused_for, ObjectFacts.age(Duration.between(since, now))), failing = false).takeIf { Duration.between(since, now) > PAUSE_GRACE }

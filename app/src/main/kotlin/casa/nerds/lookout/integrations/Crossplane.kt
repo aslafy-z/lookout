@@ -18,6 +18,8 @@ import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * Who made an object through Crossplane, whatever kinds the cluster composes. A composition makes
@@ -31,7 +33,12 @@ object Crossplane {
   const val CLUSTER_OBJECTS = "kubernetes.crossplane.io"
   const val OBJECT = "Object"
 
-  private const val COMPOSITE = "crossplane.io/composite"
+  /** The groups of the Helm provider's Release, as those of the Object. */
+  const val RELEASES = "helm.m.crossplane.io"
+  const val CLUSTER_RELEASES = "helm.crossplane.io"
+
+  /** The label a composition puts on what it makes. */
+  const val COMPOSITE = "crossplane.io/composite"
   /** Set to "true" by a person, it tells Crossplane to leave an object alone. */
   const val PAUSED = "crossplane.io/paused"
   private const val MANAGER = "provider-kubernetes/"
@@ -79,6 +86,18 @@ object Crossplane {
 
   /** Whether [obj] is a resource a provider manages. */
   fun isManaged(obj: JsonObject): Boolean = obj.at("spec", "forProvider") is JsonObject && obj.at("spec", "providerConfigRef") is JsonObject
+
+  /**
+   * [obj] with its name and its state alone, which is all Now tells of it: a managed resource
+   * holds what it was asked to make, the values of a Secret among them.
+   */
+  fun stateOf(obj: JsonObject): JsonObject = buildJsonObject {
+    putJsonObject("metadata") {
+      for (key in listOf("name", "namespace", "creationTimestamp")) obj.at("metadata", key)?.let { put(key, it) }
+      obj.at("metadata", "annotations", PAUSED)?.let { paused -> putJsonObject("annotations") { put(PAUSED, paused) } }
+    }
+    obj.at("status", "conditions")?.let { conditions -> putJsonObject("status") { put("conditions", conditions) } }
+  }
 
   /** Whether a person told Crossplane to leave [obj] alone. */
   fun paused(obj: JsonObject): Boolean = obj.at("metadata", "annotations", PAUSED)?.text() == "true"

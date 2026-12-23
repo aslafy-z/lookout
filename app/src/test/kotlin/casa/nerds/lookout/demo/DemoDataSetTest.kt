@@ -182,6 +182,7 @@ class DemoDataSetTest {
     assertEquals(listOf("PublishedApp", "monitoring", "grafana"), listOf(item.kind, item.namespace, item.name))
     val apps = read.composites.single().second
     assertEquals(3, apps.size)
+    assertEquals("the Objects of the composites are theirs to tell", listOf(Crossplane.OBJECT to 0), read.alone.map { (type, items) -> type.kind to items.size })
     for (app in apps) {
       val namespace = app["metadata"]!!.jsonObject["namespace"]!!.jsonPrimitive.content
       // What it is made of is there, and the route names the Object that applied it.
