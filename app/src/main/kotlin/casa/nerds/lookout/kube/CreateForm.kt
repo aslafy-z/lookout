@@ -67,6 +67,8 @@ object CreateForm {
       /** A label's key or value, or a key of a ConfigMap. */
       LABEL,
       SPACE,
+      /** A port both named and numbered. */
+      EITHER,
     }
 
     companion object {
@@ -74,6 +76,7 @@ object CreateForm {
       val NOT_A_NUMBER = Problem(What.NOT_A_NUMBER)
       val TWICE = Problem(What.TWICE)
       val NOT_YAML = Problem(What.NOT_YAML)
+      val EITHER = Problem(What.EITHER)
     }
   }
 
@@ -106,7 +109,7 @@ object CreateForm {
   /**
    * [fields] and those [added] one by one, in the order they show. An optional one that
    * completes another stands right under it: the namespace under the name, the namespace of a
-   * reference under the name it holds.
+   * reference under the name it holds. One added to a list item stands after what the form has of that item.
    */
   fun ordered(fields: List<Field>, added: List<Field>): Order {
     val (optional, required) = fields.partition { it.optional }
@@ -114,13 +117,38 @@ object CreateForm {
     val rest = mutableListOf<Field>()
     for (f in optional + added) {
       val on = listOf(first, rest).firstOrNull { shown -> shown.any { completes(f, it) } }
-      if (on != null) on.add(on.indexOfLast { completes(f, it) } + 1, f) else rest += f
+      val beside = if (on == null && f in added) items(f).firstNotNullOfOrNull { item -> first.indexOfLast { item in items(it) }.takeIf { it >= 0 } } else null
+      if (on != null) on.add(on.indexOfLast { completes(f, it) } + 1, f) else if (beside != null) first.add(beside + 1, f) else rest += f
     }
     return Order(first, rest)
   }
 
   /** Whether [field] says more of what [other] is about: both are in one object, smaller than the whole one or its `spec`. */
   private fun completes(field: Field, other: Field): Boolean = field.path.dropLast(1).let { it.isNotEmpty() && it != listOf("spec") && it == other.path.dropLast(1) }
+
+  /** The list items [field] is in, the innermost first. */
+  private fun items(field: Field): List<List<String>> = field.path.indices.reversed().filter { isIndex(field.path[it]) }.map { field.path.take(it + 1) }
+
+  /** Fields that follow each other; [under] names the lists they are an item of (`rules › paths`), null for a field alone or in no list. */
+  class Run(val under: String?, val fields: List<Field>)
+
+  /** [fields] in their order, those next to each other in one list item together. */
+  fun runs(fields: List<Field>): List<Run> {
+    val runs = mutableListOf<Pair<List<String>?, MutableList<Field>>>()
+    for (f in fields) {
+      val item = items(f).firstOrNull()
+      if (item != null && runs.lastOrNull()?.first == item) runs.last().second += f else runs += item to mutableListOf(f)
+    }
+    return runs.map { (item, held) ->
+      Run(item?.takeIf { held.size > 1 }?.let { path -> path.filterIndexed { i, _ -> path.getOrNull(i + 1)?.let(::isIndex) == true }.joinToString(" › ") }, held)
+    }
+  }
+
+  /** The other way to say the port [field] says, by name or by number, by [Field.id]: Kubernetes takes one of the two. Null for any other field. */
+  private fun otherWay(field: Field): String? {
+    val other = mapOf("name" to "number", "number" to "name")[field.path.last()] ?: return null
+    return if (field.path.getOrNull(field.path.size - 2) == "port") (field.path.dropLast(1) + other).joinToString(".") else null
+  }
 
   /** What keeps [text] from being the value of [field]; null when it may be sent, or left out. */
   fun problem(field: Field, text: String): Problem? {
@@ -140,6 +168,7 @@ object CreateForm {
   /** The same among all [fields] with what was [typed] in them: two entries of a map cannot have one key. */
   fun problem(field: Field, fields: List<Field>, typed: Map<String, String>): Problem? {
     val text = typed[field.id].orEmpty()
+    if (otherWay(field)?.let { typed[it] }.orEmpty().isNotBlank()) return if (text.isBlank()) null else Problem.EITHER
     problem(field, text)?.let { return it }
     val twin = field.isKey && fields.any { it.isKey && it.path != field.path && it.path.dropLast(2) == field.path.dropLast(2) && typed[it.id].orEmpty().trim() == text.trim() }
     return Problem.TWICE.takeIf { twin }
@@ -187,6 +216,7 @@ object CreateForm {
     }
     for (f in fields) {
       if (f == NAME || f == NAMESPACE || f.isKey) continue
+      if (typed[f.id].isNullOrBlank() && otherWay(f)?.let { typed[it] }.orEmpty().isNotBlank()) placed(f.path)?.let { filled = without(filled, it) as Node.Fields }
       val value = of(f) ?: continue
       placed(f.path)?.let { filled = put(filled, it, node(f, value)) as Node.Fields }
       for (place in f.also) placed(place)?.let { filled = put(filled, it, Node.Value(JsonPrimitive(containerName(value)))) as Node.Fields }
@@ -249,6 +279,21 @@ object CreateForm {
     return if (held.fields.any { it.first == step }) held.copy(fields = held.fields.map { (k, v) -> k to if (k == step) put(v, rest, value) else v })
     else held.copy(fields = held.fields + (step to put(null, rest, value)))
   }
+
+  /** [node] without what it has at [path]. */
+  private fun without(node: Node, path: List<String>): Node =
+    when (node) {
+      is Node.Fields -> node.copy(fields = node.fields.mapNotNull { (k, v) -> if (k != path.first()) k to v else if (path.size == 1) null else k to without(v, path.drop(1)) })
+      is Node.Items -> Node.Items(node.items.mapIndexed { i, item -> if (i == placeOf(path.first()) && path.size > 1) without(item, path.drop(1)) else item })
+      else -> node
+    }
+
+  /**
+   * The label of [field], added to those [shown]. One whose last word says nothing alone (`name`)
+   * and that stands under no field of its object says where it is (`defaultBackend.service.port.name`).
+   */
+  fun labelAdded(field: Field, shown: List<Field>): String =
+    if (field.path.last() !in VAGUE || shown.any { completes(field, it) }) label(field, shown) else field.keys.dropWhile { it == "spec" || it == "template" }.joinToString(".")
 
   internal fun label(field: Field, all: List<Field>): String {
     val others = all.filter { it.path != field.path }

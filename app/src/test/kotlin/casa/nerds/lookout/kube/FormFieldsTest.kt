@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,6 +97,52 @@ class FormFieldsTest {
     assertTrue("spec.strategy" in offered("strategy"))
     // A list takes more items.
     assertTrue("spec.template.spec.containers[].env" in offered("env"))
+  }
+
+  private val ingress by lazy { Form("openapi/apis__networking.k8s.io__v1", "networking.k8s.io", "Ingress") }
+  private val servicePort = "spec.rules[].http.paths[].backend.service.port"
+
+  @Test
+  fun aPortByNameIsFoundWhereTheFormIsAndStandsBesideItsNumber() {
+    val i = ingress
+    val number = i.fields.single { it.label == "port.number" }
+    assertEquals("$servicePort.name", FormFields.search(i.schema, "port.name", held = FormFields.held(i.schema, i.body, i.fields)).first().path)
+    val elsewhere = FormFields.add(i.draft, FormFields.search(i.schema, "defaultBackend port.name").first()).single()
+    assertEquals("defaultBackend.service.port.name", elsewhere.label)
+    val before = i.fields
+    val name = i.pick("$servicePort.name").single()
+    assertEquals("port.name", name.label)
+    val order = CreateForm.ordered(before, listOf(name)).first
+    assertEquals(order.indexOf(number) + 1, order.indexOf(name))
+    val run = CreateForm.runs(order).single { it.under != null }
+    assertEquals("rules › paths", run.under)
+    assertEquals(setOf("service.name", "port.number", "port.name", "path", "pathType"), run.fields.map { it.label }.toSet())
+    val host = i.pick("spec.rules[].host").single()
+    assertEquals(host, CreateForm.ordered(before, listOf(host)).first.last())
+  }
+
+  @Test
+  fun anItemWithAllItsFieldsTakesNoMore() {
+    val i = ingress
+    val root = i.tap("tls").first().group!!.root!!
+    assertFalse(FormFields.takesMore(i.schema, i.body, i.fields, root))
+    assertTrue(FormFields.takesMore(i.schema, i.body, i.fields.filterNot { it.path.last() == "secretName" }, root))
+    val d = deployment
+    assertTrue(FormFields.takesMore(d.schema, d.body, d.fields, d.tap("env").first().group!!.root!!))
+  }
+
+  @Test
+  fun aPortIsSaidByNameOrByNumber() {
+    val i = ingress
+    val number = i.fields.single { it.label == "port.number" }
+    val name = i.pick("$servicePort.name").single()
+    assertEquals(CreateForm.Problem.EMPTY, CreateForm.problem(number, i.fields, emptyMap()))
+    val named = mapOf(name.id to "http")
+    assertEquals(null, CreateForm.problem(number, i.fields, named))
+    assertEquals(CreateForm.Problem.EITHER, CreateForm.problem(number, i.fields, named + (number.id to "80")))
+    val yaml = i.yaml(named)
+    assertTrue(yaml, "name: http" in yaml && "number:" !in yaml)
+    assertTrue("number: 80" in i.yaml(mapOf(number.id to "80")))
   }
 
   @Test

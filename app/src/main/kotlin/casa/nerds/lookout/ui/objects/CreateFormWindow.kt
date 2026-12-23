@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -132,7 +133,10 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
   val typed: Map<String, String> get() = values.toMap()
   var asked by mutableStateOf(asked)
 
-  operator fun get(field: CreateForm.Field): String = values[field.id].orEmpty()
+  operator fun get(field: CreateForm.Field): String = text(field.id)
+
+  /** What was typed in the field of this [CreateForm.Field.id], shown or not. */
+  fun text(id: String): String = values[id].orEmpty()
 
   operator fun set(field: CreateForm.Field, text: String) {
     values[field.id] = text
@@ -293,7 +297,13 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
-            order.first.forEach { draw(it, true) }
+            CreateForm.runs(order.first).forEach { run ->
+              if (run.under == null) run.fields.forEach { draw(it, true) }
+              else key(run.under, run.fields.first().id) {
+                Text(run.under, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corners.inset).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { run.fields.forEach { draw(it, true) } }
+              }
+            }
             if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             order.rest.forEach { draw(it, false) }
             sections.forEach { (title, items) ->
@@ -307,7 +317,11 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
                 }
                 if (open) {
                   items.forEach { (group, held) ->
-                    key(group.id) { form.FormGroup(group, held, onMore = group.root?.takeIf { schema != null }?.let { { picking = it } }) }
+                    key(group.id) {
+                      val root = group.root
+                      val more = remember(schema, body, state.added, root) { schema != null && root != null && FormFields.takesMore(schema, body, fields + state.added, root) }
+                      form.FormGroup(group, held, onMore = if (more && root != null) ({ picking = root }) else null)
+                    }
                   }
                 }
               }
@@ -465,7 +479,7 @@ private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Mo
   val spot = spot(field)
   val control = (if (problem != null) Modifier.semantics { error(problem) } else Modifier).focusRequester(spot.focus)
   val choices = if (field.type == ValueType.BOOLEAN) BOOLEANS else field.choices
-  val offered = if (field.type == ValueType.TEXT) offers(field) else emptyList()
+  val offered = if (field.type == ValueType.TEXT || field.type == ValueType.INTEGER) offers(field) else emptyList()
   val inline = small && !wide(field) && LocalDensity.current.fontScale <= BESIDE_MOST
   val name: @Composable (Modifier) -> Unit = { m ->
     Text(
@@ -648,6 +662,7 @@ private fun said(problem: CreateForm.Problem): String =
     What.SHORT_NAME -> stringResource(R.string.create_form_short_name)
     What.LABEL -> stringResource(R.string.create_form_label)
     What.SPACE -> stringResource(R.string.create_form_space)
+    What.EITHER -> stringResource(R.string.create_form_either)
   }
 
 private val BOOLEANS = listOf("true", "false")
