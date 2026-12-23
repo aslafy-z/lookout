@@ -57,8 +57,15 @@ class SuggestionsTest {
 
   @Test
   fun filtersAlreadyInTheQueryOrUnavailableAreLeftOut() {
-    assertEquals(listOf("kind:", "on:", "pool:", "is:failing", "app="), bar("ns:media "))
+    assertEquals(listOf("kind:", "on:", "is:failing", "app="), bar("ns:media "))
     assertEquals(listOf("ns:", "kind:", "on:", "is:failing", "app="), suggestions("n", emptyList(), talos = false, pools = false))
+  }
+
+  @Test
+  fun aPoolAndWhatFindsNothingInItAreNotOfferedTogether() {
+    assertEquals(listOf("kind:", "app="), bar("pool:arm64 "))
+    for (q in listOf("ns:media ", "on:node-a ", "is:failing ")) assertFalse(q, "pool:" in bar(q))
+    assertEquals(listOf("pool:", "ns:", "on:", "is:failing", "app="), bar("kind:node p"))
   }
 
   @Test
