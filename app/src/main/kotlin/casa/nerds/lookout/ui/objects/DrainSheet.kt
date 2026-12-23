@@ -262,11 +262,16 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
           targets.isEmpty() -> stringResource(if (plan.cordoned) R.string.drain_check_nothing else R.string.drain_check_cordon_only)
           held + refused + busy == 0 -> stringResource(if (plan.cordoned) R.string.drain_check_ok_cordoned else R.string.drain_check_ok, targets.size)
           held + refused == 0 -> stringResource(R.string.drain_check_busy, busy, targets.size)
-          else -> stringResource(R.string.drain_check_mixed, targets.size - held - refused - busy, targets.size, held, refused)
+          else -> null
         }
-      Text(line, style = MaterialTheme.typography.bodySmall, color = if (state.checked && (state.cordonRefused != null || refused > 0)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-      // A busy API server says nothing of the evictions: the drain asks them for real all the same.
-      if (state.checked && busy > 0 && held + refused > 0) Text(stringResource(R.string.drain_check_busy, busy, targets.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (line == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(stringResource(R.string.drain_check_title, targets.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          listOf(R.string.drain_check_accepted to targets.size - held - refused - busy, R.string.drain_check_held to held, R.string.drain_check_refused to refused, R.string.drain_check_turned_away to busy)
+            .filter { (_, count) -> count > 0 }
+            .forEach { (what, count) -> ValueRow(stringResource(what), "$count") }
+        }
+      } else Text(line, style = MaterialTheme.typography.bodySmall, color = if (state.checked && (state.cordonRefused != null || refused > 0)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
