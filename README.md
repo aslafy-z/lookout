@@ -365,9 +365,9 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Search and browse</b>: every kind the cluster serves, CRDs included</summary>
 
 - Search by name, or with `ns:`, `on:machine`, `kind:`, `is:failing`,
-  `deploy/name`, `app=x`, `of:deploy/web` (what it owns), `uses:cm/name`
-  (the pods that read it), or a pasted `kubectl` line. An arrow on a machine
-  or a namespace found searches in it.
+  `deploy/name`, `app=x` (labels complete as you type), `of:deploy/web`
+  (what it owns), `uses:cm/name` (the pods that read it), or a pasted
+  `kubectl` line. An arrow on a machine or a namespace found searches in it.
 - The Browse tab lists every namespace and every indexed kind by what it is
   for, with counts and how many fail.
 - A magnifier on every other tab opens the search ready to type.

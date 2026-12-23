@@ -390,7 +390,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
-    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(suggestions(state.query, state.completions, state.talos, state.pools, state.mixed)) { token ->
+    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(state.query, suggestions(state.query, state.completions, state.talos, state.pools, state.mixed, state.labelKeys)) { token ->
       viewModel.ask(pick(state.query, token))
     }
   }
@@ -478,13 +478,15 @@ private fun NothingFound(state: SearchUiState, compact: Boolean, onTalos: () -> 
 }
 
 @Composable
-private fun SuggestionBar(tokens: List<String>, onPick: (String) -> Unit) {
+private fun SuggestionBar(query: String, tokens: List<String>, onPick: (String) -> Unit) {
   // A row keeps its first chip in view by key: a new list starts at its own first chip.
   val row = rememberLazyListState()
   LaunchedEffect(tokens) { row.scrollToItem(0) }
   Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     LazyRow(state = row, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      items(tokens, key = { it }) { token -> AssistChip(onClick = { onPick(token) }, label = { Text(token, fontFamily = Mono) }) }
+      items(tokens, key = { it }) { token ->
+        AssistChip(onClick = { onPick(token) }, label = { Text(chipText(token, query, tokens), fontFamily = Mono, modifier = Modifier.semantics { contentDescription = token }) })
+      }
     }
   }
 }

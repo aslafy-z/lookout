@@ -431,7 +431,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   typed starts first (`n` puts `ns:` first). What is picked takes the place
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
-  goes after it. The arrow at the end of a machine or a namespace found
+  goes after it. A label, `key=value`, completes from those the found
+  objects carry: the keys the word starts, by their domain
+  (`app.kubernetes`) or by what follows it (`inst`), then the values of the
+  key, the most common first, in the namespace or of the kind the query
+  already names. Not offered: the keys that name one object or one revision
+  (`pod-template-hash`, `controller-uid`, one with a value of its own on
+  each object); typed by hand, they filter like the others. The arrow at the end of a machine or a namespace found
   searches in it (`on:<machine>`, `ns:<namespace>`) in place of the query,
   which Back gives again. A finished `key:value` is followed by a space, a bare
   `kind:` is not. An empty search is the Browse page: the namespaces on one

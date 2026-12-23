@@ -53,6 +53,28 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun labelsCompleteFromTheObjectsTheRestOfTheQueryKeeps() {
+    val key = "app.kubernetes.io/name"
+    val labelled =
+      listOf(
+        IndexedObject("Pod", "media", "jellyfin-0", mapOf(key to "jellyfin")),
+        IndexedObject("Pod", "shop", "web-0", mapOf(key to "web")),
+        IndexedObject("Service", "shop", "web", mapOf(key to "web", "tier" to "front")),
+        IndexedObject("ReplicaSet", "shop", "web-1", mapOf("only-here" to "x")),
+      )
+    fun of(q: String) = searchUiState("c", labelled, null, q, 50, null, null, talos = false)
+    assertEquals(listOf("$key="), of("app.kube").labelKeys)
+    assertEquals(listOf("$key=web", "$key=jellyfin"), of("$key=").completions)
+    assertEquals(listOf("$key=jellyfin"), of("ns:media $key=").completions)
+    assertEquals(listOf("web-0"), of("kind:pod $key=web").hits.map { it.obj.name })
+    assertEquals(emptyList<String>(), of("kind:pod tie").labelKeys)
+    assertEquals(listOf("tier="), of("svc tie").labelKeys)
+    assertEquals(listOf("tier="), of("tie").labelKeys)
+    assertEquals("a ReplicaSet is not listed", emptyList<String>(), of("only").labelKeys)
+    assertEquals(emptyList<String>(), of("$key=web ").completions)
+  }
+
+  @Test
   fun withoutAKindNothingIsSelected() {
     val s = state("ns:monitoring")
     assertEquals(null, s.kindFilter)
