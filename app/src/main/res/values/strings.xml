@@ -1868,6 +1868,9 @@
     <string name="write_yaml_title">Change this object?</string>
     <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
+    <string name="create_kind_title">Create</string>
+    <string name="create_kind_search">Kind, short name or group</string>
+    <string name="create_kind_none">No kind has this name</string>
     <string name="create_form_close">Close the form</string>
     <string name="create_form_yaml">Edit as YAML</string>
     <string name="create_form_optional">Optional</string>

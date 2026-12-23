@@ -68,12 +68,17 @@ internal fun pick(query: String, token: String): String {
 
 /**
  * What Create starts from over the list of [query]: nothing named on the browse page, else the one
- * kind, the one namespace, or both that the list is of. Null for any other list: what fails, runs
- * on a machine, is owned or is found by its name is not where an object is made.
+ * kind, the one namespace, or both that the list is of. Over what a name finds, the kind is asked,
+ * the one named or those of the objects [found] first. Null for any other list: what fails, runs
+ * on a machine or is owned is not where an object is made.
  */
-internal fun createStart(query: String): CreateStart? {
+internal fun createStart(query: String, found: List<String> = emptyList()): CreateStart? {
   if (query.isBlank()) return CreateStart("search", null)
   val q = Search.parse(query)
-  if (q.kind == null && q.namespace == null) return null
-  return CreateStart("search ${q.kind} ${q.namespace}", q.namespace, q.kind).takeIf { q == Search.parse("").copy(kind = q.kind, namespace = q.namespace) }
+  if (q != Search.parse("").copy(text = q.text, words = q.words, kind = q.kind, namespace = q.namespace)) return null
+  if (q.text.isEmpty()) return CreateStart("search ${q.kind} ${q.namespace}", q.namespace, q.kind)
+  return CreateStart("search null ${q.namespace}", q.namespace, near = (listOfNotNull(q.kind) + found).distinct().take(NEAR))
 }
+
+/** How many kinds of what was found go before the others. */
+private const val NEAR = 3

@@ -2912,12 +2912,17 @@ own tool does:
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
   (documents separated by `---`), any kind the cluster serves and lists,
-  custom resources included. It starts from three places: the Create button of the Browse page (an
-  empty text), the same button on a list of one kind or one namespace
-  (`kind:deploy`, `ns:shop`: a skeleton of that kind
-  in that namespace), and the action bar of an object's page: Create in
-  this namespace on a Namespace, Duplicate on any other object but a
-  Secret. A new object of any kind whose schema can be read opens as a
+  custom resources included. It starts from three places: the Create button
+  of the Browse page, the same button on a list of one kind, one namespace
+  or what a name finds (`kind:deploy`, `ns:shop`, `kind:cm app`), and the
+  action bar of an object's page: Create in this namespace on a Namespace,
+  Duplicate on any other object but a Secret. Where the start names no
+  kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
+  of the first objects found, then the kinds opened most, the usual ones
+  and the others by name, only those the server takes new objects of. Its
+  field finds a kind by a part of its name, a short name or its group, and
+  Create from YAML under the list opens an empty text; a text left there
+  before opens at once. A new object of any kind whose schema can be read opens as a
   form (`kube/CreateForm.kt`), made from that schema alone: a field for each
   value its skeleton leaves to fill, under its name in the manifest
   (`image`, `backendRefs.port`), empty with its default or its type in gray,

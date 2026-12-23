@@ -201,7 +201,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating = start
   }
 
-  val start = remember(state.query) { createStart(state.query) }
+  val start = remember(state.query, state.hits) { createStart(state.query, state.hits.map { it.obj.kind }.distinct()) }
   // Never over what is typed, in a compact list, which is its rows, or where changes are off.
   val creates = start != null && !typing && !compact && state.cluster != null && rememberActionsOff() == null
   val list = rememberLazyListState()
