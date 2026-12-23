@@ -133,8 +133,8 @@ class LargeScreenSceneStrategy(
 
 /**
  * [list], beside it [detail], and under both [dock]. The scene is the list's: what opens beside
- * it changes in place, and the page turns only when another list takes the left pane or the
- * window changes where a log goes.
+ * it changes in place, a log that changes pane with the window too, and the page turns only when
+ * another list takes the left pane.
  */
 private data class LargeScene(
   val list: NavEntry<NavKey>,
@@ -154,8 +154,8 @@ private data class LargeScene(
   val popIfTop: (NavKey) -> Unit,
   val onBack: () -> Unit,
 ) : Scene<NavKey> {
-  // A window resized across the height where a log docks is another scene: the log's page changes pane, which Navigation does between scenes, not inside one.
-  override val key: Any = Triple(LargeScene::class, list.contentKey, screen.wide)
+  // The same scene however the window is turned or resized: a list that moved to another scene with a field in focus closes the app, as Compose updates the field while it is detached.
+  override val key: Any = LargeScene::class to list.contentKey
   override val entries: List<NavEntry<NavKey>> = listOfNotNull(list, detail, dock)
 
   /** This state of the back stack, for the gesture to tell when the screen it leaves is gone. */
