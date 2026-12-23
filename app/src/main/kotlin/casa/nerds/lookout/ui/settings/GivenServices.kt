@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,12 +35,15 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.GivenService
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
+import casa.nerds.lookout.ui.components.text
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Says that a person named [service], with the way to forget it: one more line of its row. */
@@ -60,6 +65,16 @@ internal fun GiveServiceRow(app: LookoutApplication) {
   if (asking) {
     GiveServiceSheet(
       unseen = { app.integrations.unseen(it.service) },
+      check = { service ->
+        val data = app.currentData()
+        try {
+          data?.check(service)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          data?.failure(e)?.told()
+        }
+      },
       onSave = { service ->
         app.integrations.give(service)
         // What a store holds, the clusters that write to it among it, is found by asking it.
@@ -79,28 +94,51 @@ private fun Line(said: String, action: String, onAction: () -> Unit) {
   }
 }
 
-/** Asks for the address of a service and for what answers there. One that [unseen] says is not in the cluster may be saved all the same: it may come later. */
+/**
+ * Asks for the address of a service and for what answers there. The service is asked once
+ * ([check]) before it is saved; one that does not answer as it should, or that [unseen] says is
+ * not in the cluster, may be saved all the same: it may come later.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, onSave: (GivenService) -> Unit, onDone: () -> Unit) {
+private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, check: suspend (GivenService) -> Txt?, onSave: (GivenService) -> Unit, onDone: () -> Unit) {
   var typed by rememberSaveable { mutableStateOf("") }
   var kind by rememberSaveable { mutableStateOf(IntegrationKind.PROMETHEUS) }
   val service = GivenService.of(kind, typed)
+  val scope = rememberCoroutineScope()
+  // What is wrong with a service that was asked: it holds for that service only.
+  var wrong by remember { mutableStateOf<Pair<GivenService, Txt>?>(null) }
+  var asking by remember { mutableStateOf(false) }
+  val said = wrong?.takeIf { it.first == service }?.second
   fun save() {
-    if (service == null) return
-    onSave(service)
-    onDone()
+    if (service == null || asking) return
+    if (said != null) {
+      onSave(service)
+      onDone()
+      return
+    }
+    asking = true
+    scope.launch {
+      val answer = check(service)
+      asking = false
+      if (answer != null) wrong = service to answer
+      else {
+        onSave(service)
+        onDone()
+      }
+    }
   }
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       SheetTitle(stringResource(R.string.given_title))
       Text(stringResource(R.string.given_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        GivenService.KINDS.forEach { k -> FilterChip(selected = k == kind, onClick = { kind = k }, label = { Text(k.title) }, modifier = Modifier.heightIn(min = 48.dp)) }
+        GivenService.KINDS.forEach { k -> FilterChip(selected = k == kind, enabled = !asking, onClick = { kind = k }, label = { Text(k.title) }, modifier = Modifier.heightIn(min = 48.dp)) }
       }
       InsetField(
         value = typed,
         onValueChange = { typed = it },
+        enabled = !asking,
         placeholder = "https://prometheus.monitoring:9090/path",
         label = stringResource(R.string.given_address),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
@@ -108,10 +146,14 @@ private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, onSave: (GivenSe
       )
       if (service == null) {
         if (typed.isNotBlank()) Text(stringResource(R.string.given_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+      } else if (said != null) {
+        Text(said.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
       } else if (unseen(service)) {
         Text(stringResource(R.string.given_unseen, service.service.name, service.service.namespace, service.service.port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      Button(enabled = service != null, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.given_save, kind.title)) }
+      Button(enabled = service != null && !asking, onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(if (asking) stringResource(R.string.given_asking) else if (said != null) stringResource(R.string.given_anyway) else stringResource(R.string.given_save, kind.title))
+      }
     }
   }
 }

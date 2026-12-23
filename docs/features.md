@@ -1568,7 +1568,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   what it is and its address as the pods use it, `https://prometheus.monitoring:9090/path`,
   where the scheme gives the port when none is typed. It is reached through
   the API server proxy like the others, so an address outside the cluster is
-  refused; a Service the last discovery did not see is told, and may be saved. It is asked before those found, until it is
+  refused; a Service the last discovery did not see is told, and may be saved.
+  Add asks it once (`integrations/GivenCheck.kt`) and saves it when it answers as
+  what it was said to be; else the sheet says what answered (a web page, HTTP 404,
+  no running pod, nothing) and the button becomes Add anyway. It is asked before those found, until it is
   turned off or removed, and is kept per cluster. The last
   discovery is kept per cluster, so a failed read never shows as "nothing
   found"; one that failed is made again once the cluster's nodes and pods

@@ -1245,6 +1245,13 @@
     <string name="given_invalid">An address is name.namespace, with a scheme, a port and a path when it has them.</string>
     <string name="given_unseen">No Service %1$s in %2$s with port %3$d at the last look.</string>
     <string name="given_save">Add %1$s</string>
+    <string name="given_asking">Asking it…</string>
+    <string name="given_anyway">Add anyway</string>
+    <string name="given_absent">The cluster has no Service %1$s in %2$s with port %3$d.</string>
+    <string name="given_silent">%1$s did not answer within %2$d s.</string>
+    <string name="given_not_here">No %1$s at this path (HTTP 404): check the port and the path.</string>
+    <string name="given_page">A web page answered, not %1$s: a login, or another path.</string>
+    <string name="given_other_answer">Something answers there, but not as %1$s does: check the port and the path.</string>
     <string name="metrics_no_source">No metrics-server and no metrics integration</string>
     <string name="top_source">Now, from %1$s</string>
     <string name="top_pods">Pods</string>
