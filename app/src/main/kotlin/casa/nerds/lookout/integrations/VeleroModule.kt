@@ -38,6 +38,12 @@ object VeleroModule : IntegrationModule<VeleroLists> {
 
   override val kind = IntegrationKind.VELERO
 
+  override val words =
+    mapOf(
+      "backup" to "Backup", "backups" to "Backup", "restore" to "Restore", "restores" to "Restore",
+      "schedule" to "Schedule", "schedules" to "Schedule", "bsl" to "BackupStorageLocation", "backupstoragelocation" to "BackupStorageLocation",
+    )
+
   override val lists = KINDS.map { Listed(VeleroPages.GROUP, it.second) }.toSet()
 
   override val watched = mapOf(VeleroPages.GROUP to KINDS.map { it.first }.toSet())

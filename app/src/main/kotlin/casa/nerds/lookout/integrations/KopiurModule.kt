@@ -42,6 +42,14 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   override val kind = IntegrationKind.KOPIUR
 
+  override val words =
+    mapOf(
+      "snapshot" to "Snapshot", "snapshots" to "Snapshot", "kopiasnap" to "Snapshot", "snapshotpolicy" to "SnapshotPolicy",
+      "kopiasp" to "SnapshotPolicy", "snapshotschedule" to "SnapshotSchedule", "kopiasched" to "SnapshotSchedule", "repository" to "Repository",
+      "repo" to "Repository", "kopiarepo" to "Repository", "clusterrepository" to "ClusterRepository", "kopiacrepo" to "ClusterRepository",
+      "kopiarestore" to "Restore",
+    )
+
   override val lists = KINDS.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + SHARED
 
   override val watched = mapOf(KopiurPages.GROUP to KINDS.map { it.first }.toSet() + "ClusterRepository")

@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -127,6 +128,21 @@ interface IntegrationModule<R> {
   /** What the objects of [read] that do not work say of it in a word, by name, for their rows in Search. */
   fun states(read: R): Map<String, Txt> = emptyMap()
 
+  /** The group and the kind of the objects [states] tells of; null when it tells of none. */
+  val stated: Pair<String, String>?
+    get() = null
+
+  /** The short names people type in Search for its kinds, in lower case, each with its kind. */
+  val words: Map<String, String>
+    get() = emptyMap()
+
+  /** Its kinds that the API server does not serve: Search lists their objects from [indexed]. */
+  val unserved: Set<String>
+    get() = emptySet()
+
+  /** The objects of [read] of an [unserved] kind, as Search lists them. */
+  fun indexed(read: R): List<IndexedObject> = emptyList()
+
   /** What manages [obj], by the marks this integration leaves on what it applies; null when it has none. */
   suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = null
 
@@ -235,7 +251,7 @@ interface LiveObjects {
  * One read of a module as Now takes it: what it brought back ([of]), what needs a
  * person ([trouble]) or moves ([underWay]), the certificates close to their end ([endsAhead]), what it
  * changed lately ([changes]), the workloads it manages ([owners]), the alerts [firing], its [tile],
- * the [states] of its objects, and what runs soon after an instant, null when it schedules nothing.
+ * the [states] of its objects, those that Search lists from it ([indexed]), and what runs soon after an instant, null when it schedules nothing.
  */
 class ModuleRead(
   private val read: Any?,
@@ -247,6 +263,7 @@ class ModuleRead(
   val firing: Firing?,
   val tile: ModuleTile?,
   val states: Map<String, Txt>,
+  val indexed: List<IndexedObject>,
   val runsAhead: (Instant) -> List<ComingUp.Run>?,
 ) {
   /** What the read of [module] brought back, for a screen that shows it whole; this must be a read of that module. */
@@ -255,7 +272,7 @@ class ModuleRead(
   companion object {
     /** What [module] tells of [read] at [now], after it told [before]. */
     fun <R> of(module: IntegrationModule<R>, read: R, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): ModuleRead =
-      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.firing(read), module.tile(read), module.states(read)) { module.runsAhead(read, it) }
+      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.firing(read), module.tile(read), module.states(read), module.indexed(read)) { module.runsAhead(read, it) }
   }
 }
 
@@ -265,6 +282,15 @@ object IntegrationModules {
 
   /** Those that tell of alerts. */
   val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }
+
+  /** The short names of the kinds of every module ([IntegrationModule.words]). */
+  val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }
+
+  /** Whether [kind] is one that a module lists and the API server does not serve. */
+  fun unserved(kind: String): Boolean = all.any { kind in it.unserved }
+
+  /** The module that says in a word what is wrong with the objects [kind] of [group]. */
+  fun stating(group: String, kind: String): IntegrationModule<*>? = all.firstOrNull { it.stated == group to kind }
 
   /** The module that tells of the objects [kind] of [group]. */
   fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }

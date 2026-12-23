@@ -1,19 +1,16 @@
 package casa.nerds.lookout.ui.search
 
 import casa.nerds.lookout.data.PageReads
-import casa.nerds.lookout.integrations.HelmModule
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
-import casa.nerds.lookout.integrations.Helm
-import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.LabelCompletion
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
@@ -23,7 +20,6 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.toNotice
-import casa.nerds.lookout.ui.integrations.helmRead
 import java.time.Instant
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.kube.IndexedObject
@@ -199,10 +195,19 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
               NodePools.of(nodes.orEmpty().map { PoolSubject(it.metadata.name, it.metadata.labels, it.metadata.annotations, it.isControlPlane) }, label).mapValues { it.value.name }
             }
             .distinctUntilChanged()
-        // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
-        val helmOn = combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind == IntegrationKind.HELM && it.id !in disabled && !it.unread } }.distinctUntilChanged()
-        val releases =
-          helmOn.flatMapLatest { on -> if (!on) flowOf(emptyList()) else data.helmRead.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Helm.indexed(it?.of(HelmModule)?.releases.orEmpty()) } }
+        // The objects of an integration that are no API kind join the index from its own list while it is found and on.
+        val unserved =
+          combine(
+            IntegrationModules.all.filter { it.unserved.isNotEmpty() }.map { module ->
+              combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind in module.kinds && it.id !in disabled && !it.unread } }
+                .distinctUntilChanged()
+                .flatMapLatest { on ->
+                  if (!on) flowOf(emptyList()) else data.moduleTrouble.getValue(module.kind).state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { it?.indexed.orEmpty() }
+                }
+            }
+          ) {
+            it.toList().flatten()
+          }
         // Workloads short of pods with no pod to blame, as Now lists them: read while the query asks for what is failing.
         val short =
           query.map { Search.parse(it).failing }.distinctUntilChanged().flatMapLatest { failing ->
@@ -216,8 +221,8 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         // As Now last read them: the Jobs that failed, and the ones over, whose failed pods are no trouble.
         val jobRuns = data.jobRuns.last.map { it.value ?: JobHistory() }.distinctUntilChanged()
         val objects =
-          combine(pods, others, combine(nodeAddresses, nodePools, jobRuns) { a, p, j -> Triple(a, p, j) }, releases, short) { p, o, (addr, pools, jobs), helm, s ->
-            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools, jobsOver = jobs.over, failedJobs = jobs.failed)
+          combine(pods, others, combine(nodeAddresses, nodePools, jobRuns) { a, p, j -> Triple(a, p, j) }, unserved, short) { p, o, (addr, pools, jobs), listed, s ->
+            if (p == null || o == null) null else Search.index(p, o + listed, addr, s.replicas, s.warnings, nodePools = pools, jobsOver = jobs.over, failedJobs = jobs.failed)
           }
         // What the index holds stays searchable when its read fails: dated by the stale line, not replaced by the failure.
         combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e?.takeIf { it.since == null }?.failure?.sentence, r, u, e?.stale) }
@@ -242,11 +247,12 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       .map { (data, cat, word) -> data to word?.let { cat?.resolve(it) }?.takeIf { !it.indexed } }
       .distinctUntilChanged()
       .flatMapLatest { (data, kind) ->
+        val stating = kind?.let { IntegrationModules.stating(it.type.group, it.type.kind) }
         when {
           data == null || kind == null -> flowOf(null)
-          // A NodePool's row says in a word why it cannot launch, from what Now reads of Karpenter.
-          kind.type.group == Karpenter.GROUP && kind.type.kind == "NodePool" ->
-            combine(data.objectsOf(kind).state, data.moduleTrouble.getValue(IntegrationKind.KARPENTER).state.map { it.value?.states.orEmpty() }.distinctUntilChanged()) { l, states ->
+          // A row says in a word what is wrong with its object, from what Now reads of the integration.
+          stating != null ->
+            combine(data.objectsOf(kind).state, data.moduleTrouble.getValue(stating.kind).state.map { it.value?.states.orEmpty() }.distinctUntilChanged()) { l, states ->
               CustomList(kind, l.value?.map { o -> states[o.name]?.let { o.copy(problem = Words.say(it)) } ?: o }, l.error?.sentence)
             }
           else -> data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error?.sentence) }
@@ -459,9 +465,9 @@ internal fun searchUiState(
     }
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
-  // So does a word that names the Helm releases, which are in the index.
-  val releases = if (parsed.kind == null && kindWord(parsed)?.let(Search::kindFor) == Helm.KIND) Search.search(idx.orEmpty(), parsed.copy(text = "", kind = Helm.KIND)) else emptyList()
-  val first = named + releases
+  // So does a word that names a kind the API server does not serve, whose objects are in the index.
+  val unserved = kindWord(parsed)?.takeIf { parsed.kind == null }?.let(Search::kindFor)?.takeIf(IntegrationModules::unserved)
+  val first = named + unserved?.let { Search.search(idx.orEmpty(), parsed.copy(text = "", kind = it)) }.orEmpty()
   val often: (IndexedObject) -> Double = { used.of(it.kind, it.namespace, it.name) }
   val listed = first.mapTo(HashSet()) { rowKey(it.obj) }
   val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users, often)).filter { rowKey(it.obj) !in listed }

@@ -1,6 +1,6 @@
 package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.IntegrationModules
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
@@ -69,7 +69,7 @@ object Search {
 
   private val WHITESPACE = Regex("\\s+")
 
-  /** Short names people type, mapped to kinds. */
+  /** Short names people type, mapped to kinds; those of the integrations are in [IntegrationModules.words]. */
   private val aliases =
     mapOf(
       "po" to "Pod", "pod" to "Pod", "pods" to "Pod",
@@ -87,15 +87,9 @@ object Search {
       "no" to "Node", "node" to "Node",
       "ns" to "Namespace", "namespace" to "Namespace",
       "hpa" to "HorizontalPodAutoscaler", "pdb" to "PodDisruptionBudget",
-      "helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND,
-      "backup" to "Backup", "backups" to "Backup", "restore" to "Restore", "restores" to "Restore",
-      "schedule" to "Schedule", "schedules" to "Schedule", "bsl" to "BackupStorageLocation", "backupstoragelocation" to "BackupStorageLocation",
-      "snapshot" to "Snapshot", "snapshots" to "Snapshot", "kopiasnap" to "Snapshot",
-      "snapshotpolicy" to "SnapshotPolicy", "kopiasp" to "SnapshotPolicy", "snapshotschedule" to "SnapshotSchedule", "kopiasched" to "SnapshotSchedule",
-      "repository" to "Repository", "repo" to "Repository", "kopiarepo" to "Repository", "clusterrepository" to "ClusterRepository", "kopiacrepo" to "ClusterRepository", "kopiarestore" to "Restore",
     )
 
-  fun kindFor(alias: String): String? = aliases[alias.lowercase()]
+  fun kindFor(alias: String): String? = alias.lowercase().let { aliases[it] ?: IntegrationModules.words[it] }
 
   /** The short name a kind is shown and typed as: `deploy`, `svc`, `pvc`. */
   fun short(kind: String): String = SHORT[kind] ?: kind.lowercase()

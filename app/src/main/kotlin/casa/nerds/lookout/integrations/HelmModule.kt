@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
@@ -95,6 +96,12 @@ object HelmModule : IntegrationModule<HelmList> {
     ModuleTile(read?.releases?.let { all -> raw("${all.count { it.latest.status == Helm.DEPLOYED }}/${all.size}") }, plural(R.plurals.now_tile_helm, read?.releases?.size ?: 0))
 
   override val screen = HelmReleasesKey
+
+  override val words = mapOf("helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND)
+
+  override val unserved = setOf(Helm.KIND)
+
+  override fun indexed(read: HelmList): List<IndexedObject> = Helm.indexed(read.releases)
 
   /**
    * The release the annotations of [obj] name, checked: they outlive it. And the release whose
