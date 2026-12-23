@@ -1,10 +1,8 @@
 package casa.nerds.lookout.ui.orbit
 
-import casa.nerds.lookout.integrations.AlertmanagerModule
-import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.Firing
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.ui.integrations.AlertTargets
-import casa.nerds.lookout.ui.integrations.alertsRead
+import casa.nerds.lookout.integrations.IntegrationModules
 import kotlinx.coroutines.flow.filterNotNull
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
@@ -113,20 +111,20 @@ sealed interface FleetUiState {
     val aloneReading: Boolean = false,
     /** The Talos API of a machine took longer than [TALOS_WAIT_MS] after the nodes answered: the list names one from what it knows. */
     val talosWaited: Boolean = false,
-    /** The critical alerts about machines, by each name an alert gives one ([AlertTargets.criticalByHost]), for rows painted after they arrived. */
-    val alertsByHost: Map<String, List<AmAlert>> = emptyMap(),
+    /** The critical alerts about machines that each source of alerts tells ([Firing.machines]), for rows painted after they arrived. */
+    val alerts: Map<IntegrationKind, Map<String, List<String>>> = emptyMap(),
   ) : FleetUiState {
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
 
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
-      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).alerted(alertsByHost) }
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).alerted(alerts.values) }
       return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
     }
 
-    /** The critical alerts about each machine, [byHost], on its row and kept for the rows made later. */
-    fun withAlerts(byHost: Map<String, List<AmAlert>>): Ready = copy(alertsByHost = byHost, machines = machines?.map { it.alerted(byHost) })
+    /** The critical alerts about each machine that [source] tells, [byHost], on its row and kept for the rows made later. */
+    fun withAlerts(source: IntegrationKind, byHost: Map<String, List<String>>): Ready = (alerts + (source to byHost)).let { all -> copy(alerts = all, machines = machines?.map { it.alerted(all.values) }) }
 
     /** The machines of [roster], each keeping what its Talos API told so far. */
     fun withRoster(roster: List<RosterMachine>): Ready {
@@ -226,7 +224,7 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
   }
 }
 
-private fun FleetMachine.alerted(byHost: Map<String, List<AmAlert>>) = copy(criticalAlerts = setOfNotNull(name, address).flatMap { byHost[it].orEmpty() }.distinct().map { it.name }.distinct())
+private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) = copy(criticalAlerts = alerts.flatMap { byHost -> setOfNotNull(name, address).flatMap { byHost[it].orEmpty() } }.distinct())
 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
@@ -356,20 +354,18 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
     }
   }
 
-  /** The critical alerts about the machines while an Alertmanager is found and turned on; none once it is turned off. Adds what it follows to [followed]. */
+  /** The critical alerts about the machines while what tells of alerts is found and turned on; none once it is turned off. Adds what it follows to [followed]. */
   private fun CoroutineScope.followAlerts(data: ClusterData, followed: MutableList<Resource<*>>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {
-    launch {
-      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.any { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled } }
+    for (module in IntegrationModules.alerting) launch {
+      val read = data.moduleTrouble.getValue(module.kind)
+      combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.any { it.kind in module.kinds && it.id !in disabled } }
         .filterNotNull()
         .distinctUntilChanged()
         .collectLatest { inUse ->
-          followed -= data.alertsRead
-          if (!inUse) return@collectLatest update { it.withAlerts(emptyMap()) }
-          followed += data.alertsRead
-          data.alertsRead.state.mapNotNull { it.value?.of(AlertmanagerModule)?.second }.distinctUntilChanged { a, b -> a === b }.collect { alerts ->
-            val byHost = withContext(Dispatchers.Default) { AlertTargets.criticalByHost(alerts) }
-            update { it.withAlerts(byHost) }
-          }
+          followed -= read
+          if (!inUse) return@collectLatest update { it.withAlerts(module.kind, emptyMap()) }
+          followed += read
+          read.state.mapNotNull { it.value?.firing?.machines }.distinctUntilChanged().collect { byHost -> update { it.withAlerts(module.kind, byHost) } }
         }
     }
   }

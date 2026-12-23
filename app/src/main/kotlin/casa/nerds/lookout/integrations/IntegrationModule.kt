@@ -275,8 +275,8 @@ interface SharedLists {
   object None : SharedLists
 }
 
-/** How many alerts fire ([count], null until read), how many of them are [critical], and those as Now's [items]. */
-data class Firing(val count: Int? = null, val critical: Int = 0, val items: List<AttentionItem.Alert> = emptyList())
+/** How many alerts fire ([count], null until read), how many of them are [critical], and those as Now's [items]. [machines] names the critical ones about a machine, by its Node's name or the host they were read from. */
+data class Firing(val count: Int? = null, val critical: Int = 0, val items: List<AttentionItem.Alert> = emptyList(), val machines: Map<String, List<String>> = emptyMap())
 
 /** What a module may watch of the cluster ([IntegrationModule.live]). */
 interface LiveObjects {

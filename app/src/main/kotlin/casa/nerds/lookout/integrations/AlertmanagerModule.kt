@@ -37,7 +37,8 @@ object AlertmanagerModule : IntegrationModule<Pair<Integration, List<AmAlert>>> 
 
   override fun firing(read: Pair<Integration, List<AmAlert>>?): Firing {
     val alerts = read?.second ?: return Firing()
-    return Firing(alerts.count { it.counted }, alerts.count { it.critical }, Attention.alerts(alerts))
+    val machines = AlertObjects.criticalByHost(alerts).mapValues { (_, about) -> about.map { it.name }.distinct() }
+    return Firing(alerts.count { it.counted }, alerts.count { it.critical }, Attention.alerts(alerts), machines)
   }
 
   override fun groupTitle(trouble: String): Int? = null

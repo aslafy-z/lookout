@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.runtime.Composable
@@ -15,27 +16,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.objects.Link
 
+/** What an alert links to: the objects it names, and the web addresses it carries. */
 object AlertTargets {
-
-  /** The kinds an alert label can name that have an object page, and whether they live in a namespace. */
-  private val kinds =
-    mapOf(
-      "persistentvolumeclaim" to ("PersistentVolumeClaim" to true),
-      "deployment" to ("Deployment" to true),
-      "statefulset" to ("StatefulSet" to true),
-      "daemonset" to ("DaemonSet" to true),
-      "pod" to ("Pod" to true),
-      "node" to ("Node" to false),
-    )
-
-  /** The page of the object [alert] names, or null when it names none that has one here: another cluster may have an object of the same name. */
-  fun keyOf(alert: AmAlert): ObjectKey? {
-    if (alert.elsewhere != null) return null
-    val name = alert.target ?: return null
-    val (kind, namespaced) = kinds[alert.targetLabel] ?: return null
-    if (!namespaced) return ObjectKey(kind, null, name)
-    return alert.targetNamespace?.let { ObjectKey(kind, it, name) }
-  }
 
   /** The labels that name an object with a page, in the order their chips show, each with its chip's word. */
   private val named =
@@ -57,7 +39,7 @@ object AlertTargets {
   fun objects(alert: AmAlert): List<Link> =
     named.takeIf { alert.elsewhere == null }.orEmpty().mapNotNull { (label, word) ->
       val name = alert.subject(label) ?: return@mapNotNull null
-      val (kind, namespaced) = kinds[label] ?: moreKinds.getValue(label)
+      val (kind, namespaced) = AlertObjects.kinds[label] ?: moreKinds.getValue(label)
       val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
       Link(word, name, ObjectKey(kind, namespace, name))
     }
@@ -66,34 +48,10 @@ object AlertTargets {
   fun webUrl(text: String?): String? = text?.trim()?.takeIf { WEB.matches(it) }
 
   private val WEB = Regex("""https?://[^\s/]\S*""", RegexOption.IGNORE_CASE)
-
-  /**
-   * The alerts of [alerts] that count and are about the object at [key], the critical ones first,
-   * then the oldest. A machine has [hosts], its name and its address: an alert on what a node
-   * exporter measures (a full disk) names it only by the `instance` it was read from.
-   */
-  fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
-    alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && a.machine in hosts)) }.sortedWith(ORDER)
-
-  /**
-   * The critical alerts of [alerts] about a machine, by each name the alert gives it: its Node, or the host its node
-   * exporter was read from. They are those [about] finds for that machine, in the same order, for a list of many machines.
-   */
-  fun criticalByHost(alerts: List<AmAlert>): Map<String, List<AmAlert>> {
-    val byHost = HashMap<String, MutableList<AmAlert>>()
-    for (a in alerts.filter { it.counted && it.critical }.sortedWith(ORDER)) {
-      for (host in setOfNotNull(keyOf(a)?.takeIf { it.kind == "Node" }?.name, a.machine)) byHost.getOrPut(host) { ArrayList() }.add(a)
-    }
-    return byHost
-  }
-
-  private val ORDER = compareBy<AmAlert>({ !it.critical }, { it.startsAt.orEmpty() }, { it.fingerprint })
-
-  private fun names(alert: AmAlert, key: ObjectKey): Boolean = keyOf(alert)?.let { it.kind == key.kind && it.namespace == key.namespace && it.name == key.name } == true
 }
 
 /**
- * The alerts about the object at [key] ([AlertTargets.about]), none when no Alertmanager is in
+ * The alerts about the object at [key] ([AlertObjects.about]), none when no Alertmanager is in
  * use; [hosts] are the names of a machine. They come from the shared list, kept read while this is shown.
  */
 @Composable
@@ -105,5 +63,5 @@ fun rememberAlertsAbout(key: ObjectKey, hosts: Set<String> = emptySet()): List<A
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
   val loaded by app.data(cluster).alertsRead.collectOnPage()
   val alerts = loaded.value?.of(AlertmanagerModule)?.second ?: return emptyList()
-  return remember(alerts, key, hosts) { AlertTargets.about(alerts, key, hosts) }
+  return remember(alerts, key, hosts) { AlertObjects.about(alerts, key, hosts) }
 }
