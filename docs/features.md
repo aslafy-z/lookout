@@ -2226,6 +2226,16 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   with those versions and the Kubernetes and Talos versions of the cluster in
   use filled in, and nothing that names a cluster; credits and the open-source licenses of
   every dependency, listed at build time by the AboutLibraries plugin.
+- **Screenshots**: a page that shows credentials (a value of a Secret, its form
+  or YAML, the values of a Helm release, a locked file or type of Talos) is
+  kept out of screenshots (`SecureWindow`). When one is refused, a toast offers
+  Allow the next, for one screenshot within a minute while a credential shows,
+  or Always allow, which turns on Screenshots of secrets in Settings, under
+  Security, off by default. Android 14 and later tell the app of a screenshot
+  taken with the buttons of the device, refused or not, and show their own
+  note about it; before, there is no toast and Settings is the way. Recents
+  shows no picture of such a page even when they are allowed (Android 13 and
+  later).
 - **Limited access**: credentials bound to one or a few namespaces work.
   When they cannot list across the cluster (the API server says so in a
   `SelfSubjectAccessReview`, or answers 403), Lookout reads the same lists
