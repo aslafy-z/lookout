@@ -4,6 +4,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.CaStatus
 import casa.nerds.lookout.kube.ClusterAutoscaler
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
@@ -16,6 +18,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 /** The [status] Cluster Autoscaler publishes in [namespace], null when it has none that reads, and when it was [written]. */
 data class AutoscalerRead(val namespace: String, val status: CaStatus?, val written: Instant?)
@@ -90,6 +93,14 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
       }
     return ModuleTile(value, plural(R.plurals.now_tile_node_groups, groups.size), page(read.namespace))
   }
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group != IntegrationPages.AUTOSCALING -> null
+      kind == "ProvisioningRequest" -> IntegrationPages.provisioningRequest(obj)
+      kind == "CapacityBuffer" -> IntegrationPages.capacityBuffer(obj)
+      else -> null
+    }
 
   override fun groupTitle(trouble: String): Int = R.string.now_group_node_groups
 }

@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
@@ -248,6 +249,14 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == KnownVersions.ARGO && kind == "Application") ArgoWrites.actions(obj) else emptyList()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group != KnownVersions.ARGO -> null
+      kind == ArgoProjects.KIND -> ArgoProjects.page(obj, now)
+      kind == ArgoSets.KIND -> ArgoSets.page(obj)
+      else -> null
+    }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

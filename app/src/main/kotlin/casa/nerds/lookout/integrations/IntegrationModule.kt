@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
@@ -15,6 +16,7 @@ import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
@@ -28,7 +30,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * What one integration brings to Now, the widget, the snapshot, the pins, the owner of an
- * object, what can be done to it and the sheet of a delete, which ask [IntegrationModules] and
+ * object, its page, what can be done to it and the sheet of a delete, which ask [IntegrationModules] and
  * name none. It returns data, which the shared code draws. It is given a client by
  * [casa.nerds.lookout.data.ClusterData] for its reads only: a change it only describes
  * ([actions]), and ClusterData sends it. [R] is what one read brings back.
@@ -135,6 +137,15 @@ interface IntegrationModule<R> {
   /** The object at [key] as an owner, for one kept from an earlier run; null for a kind that owns nothing. */
   fun ownerAt(key: ObjectKey): Owner? = null
 
+  /** The page of [obj], a [kind] of [group], from the object alone; null for a kind without a page of its own. */
+  fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = null
+
+  /** The same with what the page lists beside the object, for a module that reads more. */
+  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = page(of.group, of.kind, of.json(), Instant.now())
+
+  /** What the page of a built-in object links to that this integration made or keeps for it. */
+  suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
+
   /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
 
@@ -147,6 +158,9 @@ interface IntegrationModule<R> {
   /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. Null keeps each a card of its own. */
   @StringRes fun groupTitle(trouble: String): Int?
 }
+
+/** The object a page shows. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
+class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val json: suspend () -> JsonObject)
 
 /** How often a module is read while Now shows: as the pods, as the counts of the workloads, or every five minutes. */
 enum class ReadPace {
@@ -234,6 +248,15 @@ object IntegrationModules {
 
   /** The object at [key] as an owner. */
   fun ownerAt(key: ObjectKey): Owner? = all.firstNotNullOfOrNull { it.ownerAt(key) }
+
+  /** The page of the object [of]: that of the first module, in the order of [all], that has one for it. */
+  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = all.firstNotNullOfOrNull { it.page(of, kube, versionOf) }
+
+  /** The same from the object alone. */
+  fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = all.firstNotNullOfOrNull { it.page(group, kind, obj, now) }
+
+  /** What the page of [of] links to, of every module. */
+  suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = all.flatMap { it.links(of, kube, versionOf) }
 
   /** What a person can do to [obj]: the changes of the first module that has some for it. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = all.firstNotNullOfOrNull { it.actions(group, kind, obj, path).ifEmpty { null } }.orEmpty()

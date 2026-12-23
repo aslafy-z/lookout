@@ -4,6 +4,8 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
@@ -94,6 +96,16 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
       if (empty) Reason.SELECTS_NOTHING else if (trouble.failing) Reason.FAILING else Reason.DOWN,
       about = trouble.subjects,
     )
+
+  /** The rules and the servers of either operator; what a page of a scrape reads around it is the shared code's. */
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group == Monitoring.VM && kind in SERVERS -> IntegrationPages.metricsComponent(obj, kind)
+      (group == Monitoring.VM && kind == "VMRule") || (group == Monitoring.PROMETHEUS && kind == "PrometheusRule") -> IntegrationPages.rules(obj)
+      else -> null
+    }
+
+  private val SERVERS = setOf("VMSingle", "VMCluster", "VMAgent", "VMAlert")
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

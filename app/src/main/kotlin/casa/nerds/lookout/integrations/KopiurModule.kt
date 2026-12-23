@@ -6,18 +6,21 @@ import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -98,6 +101,49 @@ object KopiurModule : IntegrationModule<KopiurLists> {
     if (kind == "Snapshot" && group == KopiurPages.GROUP) ModuleDelete(effect = R.string.delete_effect_kopiur_snapshot) else null
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == KopiurPages.GROUP) KopiurWrites.actions(kind, obj, path) else emptyList()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == KopiurPages.GROUP) KopiurPages.of(kind, obj, now) else null
+
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? {
+    if (of.group != KopiurPages.GROUP) return null
+    val obj = of.json()
+    return KopiurPages.of(of.kind, obj, Instant.now(), beside(of, obj, kube, versionOf))
+  }
+
+  /**
+   * What the page lists beside the object: the Snapshots of a schedule or a policy
+   * ([KopiurPages.snapshotsOf]) or of a repository ([held]), and whether the mover Job of a
+   * Snapshot or a Restore is still there, which its link opens with its logs. A read that fails
+   * leaves its part empty: the object's own status still tells.
+   */
+  private suspend fun beside(of: PageObject, obj: JsonObject, kube: KubeClient, versionOf: VersionOf): KopiurPages.Related {
+    if (of.kind == "Repository" || of.kind == "ClusterRepository") return KopiurPages.Related(held = held(of.kind, obj, kube, versionOf))
+    val namespace = of.namespace ?: return KopiurPages.Related()
+    KopiurPages.job(of.kind, obj)?.let { job ->
+      return KopiurPages.Related(job = runCatching { kube.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess)
+    }
+    val selector = KopiurPages.snapshotsOf(of.kind, of.name) ?: return KopiurPages.Related()
+    return KopiurPages.Related(snapshots = IntegrationReads.labelled(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector))
+  }
+
+  /**
+   * The Snapshots that go to the Repository or ClusterRepository [obj] ([KopiurPages.heldBy]),
+   * with the SnapshotPolicies that name the repository of a snapshot that has not run yet. Both
+   * are listed across the cluster, as a snapshot may name a repository of another namespace; where
+   * that is refused, in [KopiurPages.namespacesOf]. Null when no list of snapshots could be read.
+   */
+  private suspend fun held(kind: String, obj: JsonObject, kube: KubeClient, versionOf: VersionOf): List<JsonObject>? = coroutineScope {
+    val namespaces = KopiurPages.namespacesOf(kind, obj)
+    suspend fun list(listed: String, plural: String): List<JsonObject>? {
+      val version = versionOf(KopiurPages.GROUP, listed) ?: return null
+      suspend fun read(namespace: String?) = runCatching { kube.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", plural, namespace)) }.getOrNull()
+      val lists = read(null)?.let(::listOf) ?: namespaces.map { async { read(it) } }.awaitAll().filterNotNull().takeIf { it.isNotEmpty() } ?: return null
+      return lists.flatMap { IntegrationReads.items(it, listed) }
+    }
+    val snapshots = async { list("Snapshot", "snapshots") }
+    val policies = async { list("SnapshotPolicy", "snapshotpolicies").orEmpty() }
+    snapshots.await()?.let { KopiurPages.heldBy(kind, obj, it, policies.await()) }
+  }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

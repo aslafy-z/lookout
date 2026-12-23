@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
@@ -78,6 +79,15 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   override fun endsAhead(read: CertManagerLists, now: Instant): List<ComingUp.Certificate> = QuietNow.certificates(read.certificates, now)
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.CERT_MANAGER && kind == CERTIFICATE) CertManagerWrites.actions(obj, path) else emptyList()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group != IntegrationPages.CERT_MANAGER -> null
+      kind == CERTIFICATE -> IntegrationPages.certificate(obj, now)
+      kind == "Issuer" || kind == "ClusterIssuer" -> IntegrationPages.issuer(obj)
+      kind == "CertificateRequest" -> IntegrationPages.certificateRequest(obj)
+      else -> null
+    }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

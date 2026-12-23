@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
@@ -154,6 +155,13 @@ object FluxModule : IntegrationModule<FluxLists> {
       IntegrationPages.FLUX_KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, helm = false)
       IntegrationPages.FLUX_HELM to "HelmRelease" -> FluxWrites.actions(obj, path, helm = true)
       else -> emptyList()
+    }
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when (group to kind) {
+      IntegrationPages.FLUX_KUSTOMIZE to "Kustomization" -> IntegrationPages.kustomization(obj)
+      IntegrationPages.FLUX_HELM to "HelmRelease" -> IntegrationPages.helmRelease(obj)
+      else -> null
     }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended
