@@ -8,12 +8,10 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.ui.integrations.Views
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -34,8 +32,6 @@ data class NowChecking(
   /** The events, which the tile of the warnings counts. */
   val events: Boolean = false,
   val parts: Set<NowPart> = emptySet(),
-  /** Whether the items and tiles say it: not in the first moment, so a quick answer changes nothing. */
-  val shown: Boolean = false,
 ) {
   /** What the nodes and pods tell. */
   val core: Boolean
@@ -46,14 +42,21 @@ data class NowChecking(
 
   /** The time to tell under the headline while something is still as it was then; null once all was read again. */
   val told: Long?
-    get() = asOf.takeIf { any && (shown || saved) }
+    get() = asOf.takeIf { any }
 
   /** Whether [item] is still as it was before. */
-  fun of(item: AttentionItem): Boolean = shown && sourceOf(item).let { source -> if (source == null) core && item !is AttentionItem.KubeconfigCertificate else source in parts }
+  fun of(item: AttentionItem): Boolean = sourceOf(item).let { source -> if (source == null) core && item !is AttentionItem.KubeconfigCertificate else source in parts }
 
-  fun of(part: NowPart): Boolean = shown && part in parts
+  fun of(part: NowPart): Boolean = part in parts
 
   companion object {
+    /**
+     * What waits at [now] in a state read at [asOf], before its reads tell each for itself:
+     * everything in a snapshot ([saved]) or a state older than [Resource.BEHIND], else nothing.
+     */
+    fun opening(asOf: Long?, saved: Boolean, now: Long): NowChecking =
+      if (asOf != null && (saved || now - asOf > Resource.BEHIND)) NowChecking(asOf, saved, nodes = true, pods = true, jobs = true, events = true, parts = NowPart.entries.toSet()) else NowChecking()
+
     /** The part of Now that finds [item]; null for the nodes and pods, and for the kubeconfig's own certificate, which no read tells. */
     fun sourceOf(item: AttentionItem): NowPart? =
       when (item) {
@@ -102,14 +105,9 @@ data class NowChecking(
 internal class NowChecks(private val data: ClusterData, private val integrations: Integrations) {
 
   fun since(asOf: Long, saved: Boolean): Flow<NowChecking> {
-    val core = combine(data.nodes.behind, data.pods.behind, data.jobRuns.behind, data.events.state.map { it.behind(System.currentTimeMillis()) }) { nodes, pods, jobs, events -> NowChecking(asOf, saved, nodes, pods, jobs, events) }
-    val shown = flow {
-      emit(false)
-      delay(QUIET)
-      emit(true)
-    }
+    val core = combine(data.nodes.behind, data.pods.behind, data.jobRuns.behind, data.events.state.map { it.behind(System.currentTimeMillis()) }.onStart { emit(true) }) { nodes, pods, jobs, events -> NowChecking(asOf, saved, nodes, pods, jobs, events) }
     // Whether Talos is paired takes a moment to be known: the other sources do not wait for it.
-    return combine(core, own(), ofIntegrations(), ofTalos().onStart { emit(emptySet()) }, shown) { c, own, found, talos, s -> c.copy(parts = own + found + talos, shown = s) }.distinctUntilChanged()
+    return combine(core, own(), ofIntegrations(), ofTalos().onStart { emit(TALOS) }) { c, own, found, talos -> c.copy(parts = own + found + talos) }.distinctUntilChanged()
   }
 
   private fun waiting(reads: List<Pair<NowPart, Resource<*>>>): Flow<Set<NowPart>> =
@@ -148,9 +146,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
   }
 
   private companion object {
-    /** How long the first answers are waited for before anything says it is being checked, in ms. */
-    const val QUIET = 500L
-
     val TALOS = setOf(NowPart.TALOS, NowPart.FLEET, NowPart.ETCD)
 
     val PARTS =
