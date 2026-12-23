@@ -953,6 +953,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // Argo CD and Flux mark what they apply themselves: Crossplane is looked for on the rest.
     val crossplaneRead = async { if (gitOps != null || flux != null) null else runCatching { crossplaneOwner(client, raw) }.getOrNull() }
 
+    // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
@@ -960,151 +961,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
-        else -> Family(raw(key.kind))
+        "Node" -> ofNode(raw, claimList)
+        "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
+        "ConfigMap" -> ofConfigMap(type, raw, autoscalerDeployment)
+        "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
+        "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
+        else -> ofCustom(client, type, raw, designed, found, versionOf, claimList, namespacePodsOfVpa, hpaList)
       }
     val links = family.links
-    var pods = family.pods
-    var podsRefused = family.podsRefused
+    val pods = family.pods
+    val page = family.page
     var headline = family.headline
     var problem = family.problem
     var health = family.health
     var underWay = family.underWay
-    var facts = family.facts
-    var page = family.page
-    var autoscaler = family.autoscaler
-    var argoProject: ArgoProjectView? = null
-    var designedObject: DesignedObject? = null
-    var failing: List<KubePod> = emptyList()
-    var quotas: List<QuotaUse> = emptyList()
-
-    // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
-    when (key.builtIn) {
-      "Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PersistentVolumeClaim", "CronJob", "Service" -> Unit
-      "Node" -> {
-        // The page of a machine shows it: as kubectl words its state, with what the kubelet last said when it is not ready.
-        page = KindPages.node(raw)
-        val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
-        val isReady = ready?.path("status")?.str() == "True"
-        val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
-        headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
-        if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-        health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
-        raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
-          Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
-          links += Link(txt(R.string.link_node_pool), pool, ObjectKey("NodePool", null, pool, Karpenter.GROUP))
-        }
-      }
-      "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
-        val own =
-          when {
-            key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
-            key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
-              // An empty selector picks every pod of the namespace.
-              val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
-              val read = workloadPods.await() ?: if (everyPod) WorkloadPods.read { client.listPods(ns).items } else null
-              podsRefused = read?.refused
-              Budgets.page(raw, read?.pods.orEmpty())
-            }
-            namespaced -> {
-              val read = namespacePodList.await()
-              podsRefused = read?.refused
-              val nsPods = read?.pods
-              failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
-              quotas = Namespaces.quotas(quotaList.await())
-              val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
-              val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
-              Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
-            }
-            else -> null
-          }
-        own?.let {
-          page = it
-          it.headline?.let { h -> headline = h }
-          problem = it.problem
-          health = it.health
-          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
-        }
-      }
-      "ConfigMap" -> {
-        val status = if (key.name == ClusterAutoscaler.STATUS && type.group.isEmpty()) ClusterAutoscaler.status(raw) else null
-        val own = status?.let { ClusterAutoscaler.page(raw, it, autoscalerDeployment.await()) }
-        page = own ?: KindPages.configMap(raw)
-        own?.let {
-          headline = it.headline ?: headline
-          problem = it.problem
-          health = it.health
-          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
-        }
-      }
-      "Secret" -> page = KindPages.secret(raw)
-      "Ingress" -> page = KindPages.ingress(raw)
-      else -> {
-        // Any other kind, CRDs included, as the list of its kind reads it.
-        ObjectStates.custom(raw).let { state ->
-          headline = state.headline ?: headline
-          problem = state.problem
-          health = state.health
-        }
-        val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
-        // Kinds of the integrations without a screen get their own page, with its reading of the state.
-        val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
-        around?.second?.let { read ->
-          read.pods?.let { pods = ObjectLists.pods(it) }
-          podsRefused = read.refused
-        }
-        val designedPage =
-          when {
-            !designed -> null
-            type.group == Karpenter.GROUP && key.kind == "NodePool" -> Karpenter.nodePool(raw, claimList.await())
-            around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
-            vpaPage -> {
-              val target = Vpas.target(raw)
-              val read = namespacePodsOfVpa.await()
-              podsRefused = read?.refused
-              Vpas.page(raw, read?.pods.orEmpty().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
-            }
-            type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
-            type.group == GatewayPages.GROUP -> {
-              val related = GatewayReads.related(client, key.kind, raw, versionOf)
-              // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.
-              val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
-              GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
-            }
-            type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
-            type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
-            policy != null -> policyPage(client, policy)
-            else -> IntegrationPages.of(type.group, key.kind, raw) ?: CrossplanePages.of(type.group, key.kind, raw)
-          }
-        // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
-        if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
-        designedPage?.let {
-          page = it
-          it.headline?.let { h ->
-            headline = h
-            problem = it.problem
-            // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
-            health = health.takeIf { it == PageHealth.PENDING }
-          }
-          health = it.health ?: health
-          facts = facts + it.details
-          links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
-        }
-        if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
-        designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
-        when (val d = designedObject) {
-          is DesignedObject.Application -> {
-            headline = DesignedObjects.argoHeadline(d.app)
-            health = Argo.pageHealth(d.app)
-          }
-          // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
-          is DesignedObject.CephPool -> {
-            val cluster = data?.cephClusters?.state?.value?.value?.firstOrNull { it.metadata.namespace == d.row.namespace }
-            links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
-          }
-          else -> Unit
-        }
-      }
-    }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
@@ -1162,7 +1032,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       asks = key.builtIn?.takeIf { it == "Pod" || it in WORKLOADS }?.let { ResourceUse.asks(raw, it) },
       devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
-      podsRefused = podsRefused,
+      podsRefused = family.podsRefused,
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       replicas = family.replicas,
@@ -1172,7 +1042,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
-      facts = facts + ObjectFacts.general(raw, headline = headline, containerRows = family.containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
+      facts = family.facts + ObjectFacts.general(raw, headline = headline, containerRows = family.containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
       conditions = conditions,
       toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
       labels = ObjectFacts.labels(raw),
@@ -1190,12 +1060,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       uid = uid,
       deleting = deleting,
       policies = family.policies,
-      argoProject = argoProject,
-      designed = designedObject,
+      argoProject = family.argoProject,
+      designed = family.designedObject,
       guards = family.guards,
-      autoscaler = autoscaler,
-      failing = failing,
-      quotas = quotas,
+      autoscaler = family.autoscaler,
+      failing = family.failing,
+      quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
       scrapedBy = if (type.group.isEmpty()) MonitoringPages.scrapedBy(raw, key.kind, scrapes.await()) else emptyList(),
@@ -1232,6 +1102,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var urls: Map<Txt, String> = emptyMap()
     var forwardBlock: Txt? = null
     var policies: PodPolicies? = null
+    var failing: List<KubePod> = emptyList()
+    var quotas: List<QuotaUse> = emptyList()
+    var argoProject: ArgoProjectView? = null
+    var designedObject: DesignedObject? = null
 
     /** The labels the Services in front of the pods are found by, and where among [links] those go. */
     var podLabels: Map<String, String>? = null
@@ -1409,6 +1283,164 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A selector that matches no ready pod is a Service that drops its traffic.
       if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
     }
+
+  private suspend fun ofNode(raw: JsonObject, claimList: Deferred<List<JsonObject>>): Family =
+    Family(raw(key.kind)).apply {
+      // The page of a machine shows it: as kubectl words its state, with what the kubelet last said when it is not ready.
+      page = KindPages.node(raw)
+      val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
+      val isReady = ready?.path("status")?.str() == "True"
+      val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
+      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
+      if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
+      health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
+      raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
+        Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
+        links += Link(txt(R.string.link_node_pool), pool, ObjectKey("NodePool", null, pool, Karpenter.GROUP))
+      }
+    }
+
+  /** An autoscaler, a budget over pods, or a namespace. */
+  private suspend fun ofNamespaced(
+    client: KubeClient,
+    type: ResourceType,
+    raw: JsonObject,
+    index: MetadataIndex?,
+    workloadPods: Deferred<WorkloadPods?>,
+    namespacePodList: Deferred<WorkloadPods?>,
+    quotaList: Deferred<List<JsonObject>>,
+    limitRangeList: Deferred<List<JsonObject>>,
+    policyLists: List<Deferred<List<Policy>?>>,
+  ): Family {
+    val ns = key.namespace
+    val namespaced = key.kind == "Namespace" && type.group.isEmpty()
+    return Family(raw(key.kind)).apply {
+      val own =
+        when {
+          key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
+          key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
+            // An empty selector picks every pod of the namespace.
+            val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
+            val read = workloadPods.await() ?: if (everyPod) WorkloadPods.read { client.listPods(ns).items } else null
+            podsRefused = read?.refused
+            Budgets.page(raw, read?.pods.orEmpty())
+          }
+          namespaced -> {
+            val read = namespacePodList.await()
+            podsRefused = read?.refused
+            val nsPods = read?.pods
+            failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
+            quotas = Namespaces.quotas(quotaList.await())
+            val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
+            val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
+            Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
+          }
+          else -> null
+        }
+      own?.let {
+        page = it
+        it.headline?.let { h -> headline = h }
+        problem = it.problem
+        health = it.health
+        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+      }
+    }
+  }
+
+  private suspend fun ofConfigMap(type: ResourceType, raw: JsonObject, autoscalerDeployment: Deferred<String?>): Family =
+    Family(raw(key.kind)).apply {
+      val status = if (key.name == ClusterAutoscaler.STATUS && type.group.isEmpty()) ClusterAutoscaler.status(raw) else null
+      val own = status?.let { ClusterAutoscaler.page(raw, it, autoscalerDeployment.await()) }
+      page = own ?: KindPages.configMap(raw)
+      own?.let {
+        headline = it.headline ?: headline
+        problem = it.problem
+        health = it.health
+        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+      }
+    }
+
+  /** Any kind without a reading of its own above, those of the integrations included: [designed] when Lookout has a page for it. */
+  private suspend fun ofCustom(
+    client: KubeClient,
+    type: ResourceType,
+    raw: JsonObject,
+    designed: Boolean,
+    found: List<Integration>,
+    versionOf: VersionOf,
+    claimList: Deferred<List<JsonObject>>,
+    namespacePodsOfVpa: Deferred<WorkloadPods?>,
+    hpaList: Deferred<List<JsonObject>>,
+  ): Family {
+    val ns = key.namespace
+    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
+    return Family(raw(key.kind)).apply {
+      // Any other kind, CRDs included, as the list of its kind reads it.
+      ObjectStates.custom(raw).let { state ->
+        headline = state.headline ?: headline
+        problem = state.problem
+        health = state.health
+      }
+      val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
+      // Kinds of the integrations without a screen get their own page, with its reading of the state.
+      val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
+      around?.second?.let { read ->
+        read.pods?.let { pods = ObjectLists.pods(it) }
+        podsRefused = read.refused
+      }
+      val designedPage =
+        when {
+          !designed -> null
+          type.group == Karpenter.GROUP && key.kind == "NodePool" -> Karpenter.nodePool(raw, claimList.await())
+          around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
+          vpaPage -> {
+            val target = Vpas.target(raw)
+            val read = namespacePodsOfVpa.await()
+            podsRefused = read?.refused
+            Vpas.page(raw, read?.pods.orEmpty().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
+          }
+          type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
+          type.group == GatewayPages.GROUP -> {
+            val related = GatewayReads.related(client, key.kind, raw, versionOf)
+            // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.
+            val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
+            GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
+          }
+          type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
+          type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
+          policy != null -> policyPage(client, policy)
+          else -> IntegrationPages.of(type.group, key.kind, raw) ?: CrossplanePages.of(type.group, key.kind, raw)
+        }
+      // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
+      if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
+      designedPage?.let {
+        page = it
+        it.headline?.let { h ->
+          headline = h
+          problem = it.problem
+          // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
+          health = health.takeIf { it == PageHealth.PENDING }
+        }
+        health = it.health ?: health
+        facts = facts + it.details
+        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+      }
+      if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
+      designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
+      when (val d = designedObject) {
+        is DesignedObject.Application -> {
+          headline = DesignedObjects.argoHeadline(d.app)
+          health = Argo.pageHealth(d.app)
+        }
+        // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
+        is DesignedObject.CephPool -> {
+          val cluster = data?.cephClusters?.state?.value?.value?.firstOrNull { it.metadata.namespace == d.row.namespace }
+          links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
+        }
+        else -> Unit
+      }
+    }
+  }
 
   /** What the Events tab shows, and why it may miss some. */
   private class TabEvents(val rows: List<EventRow>, val failure: ReadFailure?)
