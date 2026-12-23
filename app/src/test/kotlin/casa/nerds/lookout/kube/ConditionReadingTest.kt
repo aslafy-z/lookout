@@ -53,6 +53,29 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aResumedJobAndANamespaceGoneAskForNothing() {
+    // As the Job controller and the namespace controller write them.
+    assertEquals(Verdict.FINE, read("Suspended", "False", "JobResumed").verdict)
+    assertEquals(Verdict.FINE, read("Suspended", "True", "JobSuspended").verdict)
+    assertEquals(Verdict.LOOK, read("NamespaceContentRemaining", "True", "SomeResourcesRemain").verdict)
+    assertEquals(Verdict.LOOK, read("NamespaceFinalizersRemaining", "True", "SomeFinalizersRemain").verdict)
+    assertEquals(Verdict.FINE, read("NamespaceContentRemaining", "False", "ContentRemoved").verdict)
+    assertEquals(Verdict.LOOK, read("NonStructuralSchema", "True", "Violations").verdict)
+  }
+
+  @Test
+  fun aResizeNoMachineCanHoldNeedsALook() {
+    assertEquals(Verdict.LOOK, read("PodResizePending", "True", "Infeasible").verdict)
+    assertEquals(Verdict.WAITING, read("PodResizePending", "True", "Deferred").verdict)
+  }
+
+  @Test
+  fun anAutoscalerOffAtZeroIsNoTrouble() {
+    assertEquals(Verdict.FINE to "Off while the workload is at 0", read("ScalingActive", "False", "ScalingDisabled").said())
+    assertEquals(Verdict.LOOK, read("ScalingActive", "False", "FailedGetResourceMetric").verdict)
+  }
+
+  @Test
   fun aNodeNamesItsConditionsAfterProblems() {
     fun verdicts(apiVersion: String, vararg conditions: Pair<String, String>) =
       ObjectFacts.conditions(

@@ -90,12 +90,12 @@ private constructor(
       val days = field(fields[2], 1, 31) ?: return null
       val months = field(fields[3], 1, 12, MONTHS, 1) ?: return null
       // Sunday is 0, and 7 as well.
-      val weekdays = field(fields[4], 0, 7, WEEKDAYS, 0)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
+      val weekdays = field(fields[4], 0, 7, WEEKDAYS, 0, last = 6)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
       return CronSchedule(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]), zone)
     }
 
-    /** The values a field names between [min] and [max]; null when a part of it does not read. */
-    private fun field(text: String, min: Int, max: Int, names: List<String> = emptyList(), firstName: Int = 0): Set<Int>? {
+    /** The values a field names between [min] and [max]; null when a part of it does not read. A value with a step runs up to [last]. */
+    private fun field(text: String, min: Int, max: Int, names: List<String> = emptyList(), firstName: Int = 0, last: Int = max): Set<Int>? {
       fun value(word: String): Int? = word.toIntOrNull() ?: names.indexOf(word.lowercase()).takeIf { it >= 0 }?.plus(firstName)
       val values = mutableSetOf<Int>()
       for (part in text.split(',')) {
@@ -106,7 +106,7 @@ private constructor(
             range == "*" || range == "?" -> min to max
             '-' in range -> (value(range.substringBefore('-')) ?: return null) to (value(range.substringAfter('-')) ?: return null)
             // A single value with a step runs from it to the end of its unit.
-            else -> (value(range) ?: return null).let { it to if ('/' in part) max else it }
+            else -> (value(range) ?: return null).let { it to if ('/' in part) maxOf(it, last) else it }
           }
         if (from < min || to > max || from > to) return null
         values += from..to step step
