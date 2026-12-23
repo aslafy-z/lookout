@@ -203,6 +203,11 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     _found.value?.firstOrNull { it.given == service }?.let { setEnabled(it, true) }
   }
 
+  /** [service] as it would be asked once given, for the tenant named in the cluster in use. */
+  fun asked(service: GivenService): Integration = tenanted(GivenService.into(emptyList(), listOf(service)).single(), _mimirTenant.value, _lokiTenant.value)
+
+  private fun tenanted(integration: Integration, mimirTenant: String, lokiTenant: String) = Loki.withTenant(Mimir.withTenant(integration, mimirTenant), lokiTenant)
+
   /** Forgets [service]: what discovery finds there, if anything, is back. */
   fun takeBack(service: GivenService) {
     val c = cluster ?: return
@@ -356,7 +361,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
         Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()),
         given,
       )
-      .map { within(Loki.withTenant(Mimir.withTenant(it, mimirTenant), lokiTenant), seen, choice) }
+      .map { within(tenanted(it, mimirTenant, lokiTenant), seen, choice) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"

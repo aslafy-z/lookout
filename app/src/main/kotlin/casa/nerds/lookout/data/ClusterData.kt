@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.SharedLists
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
@@ -23,6 +24,8 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
+import casa.nerds.lookout.integrations.GivenCheck
+import casa.nerds.lookout.integrations.GivenService
 import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
@@ -937,6 +940,9 @@ class ClusterData(
 
   /** Looks for the integrations of this cluster again; fails unless it is the one in use. */
   suspend fun discover(priority: Priority): List<Integration> = call(priority) { integrations.discover(key, it) }
+
+  /** What is wrong with the answer of a [service] a person names, before it is kept; null when it answers as its kind does. */
+  suspend fun check(service: GivenService): Txt? = call(Priority.USER) { GivenCheck.of(it, integrations.asked(service), Instant.now()) }
 
   /**
    * The request [write] is to the Alertmanager in use, sent when [send] with [proof]:
