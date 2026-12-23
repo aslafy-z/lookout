@@ -2468,30 +2468,30 @@ turns selection on; there is no app-wide selection.
 ### Scan, not read
 
 The people who open Lookout know the cluster's words and look for one of
-them. An eye finds a name in a column or a chip; in a sentence it has to
-read the sentence.
+them. An eye finds a name in a column or a chip sooner than in a sentence.
+This is a leaning, not a ban: between a row nobody can decode and a few
+clear words, the words win.
 
-- **A name, a kind, a value or a count is never inside a sentence.** It is
-  a field (a label and its value), a chip that opens what it names, or a
-  row. "Owned by Argo CD app shop. Live edits get reverted." is a chip
-  `argocd app/shop` and the value `selfHeal`.
-- **In the API's words.** A field, its type and a state are written as the
-  API writes them (`reclaimPolicy: Delete`, `replicas` `integer`), in Mono.
-- **Several of a thing are rows**, each with its own state: "1 of 3
-  created. Document 2 got no answer" is `deploy/web` created, `svc/web`
-  no answer, `cm/web` not sent.
-- **A sentence says what no field can**: a consequence, or what to do
-  next. It is one line and holds no data.
+- **What a person looks for or compares stands on its own first**: a name,
+  a kind, a value, a count, a state is a field (a label and its value), a
+  chip that opens what it names, or a row, in the API's words
+  (`reclaimPolicy: Delete`, `replicas` `integer`), in Mono.
+- **Several of a thing are rows**, each with its own state, not a list
+  between commas.
+- **A short sentence says why, what follows, or what to do.** It may name
+  one thing: "Deleting `web` stops 3 pods" is right.
+- **To rework**: a line that packs several values, a name in the middle of
+  a paragraph, a sentence that only repeats a field.
+- **No riddle.** A bare `selfHeal` keeps its few words, "live edits get
+  reverted".
 
-What stays in words: the first run, the help to sign in, the warning before
-a dangerous change (which names what it is about, as a wrong guess there
-costs more than a line to read), and the sentence of a failed read (see
-"Color", rule 6). TalkBack hears a whole phrase for each row or field, the
-label with its value.
+The first run, the help to sign in, the warning before a dangerous change
+and the sentence of a failed read (see "Color", rule 6) stay in words: a
+wrong guess there costs more than a line to read. TalkBack hears a whole
+phrase for each row or field, the label with its value.
 
-A new screen follows this from its first version, and a screen is brought
-to it as a whole when it is reworked, never one text at a time: half a page
-of chips over half a page of sentences is harder to scan than either.
+A new screen follows this from its first version. An existing one is
+brought to it as a whole when it is reworked, never one text at a time.
 
 ### Words
 
