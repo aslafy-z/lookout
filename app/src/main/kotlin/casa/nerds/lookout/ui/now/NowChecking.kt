@@ -105,9 +105,10 @@ data class NowChecking(
 internal class NowChecks(private val data: ClusterData, private val integrations: Integrations) {
 
   fun since(asOf: Long, saved: Boolean): Flow<NowChecking> {
-    val core = combine(data.nodes.behind, data.pods.behind, data.jobRuns.behind, data.events.state.map { it.behind(System.currentTimeMillis()) }.onStart { emit(true) }) { nodes, pods, jobs, events -> NowChecking(asOf, saved, nodes, pods, jobs, events) }
-    // Whether Talos is paired takes a moment to be known: the other sources do not wait for it.
-    return combine(core, own(), ofIntegrations(), ofTalos().onStart { emit(TALOS) }) { c, own, found, talos -> c.copy(parts = own + found + talos) }.distinctUntilChanged()
+    // What takes a moment to be known starts as the first frame had it: waiting in an old state, not in a recent one.
+    val opening = NowChecking.opening(asOf, saved, System.currentTimeMillis())
+    val core = combine(data.nodes.behind, data.pods.behind, data.jobRuns.behind, data.events.state.map { it.behind(System.currentTimeMillis()) }.onStart { emit(opening.events) }) { nodes, pods, jobs, events -> NowChecking(asOf, saved, nodes, pods, jobs, events) }
+    return combine(core, own(), ofIntegrations(), ofTalos().onStart { emit(TALOS intersect opening.parts) }) { c, own, found, talos -> c.copy(parts = own + found + talos) }.distinctUntilChanged()
   }
 
   private fun waiting(reads: List<Pair<NowPart, Resource<*>>>): Flow<Set<NowPart>> =
