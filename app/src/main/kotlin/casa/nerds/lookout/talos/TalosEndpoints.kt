@@ -19,16 +19,19 @@ import okhttp3.Response
  */
 class TalosEndpoints(private val urls: List<HttpUrl>) : Interceptor {
 
+  /** The tag of a call that is opened again by itself when it ends: a followed log, a watch. */
+  object Reopened
+
   /** The one in use, by its place in [urls]. */
   @Volatile
   var current = 0
     private set
 
-  /** A call under way: the endpoint it went [to], whether anything of it was [sent], since when, and whether it is a stream, which ends only when a side closes it. */
+  /** A call under way: the endpoint it went [to], whether anything of it was [sent], since when, and whether it [reopens] when it is cut ([Reopened]). */
   private class Attempt(val since: Long) {
     @Volatile var to = 0
     @Volatile var sent = false
-    @Volatile var stream = false
+    @Volatile var reopens = false
   }
 
   private val attempts = ConcurrentHashMap<Call, Attempt>()
@@ -68,7 +71,7 @@ class TalosEndpoints(private val urls: List<HttpUrl>) : Interceptor {
 
   override fun intercept(chain: Interceptor.Chain): Response {
     val attempt = attempts.getOrPut(chain.call()) { Attempt(System.nanoTime()) }
-    attempt.stream = chain.readTimeoutMillis() == 0
+    attempt.reopens = chain.request().tag(Reopened::class.java) != null
     val first = current
     var failure: IOException? = null
     for (step in urls.indices) {
@@ -89,10 +92,10 @@ class TalosEndpoints(private val urls: List<HttpUrl>) : Interceptor {
     throw failure ?: IOException("no endpoint")
   }
 
-  /** [to] answered where [from] could not be connected to: the streams still open on [from] hear nothing more, and end so that they are opened again. */
+  /** [to] answered where [from] could not be connected to: the streams still open on [from] may hear nothing more, and those that open again end so that they do. A shell, a snapshot or a download is left to its connection, which may still work and whose ping ends it otherwise. */
   private fun moved(from: Int, to: Int) {
     synchronized(this) { if (current == from) current = to }
-    attempts.forEach { (call, a) -> if (a.stream && a.sent && a.to == from) call.cancel() }
+    attempts.forEach { (call, a) -> if (a.reopens && a.sent && a.to == from) call.cancel() }
   }
 
   private companion object {
