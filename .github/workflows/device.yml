@@ -66,7 +66,7 @@ jobs:
               for case in ET.parse(path).iter("testcase"):
                   for failure in case.findall("failure"):
                       why = (failure.text or "").strip().splitlines()[:1]
-                      print(f"::error::{case.get('classname')}.{case.get('name')}: {''.join(why)[:300]}")
+                      print(f"::error::{case.get('classname')}.{case.get('name')}: {''.join(why)[:2000]}")
           PY
             exit 1
           fi

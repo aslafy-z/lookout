@@ -806,9 +806,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
     val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
-    // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in; a built-in kind
-    // links what an integration made of it, and a workload lists what one does to its pods.
-    val modulePage = async { if (designed && (key.builtIn == null || key.builtIn == "ConfigMap")) IntegrationModules.page(pageObject, client, versionOf) else null }
+    // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in: each module says
+    // by the group and the kind whether the object is its own. A built-in kind links what an integration made of it, and a
+    // workload lists what one does to its pods.
+    val modulePage = async { if (designed) IntegrationModules.page(pageObject, client, versionOf) else null }
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
     val moduleLists = async { if (key.builtIn != null) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
