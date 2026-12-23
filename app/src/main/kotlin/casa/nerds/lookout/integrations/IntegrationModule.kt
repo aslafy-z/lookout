@@ -2,7 +2,10 @@ package casa.nerds.lookout.integrations
 
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -10,10 +13,14 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 /**
  * What one integration brings to Now, the widget, the snapshot and the pins, which ask
@@ -54,6 +61,10 @@ interface IntegrationModule<R> {
   /** What of [read] needs a person at [now], the worst first. */
   fun problems(read: R, now: Instant): List<AttentionItem.OfModule>
 
+  /** Whether a row says the namespace of an item: not where all of them live in the integration's own. */
+  val placed: Boolean
+    get() = true
+
   /** What a row calls an item of [kind]: more than the kind for one that several integrations have (a Restore), empty for one whose name says it all. */
   fun named(kind: String): Txt = raw(kind)
 
@@ -65,6 +76,21 @@ interface IntegrationModule<R> {
 
   /** What of [read] runs soon after [now], for "Coming up"; null for an integration that schedules nothing. */
   fun runsAhead(read: R, now: Instant): List<ComingUp.Run>? = null
+
+  /** What of [read] moves at [now] and needs no person yet, for Now to list after every item. */
+  fun underWay(read: R, now: Instant): List<AttentionItem.OfModule> = emptyList()
+
+  /** What [read] says changed lately at [now], for "Changed lately". */
+  fun changes(read: R, now: Instant): List<Change.OfModule> = emptyList()
+
+  /** The workloads its objects manage, each with the object to open for it; null for an integration that manages none. */
+  fun owners(read: R): Map<WorkloadRef, Owner>? = null
+
+  /** [read] kept current between two reads by watches of its own while a screen shows it; [stale] asks for a new read. Null without any. */
+  fun live(read: Flow<Loaded<R>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<R>>? = null
+
+  /** The time in ms between two reads after [read], for a list that costs more as it grows; null for that of [pace]. */
+  fun every(read: R): Long? = null
 
   /** The certificates of [read] close to their end at [now] and not told by [problems], for "Coming up". */
   fun endsAhead(read: R, now: Instant): List<ComingUp.Certificate> = emptyList()
@@ -111,15 +137,47 @@ interface SharedLists {
   object None : SharedLists
 }
 
-/** One read of a module as Now takes it: what it brought back ([of]), what needs a person ([trouble]), the certificates close to their end ([endsAhead]), its [tile], the [states] of its objects, and what runs soon after an instant, null when it schedules nothing. */
-class ModuleRead(private val read: Any?, val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val tile: ModuleTile?, val states: Map<String, Txt>, val runsAhead: (Instant) -> List<ComingUp.Run>?) {
+/** What a module may watch of the cluster ([IntegrationModule.live]). */
+interface LiveObjects {
+  suspend fun versionOf(group: String, kind: String): String?
+
+  /** The object [name] of [type] as it changes. */
+  fun watch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive>
+}
+
+/**
+ * One read of a module as Now takes it: what it brought back ([of]), what needs a
+ * person ([trouble]) or moves ([underWay]), the certificates close to their end ([endsAhead]), what it
+ * changed lately ([changes]), the workloads it manages ([owners]), its [tile], the [states] of its
+ * objects, and what runs soon after an instant, null when it schedules nothing.
+ */
+class ModuleRead(
+  private val read: Any?,
+  val trouble: List<AttentionItem.OfModule>,
+  val underWay: List<AttentionItem.OfModule>,
+  val endsAhead: List<ComingUp.Certificate>,
+  val changes: List<Change.OfModule>,
+  val owners: Map<WorkloadRef, Owner>?,
+  val tile: ModuleTile?,
+  val states: Map<String, Txt>,
+  val runsAhead: (Instant) -> List<ComingUp.Run>?,
+) {
   /** What the read of [module] brought back, for a screen that shows it whole; this must be a read of that module. */
   @Suppress("UNCHECKED_CAST") fun <R> of(module: IntegrationModule<R>): R = read as R
+
+  companion object {
+    /** What [module] tells of [read] at [now], after it told [before]. */
+    fun <R> of(module: IntegrationModule<R>, read: R, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): ModuleRead =
+      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.tile(read), module.states(read)) { module.runsAhead(read, it) }
+  }
 }
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+
+  /** The module that tells of the objects [kind] of [group]. */
+  fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
 

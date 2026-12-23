@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** A part of Now whose list may be refused: a tile, or [INTEGRATIONS], the lists of the integrations in use. */
-enum class NowTile { NODES, PODS, WARNINGS, APPS, INTEGRATIONS }
+enum class NowTile { NODES, PODS, WARNINGS, INTEGRATIONS }
 
 /** Counts of the Now tiles; each is null until its call answers, or while its list is [NowSummary.refused]. */
 @Serializable
@@ -40,10 +40,6 @@ data class NowSummary(
   val firingAlerts: Int? = null,
   /** How many of [firingAlerts] are critical. */
   val criticalAlerts: Int = 0,
-  /** Argo CD applications, and whether one has an item on Now; null until read. */
-  val appsSynced: Int? = null,
-  val apps: Int? = null,
-  val appsWarn: Boolean = false,
   /** etcd's members, or those that answer when etcd has no leader ([etcdNoLeader]); null until read. */
   val etcdMembers: Int? = null,
   val etcdNoLeader: Boolean = false,
@@ -78,7 +74,6 @@ data class NowSummary(
 @Serializable
 data class NowSnapshot(
   val core: List<AttentionItem>?,
-  val gitOps: List<AttentionItem>,
   val firstFailureLog: String?,
   val summary: NowSummary,
   /** Epoch milliseconds of the poll it comes from. */
@@ -101,13 +96,13 @@ data class NowSnapshot(
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),
-  /** The Argo CD app of each failing workload listed, so its item names it from the first frame. */
+  /** What manages each failing workload listed, so its item names it from the first frame. */
   val owners: List<SavedOwner> = emptyList(),
   /** The workload [firstFailureLog] was read for. */
   val firstFailureOf: WorkloadRef? = null,
 )
 
-/** The Argo CD app [app] (its page) that manages [workload]. */
+/** The object [app] (its page) that manages [workload]. */
 @Serializable data class SavedOwner(val workload: WorkloadRef, val app: ObjectKey)
 
 /** The events Events last showed for a cluster, for a cold start. */

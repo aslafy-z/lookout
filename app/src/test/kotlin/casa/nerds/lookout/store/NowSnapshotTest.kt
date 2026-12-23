@@ -1,5 +1,6 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.VpaModule
@@ -31,11 +32,10 @@ class NowSnapshotTest {
     val snapshot =
       NowSnapshot(
         core = listOf(AttentionItem.FailingWorkload(WorkloadRef("Deployment", "media", "ml"), "CrashLoopBackOff", 16, listOf(KubePod(PodMeta(name = "ml-1", namespace = "media"))))),
-        gitOps = listOf(AttentionItem.GitOpsApp("media", "argocd", "Synced", "Degraded")),
         firstFailureLog = "CUDA error",
         summary = NowSummary(nodesReady = 5, nodes = 6, podsRunning = 266, pods = 283),
         savedAt = 42,
-        modules = mapOf(IntegrationKind.CERT_MANAGER to listOf(CertManagerModule.item("media", "tv", raw("Expired 2 d ago"), failing = true)), IntegrationKind.VERTICAL_POD_AUTOSCALER to listOf(VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")).copy(message = raw("Memory limit 48 MiB")))),
+        modules = mapOf(IntegrationKind.ARGO_CD to listOf(ArgoModule.item("media", "argocd", "Synced", "Degraded")), IntegrationKind.CERT_MANAGER to listOf(CertManagerModule.item("media", "tv", raw("Expired 2 d ago"), failing = true)), IntegrationKind.VERTICAL_POD_AUTOSCALER to listOf(VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")).copy(message = raw("Memory limit 48 MiB")))),
         webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true, skipped = listOf("media/audit"))),
         webhooksSince = mapOf("ValidatingWebhookConfiguration|volume-guard" to 40L),
         webhooksAt = 41L,

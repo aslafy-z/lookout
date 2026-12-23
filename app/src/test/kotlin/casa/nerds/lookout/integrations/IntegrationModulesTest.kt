@@ -57,7 +57,7 @@ class IntegrationModulesTest {
 
   @Test
   fun theSnapshotKeepsWhatAModuleTold() {
-    val saved = NowSnapshot(emptyList(), emptyList(), null, NowSummary(), savedAt = 1, modules = mapOf(IntegrationKind.CROSSPLANE to listOf(item)))
+    val saved = NowSnapshot(emptyList(), null, NowSummary(), savedAt = 1, modules = mapOf(IntegrationKind.CROSSPLANE to listOf(item)))
     assertEquals(saved, Json.decodeFromString(NowSnapshot.serializer(), Json.encodeToString(NowSnapshot.serializer(), saved)))
   }
 

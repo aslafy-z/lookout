@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.AttentionItem
 
 /** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it. */
 enum class NowPart(val module: IntegrationKind? = null) {
-  GIT_OPS,
   CLAIMS,
   TALOS,
   ETCD,
@@ -14,6 +13,7 @@ enum class NowPart(val module: IntegrationKind? = null) {
   FLEET,
   HELM,
   WEBHOOKS,
+  ARGO_CD(IntegrationKind.ARGO_CD),
   ROOK_CEPH(IntegrationKind.ROOK_CEPH),
   KARPENTER(IntegrationKind.KARPENTER),
   CLUSTER_AUTOSCALER(IntegrationKind.CLUSTER_AUTOSCALER),
@@ -56,7 +56,6 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
   parts.fold(copy(saved = saved - parts)) { s, part ->
     val m = s.summary
     when (part) {
-      NowPart.GIT_OPS -> s.copy(gitOps = emptyList(), argoSyncs = emptyList(), summary = m.copy(appsSynced = null, apps = null, appsWarn = false))
       NowPart.CLAIMS -> s.copy(claims = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
@@ -64,6 +63,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.FLEET -> s.copy(fleet = emptyList())
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.ARGO_CD,
       NowPart.ROOK_CEPH,
       NowPart.KARPENTER,
       NowPart.CLUSTER_AUTOSCALER,
@@ -74,7 +74,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.CERT_MANAGER,
       NowPart.VELERO,
       NowPart.KOPIUR,
-      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
+      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, changes = s.changes - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

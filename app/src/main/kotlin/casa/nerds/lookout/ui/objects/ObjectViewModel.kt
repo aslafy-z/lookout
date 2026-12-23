@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
@@ -12,6 +13,7 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
+import casa.nerds.lookout.ui.integrations.argoRead
 import casa.nerds.lookout.ui.integrations.cephRead
 import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
@@ -649,7 +651,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
-          val apps = if (detail.gitOpsOwner != null && argoOn) data.argoApps.last.value.value ?: data.argoApps.current() else null
+          val apps = if (detail.gitOpsOwner != null && argoOn) (data.argoRead.last.value.value ?: data.argoRead.current())?.of(ArgoModule) else null
           val argoApp = detail.gitOpsOwner?.let { Owners.owningApp(apps, it) }
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
           // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.

@@ -11,6 +11,8 @@ import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.HelmStorage
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -105,7 +107,7 @@ class QuietNowTest {
         ),
         now,
       )
-    assertEquals(listOf(Change.ArgoSync("argocd", "home", "3f9c2ab", Instant.parse("2026-12-07T12:00:00Z")), Change.ArgoSync("argocd", "kept", "1.3.0", Instant.parse("2026-12-08T10:00:00Z"))), syncs)
+    assertEquals(listOf("home: Argo CD app · synced to 3f9c2ab at 2026-12-07T12:00:00Z", "kept: Argo CD app · synced to 1.3.0 at 2026-12-08T10:00:00Z"), syncs.map { "${it.name}: ${it.said.en()} at ${it.at}" })
   }
 
   private fun release(name: String, revision: Int, status: String, at: Instant?) = HelmRevision("home", name, revision, status, at, HelmStorage.SECRET).let { HelmRelease(it, listOf(it)) }
@@ -119,10 +121,10 @@ class QuietNowTest {
 
   @Test
   fun latelyListsTheNewestFirstInTheRoomComingUpLeaves() {
-    val syncs = (1L..4L).map { Change.ArgoSync("argocd", "app$it", null, now.minus(Duration.ofHours(it * 10))) }
+    val syncs = (1L..4L).map { Change.OfModule("Application", "argoproj.io", "argocd", "app$it", raw("synced"), now.minus(Duration.ofHours(it * 10))) }
     val revisions = (1L..3L).map { Change.HelmRevision("home", "r$it", 1, now.minus(Duration.ofHours(it * 10 + 5))) }
     val lately = QuietNow.lately(0, syncs, revisions)
-    assertEquals(listOf("app1", "r1", "app2", "r2", "app3"), lately.shown.map { (it as? Change.ArgoSync)?.name ?: (it as Change.HelmRevision).name })
+    assertEquals(listOf("app1", "r1", "app2", "r2", "app3"), lately.shown.map { (it as? Change.OfModule)?.name ?: (it as Change.HelmRevision).name })
     assertEquals(2, lately.more)
     assertEquals(4 to 3, QuietNow.lately(2, syncs, revisions).let { it.shown.size to it.more })
     assertEquals(2 to 5, QuietNow.lately(5, syncs, revisions).let { it.shown.size to it.more })

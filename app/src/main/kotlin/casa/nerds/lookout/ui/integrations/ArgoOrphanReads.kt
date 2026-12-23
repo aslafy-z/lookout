@@ -12,6 +12,7 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoManaged
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ArgoOrphans
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.kube.IndexedObject
@@ -40,7 +41,7 @@ fun rememberArgoOrphans(app: ArgoApp?): ArgoOrphans? {
   val cluster = lookout.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val data = lookout.data(cluster)
   val index = rememberRead("argo-orphan-index|$namespace", ClusterData.SLOW_POLL) { namespaceIndex(namespace) }?.collectOnPage()?.value?.value
-  val apps = data.argoApps.collectOnPage().value.value
+  val apps = data.argoRead.collectOnPage().value.value?.of(ArgoModule)
   // The same read as the Overview's project row: one request for both.
   val projectName = app.spec.project
   val project: Loaded<JsonObject?> =
