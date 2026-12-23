@@ -251,8 +251,10 @@ that work under way stays out:
 - with Crossplane found: composites of any kind that are not synced or not
   ready for over 5 min, with what Crossplane says, the ones paused for
   over 24 h, and providers, functions and configurations that are not
-  installed or healthy. The definitions name the kinds that are listed. A
-  managed resource that no composite made is not told here;
+  installed or healthy. The definitions name the kinds that are listed. The
+  Objects of provider-kubernetes and the Releases of provider-helm that no
+  composite made are told the same way; the managed resources of other
+  providers are not, as they bring hundreds of kinds to list;
 - with Helm found: releases whose latest revision failed, and the ones in
   a pending status (install, upgrade, rollback) for over 10 min, dated by
   the `modifiedAt` label of the revision: Helm was interrupted. An item

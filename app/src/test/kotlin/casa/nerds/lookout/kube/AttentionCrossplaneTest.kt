@@ -9,7 +9,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttentionCrossplaneTest {
@@ -55,6 +57,25 @@ class AttentionCrossplaneTest {
     val told = paused("2026-12-18T12:00:00Z").single()
     assertEquals("Paused for 4 d", told.message.en())
     assertEquals(Severity.WARN, told.severity)
+  }
+
+  @Test
+  fun aManagedResourceNoCompositeMadeIsToldWithoutWhatItHolds() {
+    val type = ResourceType(Crossplane.OBJECT, Crossplane.OBJECTS, "v1alpha1", "objects", true)
+    fun wrapper(name: String, ready: String, annotations: String = "{}") =
+      Crossplane.stateOf(
+        json(
+          """{"metadata":{"name":"$name","namespace":"platform","annotations":$annotations},"spec":{"forProvider":{"manifest":{"kind":"Secret","stringData":{"key":"hidden"}}}},
+          "status":{"atProvider":{"manifest":{"data":{"key":"hidden"}}},"conditions":[${condition("Synced", "True", hours)},$ready]}}"""
+        )
+      )
+    val broken = wrapper("token", condition("Ready", "False", hours, "Unavailable", "no such namespace"), """{"kubectl.kubernetes.io/last-applied-configuration":"hidden"}""")
+    assertFalse("hidden" in broken.toString())
+    val found = CrossplaneModule.problems(CrossplaneLists(emptyList(), emptyList(), listOf(type to listOf(broken, wrapper("fine", condition("Ready", "True", hours))))), now).single()
+    assertEquals(listOf(Crossplane.OBJECT, Crossplane.OBJECTS, "platform", "token"), listOf(found.kind, found.group, found.namespace, found.name))
+    assertEquals("Unavailable: no such namespace", found.message.en())
+    assertEquals(Reason.FAILING, found.trouble)
+    assertTrue(Crossplane.paused(wrapper("held", condition("Ready", "True", hours), """{"crossplane.io/paused":"true"}""")))
   }
 
   @Test

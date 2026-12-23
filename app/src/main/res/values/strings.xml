@@ -1553,8 +1553,8 @@
     <string name="crossplane_paused">Paused</string>
     <string name="crossplane_paused_for">Paused for %1$s</string>
     <string name="now_group_crossplane_packages">%1$d Crossplane packages not healthy</string>
-    <string name="now_group_crossplane_failing">%1$d Crossplane composites not ready</string>
-    <string name="now_group_crossplane_look">%1$d Crossplane composites paused or slow</string>
+    <string name="now_group_crossplane_failing">%1$d Crossplane resources not ready</string>
+    <string name="now_group_crossplane_look">%1$d Crossplane resources paused or slow</string>
     <string name="crossplane_not_synced">Not synced</string>
     <string name="crossplane_link_composite">composite</string>
     <string name="crossplane_link_composition">composition</string>
