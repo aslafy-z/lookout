@@ -127,11 +127,11 @@ object FormFields {
     return plain.ifEmpty { listOf(Field(base, group.title, ValueType.YAML, group = group)) }
   }
 
-  /** One field for [entry]: by its type, a list of texts on one line, and what no control takes as YAML. */
+  /** One field for [entry]: by its type, a list of texts on one line, and what no control takes as YAML. The schemas of built-in kinds give `0` to a number that has no default. */
   private fun leaf(entry: SchemaEntry, at: List<String>, label: String, required: Boolean, group: Group): Field {
     val type = valueType(entry.type) ?: if (entry.type == TEXTS) ValueType.LIST else ValueType.YAML
     val choices = entry.values.takeIf { type == ValueType.TEXT && it.isNotEmpty() }
-    return Field(at, label, if (choices != null) ValueType.CHOICE else type, choices.orEmpty(), optional = !required, default = entry.default?.takeIf { it.isNotEmpty() && type != ValueType.YAML && type != ValueType.LIST }, group = group)
+    return Field(at, label, if (choices != null) ValueType.CHOICE else type, choices.orEmpty(), optional = !required, default = entry.default?.takeIf { it.isNotEmpty() && !(required && it == "0") && type != ValueType.YAML && type != ValueType.LIST }, group = group)
   }
 
   private fun valueType(type: String): ValueType? =
@@ -154,7 +154,7 @@ object FormFields {
 
   private fun repeats(entry: SchemaEntry) = entry.type.startsWith("[]") || entry.type.startsWith("map[string]")
 
-  private fun offered(entry: SchemaEntry): Boolean = !(entry.opens && (entry.path == "spec" || entry.path == "metadata"))
+  private fun offered(entry: SchemaEntry): Boolean = entry.path != "metadata" && !(entry.opens && entry.path == "spec")
 
   private fun entryAt(schema: KindSchema, path: String): SchemaEntry? = KindSchemas.at(schema, path.removeSuffix("[]").replace("[]", "").split('.'))
 

@@ -45,9 +45,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -308,7 +310,7 @@ private class FormParts(
 /** What was added at once, on a card: two short fields side by side (`name` and `value`) while the text is not enlarged; [onMore] adds another field of the same item. */
 @Composable
 private fun FormParts.FormGroup(group: CreateForm.Group, fields: List<CreateForm.Field>, onMore: (() -> Unit)?) {
-  Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corners.inset).padding(start = 12.dp, end = 12.dp, bottom = 4.dp)) {
+  Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corners.inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)) {
     val beside = LocalDensity.current.fontScale <= BESIDE_MOST
     val lines = mutableListOf<List<CreateForm.Field>>()
     for (f in fields) {
@@ -445,7 +447,7 @@ private fun FormParts.TextInput(field: CreateForm.Field, modifier: Modifier, onT
 private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<String>, modifier: Modifier) {
   var open by remember { mutableStateOf(false) }
   val typed = state[field].trim()
-  val matching = if (typed.isEmpty() || typed in offered) offered else offered.filter { typed in it }
+  val matching = if (typed.isEmpty() || typed in offered) offered else offered.filter { typed in it }.sortedByDescending { it.startsWith(typed) }
   ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
     TextInput(field, modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable), onType = { open = true }) {
       Box(Modifier.size(40.dp).menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable), contentAlignment = Alignment.Center) { MenuArrow() }
@@ -469,19 +471,22 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
   BoxWithConstraints(modifier.fillMaxWidth()) {
     val each = choices.maxOf { it.length } * LETTER_DP * LocalDensity.current.fontScale + SEGMENT_PADDING_DP
     if (choices.size <= SEGMENTS && each * choices.size <= maxWidth.value) {
-      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        choices.forEachIndexed { i, c ->
-          val default = c == field.default
-          val word = stringResource(R.string.create_form_default)
-          SegmentedButton(
-            selected = picked == c,
-            onClick = { pick(c) },
-            shape = SegmentedButtonDefaults.itemShape(i, choices.size, Corners.inset),
-            modifier = if (default) Modifier.semantics { stateDescription = word } else Modifier,
-            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = if (default && picked.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface),
-            icon = {},
-          ) {
-            Text(c, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+      // As high as the boxes beside it: a tap near its edges still counts.
+      CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+          choices.forEachIndexed { i, c ->
+            val default = c == field.default
+            val word = stringResource(R.string.create_form_default)
+            SegmentedButton(
+              selected = picked == c,
+              onClick = { pick(c) },
+              shape = SegmentedButtonDefaults.itemShape(i, choices.size, Corners.inset),
+              modifier = if (default) Modifier.semantics { stateDescription = word } else Modifier,
+              colors = SegmentedButtonDefaults.colors(inactiveContainerColor = if (default && picked.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface),
+              icon = {},
+            ) {
+              Text(c, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+            }
           }
         }
       }

@@ -97,7 +97,9 @@ object FormCustoms {
   }
 
   /** A ConfigMap or a Secret, whose values are often whole files. */
-  private object Values : FormCustom {
+  private class Values(private vararg val first: String) : FormCustom {
+    override fun shortcuts(draft: FormDraft) = first.map { FormFields.shortcut(it, it) }
+
     override fun field(field: Field) = if (field.path.first() in setOf("data", "stringData") && !field.isKey) field.copy(long = true) else field
   }
 
@@ -111,8 +113,8 @@ object FormCustoms {
       "batch/CronJob" to Workload("spec.jobTemplate.spec.template.spec"),
       "/Service" to Service,
       "/PersistentVolumeClaim" to Claim,
-      "/ConfigMap" to Values,
-      "/Secret" to Values,
+      "/ConfigMap" to Values("data", "binaryData", "immutable"),
+      "/Secret" to Values("stringData", "data", "type", "immutable"),
     )
 
   /** The values the API server takes for a field of a built-in kind, by its name. */
