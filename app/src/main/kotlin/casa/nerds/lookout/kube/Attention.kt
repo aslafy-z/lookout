@@ -210,8 +210,9 @@ sealed interface AttentionItem {
    * is what it goes by where its name says less. With [waits] it stands only while pods wait for
    * a node, and that is how many do. [holds] is how many objects cannot go on, or get no change,
    * until it is well again. [standsFor] are those of them that are not well because of it and
-   * have no item of their own: an alert about one, or a pin of it, goes by this item. [trouble] is the module's own word: items in the same one
-   * share a card, and a snooze ends when it changes. One [underWay] needs no person yet.
+   * have no item of their own: an alert about one, or a pin of it, goes by this item. [trouble] is the
+   * module's own word: items in the same one share a card, and a snooze ends when it changes.
+   * One [underWay] needs no person yet.
    */
   @Serializable
   data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val holds: Int = 0, val standsFor: List<Subject> = emptyList(), val title: Txt? = null, val underWay: Boolean = false) : AttentionItem {
