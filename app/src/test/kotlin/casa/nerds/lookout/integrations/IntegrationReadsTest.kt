@@ -56,7 +56,7 @@ class IntegrationReadsTest {
   fun helmReleasesAreReadAtTheNewestKnownVersionServed() = runTest {
     answers["/apis/helm.toolkit.fluxcd.io/v2beta2/helmreleases"] = list("web")
     answers["/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"] = list("apps")
-    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2beta1", "helm.toolkit.fluxcd.io/HelmRelease" to "v2beta2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    val (kustomizations, releases) = FluxModule.read(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2beta1", "helm.toolkit.fluxcd.io/HelmRelease" to "v2beta2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
     assertEquals(1, kustomizations.size)
     assertEquals(1, releases.size)
   }
@@ -65,7 +65,7 @@ class IntegrationReadsTest {
   fun aKustomizationReadThatFindsNothingKeepsTheHelmReleases() = runTest {
     // The catalog still says v1, but the API server lost the kind since: 404.
     answers["/apis/helm.toolkit.fluxcd.io/v2/helmreleases"] = list("web", "db")
-    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    val (kustomizations, releases) = FluxModule.read(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
     assertEquals(0, kustomizations.size)
     assertEquals(2, releases.size)
     assertTrue("/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations" in asked)
@@ -75,14 +75,14 @@ class IntegrationReadsTest {
   fun theSourcesOfFluxAreReadToo() = runTest {
     answers["/apis/source.toolkit.fluxcd.io/v1/gitrepositories"] = list("homelab")
     answers["/apis/source.toolkit.fluxcd.io/v1beta2/buckets"] = list("a", "b")
-    val lists = IntegrationReads.flux(kube(), versions("source.toolkit.fluxcd.io/GitRepository" to "v1", "source.toolkit.fluxcd.io/GitRepository" to "v1beta2", "source.toolkit.fluxcd.io/Bucket" to "v1beta2"))
+    val lists = FluxModule.read(kube(), versions("source.toolkit.fluxcd.io/GitRepository" to "v1", "source.toolkit.fluxcd.io/GitRepository" to "v1beta2", "source.toolkit.fluxcd.io/Bucket" to "v1beta2"))
     assertEquals(mapOf("GitRepository" to 1, "Bucket" to 2), lists.sources.associate { (kind, items) -> kind to items.size }.filterValues { it > 0 })
   }
 
   @Test
   fun aFluxKindAtAnUnknownVersionLeavesTheOther() = runTest {
     answers["/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"] = list("apps")
-    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v3", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    val (kustomizations, releases) = FluxModule.read(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v3", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
     assertEquals(1, kustomizations.size)
     assertEquals(0, releases.size)
     assertTrue(asked.none { "helmreleases" in it })
@@ -108,7 +108,7 @@ class IntegrationReadsTest {
   fun aReadOfSeveralKindsIsRefusedWhenNoKindTheClusterServesAnswered() = runTest {
     refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
     // The helm-controller is not there: only the refused kind is served.
-    val error = runCatching { IntegrationReads.flux(kube(), versions("kustomize.toolkit.fluxcd.io/Kustomization" to "v1")) }.exceptionOrNull()
+    val error = runCatching { FluxModule.read(kube(), versions("kustomize.toolkit.fluxcd.io/Kustomization" to "v1")) }.exceptionOrNull()
     assertTrue(error is ListRefusedException)
   }
 
@@ -116,7 +116,7 @@ class IntegrationReadsTest {
   fun aReadOfSeveralKindsKeepsTheKindsThatAnswer() = runTest {
     refused += "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"
     answers["/apis/helm.toolkit.fluxcd.io/v2/helmreleases"] = list("web")
-    val (kustomizations, releases) = IntegrationReads.flux(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
+    val (kustomizations, releases) = FluxModule.read(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v2", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
     assertEquals(emptyList<String>(), kustomizations.map { it.toString() })
     assertEquals(1, releases.size)
   }

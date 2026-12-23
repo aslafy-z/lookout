@@ -8,9 +8,7 @@ import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.AccessView
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
@@ -58,11 +56,8 @@ object NowRefusals {
     when (kind) {
       IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
       IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
-      IntegrationKind.CERT_MANAGER -> setOf(Listed(IntegrationPages.CERT_MANAGER, "certificates"))
-      IntegrationKind.CLOUDNATIVE_PG -> setOf(Listed(IntegrationPages.CNPG, "clusters"))
       // Its pods come from the shared pod list, which Now reads anyway.
       IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
-      IntegrationKind.FLUX -> setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases")) + IntegrationReads.FLUX_SOURCES.map { Listed(IntegrationPages.FLUX_SOURCE, it.second) }
       IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()

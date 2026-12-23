@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.FluxModule
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -22,21 +23,21 @@ class AttentionFluxTest {
 
   @Test
   fun aFailedReconciliationIsListedWithItsReason() {
-    val items = Attention.flux("Kustomization", listOf(flux("apps", ready = "False"), flux("infra"), flux("busy", ready = "Unknown"), flux("fresh", ready = null)), now)
-    assertEquals(listOf(AttentionItem.Flux("Kustomization", "flux-system", "apps", raw("ReconciliationFailed: kustomize build failed"), failing = true)), items.map { it.en() })
+    val items = FluxModule.of("Kustomization", listOf(flux("apps", ready = "False"), flux("infra"), flux("busy", ready = "Unknown"), flux("fresh", ready = null)), now)
+    assertEquals(listOf(FluxModule.item("Kustomization", "flux-system", "apps", raw("ReconciliationFailed: kustomize build failed"), failing = true)), items.map { it.en() })
     assertEquals(Severity.FAIL, items.single().severity)
     assertEquals("Kustomization|flux-system|apps|flux", items.single().id.key)
   }
 
   @Test
   fun anObjectJustCreatedIsStillSettingUp() {
-    assertEquals(emptyList<AttentionItem>(), Attention.flux("HelmRelease", listOf(flux("new", ready = "False", created = "2026-12-04T14:03:00Z")), now))
+    assertEquals(emptyList<AttentionItem>(), FluxModule.of("HelmRelease", listOf(flux("new", ready = "False", created = "2026-12-04T14:03:00Z")), now))
   }
 
   @Test
   fun suspendedIsListedOnlyAfterADay() {
     val items =
-      Attention.flux(
+      FluxModule.of(
         "HelmRelease",
         listOf(
           flux("today", suspendedAt = "2026-12-04T09:00:00Z"),
@@ -46,7 +47,7 @@ class AttentionFluxTest {
         ),
         now,
       )
-    assertEquals(listOf(AttentionItem.Flux("HelmRelease", "flux-system", "forgotten", raw("Suspended for 3 d"), failing = false)), items.map { it.en() })
+    assertEquals(listOf(FluxModule.item("HelmRelease", "flux-system", "forgotten", raw("Suspended for 3 d"), failing = false)), items.map { it.en() })
     assertEquals(Severity.WARN, items.single().severity)
   }
 
@@ -58,7 +59,7 @@ class AttentionFluxTest {
   fun whatWaitsForAnotherDidNotFail() {
     val short = "2026-12-04T14:00:00Z"
     val long = "2026-12-04T12:00:00Z"
-    fun listed(vararg items: JsonObject) = Attention.flux("Kustomization", items.toList(), now).map { it.id.name to it.failing }
+    fun listed(vararg items: JsonObject) = FluxModule.of("Kustomization", items.toList(), now).map { it.id.name to it.failing }
     assertEquals(emptyList<Any>(), listed(flux("infra", ready = "Unknown"), waiting("apps", "infra", short)))
     assertEquals("for too long", listOf("apps" to false), listed(flux("infra", ready = "Unknown"), waiting("apps", "infra", long)))
     assertEquals("the one it waits for says why, through others too", listOf("infra" to true), listed(flux("infra", ready = "False"), waiting("apps", "infra", long), waiting("shop", "apps", long)))
@@ -66,7 +67,7 @@ class AttentionFluxTest {
 
   @Test
   fun failingComesBeforeSuspendedAndTheyAreDifferentTroubles() {
-    val items = Attention.flux("Kustomization", listOf(flux("b-paused", suspendedAt = "2026-12-01T09:00:00Z"), flux("a-broken", ready = "False")), now)
+    val items = FluxModule.of("Kustomization", listOf(flux("b-paused", suspendedAt = "2026-12-01T09:00:00Z"), flux("a-broken", ready = "False")), now)
     assertEquals(listOf("a-broken", "b-paused"), items.map { it.id.name })
     assertEquals(listOf(Reason.FAILING, Reason.SUSPENDED), items.map { it.trouble })
   }
@@ -78,38 +79,38 @@ class AttentionFluxTest {
 
   @Test
   fun aKustomizationThatTriesAgainAfterAFailureStaysListed() {
-    val items = Attention.flux("Kustomization", listOf(retrying("apps", "HealthCheckFailed"), retrying("infra", "ReconciliationSucceeded")), now)
-    assertEquals(listOf(AttentionItem.Flux("Kustomization", "flux-system", "apps", raw("Last attempt failed (HealthCheckFailed), trying again"), failing = true)), items.map { it.en() })
+    val items = FluxModule.of("Kustomization", listOf(retrying("apps", "HealthCheckFailed"), retrying("infra", "ReconciliationSucceeded")), now)
+    assertEquals(listOf(FluxModule.item("Kustomization", "flux-system", "apps", raw("Last attempt failed (HealthCheckFailed), trying again"), failing = true)), items.map { it.en() })
   }
 
   @Test
   fun aHelmReleaseThatTriesAgainAfterAFailureStaysListed() {
     fun release(name: String, failures: Int) = json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{},"status":{"failures":$failures,"conditions":[{"type":"Ready","status":"Unknown"}],"history":[{"status":"deployed"}]}}""")
-    val items = Attention.flux("HelmRelease", listOf(release("web", 2), release("db", 0)), now)
-    assertEquals(listOf(AttentionItem.Flux("HelmRelease", "media", "web", raw("Last attempt failed, trying again"), failing = true)), items.map { it.en() })
+    val items = FluxModule.of("HelmRelease", listOf(release("web", 2), release("db", 0)), now)
+    assertEquals(listOf(FluxModule.item("HelmRelease", "media", "web", raw("Last attempt failed, trying again"), failing = true)), items.map { it.en() })
   }
 
   @Test
   fun anOlderControllerThatTriesAgainKeepsTheItemOfTheLastRead() {
-    val failed = Attention.flux("Kustomization", listOf(flux("apps", ready = "False")), now)
-    assertEquals(failed, Attention.flux("Kustomization", listOf(flux("apps", ready = "Unknown")), now, before = failed))
-    assertEquals(emptyList<AttentionItem>(), Attention.flux("Kustomization", listOf(flux("apps")), now, before = failed))
+    val failed = FluxModule.of("Kustomization", listOf(flux("apps", ready = "False")), now)
+    assertEquals(failed, FluxModule.of("Kustomization", listOf(flux("apps", ready = "Unknown")), now, before = failed))
+    assertEquals(emptyList<AttentionItem>(), FluxModule.of("Kustomization", listOf(flux("apps")), now, before = failed))
     // A HelmRelease of the same name is another object.
-    assertEquals(emptyList<AttentionItem>(), Attention.flux("HelmRelease", listOf(flux("apps", ready = "Unknown")), now, before = failed))
+    assertEquals(emptyList<AttentionItem>(), FluxModule.of("HelmRelease", listOf(flux("apps", ready = "Unknown")), now, before = failed))
   }
 
   @Test
   fun aSourceThatFailsIsListed() {
     val sources = listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed", message = "authentication required")), "HelmRepository" to listOf(flux("charts")))
-    val items = Attention.fluxSources(sources, emptyList(), now)
-    assertEquals(listOf(AttentionItem.Flux("GitRepository", "flux-system", "homelab", raw("GitOperationFailed: authentication required"), failing = true)), items.map { it.en() })
+    val items = FluxModule.ofSources(sources, emptyList(), now)
+    assertEquals(listOf(FluxModule.item("GitRepository", "flux-system", "homelab", raw("GitOperationFailed: authentication required"), failing = true)), items.map { it.en() })
     assertEquals("source.toolkit.fluxcd.io", IntegrationPages.fluxGroup(items.single().kind))
   }
 
   @Test
   fun anOciHelmRepositoryHasNoStateToTell() {
     val oci = json("""{"metadata":{"namespace":"flux-system","name":"oci","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"type":"oci"},"status":{"conditions":[{"type":"Ready","status":"False","reason":"x"}]}}""")
-    assertEquals(emptyList<AttentionItem>(), Attention.fluxSources(listOf("HelmRepository" to listOf(oci)), emptyList(), now))
+    assertEquals(emptyList<AttentionItem>(), FluxModule.ofSources(listOf("HelmRepository" to listOf(oci)), emptyList(), now))
   }
 
   @Test
@@ -117,8 +118,8 @@ class AttentionFluxTest {
     fun chart(name: String, source: String) =
       json("""{"metadata":{"namespace":"flux-system","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"sourceRef":{"kind":"HelmRepository","name":"$source"}},"status":{"conditions":[{"type":"Ready","status":"False","reason":"ChartPullError"}]}}""")
     val charts = listOf(chart("media-web", "charts"), chart("media-db", "broken"), chart("media-api", "charts"))
-    val deployed = listOf(AttentionItem.Flux("HelmRelease", "media", "web", raw("HelmChart not ready"), failing = true))
-    val items = Attention.fluxSources(listOf("HelmRepository" to listOf(flux("broken", ready = "False"), flux("charts")), "HelmChart" to charts), deployed, now)
+    val deployed = listOf(FluxModule.item("HelmRelease", "media", "web", raw("HelmChart not ready"), failing = true))
+    val items = FluxModule.ofSources(listOf("HelmRepository" to listOf(flux("broken", ready = "False"), flux("charts")), "HelmChart" to charts), deployed, now)
     assertEquals(listOf("HelmRepository" to "broken", "HelmChart" to "media-api"), items.map { it.kind to it.name })
   }
 }

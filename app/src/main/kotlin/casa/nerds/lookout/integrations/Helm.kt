@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
@@ -257,11 +258,11 @@ object Helm {
       .sortedBy { it.severity }
 
   /**
-   * [items] without the releases a Flux item of [flux] already tells of: a failed upgrade of a
+   * [items] without the releases a Flux item of [others] already tells of: a failed upgrade of a
    * HelmRelease fails its release too, and Flux says more about it.
    */
-  fun withoutFluxTwins(items: List<AttentionItem>, flux: List<AttentionItem>): List<AttentionItem> {
-    val told = flux.filterIsInstance<AttentionItem.Flux>().filter { it.kind == "HelmRelease" }.map { it.namespace to it.name }.toSet()
+  fun withoutTwins(items: List<AttentionItem>, others: List<AttentionItem>): List<AttentionItem> {
+    val told = others.filter(FluxModule::release).map { it.id.namespace to it.id.name }.toSet()
     return if (told.isEmpty()) items else items.filter { it !is AttentionItem.HelmRelease || (it.namespace to it.name) !in told }
   }
 

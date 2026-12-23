@@ -29,10 +29,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.OomBelowTarget -> line(item.kind, item.namespace)
     is AttentionItem.Scrape -> line(item.kind, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
-    is AttentionItem.OfModule -> line(listOfNotNull(IntegrationModules.of(item.integration)?.prefix, item.kind).joinToString(" "), item.namespace)
-    is AttentionItem.Flux -> line("Flux ${item.kind}", item.namespace)
-    is AttentionItem.Certificate -> line("Certificate", item.namespace)
-    is AttentionItem.Database -> listOf(txt(R.string.now_where_database), raw(item.namespace)).joined(SEPARATOR)
+    is AttentionItem.OfModule -> listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.takeIf { it.isNotEmpty() }?.let(::raw)).joined(SEPARATOR)
     is AttentionItem.HelmRelease -> listOf(txt(R.string.now_where_helm), raw(item.namespace)).joined(SEPARATOR)
     is AttentionItem.GitOpsApp,
     is AttentionItem.ArgoUnderWay -> txt(R.string.now_argo_app)

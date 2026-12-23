@@ -2993,7 +2993,8 @@ own tool does:
   picking one then fills the fields beside it (`namespace`, `kind`). The
   names come from the index of Search, or are read by name when the field
   shows. Any other text can be typed, and nothing is offered when the list
-  cannot be read.
+  cannot be read. The port of a backend, by name or by number, is offered
+  from the Service named beside it; one of the two is enough.
   Each field is checked while it is typed (`kube/FormChecks.kt`): against
   the bounds, length, pattern and format of the schema, and against the rules
   the API server keeps in code (names, labels, ports, quantities). What only

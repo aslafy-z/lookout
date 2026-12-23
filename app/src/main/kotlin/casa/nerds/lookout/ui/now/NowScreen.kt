@@ -114,7 +114,6 @@ import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
@@ -606,7 +605,7 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
           val detail =
             line.renews?.let { stringResource(R.string.now_ahead_certificate_renews, line.namespace, ends, timeLeft(Duration.between(now, it).seconds)) }
               ?: stringResource(R.string.now_ahead_certificate, line.namespace, ends)
-          QuietRow(line.name, detail) { navigate(ObjectKey("Certificate", line.namespace, line.name, IntegrationPages.CERT_MANAGER)) }
+          QuietRow(line.name, detail) { navigate(ObjectKey("Certificate", line.namespace, line.name, line.group)) }
         }
         is ComingUp.KubeconfigCertificate -> {
           val days = Duration.between(now, line.ends).toDays().toInt()
@@ -931,10 +930,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.Flux ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.OfModule ->
       SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
@@ -950,14 +945,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.Certificate ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
-    is AttentionItem.Database ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.OomBelowTarget -> {
       val killed = stringResource(R.string.now_vpa_oom, item.container, agoPhrase(instant(item.killedAt), now))
       val gap = stringResource(if (item.limit) R.string.now_vpa_oom_limit else R.string.now_vpa_oom_request, item.below, item.target)
@@ -1083,7 +1070,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
-    ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
     ReasonClass.GITOPS ->
       when {
@@ -1094,8 +1080,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }
     ReasonClass.ARGO_UNDER_WAY -> stringResource(if (group.trouble == Reason.SYNC_RUNNING) R.string.now_group_argo_syncing else R.string.now_group_argo_progressing, n)
-    ReasonClass.CERTIFICATE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_certificates_failing else R.string.now_group_certificates_expiring, n)
-    ReasonClass.DATABASE -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded, n)
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
     ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)

@@ -3,6 +3,11 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.kube.CreateForm.Field
 import casa.nerds.lookout.kube.CreateForm.Group
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * The kind of the objects a field names. [reach] says where they may be, for a namespaced one.
@@ -21,6 +26,12 @@ data class Named(val kind: String, val group: String = "", val reach: Reach = Re
 
 /** One value a field may take: [text], with what tells it from another of the same name ([about]) and the fields beside it to fill ([sets], empty to leave out). */
 data class Offer(val text: String, val about: String = "", val sets: Map<String, String> = emptyMap())
+
+/** A port of the Service [service], of [namespace] when it is not that of the new object, said [byName] or by number. */
+data class PortOf(val service: String, val namespace: String?, val byName: Boolean)
+
+/** A port a Service listens on; one alone may have no [name]. */
+data class NamedPort(val number: Int, val name: String?)
 
 /** The objects of the cluster a field of a form may name, for the fields every kind shares and those a [FormCustom] knows. */
 object FormNames {
@@ -66,6 +77,35 @@ object FormNames {
       }
     return kept.mapKeys { it.key.joinToString(".") } + (field.id to offer.text) to new
   }
+
+  /**
+   * The port of a Service [field] of a new [type] says, by the texts [typed] by [Field.id]; null
+   * for another field, and while no Service is named.
+   */
+  fun port(type: ResourceType, field: Field, typed: (String) -> String): PortOf? {
+    val at = field.path.dropLast(1)
+    val last = field.path.last()
+    fun beside(path: List<String>, key: String) = typed((path + key).joinToString(".")).trim()
+    val found =
+      when {
+        type.group == "networking.k8s.io" && at.takeLast(2) == listOf("service", "port") && (last == "name" || last == "number") -> PortOf(beside(at.dropLast(1), "name"), null, byName = last == "name")
+        type.group == "gateway.networking.k8s.io" && last == "port" && at.dropLast(1).lastOrNull() == "backendRefs" && beside(at, "kind").let { it.isEmpty() || it == "Service" } ->
+          PortOf(beside(at, "name"), beside(at, "namespace").ifEmpty { null }, byName = false)
+        else -> null
+      }
+    return found?.takeIf { it.service.isNotEmpty() }
+  }
+
+  /** The [ports] of a Service, as names or as numbers, each with the other beside it. */
+  fun ports(ports: List<NamedPort>, byName: Boolean): List<Offer> =
+    if (byName) ports.mapNotNull { p -> p.name?.let { Offer(it, p.number.toString()) } } else ports.distinctBy { it.number }.map { Offer(it.number.toString(), it.name.orEmpty()) }
+
+  /** The ports [service], a Service as JSON, listens on. */
+  fun portsOf(service: JsonObject): List<NamedPort> =
+    ((service["spec"] as? JsonObject)?.get("ports") as? JsonArray).orEmpty().mapNotNull { p ->
+      val port = p as? JsonObject ?: return@mapNotNull null
+      (port["port"] as? JsonPrimitive)?.intOrNull?.let { NamedPort(it, (port["name"] as? JsonPrimitive)?.contentOrNull) }
+    }
 
   private val NAMESPACES = listOf(Named("Namespace"))
   private val CONFIG = Named("ConfigMap")

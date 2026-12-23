@@ -1,11 +1,9 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.IntegrationModules
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Monitoring
@@ -35,11 +33,6 @@ enum class PinState {
       mapOf(
         KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
         KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
-        IntegrationPages.CERT_MANAGER to (setOf("Certificate") to NowPart.CERTIFICATES),
-        IntegrationPages.CNPG to (setOf("Cluster") to NowPart.DATABASES),
-        IntegrationPages.FLUX_KUSTOMIZE to (setOf("Kustomization") to NowPart.FLUX),
-        IntegrationPages.FLUX_HELM to (setOf("HelmRelease") to NowPart.FLUX),
-        IntegrationPages.FLUX_SOURCE to (IntegrationReads.FLUX_SOURCES.map { it.first }.toSet() to NowPart.FLUX),
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
       ) +
         Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +
@@ -72,7 +65,7 @@ enum class PinState {
       val subjects = named()
       if (pin.builtIn == "Namespace") return subjects.any { it.namespace == pin.name }
       if (subjects.none { it.kind == pin.kind && it.name == pin.name && it.namespace == pin.namespace.orEmpty() }) return false
-      // Two groups may have a kind of one name: a Cluster of CloudNativePG is none of Cluster API.
+      // Two groups may have a kind of one name: a Cluster may be a database, or one of Cluster API.
       val group = (target(null) as? ObjectKey)?.takeIf { it.kind == pin.kind }?.group ?: return true
       return pin.group.isNullOrEmpty() || pin.group == group
     }

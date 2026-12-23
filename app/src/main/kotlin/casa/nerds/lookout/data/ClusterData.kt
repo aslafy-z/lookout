@@ -37,11 +37,11 @@ import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiPath
+import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
-import casa.nerds.lookout.kube.CertificatesRead
-import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.NamedPort
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -49,7 +49,6 @@ import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Vpas
@@ -143,6 +142,7 @@ import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.talos.talosWorded
 import casa.nerds.lookout.talos.TalosDownload
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -779,28 +779,16 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
     }
 
-  /** The cert-manager Certificates that need a person, and the ones close to their end. Certificates change slowly, so they are read seldom. */
-  val certificates: Resource<CertificatesRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
-      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CERT_MANAGER, "Certificate", "certificates")
-      withContext(Dispatchers.Default) { Instant.now().let { now -> CertificatesRead(Attention.certificates(list, now), QuietNow.certificates(list, now)) } }
-    }
-
-  /** The CloudNativePG clusters that need a person. */
-  val databaseTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue) {
-      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
-      withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
-    }
-
-  /** What each integration module tells. A module may make a list of each kind it finds, so they are read seldom. */
+  /** What each integration module tells. A module may make a list of each kind it finds, so all but the live ones are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
-  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
+    val told = AtomicReference(emptyList<AttentionItem.OfModule>())
+    return Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
       val read = module.read(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { ModuleRead(module.problems(read, Instant.now())) { now -> module.runsAhead(read, now) } }
+      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
     }
+  }
 
   /**
    * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
@@ -848,22 +836,6 @@ class ClusterData(
       // A namespace refuses its pods only where the pods are refused across the cluster, which already keeps Now from calling the cluster quiet.
       val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
-    }
-
-  /** What [fluxTrouble] listed last: an object that fails is reconciling again for most of each try. */
-  @Volatile private var fluxListed: List<AttentionItem> = emptyList()
-
-  /** The Flux Kustomizations, HelmReleases and sources that need a person. */
-  val fluxTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue) {
-      val lists = IntegrationReads.flux(kube(), ::versionOf)
-      withContext(Dispatchers.Default) {
-        val now = Instant.now()
-        val before = fluxListed
-        val deployed = Attention.flux("Kustomization", lists.kustomizations, now, before) + Attention.flux("HelmRelease", lists.releases, now, before)
-        // The sources first: one that fails holds back all it feeds.
-        (Attention.fluxSources(lists.sources, deployed, now, before) + deployed).sortedBy { it.severity }.also { fluxListed = it }
-      }
     }
 
   /**
@@ -936,10 +908,7 @@ class ClusterData(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
-      IntegrationKind.CERT_MANAGER to certificates,
-      IntegrationKind.CLOUDNATIVE_PG to databaseTrouble,
       IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
-      IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.
@@ -1312,6 +1281,9 @@ class ClusterData(
    * those in front of them: one light read shared by every page of the namespace.
    */
   fun serviceSelectors(namespace: String): Resource<List<ServiceSelector>> = read("services|$namespace", SLOW_POLL) { kube().serviceSelectors(namespace) }
+
+  /** The ports the Service [name] of [namespace] listens on, read while a form offers them. */
+  fun servicePorts(namespace: String, name: String): Resource<List<NamedPort>> = read("service-ports|$namespace|$name", SLOW_POLL) { FormNames.portsOf(kube().raw(ResourceTypes.forKind("Service")!!.path(namespace, name))) }
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }

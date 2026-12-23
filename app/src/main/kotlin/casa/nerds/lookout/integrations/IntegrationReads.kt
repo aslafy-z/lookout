@@ -1,15 +1,11 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -23,24 +19,6 @@ object IntegrationReads {
   suspend fun listed(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespaced: Boolean = true): List<JsonObject> {
     val version = versionOf(group, kind) ?: return emptyList()
     return kube.access.list(Listed(group, plural, namespaced)) { namespace -> items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace))) }
-  }
-
-  /** The lists of Flux Now reads, as JSON: what it deploys, and by kind the [sources] it deploys from. */
-  data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<JsonObject>, val sources: List<Pair<String, List<JsonObject>>>)
-
-  /** The kinds of Flux sources, with their plurals. */
-  val FLUX_SOURCES = listOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", "HelmChart" to "helmcharts")
-
-  /**
-   * The Flux Kustomizations, HelmReleases and their sources, each read on its own: a cluster may
-   * run Flux without its helm-controller, and a kind gone since discovery (404) leaves the others.
-   */
-  suspend fun flux(kube: KubeClient, versionOf: VersionOf): FluxLists = coroutineScope {
-    val kinds = Kinds()
-    val kustomizations = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", "kustomizations") }
-    val releases = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") }
-    val sources = FLUX_SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, IntegrationPages.FLUX_SOURCE, kind, plural) } }
-    FluxLists(kustomizations.await(), releases.await(), sources.awaitAll()).also { kinds.check() }
   }
 
   /**

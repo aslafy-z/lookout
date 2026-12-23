@@ -8,10 +8,7 @@ import casa.nerds.lookout.kube.AttentionItem
 enum class NowPart(val module: IntegrationKind? = null) {
   GIT_OPS,
   STORAGE,
-  CERTIFICATES,
-  DATABASES,
   CLAIMS,
-  FLUX,
   TALOS,
   ETCD,
   ALERTS,
@@ -22,6 +19,9 @@ enum class NowPart(val module: IntegrationKind? = null) {
   VPAS,
   SCRAPES,
   WEBHOOKS,
+  CLOUDNATIVE_PG(IntegrationKind.CLOUDNATIVE_PG),
+  FLUX(IntegrationKind.FLUX),
+  CERT_MANAGER(IntegrationKind.CERT_MANAGER),
   VELERO(IntegrationKind.VELERO),
   KOPIUR(IntegrationKind.KOPIUR),
   CROSSPLANE(IntegrationKind.CROSSPLANE),
@@ -58,10 +58,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
     when (part) {
       NowPart.GIT_OPS -> s.copy(gitOps = emptyList(), argoSyncs = emptyList(), summary = m.copy(appsSynced = null, apps = null, appsWarn = false))
       NowPart.STORAGE -> s.copy(storage = emptyList(), summary = m.copy(cephHealth = null, cephFill = null))
-      NowPart.CERTIFICATES -> s.copy(certificates = emptyList())
-      NowPart.DATABASES -> s.copy(databases = emptyList())
       NowPart.CLAIMS -> s.copy(claims = emptyList())
-      NowPart.FLUX -> s.copy(flux = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
       NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
@@ -72,9 +69,12 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.CLOUDNATIVE_PG,
+      NowPart.FLUX,
+      NowPart.CERT_MANAGER,
       NowPart.VELERO,
       NowPart.KOPIUR,
-      NowPart.CROSSPLANE -> s.copy(modules = s.modules - setOfNotNull(part.module))
+      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it) }
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

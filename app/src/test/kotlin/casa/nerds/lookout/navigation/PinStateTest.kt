@@ -1,5 +1,7 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.CloudNativePgModule
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -16,9 +18,9 @@ import org.junit.Test
 class PinStateTest {
 
   private val crash = AttentionItem.FailingWorkload(WorkloadRef("Deployment", "media", "immich"), "CrashLoopBackOff", 6, listOf(KubePod(PodMeta(name = "immich-1", namespace = "media"))))
-  private val expiring = AttentionItem.Certificate("home", "mqtt", raw("Expires in 2 d"), failing = false)
+  private val expiring = CertManagerModule.item("home", "mqtt", raw("Expires in 2 d"), failing = false)
   private val cordoned = AttentionItem.NodeCordoned("worker-2", "2026-12-07T16:30:00Z")
-  private val database = AttentionItem.Database("databases", "pg", raw("1 of 3 ready"), failing = true)
+  private val database = CloudNativePgModule.item("databases", "pg", raw("1 of 3 ready"), failing = true)
   private val alert = AttentionItem.Alert("VolumeFillingUp", listOf(AlertInstance("a1", target = Subject("PersistentVolumeClaim", "logs", "data"))))
 
   private fun list(vararg items: AttentionItem) = NowList(items.map { AttentionEntry.One(it) }, emptyList(), items.size)
