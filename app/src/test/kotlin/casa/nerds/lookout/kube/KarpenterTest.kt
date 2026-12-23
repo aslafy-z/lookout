@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.KarpenterLists
+import casa.nerds.lookout.integrations.KarpenterModule
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.ui.now.whereOf
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -94,8 +97,8 @@ class KarpenterTest {
     assertEquals("Ready", page.headline?.en())
     assertEquals("Its nodes fail to register: RegistrationFailed: Failed to register node", page.problem?.en())
     assertEquals(PageHealth.WARN, page.health)
-    assertEquals(emptyList<AttentionItem.NodePool>(), Karpenter.poolItems(listOf(pool)))
-    assertEquals(1, Karpenter.read(listOf(pool), emptyList(), now).poolsOk)
+    assertEquals(emptyList<AttentionItem>(), KarpenterModule.ofPools(listOf(pool)))
+    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(pool), emptyList())).value)
   }
 
   @Test
@@ -148,37 +151,33 @@ class KarpenterTest {
     val early = Instant.parse("2026-12-08T05:03:00Z")
     assertEquals("Launching", Karpenter.nodeClaim(named(claims, "default-p5t8z"), early).en().headline)
     assertEquals("Registering", Karpenter.nodeClaim(named(claims, "default-b3n6r"), early).en().headline)
-    assertEquals(emptyList<AttentionItem>(), Karpenter.claimItems(claims.filter { it.toString().contains("default-p5t8z") }, early))
+    assertEquals(emptyList<AttentionItem>(), KarpenterModule.ofClaims(claims.filter { it.toString().contains("default-p5t8z") }, early))
   }
 
   @Test
   fun nowListsStuckClaimsAndPoolsThatLaunchNothing() {
-    val stuck = Karpenter.claimItems(claims, now)
-    assertEquals(
-      listOf(
-        AttentionItem.NodeClaim("default-b3n6r", "default", "Registered", "NodeNotFound: Node not registered with cluster", "2026-12-08T04:56:25Z"),
-        AttentionItem.NodeClaim("default-p5t8z", "default", "Launched", "InsufficientCapacityError: creating instance, insufficient capacity, all requested instance types were unavailable during launch", "2026-12-08T05:02:25Z"),
-      ),
-      stuck,
-    )
+    val stuck = KarpenterModule.ofClaims(claims, now)
+    assertEquals(listOf("default-b3n6r" to "Registered", "default-p5t8z" to "Launched"), stuck.map { it.name to it.trouble })
+    assertEquals(listOf("NodeNotFound: Node not registered with cluster", "InsufficientCapacityError: creating instance, insufficient capacity, all requested instance types were unavailable during launch"), stuck.map { it.message.en() })
+    assertEquals(listOf("Node not joined" to "2026-12-08T04:56:25Z", "Launch failing" to "2026-12-08T05:02:25Z"), stuck.map { it.event!!.said.en() to it.event!!.at })
     assertEquals("NodeClaim||default-b3n6r|node-claim", stuck[0].id.key)
-    val blocked = Karpenter.poolItems(pools).map { it.en() }
+    assertEquals("Karpenter NodeClaim · default", whereOf(stuck[0])?.en())
+    val blocked = KarpenterModule.ofPools(pools)
     assertEquals(
-      listOf(
-        AttentionItem.NodePool("default", listOf("cpu 96/100", "memory 384Gi/400Gi"), null),
-        AttentionItem.NodePool("gpu", emptyList(), casa.nerds.lookout.text.raw("Its NodeClass is not ready: NodeClassNotReady: EC2NodeClass gpu is not ready")),
-      ),
-      blocked,
+      listOf("At its limits (cpu 96/100, memory 384Gi/400Gi)", "Launches no node: Its NodeClass is not ready: NodeClassNotReady: EC2NodeClass gpu is not ready"),
+      blocked.map { it.message.en() },
     )
+    assertEquals("NodePool||default|node-pool", blocked[0].id.key)
+    assertEquals("Karpenter NodePool", whereOf(blocked[0])?.en())
   }
 
   @Test
   fun poolsThatLaunchNothingShowOnlyWhilePodsWait() {
-    val pools = Karpenter.poolItems(pools)
+    val pools = KarpenterModule.ofPools(pools)
     assertEquals(emptyList<AttentionItem>(), Attention.listed(emptyList(), pools))
     val waiting = AttentionItem.Unschedulable(WorkloadRef("Deployment", "autoscaling", "render"), "0/1 nodes are available", listOf(KubePod(), KubePod()))
     val listed = Attention.listed(listOf(waiting), pools)
-    assertEquals(listOf(2, 2), listed.filterIsInstance<AttentionItem.NodePool>().map { it.pending })
+    assertEquals(listOf(2, 2), listed.filterIsInstance<AttentionItem.OfModule>().map { it.waits })
   }
 
   @Test
@@ -235,21 +234,23 @@ class KarpenterTest {
 
   @Test
   fun theTileCountsThePoolsThatCanLaunch() {
-    val read = Karpenter.read(pools, claims, now)
-    assertEquals(2, read.pools)
-    assertEquals(0, read.poolsOk)
-    assertEquals(mapOf("default" to "At its limits", "gpu" to "Not ready"), read.states.mapValues { it.value.en() })
-    assertEquals(Karpenter.poolItems(pools) + Karpenter.claimItems(claims, now), read.items)
+    val read = KarpenterLists(pools, claims)
+    assertEquals("0/2", KarpenterModule.tile(read).value)
+    assertEquals(mapOf("default" to "At its limits", "gpu" to "Not ready"), KarpenterModule.states(read).mapValues { it.value.en() })
+    assertEquals(KarpenterModule.ofPools(pools) + KarpenterModule.ofClaims(claims, now), KarpenterModule.problems(read, now))
     val free = Json.parseToJsonElement("""{"metadata":{"name":"free"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""").jsonObject
-    assertEquals(1, Karpenter.read(listOf(free), emptyList(), now).poolsOk)
+    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(free), emptyList())).value)
+    assertNull("in use and not read yet", KarpenterModule.tile(null).value)
   }
 
   @Test
   fun theTileOpensTheOnePoolItsItemsFlag() {
     val waiting = AttentionItem.Unschedulable(WorkloadRef("Deployment", "autoscaling", "render"), null, listOf(KubePod()))
-    assertEquals(sortedSetOf("default"), Karpenter.flagged(listOf(waiting) + Karpenter.claimItems(claims, now)))
-    assertEquals(sortedSetOf("default", "gpu"), Karpenter.flagged(Attention.listed(listOf(waiting), Karpenter.poolItems(pools))))
+    val tile = KarpenterModule.tile(KarpenterLists(pools, claims))
+    fun opens(items: List<AttentionItem>) = KarpenterModule.opens(tile, items.filterIsInstance<AttentionItem.OfModule>()).name
+    assertEquals("default", opens(listOf(waiting) + KarpenterModule.ofClaims(claims, now)))
+    assertEquals("two pools: all of them in Search", "", opens(Attention.listed(listOf(waiting), KarpenterModule.ofPools(pools))))
     // A pool at its limits with nothing waiting is not on Now, so it flags nothing.
-    assertEquals(emptySet<String>(), Karpenter.flagged(Attention.listed(emptyList(), Karpenter.poolItems(pools))))
+    assertEquals("", opens(Attention.listed(emptyList(), KarpenterModule.ofPools(pools))))
   }
 }

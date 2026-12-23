@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleObject
+import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
@@ -39,6 +41,9 @@ interface IntegrationModule<R> {
   val reasonClass: String
     get() = kind.name.lowercase()
 
+  /** The same for an item of [kind], for a module whose kinds are not in the same sort of trouble. */
+  fun reasonClass(kind: String): String = reasonClass
+
   /** Reads what [problems] is worked out from. */
   suspend fun read(kube: KubeClient, versionOf: VersionOf): R
 
@@ -63,7 +68,16 @@ interface IntegrationModule<R> {
   /** The certificates of [read] close to their end at [now] and not told by [problems], for "Coming up". */
   fun endsAhead(read: R, now: Instant): List<ComingUp.Certificate> = emptyList()
 
-  /** The title of a card of several items in the same [trouble]; it takes their count. */
+  /** Its tile on Now from [read], null before the first one; none for a module without a tile. */
+  fun tile(read: R?): ModuleTile? = null
+
+  /** What its [tile] opens while Now lists [items] of it. */
+  fun opens(tile: ModuleTile, items: List<AttentionItem.OfModule>): ModuleObject = tile.opens
+
+  /** What the objects of [read] that do not work say of it in a word, by name, for their rows in Search. */
+  fun states(read: R): Map<String, Txt> = emptyMap()
+
+  /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. */
   @StringRes fun groupTitle(trouble: String): Int
 }
 
@@ -89,12 +103,12 @@ interface SharedLists {
   object None : SharedLists
 }
 
-/** One read of a module as Now takes it: what needs a person ([trouble]), the certificates close to their end ([endsAhead]), and what runs soon after an instant, null when it schedules nothing. */
-class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val runsAhead: (Instant) -> List<ComingUp.Run>?)
+/** One read of a module as Now takes it: what needs a person ([trouble]), the certificates close to their end ([endsAhead]), its [tile], the [states] of its objects, and what runs soon after an instant, null when it schedules nothing. */
+class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val tile: ModuleTile?, val states: Map<String, Txt>, val runsAhead: (Instant) -> List<ComingUp.Run>?)
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(KarpenterModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
 

@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
 import java.io.File
@@ -53,9 +54,6 @@ data class NowSummary(
   val helmDeployed: Int? = null,
   val helmReleases: Int? = null,
   val helmWarn: Boolean = false,
-  /** Karpenter's NodePools, and how many can launch (Ready, under their limits); null until read. */
-  val nodePoolsOk: Int? = null,
-  val nodePools: Int? = null,
   /** Cluster Autoscaler's state, its node groups and how many are healthy ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
   val autoscalerState: String? = null,
   val autoscalerGroups: Int? = null,
@@ -101,7 +99,8 @@ data class NowSnapshot(
   val helm: List<AttentionItem> = emptyList(),
   /** What each integration module told. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
-  val karpenter: List<AttentionItem> = emptyList(),
+  /** The tiles of the integration modules, as they were read. */
+  val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   val autoscaler: List<AttentionItem> = emptyList(),
   /** The admission webhook configurations down past their grace, and when each one down was first read so, by `kind|name`. */
   val webhooks: List<AttentionItem> = emptyList(),

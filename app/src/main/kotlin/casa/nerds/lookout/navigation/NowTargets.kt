@@ -4,7 +4,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.talos.FleetHealth
 
@@ -15,8 +14,6 @@ import casa.nerds.lookout.talos.FleetHealth
 fun AttentionItem.target(cluster: String?): NavKey? =
   when (this) {
     is AttentionItem.FailingWorkload -> ObjectKey(workload.kind, workload.namespace, workload.name)
-    is AttentionItem.NodePool -> ObjectKey("NodePool", null, name, Karpenter.GROUP)
-    is AttentionItem.NodeClaim -> ObjectKey("NodeClaim", null, name, Karpenter.GROUP)
     is AttentionItem.ClusterAutoscaler -> ObjectKey("ConfigMap", namespace, ClusterAutoscaler.STATUS)
     is AttentionItem.NodeGroupBackoff -> ObjectKey("ConfigMap", namespace, ClusterAutoscaler.STATUS)
     // One alert opens on its page; several of one name on the list, which groups them by name.

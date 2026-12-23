@@ -207,8 +207,7 @@ object NowRefresh {
     val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
     // A module of several integrations is read once, under the first one found.
-    val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it.trouble } } }
-    val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
+    val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     // Not an integration: a failed read keeps what the last snapshot said of the webhooks.
@@ -221,7 +220,7 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
-    listOf(alerts, apps, ceph, karpenter, autoscaler, helm).awaitAll()
+    listOf(alerts, apps, ceph, autoscaler, helm).awaitAll()
     val told = modules.awaitAll().filterNotNull().toMap()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
@@ -235,11 +234,11 @@ object NowRefresh {
       alerts = alerts.await(),
       apps = apps.await(),
       ceph = ceph.await(),
-      karpenter = karpenter.await(),
       autoscaler = autoscaler.await(),
       helm = helm.await(),
       admission = admission.await(),
-      modules = told,
+      modules = told.mapValues { it.value.trouble },
+      tiles = told.mapNotNull { (kind, read) -> read.tile?.let { kind to it } }.toMap(),
       failed = failed,
       unread =
         setOfNotNull(
