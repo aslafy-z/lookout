@@ -69,6 +69,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   judged whole on the way and waits for the unlock where credentials show,
   and bytes that cannot be judged wait for it too
   (`ui/machines/FileSteps.kt` keeps that order, `FileStepsTest` its proof).
+- A Secret opens whole in an editor (`EditFlow`) only after the device unlock,
+  each time, as `kube/SecretText.kt` gives it; its text is never saved.
 - Derivation runs off the main thread (`Dispatchers.Default`); streams are
   batched (`data/Batching.kt`).
 - The interface follows `docs/ui.md`, the one rulebook: identity (colors

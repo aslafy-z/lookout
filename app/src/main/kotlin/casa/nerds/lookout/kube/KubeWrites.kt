@@ -187,7 +187,10 @@ sealed interface WriteAction {
    * fields the API server owns ([YamlEdit.clean]). Only what differs is sent, and it is refused
    * if what can be edited of the object is not [base] any more.
    */
-  data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction
+  data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction {
+    /** Without the objects, which may hold a Secret's values. */
+    override fun toString() = "EditYaml($path)"
+  }
 
   /**
    * Creates [obj], a [kind] read from a document of YAML ([YamlCreate.read]), in the collection at

@@ -1,7 +1,6 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.txt
-import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.R
 import kotlinx.serialization.json.JsonArray
@@ -50,9 +49,6 @@ sealed interface YamlProblem {
  * of every comparison, so the status a controller writes does not count as a change.
  */
 object YamlEdit {
-
-  /** Kinds never opened as YAML: the text would show a Secret's values. */
-  fun editable(group: String, kind: String): Boolean = !(group.isEmpty() && kind == "Secret")
 
   /** [obj] without what the API server owns: `status` and the metadata it writes itself. */
   fun clean(obj: JsonObject): JsonObject {
@@ -114,14 +110,14 @@ object YamlEdit {
    * the request lands.
    */
   fun patch(now: JsonObject, base: JsonObject, edited: JsonObject): ObjectEdits.Patch {
-    checkTxt(!ObjectEdits.secret(now)) { txt(R.string.yaml_no_secret) }
     if (clean(now) != base) throw ObjectChangedException()
     return ObjectEdits.change(now, edited)
   }
 
-  /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows. */
+  /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows; a Secret's values stay hidden. */
   fun diff(before: JsonObject, after: JsonObject): List<DiffLine> =
-    LineDiff.of(YamlWrite.text(masked(clean(before), clean(before))), YamlWrite.text(masked(clean(after), clean(before))))
+    if (ObjectEdits.secret(before)) ObjectEdits.diff(before, after)
+    else LineDiff.of(YamlWrite.text(masked(clean(before), clean(before))), YamlWrite.text(masked(clean(after), clean(before))))
 
   /** [obj] as the YAML [read] gives back unchanged; the credentials it may hold in clear ([InlineCredentials]) are written as a word. */
   fun write(obj: JsonObject): String = YamlWrite.text(masked(obj, obj))

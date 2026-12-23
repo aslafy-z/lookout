@@ -61,6 +61,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.SecretText
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.ui.components.SheetTitle
@@ -69,10 +70,10 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
 /**
- * The edits of an object: first the ones its kind takes and the whole object as YAML ([onYaml];
- * [yaml] says whether this kind is opened as YAML) or, once its schema is read, in a form of all its fields ([onForm]), then the few fields of the one picked,
+ * The edits of an object: first the ones its kind takes and the whole object as YAML ([onYaml])
+ * or, once its schema is read, in a form of all its fields ([onForm]), then the few fields of the one picked,
  * prefilled from the object. [schema] holds the plain fields of `spec` for the form that edits
- * one of them. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
+ * one of them. [refused] says why the last way picked did not open. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
  * out of what the system saves of the screen. An edit that would be refused says why under the field it is
  * about, before any request. A value somebody else changed since the form took it is told over
  * the button, which waits for the person to start over from it or keep their own. [onReview] gets the edit to check and confirm in [ConfirmWrite];
@@ -80,7 +81,7 @@ import casa.nerds.lookout.ui.theme.Mono
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, onReview: (ObjectEdit) -> Unit) {
+fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, onReview: (ObjectEdit) -> Unit) {
   var kind by rememberSaveable { mutableStateOf<ObjectEdits.Kind?>(null) }
   val containers = remember(source.obj) { ObjectEdits.containers(source.obj) }
   var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
@@ -172,6 +173,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
       if (form == null) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           SheetTitle(stringResource(R.string.edit))
+          refused?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
           source.kinds.forEach { k ->
             val reason =
               when {
@@ -186,9 +188,10 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               kind = k
             }
           }
-          if (onForm != null) Choice(stringResource(R.string.edit_form), enabled = true, reason = null, onClick = onForm)
-          val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(source.obj) }
-          Choice(stringResource(R.string.edit_yaml), enabled = yaml && !yamlLong, reason = if (!yaml) stringResource(R.string.edit_yaml_secret) else if (yamlLong) stringResource(R.string.edit_yaml_long) else null, onClick = onYaml)
+          val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(SecretText.open(source.obj)) }
+          // A Secret may hold a Helm release, hundreds of kilobytes on one line.
+          if (onForm != null && !(secret && yamlLong)) Choice(stringResource(R.string.edit_form), enabled = true, reason = null, onClick = onForm)
+          Choice(stringResource(R.string.edit_yaml), enabled = !yamlLong, reason = if (yamlLong) stringResource(R.string.edit_yaml_long) else null, onClick = onYaml)
         }
       } else {
         val field = offered.firstOrNull { it.name == name }

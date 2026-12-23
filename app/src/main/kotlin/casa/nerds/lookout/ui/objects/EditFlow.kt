@@ -1,5 +1,13 @@
 package casa.nerds.lookout.ui.objects
 
+import kotlinx.coroutines.launch
+import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.components.rememberSheetCluster
+import casa.nerds.lookout.ui.components.UnlockException
+import casa.nerds.lookout.kube.SecretText
+import casa.nerds.lookout.text.resolve
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -134,7 +142,8 @@ sealed interface SchemaRead {
  * so an edit refused as stale starts from the object as it is. A form sends the version of the
  * latest read: it lets an edit through only while that read holds the value it was filled with,
  * or once the person kept theirs over it. The form of all the fields ([EditForm]) sends its
- * differences the way the YAML editor does. [onDone] gets what was done to
+ * differences the way the YAML editor does. Both show the values of a Secret as text
+ * ([SecretText]): they open after the device unlock, each time. [onDone] gets what was done to
  * say on the page, or null when nothing was.
  */
 @Composable
@@ -158,7 +167,9 @@ fun EditFlow(
   val sendTo = remember { target }
   val id = DraftId(sendTo?.key ?: cluster, source.path)
   val send = remember { write }
-  var yaml by remember { mutableStateOf(YamlDrafts.has(id)) }
+  val secret = remember { ObjectEdits.secret(source.obj) }
+  // The text of a Secret waits for the unlock again: a page that comes back shows none of it.
+  var yaml by remember { mutableStateOf(!secret && YamlDrafts.has(id)) }
   var review by remember { mutableStateOf<WriteAction?>(null) }
   val namespace = key.namespace.orEmpty()
   var schema by remember { mutableStateOf<SchemaRead>(SchemaRead.Reading) }
@@ -179,19 +190,40 @@ fun EditFlow(
     review = null
     if (!yaml) onDone(null)
   }
-  val live = remember(source.obj) { YamlEdit.clean(source.obj) }
-  val asYaml = YamlEdit.editable(key.group.orEmpty(), key.kind)
-  val type = source.type?.takeIf { asYaml }
+  val live = remember(source.obj) { SecretText.open(YamlEdit.clean(source.obj)) }
+  val type = source.type
   val whole = rememberKindSchema(remember(type) { type?.let { ExplainKey(it.kind, it.group.takeIf { g -> g.isNotEmpty() }, it.version) } })
   val start by produceState<EditForm.Start?>(null, type, whole, live) { value = if (type != null && whole != null) withContext(Dispatchers.Default) { EditForm.of(type, whole, live) } else null }
-  var form by rememberSaveable { mutableStateOf(false) }
+  var form by if (secret) remember { mutableStateOf(false) } else rememberSaveable { mutableStateOf(false) }
+  var refused by remember { mutableStateOf<String?>(null) }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val on = rememberSheetCluster(target)
+  val title = listOf(namespace, key.name).filter { it.isNotEmpty() }.joinToString("/")
+  var asking by remember { mutableStateOf(false) }
+  fun unlocked(open: () -> Unit) {
+    if (!secret) return open()
+    if (asking) return
+    asking = true
+    scope.launch {
+      refused = null
+      try {
+        val _ = requireUnlock(context, context.getString(R.string.edit), title, on)
+        open()
+      } catch (e: UnlockException) {
+        refused = e.txt.resolve(context.resources)
+      } finally {
+        asking = false
+      }
+    }
+  }
   val opened = start
   if (yaml) {
     val draft = remember(id) { YamlDrafts.of(id, live) }
     KeepTyped(id, draft)
     YamlEditor(
       draft,
-      name = listOf(namespace, key.name).filter { it.isNotEmpty() }.joinToString("/"),
+      name = title,
       live = live,
       gone = gone,
       onClose = {
@@ -199,12 +231,12 @@ fun EditFlow(
         onDone(null)
       },
     ) { edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, draft.base, edited)
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(draft.base), SecretText.close(edited))
     }
   } else if (form && opened != null && type != null && whole != null) {
     EditFormWindow(
       type,
-      listOf(namespace, key.name).filter { it.isNotEmpty() }.joinToString("/"),
+      title,
       namespace,
       opened,
       whole,
@@ -214,10 +246,10 @@ fun EditFlow(
       },
       onClose = { onDone(null) },
     ) { base, edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, base, edited)
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited))
     }
   } else {
-    EditSheet(source, yaml = asYaml, schema = schema, onCancel = { onDone(null) }, onYaml = { yaml = true }, onForm = { form = true }.takeIf { opened != null }) { edit ->
+    EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }) { edit ->
       review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
     }
   }
@@ -250,7 +282,8 @@ private fun EditFormWindow(
   onClose: () -> Unit,
   onReview: (base: JsonObject, edited: JsonObject) -> Unit,
 ) {
-  val state = rememberSaveable(saver = remember { CreateFormState.saver(live) }) { CreateFormState.of(live) }
+  // What is typed over a Secret stays out of the state saved for the screen.
+  val state = if (ObjectEdits.secret(live.obj)) remember { CreateFormState.of(live) } else rememberSaveable(saver = remember { CreateFormState.saver(live) }) { CreateFormState.of(live) }
   LaunchedEffect(live) { state.follow(live) }
   val from = state.from ?: live
   val data = rememberClusterData()
