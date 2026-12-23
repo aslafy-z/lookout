@@ -242,6 +242,7 @@ class UiGuardTest {
     /** What the page allows in its own words, or what its rules do not reach. */
     val ALLOWED =
       listOf(
+        Kept("ui/components/Checked.kt", UiRule.NEVER, "Brush.linearGradient", "\"the sheen of a skeleton behind what is being read again\" (Never)."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.FILL, "errorContainer", "\"`healthOkContainer` and `errorContainer` mark the added and the removed lines in the diff of a change\" (Color)."),
         Kept("ui/logs/LogPane.kt", UiRule.FONT_WEIGHT, "if (s.bold) FontWeight.SemiBold", "\"Bold is the semibold cut\" of a log's colors (Color).", count = 2),
         Kept("ui/logs/LogLines.kt", UiRule.FONT_WEIGHT, "LevelTone.ERROR -> SpanStyle(color = p.healthFail, fontWeight = FontWeight.SemiBold)", "\"an error red in the semibold cut\" (Color, the level words of a log).", count = 2),

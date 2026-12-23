@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -73,6 +75,12 @@ interface Saved<T> {
 val Loaded<*>.refused: Boolean
   get() = value == null && error?.kind == FailureKind.FORBIDDEN
 
+/**
+ * Whether the value is of an earlier time and its read is still to answer at [now]: held from an
+ * earlier run, or read more than [window] ms ago. A read that failed has answered: the failure is told.
+ */
+fun Loaded<*>.behind(now: Long, window: Long): Boolean = error == null && !live && (held || now - fetchedAt > window)
+
 /** Whether the latest read failed and no read of this run answered: nothing, or only what an earlier one held ([Loaded.held]). */
 val Loaded<*>.unread: Boolean
   get() = (value == null || held) && error != null
@@ -111,6 +119,12 @@ class Resource<T>(
 
   /** [state] without keeping the read polled: how the last read went, for a page that asks for none. */
   val last: StateFlow<Loaded<T>> = _state
+
+  /**
+   * Whether what a page keeps of this read waits for it to answer ([Loaded.behind]): nothing was
+   * read in this run, or not for [BEHIND] ms and a poll. Told without keeping the read polled.
+   */
+  val behind: Flow<Boolean> = _state.map { it.behind(clock(), maxOf(pollOf(), BEHIND) + OVERDUE_SLACK) }.distinctUntilChanged()
 
   private var watchers = 0
   private var polling: Job? = null
@@ -420,6 +434,9 @@ class Resource<T>(
 
     /** How much older than its poll a value is before a page shows that it is being read again. */
     const val OVERDUE_SLACK = 5_000L
+
+    /** The least age at which a value kept from before is shown as being checked. */
+    const val BEHIND = 2 * 60_000L
 
     /** How often a read writes its value to where it is kept ([Saved]): what a cold start shows is at most this much older than the last read. */
     const val SAVE_EVERY = 2 * 60_000L

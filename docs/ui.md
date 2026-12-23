@@ -372,6 +372,8 @@ of the navigation bar stay as Material draws them.
   finger ("Back shows where it goes").
 - Emoji, illustrations, mascots.
 - Motion that carries no information: nothing pulses, shimmers or bounces.
+  One light moves, and one gradient stands with it: the sheen of a skeleton behind what is being read again
+  ("What is still being checked").
   What moves is what changed (a page turning, a sheet opening, a bar
   filling). A tab's icon in the bar or the rail sinks a little under the
   finger, and the icon of the tab just opened, by a tap or a swipe, plays
@@ -714,7 +716,7 @@ failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
 node keeps the scheduler's message of the same pod until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
-headline that says a snapshot's time ("As of 14:02 · refreshing…") keeps
+headline that says a snapshot's time ("As of 14:02 · checking…") keeps
 its room once the cluster answers and fades out, so the list does not move
 up either. An Overview, a machine's too, has two columns from 600 dp of pane and
 three from 1100 dp: what the page has above its sections (a rollout, tiles, pods)
@@ -1379,7 +1381,7 @@ fix, and its sign-in card says the rest. Now also tells credentials that
 may not read everything (a gray
 note with See access) and a Talos API that still answers (a note that
 opens Machines). The snapshot's time while the first read runs ("As of
-14:02 · refreshing…") is no notice: nothing went wrong.
+14:02 · checking…") is no notice: nothing went wrong.
 
 The home-screen widget draws with views and cannot hold a `NoticeView`; it
 takes what it can of the notice of the last background read
@@ -1394,6 +1396,32 @@ told in Now's words for a read under way instead, without the stale icon:
 several), "Checking…" when it was never read.
 
 Field validation keeps Material's own supporting text and is not a notice.
+
+### What is still being checked
+
+Now opens on what it showed last, and comes back on it after a while in the
+background. Until a source answers again, what it told may be over, so its
+items and its tile say so without hiding anything
+(`ui/now/NowChecking.kt`, `ui/components/Checked.kt`):
+
+- **The data stays, on a skeleton.** Each line of text keeps its words, a
+  figure too, on a bar of `surfaceContainerHighest`, 4 dp wider than the
+  text at each side. One sheen runs over the bars of the whole page. The
+  list never changes its shape: no card, nothing moves.
+- **The state waits.** The glyph is the ring of what is under way, red and
+  amber words take the second text color, a tile that warned has the fill
+  of the others. A screen reader hears "Checking" for the glyph.
+- **Each on its own.** An item or a tile takes its colors back when its own
+  source answers, and an item that is over leaves the list. A source that
+  fails has answered: its notice says why, as before.
+- **The headline** stays in the second text color with "As of 14:02 ·
+  checking…" under it until every source answered. That line then fades out
+  and keeps its room.
+- **When.** At a cold start on a snapshot, and for a source whose last read
+  is over two minutes and its own poll old. Nothing says it in the first
+  500 ms, so a quick answer does not flicker. While the cluster cannot be
+  read, the strip of Now says it instead.
+- With the animations of the device off, the bars stand still.
 
 ### Updating
 

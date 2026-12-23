@@ -111,6 +111,8 @@ sealed interface NowUiState {
     val readAt: Long? = null,
     /** The parts still as the snapshot saved them: no read of this run told them yet. */
     val saved: Set<NowPart> = emptySet(),
+    /** What is shown from before this visit and still to be read again. */
+    val checking: NowChecking = NowChecking(),
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
     val argo: Boolean = false,
     val ceph: Boolean = false,
@@ -282,7 +284,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               shown
                 ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, crossplane = it.crossplane, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
-            current = current.copy(kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
+            val asOf = current.savedAt ?: current.readAt
+            val fromDisk = current.savedAt != null
+            current = current.copy(checking = NowChecking(), kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -305,6 +309,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             send(current)
             val data = app.data(cluster)
             follow(data, { current }, ::update)
+            if (asOf != null) launch { NowChecks(data, app.integrations).since(asOf, fromDisk).collect { c -> update { it.copy(checking = c) } } }
             var followed = emptyList<Resource<*>>()
             var etcd = emptyList<Resource<*>>()
             integrations(data, { followed = it }, ::update)

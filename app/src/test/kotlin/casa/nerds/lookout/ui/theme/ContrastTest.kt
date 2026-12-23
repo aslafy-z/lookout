@@ -49,6 +49,9 @@ class ContrastTest {
       )
     for ((surface, bg) in surfaces) for ((text, fg) in texts) check(theme, "$text on $surface", fg, bg, TEXT)
 
+    // Only the two text colors stand on the sheen of a skeleton: what waits has no other.
+    for ((text, fg) in mapOf("onSurface" to s.onSurface, "onSurfaceVariant" to s.onSurfaceVariant)) check(theme, "$text on the sheen of a skeleton", fg, c.sheen, TEXT)
+
     // Each pill's label and glyph on its fill, as StatusPill draws them.
     for (health in Health.entries + null) {
       val (bg, fg) = pillColors(health, s, c)
