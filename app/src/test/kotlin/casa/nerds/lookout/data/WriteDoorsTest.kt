@@ -31,7 +31,7 @@ class WriteDoorsTest {
       // The check reads the name of the machine an address leads to.
       TalosWrites::class.java to mapOf("send" to Kind.PROOF, "check" to Kind.NO_CHANGE),
       ClusterForwards::class.java to mapOf("start" to Kind.PROOF),
-      VeleroDownloads::class.java to mapOf("download" to Kind.PROOF, "getFiles" to Kind.NO_CHANGE, "holds" to Kind.NO_CHANGE),
+      VeleroDownloads::class.java to mapOf("download" to Kind.PROOF, "getFiles" to Kind.NO_CHANGE, "holds" to Kind.NO_CHANGE, "clear" to Kind.NO_CHANGE),
       TalosDebugShells::class.java to mapOf("pull" to Kind.PROOF, "terminal" to Kind.WINDOW),
       ExecSessions::class.java to mapOf("open" to Kind.WINDOW, "terminal" to Kind.WINDOW),
       ExecSession::class.java to mapOf("run" to Kind.WINDOW),
