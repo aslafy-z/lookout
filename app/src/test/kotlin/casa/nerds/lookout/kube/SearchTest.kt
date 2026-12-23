@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
@@ -82,6 +83,32 @@ class SearchTest {
   @Test
   fun aVerbOfKubectlAmongWordsIsAWord() {
     for (word in listOf("logs", "top", "exec", "edit", "restart", "victoria logs")) assertEquals(word, Search.parse(word).text)
+  }
+
+  @Test
+  fun theLineBrowseGivesAsAnExampleIsUnderstood() {
+    val hint = Regex("""name="search_paste_hint">Paste a kubectl line such as (.*?) and it""").find(File("src/main/res/values/strings.xml").readText())!!.groupValues[1]
+    assertEquals(SearchQuery("x", "media", "Pod", emptyMap()), Search.parse(hint))
+    assertEquals(SearchQuery("web-1", "media", null, emptyMap()), Search.parse("-n media logs web-1"))
+    assertEquals(SearchQuery("logs", "media", null, emptyMap()), Search.parse("-n media logs"))
+  }
+
+  @Test
+  fun aPastedLineEndsWhereTheShellTakesOver() {
+    assertEquals(SearchQuery("web", null, "Pod", emptyMap()), Search.parse("kubectl get pods -A | grep web"))
+    assertEquals(SearchQuery("web", null, "Pod", emptyMap()), Search.parse("kubectl get pods -A | grep -i 'web' | wc -l"))
+    for (line in listOf("kubectl get secret db -o yaml | base64 -d", "kubectl get secret db -o yaml | grep key", "kubectl get secret db > db.yaml", "kubectl get secret db; ls", "kubectl get secret db && ls")) {
+      assertEquals(line, SearchQuery("db", null, "Secret", emptyMap()), Search.parse(line))
+    }
+    // What a grep looks for in a log is no name, nor is what it leaves out.
+    assertEquals("web-1", Search.parse("kubectl logs web-1 | grep error").text)
+    assertEquals("", Search.parse("kubectl get pods | grep -v Running").text)
+    assertEquals("web-1", Search.parse("kubectl exec web-1 -- sh -c 'ps | grep x'").text)
+  }
+
+  @Test
+  fun aValueGluedToItsFlagIsRead() {
+    assertEquals(SearchQuery("", "shop", "Pod", mapOf("app" to "web")), Search.parse("kubectl -nshop get pods -lapp=web"))
   }
 
   @Test

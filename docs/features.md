@@ -407,11 +407,14 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   is seen without the unlock. The setup can show names anyway; turning
   that on asks for the unlock, and the setup itself waits behind the lock.
 - **Search**: indexes object names of the common kinds with metadata-only
-  lists (pods whole, for their machine and problem), then matches as you type
+  lists (pods whole, for their machine and problem; the first time, a list that
+  has not answered after 10 s is named under the field and the others are
+  searched without it), then matches as you type
   (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
   pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
   with its labels and `kind/name` count; its verb, its other flags with
-  their values and what follows `--` do not. Among other words a verb is a
+  their values and what follows `--` or a pipe do not (the pattern of a
+  `grep` over a list of names does). Among other words a verb is a
   word (`logs` finds `victoria-logs-0`). When nothing holds what was typed,
   the closest names are listed, under a line that says so: one mistake from
   4 letters and two from 8 (a letter wrong, missing or too many, or two
