@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.Attention
@@ -56,9 +57,6 @@ data class NowReads(
   val ceph: List<CephCluster>? = null,
   val karpenter: Karpenter.Read? = null,
   val autoscaler: ClusterAutoscaler.Read? = null,
-  val scrapes: List<AttentionItem>? = null,
-  /** The integration [scrapes] was read under, whose failure keeps the last snapshot's. */
-  val scrapeKind: IntegrationKind? = null,
   val helm: List<HelmRelease>? = null,
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
   val admission: AdmissionRead? = null,
@@ -87,11 +85,10 @@ data class NowReads(
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
-    s = s.copy(modules = s.modules + previous.modules.filterKeys { it in failed })
+    s = s.copy(modules = s.modules + previous.modules.filterKeys { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } })
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
-    if (scrapeKind != null && scrapeKind in failed) s = s.copy(scrapes = previous.scrapes)
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
@@ -170,7 +167,6 @@ data class NowReads(
       modules = modules,
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
-      scrapes = scrapes.orEmpty(),
       volumes = previous?.volumes.orEmpty(),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),
       webhooksSince = webhooks?.since ?: previous?.webhooksSince.orEmpty(),

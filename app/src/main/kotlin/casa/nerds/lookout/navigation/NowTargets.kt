@@ -42,7 +42,6 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.ArgoUnderWay -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.Storage -> CephKey
-    is AttentionItem.Scrape -> ObjectKey(kind, namespace, name, group)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey

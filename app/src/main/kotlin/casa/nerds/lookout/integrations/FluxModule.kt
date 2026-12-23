@@ -38,7 +38,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   override val watched = mapOf(IntegrationPages.FLUX_KUSTOMIZE to setOf(KUSTOMIZATION), IntegrationPages.FLUX_HELM to setOf(RELEASE), IntegrationPages.FLUX_SOURCE to SOURCES.map { it.first }.toSet())
 
   /** A deployment is followed as it goes. */
-  override val live = true
+  override val pace = ReadPace.PODS
 
   override fun named(kind: String): Txt = raw("Flux $kind")
 

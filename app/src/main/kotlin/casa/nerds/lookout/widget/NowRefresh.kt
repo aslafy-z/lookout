@@ -16,6 +16,7 @@ import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.JobHistory
@@ -205,12 +206,10 @@ object NowRefresh {
     val alerts = async { on(IntegrationKind.ALERTMANAGER)?.let { am -> part(IntegrationKind.ALERTMANAGER) { data.call(Priority.BACKGROUND) { Integrations.alerts(it, am) } } } }
     val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
-    val modules = data.moduleTrouble.map { (kind, trouble) -> async { listed(kind, trouble)?.let { kind to it.trouble } } }
+    // A module of several integrations is read once, under the first one found.
+    val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it.trouble } } }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
-    // One list covers both operators: it is read under the first one found.
-    val scrapeKind = listOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR).firstOrNull { on(it) != null }
-    val scrapes = async { scrapeKind?.let { listed(it, data.scrapeTrouble) } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
     // Not an integration: a failed read keeps what the last snapshot said of the webhooks.
     val admission =
@@ -222,7 +221,7 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
-    listOf(alerts, apps, ceph, karpenter, autoscaler, scrapes, helm).awaitAll()
+    listOf(alerts, apps, ceph, karpenter, autoscaler, helm).awaitAll()
     val told = modules.awaitAll().filterNotNull().toMap()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
@@ -238,8 +237,6 @@ object NowRefresh {
       ceph = ceph.await(),
       karpenter = karpenter.await(),
       autoscaler = autoscaler.await(),
-      scrapes = scrapes.await(),
-      scrapeKind = scrapeKind,
       helm = helm.await(),
       admission = admission.await(),
       modules = told,

@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.integrations.ReadPace
 import casa.nerds.lookout.integrations.SharedLists
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -46,8 +47,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
-import casa.nerds.lookout.kube.Monitoring
-import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Karpenter
@@ -778,13 +777,32 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
     }
 
-  /** What each integration module tells. A module may make a list of each kind it finds, so all but the live ones are read seldom. */
+  /** What each integration module tells. A module may make a list of each kind it finds, so most are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
+
+  private fun pollOf(pace: ReadPace): Long =
+    when (pace) {
+      ReadPace.PODS -> Resource.POLL
+      ReadPace.WORKLOADS -> WORKLOAD_POLL
+      ReadPace.SLOW -> SLOW_POLL
+    }
+
+  /** What a module may take from this connection, as it stands when asked. */
+  private val held =
+    object : SharedLists {
+      override val pods
+        get() = this@ClusterData.pods.state.value.value
+
+      override val nodes
+        get() = this@ClusterData.nodes.state.value.value
+
+      override suspend fun found() = integrations.of(key, kube()).found
+    }
 
   private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
     val told = AtomicReference(emptyList<AttentionItem.OfModule>())
-    return Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
-      val read = module.read(kube(), ::versionOf, SharedLists(pods.state.value.value))
+    return Resource(scope, queue, poll = pollOf(module.pace)) {
+      val read = module.read(kube(), ::versionOf, held)
       withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
     }
   }
@@ -822,55 +840,6 @@ class ClusterData(
     }
 
   /**
-   * The ServiceMonitors, PodMonitors, Probes, ScrapeConfigs and VM scrapes with targets down,
-   * from the targets of every Prometheus, Prometheus agent and vmagent of the operators, and
-   * those whose selector picks nothing: Services are read for it, Pods and Nodes taken from
-   * [pods] and [nodes] once they are read. A VM scrape the VictoriaMetrics operator converted
-   * from a Prometheus operator object of the same name is told on that object's item.
-   */
-  val scrapeTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue, poll = WORKLOAD_POLL) {
-      val kube = kube()
-      val found = integrations.of(key, kube).found
-      coroutineScope {
-        val monitors =
-          // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
-          Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { Triple(group, k, runCatching { MonitoringReads.list(kube, ::versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
-        if (monitors.all { it.third.isEmpty() }) return@coroutineScope emptyList()
-        val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, ::versionOf, found)) }
-        val selectService = monitors.any { (_, k, objs) -> Monitoring.selects(k) == "Service" && objs.isNotEmpty() }
-        val services = if (!selectService) null else runCatching { kube.access.list(Listed.SERVICES) { kube.listMetadata(ResourceTypes.forKind("Service")!!, it) } }.getOrNull()
-        val podLines = pods.state.value.value
-        val nodeList = nodes.state.value.value
-        val targets = report.await()
-        withContext(Dispatchers.Default) {
-          val now = Instant.now()
-          val items =
-            monitors.flatMap { (group, kind, objs) ->
-              objs.mapNotNull { o ->
-                val meta = o["metadata"] as? JsonObject
-                val ns = (meta?.get("namespace") as? JsonPrimitive)?.contentOrNull.orEmpty()
-                val name = (meta?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
-                val picked =
-                  when (Monitoring.selects(kind)) {
-                    "Service" -> services?.let { s -> MonitoringPages.pickedCount(o, kind, s.map { it.namespace to it.labels }) }
-                    "Pod" -> podLines?.let { p -> MonitoringPages.pickedCount(o, kind, p.map { it.namespace to it.meta.labels }) }
-                    "Node" -> nodeList?.let { n -> MonitoringPages.pickedCount(o, kind, n.map { null to it.metadata.labels }) }
-                    else -> null
-                  }
-                val mine = Monitoring.targetsOf(targets, group, kind, ns, name)
-                MonitoringPages.scrapeTrouble(o, group, kind, picked, mine, now)?.let { t -> AttentionItem.Scrape(kind, group, ns, name, t.message, t.failing, empty = mine.none { it.down }, t.subjects) }
-              }
-            }
-          val prometheus = items.filter { it.group == Monitoring.PROMETHEUS }.map { Triple(it.kind, it.namespace, it.name) }.toSet()
-          items
-            .filterNot { it.group == Monitoring.VM && MonitoringPages.CONVERTED[it.kind]?.let { k -> Triple(k, it.namespace, it.name) in prometheus } == true }
-            .sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
-        }
-      }
-    }
-
-  /**
    * The admission webhooks and policies of the cluster and how the Services of the webhooks
    * answer, for an object's page to say which ones its writes go through. A webhook that fails
    * closed loses its endpoints in a rollout or an outage, so the endpoints are read as often as
@@ -893,11 +862,8 @@ class ClusterData(
       IntegrationKind.ROOK_CEPH to cephClusters,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
-      // One read covers both operators.
-      IntegrationKind.PROMETHEUS_OPERATOR to scrapeTrouble,
-      IntegrationKind.VM_OPERATOR to scrapeTrouble,
       IntegrationKind.HELM to helmReleases,
-    ) + moduleTrouble
+    ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
   }
 
   /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */

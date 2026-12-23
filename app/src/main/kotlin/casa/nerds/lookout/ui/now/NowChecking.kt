@@ -90,7 +90,6 @@ data class NowChecking(
         is AttentionItem.NodeClaim -> NowPart.KARPENTER
         is AttentionItem.ClusterAutoscaler,
         is AttentionItem.NodeGroupBackoff -> NowPart.AUTOSCALER
-        is AttentionItem.Scrape -> NowPart.SCRAPES
         is AttentionItem.Webhook -> NowPart.WEBHOOKS
       }
   }
@@ -152,9 +151,7 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         IntegrationKind.ROOK_CEPH to NowPart.STORAGE,
         IntegrationKind.KARPENTER to NowPart.KARPENTER,
         IntegrationKind.CLUSTER_AUTOSCALER to NowPart.AUTOSCALER,
-        IntegrationKind.PROMETHEUS_OPERATOR to NowPart.SCRAPES,
-        IntegrationKind.VM_OPERATOR to NowPart.SCRAPES,
         IntegrationKind.HELM to NowPart.HELM,
-      ) + IntegrationModules.all.associate { it.kind to NowPart.of(it) }
+      ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }
   }
 }
