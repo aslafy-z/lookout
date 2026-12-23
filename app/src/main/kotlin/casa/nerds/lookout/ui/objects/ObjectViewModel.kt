@@ -5,6 +5,9 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
@@ -987,9 +990,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         val now = Instant.now()
         headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: containersReady(p)
-        // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring.
-        health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming }
         underWay = PageHealth.underWay(p, now)
+        val lasting = if (p.problem == null) ObjectStates.lasting(listOf(p), null, about, now) else null
+        if (p.starting != null || p.notReadySince != null) lasting?.let { problem = it.problem }
+        // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. What a pod
+        // that does not fail waits for is broken in no way: it is under way, then asks for a look.
+        health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming } ?: lasting?.health ?: PageHealth.PENDING.takeIf { underWay && p.problem == null }
         val w = p.workload
         if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
         p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -1021,7 +1027,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = readyOf(ready, want)
         problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
         if (problem == null) {
-          ObjectStates.unscheduled(pods, java.time.Instant.now())?.let {
+          val now = java.time.Instant.now()
+          val count = if (type.group == "apps") Replicas.of(key.kind, raw) else null
+          val lasting = ObjectStates.lasting(pods, count, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), now)
+          (lasting ?: ObjectStates.unscheduled(pods, now))?.let {
             problem = it.problem
             health = it.health
           }
@@ -1083,7 +1092,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = page.stats.first().value
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
         // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
-        if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
+        if (raw.path("status", "phase")?.str() == "Pending") health = ObjectStates.pending(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), data?.pendingClaims?.last?.value?.value, java.time.Instant.now())
         else if (problem == null && ns != null)
           ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
             problem = it.problem
@@ -1261,7 +1270,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {
-      RolloutPhase.FAILED -> health = health ?: PageHealth.FAIL
+      RolloutPhase.FAILED -> {
+        health = health ?: PageHealth.FAIL
+        // With no pod to blame, what stopped it is told by its block.
+        if (Attention.blamed(pods).isEmpty()) problem = null
+      }
       RolloutPhase.PAUSED -> if (problem == null) health = health ?: PageHealth.WARN
       RolloutPhase.RUNNING -> underWay = true
       else -> Unit

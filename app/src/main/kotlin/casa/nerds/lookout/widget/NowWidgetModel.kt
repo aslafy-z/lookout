@@ -148,7 +148,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, certificate, velero, kopiur, crossplane) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, certificate, velero, kopiur, modules.values.flatten()) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -219,7 +219,7 @@ object NowWidgetModels {
       is AttentionItem.Certificate -> obj("Certificate", item.namespace, item.name, IntegrationPages.CERT_MANAGER)
       is AttentionItem.Database -> obj("Cluster", item.namespace, item.name, IntegrationPages.CNPG)
       is AttentionItem.Velero -> obj(item.kind, item.namespace, item.name, VeleroPages.GROUP)
-      is AttentionItem.Crossplane -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group)
+      is AttentionItem.OfModule -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group)
       is AttentionItem.Kopiur -> LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, KopiurPages.GROUP)
       is AttentionItem.NodePool -> LinkTarget.Object("NodePool", null, item.name, Karpenter.GROUP)
       is AttentionItem.NodeClaim -> LinkTarget.Object("NodeClaim", null, item.name, Karpenter.GROUP)

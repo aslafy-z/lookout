@@ -79,7 +79,7 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `SectionTitle`, flat rows in `ui/components/Rows.kt` and when a card is
   allowed, sheets, `Details`, the shared `ActionBar`) and content (one
   place per fact, pills only for exceptions, only data selectable in
-  `Selectable`, the copy rules). Read it before adding or changing a
+  `Selectable`, names and values that can be scanned, the copy rules). Read it before adding or changing a
   screen, and never write a color, a radius, a font or a size in one:
   `UiGuardTest` scans the sources for what of it a scan can check.
 - Every word a person reads comes from `res/values/strings.xml`. Code
@@ -98,6 +98,11 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `kube/IntegrationPages.kt`, and a richer designed Overview on the object
   page through `integrations/DesignedObjects.kt` and
   `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph).
+- What Now, the widget, the snapshot and the pins need of an integration
+  comes from its module (`integrations/IntegrationModule.kt`: its lists, its
+  read, its problems, the titles of its cards), and that shared code names no
+  module: `IntegrationModulesTest` checks it. Crossplane is the first one;
+  the others are still wired by name.
 
 ## Conventions
 

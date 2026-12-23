@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.navigation.builtIn
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
@@ -54,6 +57,7 @@ import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.clockOf
+import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Freshness
@@ -501,9 +505,19 @@ private fun NowContent(
       if (forwarding) item(key = "forwards") { PortForwardsRow(Modifier.padding(horizontal = 12.dp)) }
       if (pins.isNotEmpty()) {
         item(key = "pins") {
-          // The addresses of the machines pinned, from the nodes Now reads anyway.
-          val nodes = if (cluster != null && pins.any { it.kind == "Node" }) app.data(cluster).nodes.state.collectAsStateWithLifecycle().value.value else null
-          val states = remember(pins, s.list, nodes, s.told) { pins.map { pin -> pin to PinState.of(pin, s.list, if (pin.kind == "Node") setOfNotNull(pin.name, nodes?.firstOrNull { it.metadata.name == pin.name }?.address) else emptySet(), s.told) } }
+          // The machines pinned, judged as their rows in Machines: Now reads the nodes and the pods anyway.
+          val machines = if (cluster != null && pins.any { it.builtIn == "Node" }) app.data(cluster) else null
+          val nodes = machines?.nodes?.state?.collectAsStateWithLifecycle()?.value?.value
+          val pods = machines?.pods?.state?.collectAsStateWithLifecycle()?.value?.value
+          val usage = machines?.takeIf { rememberMetricsStore() != null }?.nodeUsage?.state?.collectAsStateWithLifecycle()?.value?.value
+          val states =
+            remember(pins, s.list, nodes, pods, usage, s.told) {
+              pins.map { pin ->
+                val node = if (pin.builtIn == "Node") nodes?.firstOrNull { it.metadata.name == pin.name } else null
+                val look = node != null && Fleet.withPods(Fleet.machine(node), pods.orEmpty()).copy(usage = usage?.byNode?.get(pin.name)).down
+                pin to PinState.of(pin, s.list, if (pin.builtIn == "Node") setOfNotNull(pin.name, node?.address) else emptySet(), look, s.told)
+              }
+            }
           PinChips(states, onOpen = navigate, onMore = { openTab(TopLevel.SEARCH) }, Modifier.padding(horizontal = 16.dp))
         }
       }
@@ -934,7 +948,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_kopiur_detail, item.kind, item.namespace.ifEmpty { stringResource(R.string.now_kopiur_cluster) }, item.message.text()), note = note, onSnooze = onSnooze) {
         open()
       }
-    is AttentionItem.Crossplane ->
+    is AttentionItem.OfModule ->
       SimpleRow(health, nested, item.name, listOf(item.kind, item.namespace, item.message.text()).filter { it.isNotEmpty() }.joinToString(" · "), note = note, onSnooze = onSnooze) {
         open()
       }
@@ -1057,6 +1071,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 @Composable
 private fun groupTitle(group: AttentionEntry.Group): String {
   val n = group.items.size
+  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { return stringResource(it.groupTitle(group.trouble), n) }
   return when (group.reasonClass) {
     ReasonClass.FAILING ->
       when (group.trouble) {
@@ -1081,15 +1096,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
-    ReasonClass.CROSSPLANE ->
-      stringResource(
-        when (group.trouble) {
-          Reason.PACKAGE -> R.string.now_group_crossplane_packages
-          Reason.FAILING -> R.string.now_group_crossplane_failing
-          else -> R.string.now_group_crossplane_look
-        },
-        n,
-      )
     ReasonClass.VELERO ->
       stringResource(
         when (group.trouble) {

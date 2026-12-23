@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integrations
@@ -79,7 +80,7 @@ data class NowChecking(
         is AttentionItem.Etcd -> NowPart.ETCD
         is AttentionItem.Flux -> NowPart.FLUX
         is AttentionItem.Velero -> NowPart.VELERO
-        is AttentionItem.Crossplane -> NowPart.CROSSPLANE
+        is AttentionItem.OfModule -> NowPart.of(item.integration)
         is AttentionItem.Kopiur -> NowPart.KOPIUR
         is AttentionItem.HelmRelease -> NowPart.HELM
         is AttentionItem.GitOpsApp,
@@ -165,12 +166,11 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         IntegrationKind.FLUX to NowPart.FLUX,
         IntegrationKind.VELERO to NowPart.VELERO,
         IntegrationKind.KOPIUR to NowPart.KOPIUR,
-        IntegrationKind.CROSSPLANE to NowPart.CROSSPLANE,
         IntegrationKind.KARPENTER to NowPart.KARPENTER,
         IntegrationKind.CLUSTER_AUTOSCALER to NowPart.AUTOSCALER,
         IntegrationKind.PROMETHEUS_OPERATOR to NowPart.SCRAPES,
         IntegrationKind.VM_OPERATOR to NowPart.SCRAPES,
         IntegrationKind.HELM to NowPart.HELM,
-      )
+      ) + IntegrationModules.all.associate { it.kind to NowPart.of(it) }
   }
 }

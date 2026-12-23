@@ -68,7 +68,8 @@ data class NowReads(
   val admission: AdmissionRead? = null,
   val velero: List<AttentionItem>? = null,
   val kopiur: List<AttentionItem>? = null,
-  val crossplane: List<AttentionItem>? = null,
+  /** What each integration module told, of those in use whose read answered. */
+  val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val failed: Set<IntegrationKind> = emptySet(),
   val unread: Set<CoreList> = emptySet(),
   /** The tiles whose list the credentials may not read; their part above is empty and is not counted. */
@@ -98,7 +99,7 @@ data class NowReads(
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     if (IntegrationKind.VELERO in failed) s = s.copy(velero = previous.velero)
     if (IntegrationKind.KOPIUR in failed) s = s.copy(kopiur = previous.kopiur)
-    if (IntegrationKind.CROSSPLANE in failed) s = s.copy(crossplane = previous.crossplane)
+    s = s.copy(modules = s.modules + previous.modules.filterKeys { it in failed })
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
@@ -183,7 +184,7 @@ data class NowReads(
       helm = helmItems,
       velero = velero.orEmpty(),
       kopiur = kopiur.orEmpty(),
-      crossplane = crossplane.orEmpty(),
+      modules = modules,
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
       vpas = vpas.orEmpty(),

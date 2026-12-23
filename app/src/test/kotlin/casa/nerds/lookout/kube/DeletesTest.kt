@@ -107,12 +107,8 @@ class DeletesTest {
       val (cascade, resources) = Deletes.argoScope(argoApp("\"$finalizer\""))
       assertTrue(finalizer, cascade)
       val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
-      assertEquals(
-        "Argo CD will also delete the 8 resources this app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds.",
-        Deletes.argoWarning(scope)?.en(),
-      )
-      // The warning stands apart, in red: the summary does not say it again.
-      assertEquals(listOf("It owns no object Lookout indexes."), Deletes.summary("Application", "argoproj.io", scope).map { it.en() })
+      assertTrue(Deletes.argoWarns(scope))
+      assertEquals(listOf("Deployment 3", "Service 2", "ConfigMap 1", "Ingress 1", "Secret 1"), said("Application", "argoproj.io", scope)[Fate.DELETED])
     }
     assertTrue(Deletes.argoApplication("Application", "argoproj.io"))
     assertTrue("an event names no group", Deletes.argoApplication("Application", null))
@@ -124,62 +120,58 @@ class DeletesTest {
     val (cascade, resources) = Deletes.argoScope(argoApp("\"example.com/other\""))
     assertFalse(cascade)
     val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
-    assertNull(Deletes.argoWarning(scope))
-    assertEquals(
-      listOf(
-        "It owns no object Lookout indexes.",
-        "The 8 resources this app deployed stay in the cluster: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds. Argo CD deletes them only with its resources finalizer, which this app does not have.",
-      ),
-      Deletes.summary("Application", "argoproj.io", scope).map { it.en() },
-    )
+    assertFalse(Deletes.argoWarns(scope))
+    val said = said("Application", "argoproj.io", scope)
+    assertEquals(emptyList<String>(), said[Fate.DELETED])
+    assertEquals(listOf("Deployment 3", "Service 2", "ConfigMap 1", "Ingress 1", "Secret 1"), said[Fate.STAYS])
     val bare = Deletes.argoScope(json("""{"metadata":{"name":"empty"}}"""))
     assertEquals(false to emptyList<KindCount>(), bare)
-    assertEquals(
-      "This app lists no deployed resource, and has no resources finalizer: nothing it deployed is deleted with it.",
-      Deletes.summary("Application", "argoproj.io", DeleteScope(argoResources = bare.second)).last().en(),
-    )
+    assertNull(said("Application", "argoproj.io", DeleteScope(argoResources = bare.second))[Fate.STAYS])
+  }
+
+  /** Each group of the sheet, a row as its name and what is said of it. */
+  private fun said(kind: String, group: String?, scope: DeleteScope): Map<Fate, List<String>> = Deletes.fates(kind, group, scope).mapValues { (_, rows) -> rows.map { listOfNotNull(it.name.en(), it.value?.en()).joinToString(" ") } }
+
+  @Test
+  fun whatAnObjectOwnsAndANamespaceHoldsGoesWithIt() {
+    assertEquals(listOf("Pod 2", "ReplicaSet 2"), said("Deployment", "apps", DeleteScope(owned = Deletes.owned(index, "d1")))[Fate.DELETED])
+    assertEquals("nothing counted is told as such", emptyList<String>(), said("Service", null, DeleteScope())[Fate.DELETED])
+    assertEquals(listOf("Pod 3", "ReplicaSet 2", "Deployment 1", "Service 1"), said("Namespace", null, DeleteScope(held = Deletes.held(index, "shop")))[Fate.DELETED])
   }
 
   @Test
-  fun summarySaysWhatAnObjectOwns() {
-    assertEquals(listOf("It owns 4 objects, deleted after it: 2 Pod, 2 ReplicaSet."), Deletes.summary("Deployment", "apps", DeleteScope(owned = Deletes.owned(index, "d1"))).map { it.en() })
-    assertEquals(listOf("It owns no object Lookout indexes."), Deletes.summary("Service", null, DeleteScope()).map { it.en() })
+  fun whatTheIndexLacksIsToldAsNotCounted() {
+    val said = said("Deployment", "apps", DeleteScope(unlisted = listOf("Secret"), unread = listOf("Service")))
+    assertEquals(listOf("Secret may not be listed", "Service not read", "Custom kinds not indexed"), said[Fate.NOT_COUNTED])
+    // The objects of a CRD are counted by a list of their own.
+    assertNull(said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = 1, customKind = "Widget"))[Fate.NOT_COUNTED])
   }
 
   @Test
-  fun summarySaysWhatANamespaceHolds() {
-    assertEquals(listOf("7 objects go with it: 3 Pod, 2 ReplicaSet, 1 Deployment, 1 Service."), Deletes.summary("Namespace", null, DeleteScope(held = Deletes.held(index, "shop"))).map { it.en() })
-    assertEquals(listOf("Lookout indexes no object in it."), Deletes.summary("Namespace", null, DeleteScope(held = emptyList())).map { it.en() })
-  }
-
-  @Test
-  fun summaryNeverSaysNothingGoesWhenItWasNotCounted() {
+  fun nothingIsSaidToGoWhenItWasNotCounted() {
     val failed = ReadFailure(FailureKind.NO_ANSWER, raw("The cluster did not answer."), raw("timeout"))
-    assertEquals(emptyList<String>(), Deletes.summary("Namespace", null, DeleteScope(uncounted = failed)).map { it.en() })
-    assertEquals(emptyList<String>(), Deletes.summary("Deployment", "apps", DeleteScope(uncounted = failed)).map { it.en() })
+    assertEquals(emptyMap<Fate, List<String>>(), said("Namespace", null, DeleteScope(uncounted = failed)))
+    assertEquals(emptyMap<Fate, List<String>>(), said("Deployment", "apps", DeleteScope(uncounted = failed)))
     // What is read apart is still said.
-    assertEquals(listOf("Its volume pv-2 stays, with its data, as Released (reclaim policy Retain)."), Deletes.summary("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList(), volume = "pv-2", reclaimPolicy = "Retain", uncounted = failed)).map { it.en() })
-    val crd = Deletes.CRD_GROUP
-    assertEquals(listOf("No Widget exists: no object goes with it."), Deletes.summary("CustomResourceDefinition", crd, DeleteScope(custom = 0, customKind = "Widget", uncounted = failed)).map { it.en() })
+    assertEquals(mapOf(Fate.STAYS to listOf("pv/pv-2 reclaimPolicy: Retain")), said("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList(), volume = "pv-2", reclaimPolicy = "Retain", uncounted = failed)))
+    assertEquals(mapOf(Fate.DELETED to emptyList<String>()), said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = 0, customKind = "Widget", uncounted = failed)))
+    assertEquals("the list of its objects failed", emptyMap<Fate, List<String>>(), said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(customKind = "Widget")))
   }
 
   @Test
-  fun summarySaysEveryCustomResourceGoesWithItsCrd() {
-    val crd = "apiextensions.k8s.io"
-    assertEquals(listOf("All 12 objects of kind Widget go with it."), Deletes.summary("CustomResourceDefinition", crd, DeleteScope(custom = 12, customKind = "Widget")).map { it.en() })
-    assertEquals(listOf("More than 500 objects of kind Widget go with it."), Deletes.summary("CustomResourceDefinition", crd, DeleteScope(custom = 500, customKind = "Widget", customExact = false)).map { it.en() })
-    assertEquals(listOf("No Widget exists: no object goes with it."), Deletes.summary("CustomResourceDefinition", crd, DeleteScope(custom = 0, customKind = "Widget")).map { it.en() })
+  fun everyCustomResourceGoesWithItsCrd() {
+    fun widgets(n: Int, exact: Boolean = true) = said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = n, customKind = "Widget", customExact = exact))[Fate.DELETED]
+    assertEquals(listOf("Widget 12"), widgets(12))
+    assertEquals(listOf("Widget > 500"), widgets(500, exact = false))
+    assertEquals(emptyList<String>(), widgets(0))
   }
 
   @Test
-  fun summarySaysWhoMountsAClaimAndWhatBecomesOfItsVolume() {
-    assertEquals(
-      listOf("It owns no object Lookout indexes.", "The pod db-0 still mounts it: the claim stays until that pod is gone.", "Its volume pv-1 and the data on it are deleted with it (reclaim policy Delete)."),
-      Deletes.summary("PersistentVolumeClaim", null, DeleteScope(mountedBy = listOf("db-0"), volume = "pv-1", reclaimPolicy = "Delete")).map { it.en() },
-    )
-    assertEquals(
-      listOf("It owns no object Lookout indexes.", "Its volume pv-2 stays, with its data, as Released (reclaim policy Retain)."),
-      Deletes.summary("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList(), volume = "pv-2", reclaimPolicy = "Retain")).map { it.en() },
-    )
+  fun aClaimSaysWhoMountsItAndWhatBecomesOfItsVolume() {
+    fun claim(policy: String?, vararg pods: String) = said("PersistentVolumeClaim", null, DeleteScope(mountedBy = pods.toList(), volume = "pv-1", reclaimPolicy = policy)) - Fate.NOT_COUNTED
+    assertEquals(mapOf(Fate.DELETED to listOf("pv/pv-1 reclaimPolicy: Delete"), Fate.HOLDS to listOf("pod/db-0", "pod/db-1")), claim("Delete", "db-0", "db-1"))
+    assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.STAYS to listOf("pv/pv-1 reclaimPolicy: Retain")), claim("Retain"))
+    assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy: Recycle")), claim("Recycle"))
+    assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy not read")), claim(null))
   }
 }

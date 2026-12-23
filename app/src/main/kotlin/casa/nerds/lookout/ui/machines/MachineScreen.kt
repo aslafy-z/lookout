@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.page.PageProblem
+import casa.nerds.lookout.ui.components.rememberMetricsStore
+import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.objects.card
 import casa.nerds.lookout.ui.components.rememberPull
@@ -110,6 +114,7 @@ import casa.nerds.lookout.ui.objects.PollWhileShown
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
+import casa.nerds.lookout.ui.orbit.why
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
@@ -180,6 +185,15 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val retryPods = rememberPull(data?.pods)
   val pods by produceState<List<PodSummary>?>(null, allPods.value, key.name) { value = allPods.value?.let { all -> withContext(Dispatchers.Default) { Fleet.podsOn(key.name, all) } } }
 
+  // The machine as its row in Machines judges it, from the same reads.
+  val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
+  val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
+  val machine =
+    remember(kubeNode, pods, usage, info.value, info.error, talosHealth) {
+      val told = info.value
+      kubeNode?.let { Fleet.withPods(Fleet.machine(it), pods.orEmpty()).copy(usage = usage, unhealthyServices = told?.unhealthyServices.orEmpty(), load1 = told?.load1, cpus = told?.cpus ?: 0, talosError = info.error?.sentence, health = talosHealth) }
+    }
+
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   var notice by remember { mutableStateOf<Notice?>(null) }
   // The PodDisruptionBudget that holds what the last drain left, which its notice opens.
@@ -205,7 +219,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
-    ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(detail?.health, critical = alerts.any { it.critical })) {
+    ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(PageHealth.machine(detail?.health, machine?.rank), critical = alerts.any { it.critical })) {
       CopyMenu(
         key.name,
         listOfNotNull(
@@ -263,7 +277,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           val told: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
               // A machine in trouble says its state and why in one card.
-              val card = detail?.card()
+              val card =
+                detail?.card()
+                  // Its pressures are among its conditions, right under.
+                  ?: machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
               card?.let { NoticeView(it, now = rememberNow()) }
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

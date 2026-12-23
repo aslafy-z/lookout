@@ -1,5 +1,6 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.store.NowTile
 
 import casa.nerds.lookout.integrations.AmAlert
@@ -109,6 +110,16 @@ class NowReadsTest {
     assertEquals(4, snapshot.summary.firingAlerts)
     // The rest is read again.
     assertEquals(2, snapshot.summary.nodes)
+  }
+
+  @Test
+  fun aModuleKeepsWhatItLastSaidOnlyWhenItsReadFailed() {
+    val told = mapOf(IntegrationKind.CROSSPLANE to listOf(AttentionItem.OfModule(IntegrationKind.CROSSPLANE, "Website", "platform.example.com", "web", "blog", raw("not ready"), failing = true, "failing")))
+    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 1, modules = told)
+    assertEquals(told, reads.copy(failed = setOf(IntegrationKind.CROSSPLANE)).snapshot(previous, now).modules)
+    assertEquals("not in use any more", emptyMap<IntegrationKind, List<AttentionItem>>(), reads.snapshot(previous, now).modules)
+    val fine = mapOf(IntegrationKind.CROSSPLANE to emptyList<AttentionItem>())
+    assertEquals(fine, reads.copy(modules = fine).snapshot(previous, now).modules)
   }
 
   @Test

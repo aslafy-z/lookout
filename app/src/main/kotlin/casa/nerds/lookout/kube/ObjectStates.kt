@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
@@ -71,6 +72,34 @@ object ObjectStates {
     val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return null
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
     return ObjectState(null, raw(said), if (long) PageHealth.WARN else PageHealth.PENDING)
+  }
+
+  /**
+   * What lasts about [pods] and the workload they are of, past the graces of Now and with its
+   * severity ([Attention.items]): the worst of it. [count] is what that workload has and wants,
+   * null on the page of a pod, and [events] are those about the object of the page. Null while
+   * nothing lasts, and for a pod that fails, whose reason the page tells itself.
+   */
+  fun lasting(pods: List<KubePod>, count: ReplicaCount?, events: Collection<KubeEvent>, now: Instant): ObjectState? {
+    val items = Attention.items(pods, emptyList(), now, warnings = EventFold.lastPodWarnings(events), replicas = listOfNotNull(count), workloadWarnings = EventFold.lastWorkloadWarnings(events))
+    val worst = items.minByOrNull { it.severity } ?: return null
+    fun since(text: Int, at: String, said: String?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said?.let(::raw)).joined("\n")
+    val said =
+      when (worst) {
+        is AttentionItem.Unschedulable -> worst.message?.let(::raw)
+        is AttentionItem.StuckStarting -> since(R.string.object_starting_for, worst.since, worst.warning)
+        is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
+        is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
+        is AttentionItem.ShortWorkload -> raw(worst.cause)
+        else -> return null
+      }
+    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
+  }
+
+  /** A claim still Pending: under way, then a look once Now lists it, from its own reads ([listed], null before) or from what [claim] says alone. */
+  fun pending(claim: Claim, listed: List<AttentionItem>?, now: Instant): PageHealth {
+    val told = (listed.orEmpty() + Attention.claims(listOf(claim), null, now)).any { it is AttentionItem.PendingClaim && it.namespace == claim.metadata.namespace && it.name == claim.metadata.name }
+    return if (told) PageHealth.WARN else PageHealth.PENDING
   }
 
   /** A claim by how full its volume is, as Now lists it ([Attention.volumes]); null while it has room, or when that is not known. */

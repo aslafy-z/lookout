@@ -1163,7 +1163,7 @@
     <string name="search_none">No objects match.</string>
     <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
-    <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
+    <string name="search_not_read">Not searched: %1$s not read yet. Lookout asks again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_where">%1$s · on every machine</string>
@@ -1760,56 +1760,25 @@
     <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
     <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
     <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>
-    <plurals name="delete_force_finalizers">
-        <item quantity="one">The finalizer %1$s still holds it: a force delete does not clear finalizers.</item>
-        <item quantity="other">The finalizers %1$s still hold it: a force delete does not clear finalizers.</item>
-    </plurals>
     <string name="delete_force_wait">Force delete opens once its grace period is over.</string>
     <string name="delete_already">Being deleted already.</string>
     <string name="delete_type_name">Type %1$s to confirm</string>
-    <string name="delete_goes">What goes with it</string>
+    <string name="delete_force_finalizers">Finalizers that still hold it, not cleared</string>
+    <string name="delete_fate_deleted">Deleted with it</string>
+    <string name="delete_fate_stays">Stays in the cluster</string>
+    <string name="delete_fate_policy">Follows its own policy</string>
+    <string name="delete_fate_holds">Holds it until gone</string>
+    <string name="delete_fate_not_counted">Not counted</string>
+    <string name="delete_policy_unread">reclaimPolicy not read</string>
+    <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
+    <string name="delete_gap_denied">may not be listed</string>
+    <string name="delete_gap_unread">not read</string>
+    <string name="delete_gap_custom">Custom kinds</string>
+    <string name="delete_gap_index">not indexed</string>
+    <string name="delete_argo_cascade">Argo CD also deletes what this app deployed.</string>
+    <string name="delete_volume_lost">The data on its volume is lost.</string>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
-    <plurals name="delete_owned">
-        <item quantity="one">It owns %1$d object, deleted after it: %2$s.</item>
-        <item quantity="other">It owns %1$d objects, deleted after it: %2$s.</item>
-    </plurals>
-    <string name="delete_owned_none">It owns no object Lookout indexes.</string>
-    <plurals name="delete_namespace_holds">
-        <item quantity="one">%1$d object goes with it: %2$s.</item>
-        <item quantity="other">%1$d objects go with it: %2$s.</item>
-    </plurals>
-    <string name="delete_namespace_empty">Lookout indexes no object in it.</string>
-    <plurals name="delete_argo_cascade">
-        <item quantity="one">Argo CD will also delete the %1$d resource this app deployed: %2$s.</item>
-        <item quantity="other">Argo CD will also delete the %1$d resources this app deployed: %2$s.</item>
-    </plurals>
-    <plurals name="delete_argo_keeps">
-        <item quantity="one">The %1$d resource this app deployed stays in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
-        <item quantity="other">The %1$d resources this app deployed stay in the cluster: %2$s. Argo CD deletes them only with its resources finalizer, which this app does not have.</item>
-    </plurals>
-    <string name="delete_argo_keeps_none">This app lists no deployed resource, and has no resources finalizer: nothing it deployed is deleted with it.</string>
-    <plurals name="delete_argo_more_kinds">
-        <item quantity="one">%1$s, %2$d more kind</item>
-        <item quantity="other">%1$s, %2$d more kinds</item>
-    </plurals>
-    <string name="delete_index_note">Counted from the index Search uses: custom kinds are not in it.</string>
-    <string name="delete_unlisted">Not counted: these credentials may not list %1$s.</string>
-    <string name="delete_unread">Not counted: reading %1$s failed.</string>
-    <plurals name="delete_crd_objects">
-        <item quantity="one">Its one %2$s goes with it.</item>
-        <item quantity="other">All %1$d objects of kind %2$s go with it.</item>
-    </plurals>
-    <string name="delete_crd_none">No %1$s exists: no object goes with it.</string>
-    <string name="delete_crd_objects_more">More than %1$d objects of kind %2$s go with it.</string>
-    <plurals name="delete_claim_mounted">
-        <item quantity="one">The pod %1$s still mounts it: the claim stays until that pod is gone.</item>
-        <item quantity="other">The pods %1$s still mount it: the claim stays until they are gone.</item>
-    </plurals>
-    <string name="delete_claim_volume_delete">Its volume %1$s and the data on it are deleted with it (reclaim policy Delete).</string>
-    <string name="delete_claim_volume_retain">Its volume %1$s stays, with its data, as Released (reclaim policy Retain).</string>
-    <string name="delete_claim_volume_policy">Its volume %1$s follows its reclaim policy, %2$s.</string>
-    <string name="delete_claim_volume_unknown">Its volume %1$s follows a reclaim policy Lookout could not read.</string>
     <string name="delete_detail">Sent with propagationPolicy Background, as kubectl deletes: the object goes first, then the garbage collector deletes what it owns. The delete is held to the uid this page read, so an object that took the name since stays.</string>
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
@@ -2271,7 +2240,11 @@
     <string name="drain_check_ok_cordoned">The API server accepts all %1$d evictions (dry run).</string>
     <string name="drain_check_cordon_only">The API server accepts the cordon (dry run). No pods to evict.</string>
     <string name="drain_check_nothing">Already cordoned, no pods to evict: nothing to do.</string>
-    <string name="drain_check_mixed">Dry run: the API server accepts %1$d of %2$d evictions; %3$d held by a PodDisruptionBudget, %4$d refused.</string>
+    <string name="drain_check_title">Dry run · %1$d evictions</string>
+    <string name="drain_check_accepted">Accepted</string>
+    <string name="drain_check_held">Held by a PodDisruptionBudget</string>
+    <string name="drain_check_refused">Refused</string>
+    <string name="drain_check_turned_away">Turned away, asked again by the drain</string>
     <string name="drain_check_busy">Dry run: the API server is busy and turned %1$d of %2$d evictions away (429); the drain asks them again.</string>
     <string name="drain_check_cordon_refused">The API server refuses the cordon (dry run): nothing can be drained.</string>
     <string name="drain_requests">The requests</string>
@@ -2719,6 +2692,9 @@
         <item quantity="other">Terminating for %1$s, held by the finalizers %2$s</item>
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
+    <string name="object_starting_for">Starting for %1$s</string>
+    <string name="object_not_ready_for">Not ready for %1$s</string>
+    <string name="object_terminating_for">A pod has been terminating for %1$s</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
@@ -4133,7 +4109,7 @@
         <item quantity="one">sets %1$d replica, %2$d to %3$d</item>
         <item quantity="other">sets %1$d replicas, %2$d to %3$d</item>
     </plurals>
-    <string name="write_scale_autoscaled">The autoscaler %1$s sets the replicas, between %2$d and %3$d: a count set here is undone at its next sync.</string>
+    <string name="write_scale_autoscaled">An autoscaler sets the replicas: a count set here is undone at its next sync.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
     <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>
     <string name="write_range">Edit range</string>

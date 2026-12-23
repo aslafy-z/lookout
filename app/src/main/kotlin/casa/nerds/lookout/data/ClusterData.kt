@@ -1,5 +1,7 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.IntegrationModule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
@@ -146,6 +148,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -811,11 +814,13 @@ class ClusterData(
       withContext(Dispatchers.Default) { KopiurRead(Attention.kopiur(read.schedules, read.snapshots, read.repositories, read.restores, read.maintenances, Instant.now()), read.schedules) }
     }
 
-  /** The Crossplane composites and packages that need a person. Each kind of composite is a list of its own, so they are read seldom. */
-  val crossplaneTrouble: Resource<List<AttentionItem>> =
+  /** What of each integration module needs a person. A module may make a list of each kind it finds, so they are read seldom. */
+  val moduleTrouble: Map<IntegrationKind, Resource<List<AttentionItem>>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
+
+  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
-      val read = IntegrationReads.crossplane(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { Attention.crossplane(read, Instant.now()) }
+      val read = module.read(kube(), ::versionOf)
+      withContext(Dispatchers.Default) { module.problems(read, Instant.now()) }
     }
 
   /**
@@ -958,14 +963,13 @@ class ClusterData(
       IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.VELERO to velero,
       IntegrationKind.KOPIUR to kopiur,
-      IntegrationKind.CROSSPLANE to crossplaneTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.
       IntegrationKind.PROMETHEUS_OPERATOR to scrapeTrouble,
       IntegrationKind.VM_OPERATOR to scrapeTrouble,
       IntegrationKind.HELM to helmReleases,
-    )
+    ) + moduleTrouble
   }
 
   /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */
@@ -1181,19 +1185,31 @@ class ClusterData(
   val metadata: Resource<MetadataIndex> =
     Resource(scope, queue, poll = SLOW_POLL, saved = heldLists?.metadata?.savedFor(key)) {
       val kube = kube()
-      // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves, and left out where it serves none.
-      val kinds =
-        (ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable).mapNotNull { t ->
-          if (KnownVersions.of(t.group, t.kind) == null) t else runCatching { versionOf(t.group, t.kind) }.getOrNull()?.let { t.copy(version = it) }
-        }
-      suspend fun list(type: ResourceType) = runCatching { kube.access.list(Listed(type)) { kube.listMetadata(type, it) } }
-      val first = coroutineScope { kinds.map { type -> async { list(type) } }.awaitAll() }
+      val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable
+      // Null for a kind the cluster does not serve (no Gateway API, say).
+      suspend fun list(type: ResourceType, discovered: Deferred<Result<ApiCatalog>>): List<IndexedObject>? {
+        // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves.
+        val served = if (KnownVersions.of(type.group, type.kind) == null) type else type.copy(version = discovered.await().getOrThrow().version(type.group, type.kind) ?: return null)
+        return kube.access.list(Listed(served)) { kube.listMetadata(served, it) }
+      }
+      fun index(results: List<Result<List<IndexedObject>?>>): MetadataIndex {
+        val read = kinds.zip(results).filterNot { (_, result) -> result.isSuccess && result.getOrNull() == null }
+        return metadataIndex(read.map { it.first.kind }, read.map { (_, result) -> result.map { it.orEmpty() } }) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
+      }
+      // The first index opens on what answered; a later one waits for all, over the one before it.
+      val first = metadata.state.value.value == null
       // A list cut on the way (the phone changed networks) is asked once more: the index would do without it until its next poll.
-      val results = coroutineScope { first.mapIndexed { i, read -> async { if (read.exceptionOrNull()?.let { failure(it).kind.cutsOff } == true) list(kinds[i]) else read } }.awaitAll() }
+      val results =
+        coroutineScope {
+          // Asked once for all the kinds that wait for it, however it ends.
+          val discovered = async { runCatching { servedKinds.get() } }
+          readTogether(kinds.map { type -> suspend { list(type, discovered) } }, INDEX_PATIENCE, clock = { System.nanoTime() / 1_000_000 }, again = { failure(it).kind.cutsOff }) { soFar ->
+            if (first && soFar.any { !it.getOrNull().isNullOrEmpty() }) metadata.early(index(soFar))
+          }
+        }
       // Without a network the lists that did answer are not the index: it is read again when the network is back.
       results.firstNotNullOfOrNull { read -> read.exceptionOrNull()?.takeIf { failure(it).kind == FailureKind.OFFLINE } }?.let { throw it }
-      // Kinds the cluster does not serve (no Gateway API, say) are skipped.
-      metadataIndex(kinds.map { it.kind }, results) { it is ListRefusedException || failure(it).kind == FailureKind.FORBIDDEN }
+      index(results)
     }
 
   /** Every kind the cluster serves, CRDs included; it changes rarely, so it is read seldom. */
@@ -1623,6 +1639,9 @@ class ClusterData(
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L
+
+    /** How long the lists of [metadata] are waited for, in ms, before those that answered are searched. */
+    private const val INDEX_PATIENCE = 10_000L
 
     /** How long after an API server stopped answering it is asked again, and the longest wait between two asks. */
     private const val PROBE_FIRST = 5_000L

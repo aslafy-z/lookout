@@ -1,5 +1,14 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.Alignment
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.kube.FateRow
+import casa.nerds.lookout.kube.Fate
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -148,10 +156,11 @@ fun ConfirmDelete(
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
-        goes?.let(Deletes::argoWarning)?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        if (goes?.let(Deletes::argoWarns) == true) Text(stringResource(R.string.delete_argo_cascade), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-          if (finalizers.isNotEmpty()) Text(pluralStringResource(R.plurals.delete_force_finalizers, finalizers.size, finalizers.joinToString()), style = MaterialTheme.typography.bodyMedium)
+          if (finalizers.isNotEmpty()) FateCard { FateRows(stringResource(R.string.delete_force_finalizers), finalizers.map { FateRow(raw(it)) }) }
         } else {
           Goes(action, goes, goesFailed)
         }
@@ -219,29 +228,45 @@ fun ConfirmDelete(
   }
 }
 
-/** What goes with the delete, as its lines, or that it is being counted. */
+/** What becomes of the things around the object, a group of rows for each [Fate], or that they are being counted. */
 @Composable
 private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?) {
+  FateCard {
+    (scope?.uncounted ?: failed)?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+    if (scope != null) {
+      Deletes.fates(action.kind, action.group, scope).forEach { (fate, rows) -> FateRows(stringResource(fate.title), rows) }
+      if (!scope.argoCascade && !scope.argoResources.isNullOrEmpty()) Text(stringResource(R.string.delete_argo_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
+      scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
+    } else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+@Composable
+private fun FateCard(content: @Composable ColumnScope.() -> Unit) {
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(stringResource(R.string.delete_goes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      when {
-        scope != null -> {
-          scope.uncounted?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
-          Deletes.summary(action.kind, action.group, scope).forEach { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
-          // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
-          scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
-          // A CRD's objects are counted by listing them; what a namespace holds and what an object owns come from the index.
-          if (scope.uncounted == null && !(Deletes.typed(action.kind, action.group) && action.kind != "Namespace")) {
-            Text(stringResource(R.string.delete_index_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (scope.unlisted.isNotEmpty()) Text(stringResource(R.string.delete_unlisted, scope.unlisted.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (scope.unread.isNotEmpty()) Text(stringResource(R.string.delete_unread, scope.unread.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
-        failed != null -> Selectable { Text(stringResource(R.string.delete_count_failed, failed.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        else -> Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+  }
+}
+
+/** [title], then a line a row: the name on the left, what is said of it on the right. With no row, the title has the count, 0. */
+@Composable
+private fun FateRows(title: String, rows: List<FateRow>) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+      if (rows.isEmpty()) Text("0", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
     }
+    rows.forEach { ValueRow(it.name.text(), it.value?.text(), fontFamily = Mono) }
+  }
+}
+
+/** One line of a sheet: [name] on the left, its [value] in Mono on the right; a screen reader hears both at once. */
+@Composable
+internal fun ValueRow(name: String, value: String?, fontFamily: FontFamily? = null) {
+  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(name, fontFamily = fontFamily, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    value?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }
 

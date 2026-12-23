@@ -1,10 +1,10 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
@@ -45,24 +45,26 @@ enum class PinState {
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
         VeleroPages.GROUP to (setOf("Schedule", "Backup", "BackupStorageLocation", "Restore") to NowPart.VELERO),
         KopiurPages.GROUP to (setOf("SnapshotSchedule", "Snapshot", "Repository", "ClusterRepository", "Restore", "Maintenance") to NowPart.KOPIUR),
-        CrossplanePages.PACKAGES to (CrossplanePages.PACKAGE_KINDS.toSet() to NowPart.CROSSPLANE),
-      ) + Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES }
+      ) +
+        Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +
+        IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 
     /**
      * The state of [pin] from what Now lists ([list], null until it is known): the worst item about
      * it, a namespace having those of all it holds. A snoozed item is told by no pin, as it is by
      * no headline; what is under way and as expected leaves a pin calm. A machine has [hosts], its
      * name and its address: an alert on what its node exporter measures names it only by them.
+     * [look] says its row in Machines asks for one, which Now does not list.
      * [read] are the parts of Now a read of this run told: an object of another is not known to be fine.
      */
-    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), read: Set<NowPart>): PinState {
+    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), look: Boolean = false, read: Set<NowPart>): PinState {
       if (list == null) return UNKNOWN
       val items = list.entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       return when (items.filter { it.about(pin, hosts) }.minOfOrNull { it.severity }) {
         Severity.FAIL -> FAIL
         Severity.WARN -> LOOK
-        Severity.UNDER_WAY -> CALM
-        null -> if (pin.watched(read)) CALM else UNKNOWN
+        Severity.UNDER_WAY -> if (look) LOOK else CALM
+        null -> if (look) LOOK else if (pin.watched(read)) CALM else UNKNOWN
       }
     }
 

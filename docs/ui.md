@@ -2314,7 +2314,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Crossplane composite that made it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
-| Pinned objects, each with its state: the red or amber glyph of the worst item Now lists about it (a namespace has those of what is in it), a gray dot when there is none, no mark for a kind Now does not watch (a Secret, a route, an Issuer) or could not read in this run (an integration off or refused) | Now (chips under the tiles, `ui/now/PinChips.kt`, `navigation/PinState.kt`: kind in short and name, two lines at most, then "+3" with the worst state of those left out, which opens Browse) and Browse (first on the line of recent objects) | The pin in the header of the object's page, and a long press on a namespace of Browse, whose chip then has the pin |
+| Pinned objects, each with its state: the red or amber glyph of the worst item Now lists about it (a namespace has those of what is in it, a machine the amber of its row in Machines), a gray dot when there is none, no mark for a kind Now does not watch (a Secret, a route, an Issuer) or could not read in this run (an integration off or refused) | Now (chips under the tiles, `ui/now/PinChips.kt`, `navigation/PinState.kt`: kind in short and name, two lines at most, then "+3" with the worst state of those left out, which opens Browse) and Browse (first on the line of recent objects) | The pin in the header of the object's page, and a long press on a namespace of Browse, whose chip then has the pin |
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
@@ -2476,6 +2476,34 @@ turns selection on; there is no app-wide selection.
   its pods run (`kube/ImageRef.kt`); a workload's spec tells no digest.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
+
+### Scan, not read
+
+The people who open Lookout know the cluster's words and look for one of
+them. An eye finds a name in a column or a chip sooner than in a sentence.
+This is a leaning, not a ban: between a row nobody can decode and a few
+clear words, the words win.
+
+- **What a person looks for or compares stands on its own first**: a name,
+  a kind, a value, a count, a state is a field (a label and its value), a
+  chip that opens what it names, or a row, in the API's words
+  (`reclaimPolicy: Delete`, `replicas` `integer`), in Mono.
+- **Several of a thing are rows**, each with its own state, not a list
+  between commas.
+- **A short sentence says why, what follows, or what to do.** It may name
+  one thing: "Deleting `web` stops 3 pods" is right.
+- **To rework**: a line that packs several values, a name in the middle of
+  a paragraph, a sentence that only repeats a field.
+- **No riddle.** A bare `selfHeal` keeps its few words, "live edits get
+  reverted".
+
+The first run, the help to sign in, the warning before a dangerous change
+and the sentence of a failed read (see "Color", rule 6) stay in words: a
+wrong guess there costs more than a line to read. TalkBack hears a whole
+phrase for each row or field, the label with its value.
+
+A new screen follows this from its first version. An existing one is
+brought to it as a whole when it is reworked, never one text at a time.
 
 ### Words
 
