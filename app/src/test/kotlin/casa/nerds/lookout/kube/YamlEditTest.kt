@@ -111,11 +111,13 @@ class YamlEditTest {
     val strings =
       listOf(
         // A block takes its indent from its first line that is not empty.
-        "\n  x\n", "\n\n  x\ny\n", "\n x",
+        "\n  x\n", "\n\n  x\ny\n", "\n x", "\tall:\n\techo\n", "\n\tx\n",
         // Characters with no shape: a reader refuses some and takes others for a line break.
-        "a\u0085b", "a\u0085b\nc\n", "a\u2028b", "a\u2028b\nc\n", "a\u2029b\nc\n", "\ufeffbom", "\ufeffbom\nx\n", "bom\ufeff", "esc\u001b[0m\nx\n", "del\u007f\nx\n", "a\u009cb",
+        "a\u0085b", "a\u0085b\nc\n", "a\u2028b", "a\u2028b\nc\n", "a\u2029b\nc\n", "\ufeffbom", "\ufeffbom\nx\n", "bom\ufeff", "esc\u001b[0m\nx\n", "del\u007f\nx\n", "a\u009cb", "a\uffffb", "a\ufffe\nb\n",
+        // A number to a reader that takes `_` in one.
+        "5e_7", "1E_1", "1e1_0",
         // What a block does carry.
-        "\tlead tab\nx\n", "x\n\ty\n", "a\u00a0b\nc\u00a0\n", "🎉\n🎉\n", "---\nkind: X\n", "...\nx\n", "%YAML 1.2\nx\n", "'\n\"\n", "a\n#\n",
+        "x\n\ty\n", "a\u00a0b\nc\u00a0\n", "🎉\n🎉\n", "---\nkind: X\n", "...\nx\n", "%YAML 1.2\nx\n", "'\n\"\n", "a\n#\n",
       )
     fun holding(s: String) = buildJsonObject {
       put("apiVersion", "v1")
@@ -125,6 +127,12 @@ class YamlEditTest {
     }
     val changed = strings.filter { s -> holding(s).let { runCatching { (YamlEdit.read(YamlEdit.write(it), it) as? YamlRead.Ok)?.obj }.getOrNull() != it } }
     assertEquals(emptyList<String>(), changed.map { JsonPrimitive(it).toString() })
+  }
+
+  @Test
+  fun quotesCountAfterAnEmojiOnTheLine() {
+    val read = ok("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n  namespace: web\nspec:\n  \"🏠 home\": \"true\"\n  j: {\"🏠🏠\": \"0755\", \"b\": 'no', \"c\": 7}\n")
+    assertEquals(obj("""{"🏠 home":"true","j":{"🏠🏠":"0755","b":"no","c":7}}"""), read["spec"])
   }
 
   @Test
