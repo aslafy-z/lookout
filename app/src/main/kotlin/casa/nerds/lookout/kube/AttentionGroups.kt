@@ -50,6 +50,7 @@ object Reason {
   const val CONFIG = "config"
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
+  const val ISSUER = "issuer"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val PACKAGE = "package"
