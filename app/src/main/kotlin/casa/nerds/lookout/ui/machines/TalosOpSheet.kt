@@ -48,6 +48,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.beforeReboot
+import casa.nerds.lookout.data.progress
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
@@ -55,6 +56,7 @@ import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.DrainBlock
 import casa.nerds.lookout.ui.objects.Tick
@@ -65,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.OnCluster
@@ -94,11 +97,15 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
+  val askNotifications = rememberNotificationsAsk()
   val steps =
     remember {
       TalosOpSteps(
         object : TalosOpDoors {
-          override suspend fun unlock() = requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
+          override suspend fun unlock(): Proof {
+            if (drain != null && drainFirst) askNotifications()
+            return requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
+          }
 
           override suspend fun confirmed(proof: Proof, operation: suspend (Confirmed) -> Unit) = data.confirmed(proof, operation)
 
@@ -132,12 +139,25 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     }
   }
 
+  // Without an answer from the machine, what was done is the drain, told as it ended; a drain
+  // that ended but whose call was not sent is not the change asked for.
+  val drained = {
+    val a = steps.state.value
+    if (a.result == null && a.drainStarted) drain?.state?.value?.beforeReboot(withBare, a.failure?.resolve(context.resources), a.error?.resolve(context.resources), a.stopped) else null
+  }
+  // A Stop tapped in the frame where the attempt ended by itself changes nothing.
+  val stop = { job?.takeIf { it.isActive && steps.stop() }?.cancel() ?: Unit }
+
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given.
   val go = { again: List<String> ->
     job =
       scope.launch {
         try {
-          steps.run(drain != null && drainFirst, withBare, allDown, again)
+          if (drain != null && drainFirst) {
+            // Told out of the app once the drain started, and until the machine answered.
+            val far = combine(steps.state, drain.state) { a, d -> d.progress(withBare).takeIf { a.drainStarted && !a.unlocking } }
+            app.drains.during(cluster.key, drainNode.orEmpty(), far, stop, { steps.state.value.result?.let(ActionNotices::done) ?: drained()?.notice }) { steps.run(true, withBare, allDown, again) }
+          } else steps.run(false, withBare, allDown, again)
         } finally {
           // Tells the sheet that the attempt ended: a job's own state is not observed.
           job = null
@@ -145,10 +165,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       }
   }
   val close = {
-    // Without an answer from the machine, what was done is the drain, told as it ended; a drain
-    // that ended but whose call was not sent is not the change asked for.
-    val drained = if (attempt.result == null && attempt.drainStarted) drain?.state?.value?.beforeReboot(withBare, attempt.failure?.resolve(context.resources), attempt.error?.resolve(context.resources), attempt.stopped) else null
-    onDone(attempt.result?.let { ActionNotices.done(it) } ?: drained?.notice, drained?.budget)
+    val end = drained()
+    onDone(attempt.result?.let { ActionNotices.done(it) } ?: end?.notice, end?.budget)
   }
 
   // Once a drain started or the machine answered, the sheet closes with its button only.
@@ -219,10 +237,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         running && attempt.drainStarted && !attempt.sending -> {
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
-            onClick = {
-              // A Stop tapped in the frame where the attempt ended by itself changes nothing.
-              job?.takeIf { it.isActive && steps.stop() }?.cancel()
-            },
+            onClick = stop,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {
             Text(stringResource(R.string.drain_stop))

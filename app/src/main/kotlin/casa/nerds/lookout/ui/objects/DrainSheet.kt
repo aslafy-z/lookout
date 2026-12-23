@@ -51,6 +51,7 @@ import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.outcome
+import casa.nerds.lookout.data.progress
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
@@ -61,10 +62,12 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.UnlockException
+import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -96,6 +99,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var error by remember { mutableStateOf<String?>(null) }
   var unlocking by remember { mutableStateOf(false) }
   val title = stringResource(R.string.drain_title)
+  val askNotifications = rememberNotificationsAsk()
 
   LaunchedEffect(withBare) {
     try {
@@ -107,6 +111,14 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
     }
   }
 
+  // A Stop tapped in the frame where the run ended by itself, or while the next run waits for its unlock, changes nothing.
+  val stop = {
+    job?.takeIf { it.isActive && !unlocking }?.let {
+      stopped = true
+      it.cancel()
+    }
+    Unit
+  }
   val close = { onDone(if (started) state.outcome(withBare, error, stopped = stopped) else null) }
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
   // turned down leaves them, and how the last run ended, as they were.
@@ -116,12 +128,13 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
         try {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
           unlocking = true
+          askNotifications()
           val proof = requireUnlock(context, title, node, cluster)
           unlocking = false
           error = null
           stopped = false
           started = true
-          drain.run(withBare, proof, again)
+          app.drains.during(cluster.key, node, drain.state.map { it.progress(withBare) }, stop, { said -> drain.state.value.outcome(withBare, said).notice }) { drain.run(withBare, proof, again) }
         } catch (e: CancellationException) {
           throw e
         } catch (e: UnlockException) {
@@ -173,13 +186,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
         running && started -> {
           Text(stringResource(R.string.drain_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
-            onClick = {
-              // A Stop tapped in the frame where the run ended by itself, or while the next run waits for its unlock, changes nothing.
-              job?.takeIf { it.isActive && !unlocking }?.let {
-                stopped = true
-                it.cancel()
-              }
-            },
+            onClick = stop,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {
             Text(stringResource(R.string.drain_stop))

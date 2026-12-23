@@ -86,8 +86,12 @@ own tool does:
   and its body how to reboot after all: held, with the drain once the
   budget allows a disruption; otherwise again with the drain to finish
   it, or without the drain. No Retry, as draining alone would not
-  reboot. A drain lives as long as its
-  sheet: closing the app or turning the device ends it where it is, and
+  reboot. A drain goes on when the person leaves the app or the screen goes
+  off: a foreground service holds it, with a notification that says how
+  many pods are gone and held, comes back to the sheet on a tap, and has
+  Stop. Notifications are asked for before the unlock; refused, the drain
+  runs without one. When it ends out of the app, a notification says how,
+  in the words of the page. Swiping the app away ends it where it is, and
   Drain again goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the

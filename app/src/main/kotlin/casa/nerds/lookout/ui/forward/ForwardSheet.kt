@@ -2,11 +2,6 @@ package casa.nerds.lookout.ui.forward
 
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,11 +54,11 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
+import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,8 +116,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   var scheme by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
-  var notificationsAnswer by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
-  val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsAnswer?.complete(it) }
+  val askNotifications = rememberNotificationsAsk()
 
   LaunchedEffect(Unit) {
     try {
@@ -208,14 +202,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           error = null
           scope.launch {
             try {
-              // The notification is how a forward is seen and stopped from outside the app; refused, the forward still runs and shows in the list.
-              // Asked before the unlock: the proof is good for a minute, and a person may take longer to answer.
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                val answer = CompletableDeferred<Boolean>()
-                notificationsAnswer = answer
-                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                answer.await()
-              }
+              askNotifications()
               val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}", cluster)
               withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)

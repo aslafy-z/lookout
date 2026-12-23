@@ -446,6 +446,10 @@ package `casa.nerds.lookout`).
   an external device and asks for a Bluetooth, USB, NFC or network-change
   permission. It
   ends with the last forward, and the forwards end with it.
+- `drain/DrainService.kt`: the foreground service, of the same type, that
+  keeps the process and the processor awake while a drain runs. The drain
+  runs in its sheet, which lists it in `data/Drains.kt` for as long as it
+  does: an activity that is destroyed ends it.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through

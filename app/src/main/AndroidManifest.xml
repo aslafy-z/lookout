@@ -10,9 +10,11 @@
     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- A port-forward goes on while the app is left: a foreground service holds it, with a notification for as long as it runs. -->
+    <!-- A port-forward or a drain goes on while the app is left: a foreground service holds it, with a notification for as long as it runs. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- A drain goes on with the screen off: it asks again for what a budget holds. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Reads the QR code of a kubeconfig or a talosconfig. Asked when a scan starts; a phone without a camera still installs. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -131,6 +133,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a port-forward the person started open while they use it from another app: a listener on 127.0.0.1 relayed to a Kubernetes pod, shown in a notification until they stop it." />
+        </service>
+        <!-- Holds the drains a person started. They end by themselves, but move no data, which is what the timed types are for. -->
+        <service
+            android:name=".drain.DrainService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Goes on with the drain of a Kubernetes node the person started and confirmed: its pods are evicted one by one, shown in a notification with a Stop button until the last one is gone." />
         </service>
         <receiver
             android:name=".update.InstallReceiver"
