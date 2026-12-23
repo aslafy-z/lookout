@@ -297,6 +297,7 @@
     <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
     <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
     <string name="notice_op_rejected_generic">The API server turned this change down. Nothing was changed.</string>
+    <string name="notice_op_not_text">%1$s takes text only: put its values in quotes. Nothing was changed.</string>
     <string name="notice_op_nothing_changed">Nothing was changed.</string>
     <string name="notice_op_gone">Not found</string>
     <string name="notice_op_gone_body">It was deleted since this page read it. Nothing was changed.</string>

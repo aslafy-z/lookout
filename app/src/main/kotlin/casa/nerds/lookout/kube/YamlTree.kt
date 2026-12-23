@@ -53,7 +53,7 @@ sealed interface YamlTree {
       } catch (e: YamlUnread) {
         throw e
       } catch (e: MarkedYamlEngineException) {
-        val at = e.problemMark
+        val at = e.problemMark ?: e.contextMark
         // The sentence for what was being read, then the one for the problem. The parser's own message quotes the text, keys included.
         throw YamlUnread(YamlUnread.Reason.SYNTAX, at?.line?.plus(1), at?.column?.plus(1), listOfNotNull(e.context.takeIf { e.contextMark != null }, hinted(e.problem)).joinToString("\n"), cause = e)
       } catch (e: Exception) {
@@ -65,7 +65,7 @@ sealed interface YamlTree {
     fun <T> decode(text: String, serializer: DeserializationStrategy<T>): Pair<T, YamlTree> = parse(text).let { YamlDecoder(it).decodeSerializableValue(serializer) to it }
 
     /** What a wrong indentation makes the parser say, with what to look at. */
-    private val INDENTATION = setOf("mapping values are not allowed here", "expected <block end>, but found '<block sequence start>'", "expected <block end>, but found '<block mapping start>'")
+    private val INDENTATION = setOf("mapping values are not allowed here", "expected <block end>, but found '<block sequence start>'", "expected <block end>, but found '<block mapping start>'", "expected '<document start>', but found '<block mapping start>'")
 
     private fun hinted(said: String): String {
       // The parser names a line break it did not expect by the character itself.

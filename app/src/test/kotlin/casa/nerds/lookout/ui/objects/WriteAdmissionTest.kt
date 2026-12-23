@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.AdmissionTarget
+import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.WriteAction
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -51,5 +52,13 @@ class WriteAdmissionTest {
     // An object with no pod template (a ConfigMap) makes none.
     val cm = Json.parseToJsonElement("""{"data": {"a": "1"}}""").jsonObject
     assertFalse(makesPods(edit(cm, Json.parseToJsonElement("""{"data": {"a": "2"}}""").jsonObject)))
+  }
+
+  @Test
+  fun aFormMakesPodsWhenItChangesTheirTemplate() {
+    fun edit(e: ObjectEdit) = WriteAction.Edit("/apis/apps/v1/namespaces/shop/deployments/web", "shop", "web", "1", e)
+    assertTrue(makesPods(edit(ObjectEdit.Image("web", "web:2"))))
+    assertTrue(makesPods(edit(ObjectEdit.Env("web", "LEVEL", "debug"))))
+    assertTrue(makesPods(edit(ObjectEdit.Resources("web", "cpu", limit = false, "100m"))))
   }
 }

@@ -240,4 +240,17 @@ class OperationNoticeTest {
     val own = KubeApiException(404, "replicationsources.kopiur.io \"data\" not found")
     assertEquals("It was deleted since this page read it. Nothing was changed.", operationNotice(own, ReadFailure.of(own), dryRun = false, name = "data", resource = "replicationsources").body?.en())
   }
+
+  @Test
+  fun aRefusalDoesNotRepeatTheObject() {
+    val echoed = "{\\\"data\\\":{\\\"zz\\\":1,\\\"text\\\":\\\"" + "x".repeat(400) + "\\\"}}"
+    val number = KubeApiException(422, "ConfigMap \"\" is invalid: patch: Invalid value: \"$echoed\": json: cannot unmarshal number into Go struct field ConfigMap.data of type string")
+    assertEquals("data takes text only: put its values in quotes. Nothing was changed.", notice(number).body?.en())
+    assertEquals("whole in the details", number.message, notice(number).detail?.en())
+    val other = KubeApiException(422, "Deployment.apps \"web\" is invalid: patch: Invalid value: \"$echoed\": unknown thing")
+    assertEquals("patch: Invalid value: unknown thing. Nothing was changed.", notice(other).body?.en())
+    val short = KubeApiException(422, "Deployment.apps \"web\" is invalid: spec.x: Invalid value: \"a\": must be b, spec.y: Invalid value: \"c\\\"d\": no")
+    assertEquals("spec.x: Invalid value: \"a\": must be b, spec.y: Invalid value: \"c\\\"d\": no. Nothing was changed.", notice(short).body?.en())
+    assertEquals("an open quote", "Invalid value", withoutLongValues("Invalid value: \"" + "y".repeat(300)))
+  }
 }
