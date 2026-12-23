@@ -8,6 +8,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Verdict
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.page.KeyValue
@@ -70,6 +71,22 @@ val ObjectDetail.failingPod: KubePod?
   get() = (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
 
 /**
+ * What is wrong with an object whose state is no trouble by itself, the title of its card: the
+ * next run of a CronJob, a claim bound to a volume that fills up, a workload whose old pods all
+ * serve while its rollout stopped. Null when the state says it.
+ */
+private val ObjectDetail.trouble: Txt?
+  get() =
+    when {
+      key.builtIn == "CronJob" -> problem
+      key.builtIn == "PersistentVolumeClaim" && named == raw("Bound") -> problem
+      problem != null -> null
+      rollout?.told == RolloutPhase.FAILED -> txt(R.string.rollout_failed)
+      rollout?.told == RolloutPhase.PAUSED -> txt(R.string.rollout_paused)
+      else -> null
+    }
+
+/**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
  * and what to read first, the last [log] line of what crashed or what the kubelet said. The
  * state of an Argo CD app stays a headline: its designed Overview tells each cause in a row.
@@ -79,8 +96,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
   val since = ConditionReadings.of(conditions).firstOrNull { it.type in toldConditions && it.verdict <= Verdict.LOOK }?.since
   val failing = failingPod
   if (failing == null) {
-    // When a CronJob runs next is no trouble: what went wrong is the title.
-    return if (key.builtIn == "CronJob" && problem != null) PageProblem.card(problem, named, health, since) else PageProblem.card(named, problem, health, since)
+    return trouble?.let { PageProblem.card(it, named, health, since) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log)?.let(::raw)

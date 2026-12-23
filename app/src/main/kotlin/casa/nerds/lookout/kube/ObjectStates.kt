@@ -74,8 +74,12 @@ object ObjectStates {
   }
 
   /** A claim by how full its volume is, as Now lists it ([Attention.volumes]); null while it has room, or when that is not known. */
-  fun filling(fill: ClaimFill?): PageHealth? =
-    fill?.let { Attention.volumes(VolumeUse(mapOf("" to it))) }?.firstOrNull()?.let { if (it.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN }
+  fun filling(fill: ClaimFill?): ObjectState? =
+    fill?.let { Attention.volumes(VolumeUse(mapOf("" to it))) }?.firstNotNullOfOrNull { it as? AttentionItem.VolumeFilling }?.let { v ->
+      val inodes = v.inodePercent ?: 0
+      val said = if (inodes > v.percent) txt(R.string.object_claim_inodes, inodes) else txt(R.string.object_claim_filling, v.percent)
+      ObjectState(null, said, if (v.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
+    }
 
   /** How far ahead a CronJob's next run is looked for. */
   private val RUN_WITHIN: Duration = Duration.ofDays(31)

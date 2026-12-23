@@ -113,6 +113,8 @@ sealed interface NowUiState {
     val readAt: Long? = null,
     /** The parts still as the snapshot saved them: no read of this run told them yet. */
     val saved: Set<NowPart> = emptySet(),
+    /** The parts a read of this run told, of an integration still in use. */
+    val told: Set<NowPart> = emptySet(),
     /** What is shown from before this visit and still to be read again. */
     val checking: NowChecking = NowChecking(),
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
@@ -564,6 +566,20 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
                   refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
+              told =
+                it.told -
+                  setOfNotNull(
+                    NowPart.GIT_OPS.takeUnless { argo },
+                    NowPart.STORAGE.takeUnless { ceph },
+                    NowPart.CERTIFICATES.takeUnless { certificates },
+                    NowPart.DATABASES.takeUnless { databases },
+                    NowPart.FLUX.takeUnless { flux },
+                    NowPart.VELERO.takeUnless { velero },
+                    NowPart.KOPIUR.takeUnless { kopiur },
+                    NowPart.CROSSPLANE.takeUnless { crossplane },
+                    NowPart.KARPENTER.takeUnless { karpenter },
+                    NowPart.SCRAPES.takeUnless { scrapes },
+                  ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),

@@ -32,7 +32,7 @@ class AdmissionPagesTest {
     val read = AdmissionRead(backends = mapOf(kyvernoSvc to AdmissionBackend(0, 2)), namespaceLabels = mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop"), "kyverno" to mapOf("kubernetes.io/metadata.name" to "kyverno")))
     val page = AdmissionPages.config(named("kyverno", "ValidatingWebhookConfiguration"), read, kinds)
     val en = page.en()
-    assertEquals("2 webhooks", en.headline)
+    assertEquals("Not answering", en.headline)
     assertEquals("1 webhook has no ready endpoint and fails closed: the writes it catches fail", en.problem)
     assertEquals(casa.nerds.lookout.page.PageHealth.FAIL, page.health)
     val fail = en.entries[0]

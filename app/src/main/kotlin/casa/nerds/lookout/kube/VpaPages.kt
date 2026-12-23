@@ -226,10 +226,11 @@ object Vpas {
       when {
         unsupported != null -> txt(R.string.vpa_state_unsupported)
         noPods != null -> txt(R.string.vpa_state_no_pods)
+        fights.isNotEmpty() -> txt(R.string.vpa_state_fights)
         !provided && recommendations.isEmpty() -> txt(R.string.vpa_state_waiting)
         else -> state(mode)
       }
-    val problem = (unsupported ?: noPods)?.let { why(it) }?.let(::raw)
+    val problem = (unsupported ?: noPods)?.let { why(it) }?.let(::raw) ?: fights.takeIf { unsupported == null && noPods == null && it.isNotEmpty() }?.let(::fightSaid)
     val rows =
       listOfNotNull(
         row(R.string.label_updates, modeSaid(mode)),
@@ -239,7 +240,8 @@ object Vpas {
         unsupported?.let { row(R.string.label_config, txt(R.string.vpa_unsupported)) },
         spec?.at("updatePolicy", "minReplicas")?.text()?.let { row(R.string.label_min_replicas, it) },
         spec.list("recommenders").mapNotNull { it.at("name")?.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_recommenders, it.joinToString()) },
-        fights.takeIf { it.isNotEmpty() }?.let { row(R.string.label_hpa, fightSaid(it)) },
+        // Told by the card unless a worse trouble is.
+        fights.takeIf { it.isNotEmpty() && (unsupported != null || noPods != null) }?.let { row(R.string.label_hpa, fightSaid(it)) },
       )
     return KindPage(
       rows = rows,

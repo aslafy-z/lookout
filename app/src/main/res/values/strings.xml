@@ -143,6 +143,8 @@
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
     <string name="owned_claim_full">%1$d %% full</string>
+    <string name="object_claim_filling">Volume %1$d %% full</string>
+    <string name="object_claim_inodes">Volume with %1$d %% of its inodes used</string>
     <string name="now_volume_inodes">inodes %1$d %% used</string>
     <string name="now_volume_pods">Mounted by %1$s</string>
     <string name="now_group_volumes">%1$d claims filling up</string>
@@ -3176,6 +3178,7 @@
     <string name="label_controls">Controls</string>
     <string name="vpa_state_unsupported">Cannot work</string>
     <string name="vpa_state_no_pods">No pods matched</string>
+    <string name="vpa_state_fights">Fights an autoscaler</string>
     <string name="vpa_state_waiting">No recommendation yet</string>
     <string name="vpa_row">%1$s · %2$s</string>
     <string name="vpa_row_waiting">no recommendation yet</string>
@@ -4776,6 +4779,7 @@
         <item quantity="one">%1$d webhook</item>
         <item quantity="other">%1$d webhooks</item>
     </plurals>
+    <string name="adm_state_down">Not answering</string>
     <plurals name="adm_page_blocking">
         <item quantity="one">%1$d webhook has no ready endpoint and fails closed: the writes it catches fail</item>
         <item quantity="other">%1$d webhooks have no ready endpoint and fail closed: the writes they catch fail</item>

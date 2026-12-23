@@ -65,7 +65,7 @@ object AdmissionPages {
         )
       }
     return KindPage(
-      headline = plural(R.plurals.adm_webhooks, checks.size, checks.size),
+      headline = if (blocking > 0 || skipped > 0) txt(R.string.adm_state_down) else plural(R.plurals.adm_webhooks, checks.size, checks.size),
       problem = when {
         blocking > 0 -> plural(R.plurals.adm_page_blocking, blocking, blocking)
         skipped > 0 -> plural(R.plurals.adm_page_skipped, skipped, skipped)

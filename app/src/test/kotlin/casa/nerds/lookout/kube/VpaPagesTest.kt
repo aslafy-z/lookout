@@ -41,14 +41,13 @@ class VpaPagesTest {
   fun aVpaThatFightsAnHpa() {
     val page = Vpas.page(json("vpa-api.json"), podsOf("Deployment", "api"), hpas)!!
     val en = page.en()
-    assertEquals("Applies by recreating pods", en.headline)
-    assertNull(en.problem)
+    assertEquals("Fights an autoscaler", en.headline)
+    assertEquals("api scales on CPU too: they fight", en.problem)
     assertEquals(PageHealth.WARN, page.health)
     assertEquals(
       listOf(
         "Updates" to "Recreate: evicts pods to give them new requests",
         "Recommendation" to "provided",
-        "HPA" to "api scales on CPU too: they fight",
       ),
       en.rows,
     )

@@ -1084,8 +1084,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
         // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
         if (raw.path("status", "phase")?.str() == "Pending") health = PageHealth.PENDING
-        // Its fill is on the page as a bar, told by nothing else: the glyph is the one Now gives it.
-        else if (problem == null && ns != null) health = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
+        else if (problem == null && ns != null)
+          ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
+            problem = it.problem
+            health = it.health
+          }
       }
       "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> {
         val own =

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -8,11 +9,13 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.ui.now.NowPart
 
 /** What a pin of Now says of what it names. */
 enum class PinState {
@@ -29,29 +32,41 @@ enum class PinState {
     /** The built-in kinds whose trouble Now lists. */
     private val KINDS = setOf("Namespace", "Node", "Pod", "Deployment", "StatefulSet", "DaemonSet", "CronJob", "PersistentVolumeClaim", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration")
 
-    /** The groups whose objects Now lists when they need a person. */
-    private val GROUPS =
-      setOf(KnownVersions.ARGO, KnownVersions.CEPH, IntegrationPages.CERT_MANAGER, IntegrationPages.CNPG, IntegrationPages.FLUX_KUSTOMIZE, IntegrationPages.FLUX_HELM, IntegrationPages.FLUX_SOURCE, Karpenter.GROUP, VeleroPages.GROUP, KopiurPages.GROUP, CrossplanePages.PACKAGES)
+    /** The other kinds whose trouble Now lists, by group, each with the part of Now that reads them. */
+    private val READ: Map<String, Pair<Set<String>, NowPart>> =
+      mapOf(
+        KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
+        KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
+        IntegrationPages.CERT_MANAGER to (setOf("Certificate") to NowPart.CERTIFICATES),
+        IntegrationPages.CNPG to (setOf("Cluster") to NowPart.DATABASES),
+        IntegrationPages.FLUX_KUSTOMIZE to (setOf("Kustomization") to NowPart.FLUX),
+        IntegrationPages.FLUX_HELM to (setOf("HelmRelease") to NowPart.FLUX),
+        IntegrationPages.FLUX_SOURCE to (IntegrationReads.FLUX_SOURCES.map { it.first }.toSet() to NowPart.FLUX),
+        Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
+        VeleroPages.GROUP to (setOf("Schedule", "Backup", "BackupStorageLocation", "Restore") to NowPart.VELERO),
+        KopiurPages.GROUP to (setOf("SnapshotSchedule", "Snapshot", "Repository", "ClusterRepository", "Restore", "Maintenance") to NowPart.KOPIUR),
+        CrossplanePages.PACKAGES to (CrossplanePages.PACKAGE_KINDS.toSet() to NowPart.CROSSPLANE),
+      ) + Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES }
 
     /**
      * The state of [pin] from what Now lists ([list], null until it is known): the worst item about
      * it, a namespace having those of all it holds. A snoozed item is told by no pin, as it is by
      * no headline; what is under way and as expected leaves a pin calm. A machine has [hosts], its
      * name and its address: an alert on what its node exporter measures names it only by them.
+     * [read] are the parts of Now a read of this run told: an object of another is not known to be fine.
      */
-    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet()): PinState {
+    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), read: Set<NowPart>): PinState {
       if (list == null) return UNKNOWN
       val items = list.entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       return when (items.filter { it.about(pin, hosts) }.minOfOrNull { it.severity }) {
         Severity.FAIL -> FAIL
         Severity.WARN -> LOOK
         Severity.UNDER_WAY -> CALM
-        null -> if (pin.watched) CALM else UNKNOWN
+        null -> if (pin.watched(read)) CALM else UNKNOWN
       }
     }
 
-    private val ObjectKey.watched: Boolean
-      get() = builtIn in KINDS || group in GROUPS
+    private fun ObjectKey.watched(read: Set<NowPart>): Boolean = builtIn in KINDS || READ[group]?.let { (kinds, part) -> kind in kinds && part in read } == true
 
     /** Whether the item names what is pinned: the object itself, a pod or a machine it lists, an object an alert is about, or any of these in a pinned namespace. */
     private fun AttentionItem.about(pin: ObjectKey, hosts: Set<String>): Boolean {
@@ -71,9 +86,6 @@ enum class PinState {
         is AttentionItem.Scrape -> listOf(own)
         // An alert on a machine names the pod that measured it, which is fine.
         is AttentionItem.Alert -> instances.filter { it.machine == null }.mapNotNull { it.target }
-        is AttentionItem.TalosServices -> listOf(Subject("Node", "", node ?: machine))
-        is AttentionItem.TalosTime -> listOf(Subject("Node", "", node ?: machine))
-        is AttentionItem.TalosStage -> listOf(Subject("Node", "", node ?: machine))
         else -> with(Attention) { subjects } + own
       }
     }

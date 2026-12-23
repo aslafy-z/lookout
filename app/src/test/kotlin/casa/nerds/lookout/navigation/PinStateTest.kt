@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.ui.now.NowPart
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -24,7 +25,7 @@ class PinStateTest {
 
   private val now = list(crash, expiring, cordoned, database, alert)
 
-  private fun pin(kind: String, namespace: String?, name: String, group: String? = null, list: NowList? = now) = PinState.of(ObjectKey(kind, namespace, name, group), list)
+  private fun pin(kind: String, namespace: String?, name: String, group: String? = null, list: NowList? = now, read: Set<NowPart> = NowPart.entries.toSet()) = PinState.of(ObjectKey(kind, namespace, name, group), list, read = read)
 
   @Test
   fun anObjectHasTheStateOfItsItem() {
@@ -40,9 +41,9 @@ class PinStateTest {
   @Test
   fun anAlertOfTheNodeExporterIsAboutItsMachine() {
     val disk = list(AttentionItem.Alert("NodeFilesystemAlmostOutOfSpace", listOf(AlertInstance("a2", target = Subject("Pod", "monitoring", "node-exporter-1"), machine = "10.7.0.21"))))
-    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21")))
-    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22")))
-    assertEquals("the pod that measured it is fine", PinState.CALM, PinState.of(ObjectKey("Namespace", null, "monitoring"), disk))
+    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21"), NowPart.entries.toSet()))
+    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22"), NowPart.entries.toSet()))
+    assertEquals("the pod that measured it is fine", PinState.CALM, PinState.of(ObjectKey("Namespace", null, "monitoring"), disk, read = NowPart.entries.toSet()))
   }
 
   @Test
@@ -72,5 +73,26 @@ class PinStateTest {
     // Similar items are one row of the list, and each still tells its pin.
     val group = AttentionEntry.Group("failing", "crash", listOf(crash, crash.copy(workload = WorkloadRef("Deployment", "media", "radarr"))))
     assertEquals(PinState.FAIL, pin("Deployment", "media", "radarr", list = NowList(listOf(group), emptyList(), 2)))
+  }
+
+  @Test
+  fun aTalosMachineIsKnownByItsNameNotItsAddress() {
+    val items =
+      listOf(
+        AttentionItem.TalosServices("cp-1", "10.7.0.11", listOf("etcd")),
+        AttentionItem.TalosTime("cp-1", "10.7.0.11", null),
+        AttentionItem.TalosStage("cp-1", "10.7.0.11", "upgrading", "2026-12-07T16:30:00Z"),
+      )
+    items.forEach { assertEquals("$it", PinState.LOOK, pin("Node", null, "cp-1", list = list(it))) }
+  }
+
+  @Test
+  fun aKindNowReadsNothingOfOrCouldNotReadSaysNothing() {
+    assertEquals("another kind of the group", PinState.UNKNOWN, pin("ClusterIssuer", null, "acme", "cert-manager.io"))
+    assertEquals(PinState.UNKNOWN, pin("Rollout", "shop", "web", "argoproj.io"))
+    assertEquals(PinState.CALM, pin("Application", "argocd", "web", "argoproj.io"))
+    assertEquals("off, refused or not read yet", PinState.UNKNOWN, pin("Application", "argocd", "web", "argoproj.io", read = emptySet()))
+    assertEquals("what is listed is told all the same", PinState.LOOK, pin("Certificate", "home", "mqtt", "cert-manager.io", read = emptySet()))
+    assertEquals(PinState.CALM, pin("Deployment", "home", "immich", read = emptySet()))
   }
 }
