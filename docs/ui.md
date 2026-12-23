@@ -2465,6 +2465,34 @@ turns selection on; there is no app-wide selection.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
 
+### Scan, not read
+
+The people who open Lookout know the cluster's words and look for one of
+them. An eye finds a name in a column or a chip; in a sentence it has to
+read the sentence.
+
+- **A name, a kind, a value or a count is never inside a sentence.** It is
+  a field (a label and its value), a chip that opens what it names, or a
+  row. "Owned by Argo CD app shop. Live edits get reverted." is a chip
+  `argocd app/shop` and the value `selfHeal`.
+- **In the API's words.** A field, its type and a state are written as the
+  API writes them (`reclaimPolicy: Delete`, `replicas` `integer`), in Mono.
+- **Several of a thing are rows**, each with its own state: "1 of 3
+  created. Document 2 got no answer" is `deploy/web` created, `svc/web`
+  no answer, `cm/web` not sent.
+- **A sentence says what no field can**: a consequence, or what to do
+  next. It is one line and holds no data.
+
+What stays in words: the first run, the help to sign in, the warning before
+a dangerous change (which names what it is about, as a wrong guess there
+costs more than a line to read), and the sentence of a failed read (see
+"Color", rule 6). TalkBack hears a whole phrase for each row or field, the
+label with its value.
+
+A new screen follows this from its first version, and a screen is brought
+to it as a whole when it is reworked, never one text at a time: half a page
+of chips over half a page of sentences is harder to scan than either.
+
 ### Words
 
 Every word a person reads comes from `res/values/strings.xml`, so a text
