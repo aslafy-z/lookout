@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
@@ -33,6 +34,12 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
   private val PACKAGES = listOf("Provider" to "providers", "Function" to "functions", "Configuration" to "configurations")
 
   override val kind = IntegrationKind.CROSSPLANE
+
+  /** The v2 of a definition only adds the scope of its composites. */
+  override val known =
+    Known.each(CrossplanePages.API, listOf("v1"), "Composition", "CompositionRevision") +
+      Known(CrossplanePages.API, "CompositeResourceDefinition", listOf("v2", "v1")) +
+      CrossplanePages.PACKAGE_KINDS.map { Known(CrossplanePages.PACKAGES, it, listOf("v1")) }
 
   /** The composites are of the cluster's own kinds: the definitions stand for them. */
   override val lists = (listOf(CrossplanePages.API to DEFINITIONS) + PACKAGES.map { CrossplanePages.PACKAGES to it.second }).map { (group, plural) -> Listed(group, plural, namespaced = false) }.toSet()

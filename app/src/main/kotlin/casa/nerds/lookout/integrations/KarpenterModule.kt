@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
@@ -37,6 +38,9 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   private val ALL = ModuleObject(POOL, Karpenter.GROUP, "", "")
 
   override val kind = IntegrationKind.KARPENTER
+
+  override val known =
+    Known.each(Karpenter.GROUP, listOf("v1"), POOL, CLAIM) + Known(Karpenter.AWS, "EC2NodeClass", listOf("v1")) + Known(Karpenter.AZURE, "AKSNodeClass", listOf("v1beta1"))
 
   override val lists = setOf(Listed(Karpenter.GROUP, "nodepools", namespaced = false), Listed(Karpenter.GROUP, "nodeclaims", namespaced = false))
 

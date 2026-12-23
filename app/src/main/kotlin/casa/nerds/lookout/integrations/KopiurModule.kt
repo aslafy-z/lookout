@@ -7,12 +7,14 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
@@ -41,6 +43,23 @@ object KopiurModule : IntegrationModule<KopiurLists> {
   private val SHARED = Listed(KopiurPages.GROUP, "clusterrepositories", namespaced = false)
 
   override val kind = IntegrationKind.KOPIUR
+
+  /** All nine of its CRDs. */
+  override val known =
+    Known.each(
+      KopiurPages.GROUP, listOf("v1alpha1"), "Repository", "ClusterRepository", "SnapshotPolicy", "Snapshot", "SnapshotSchedule", "Restore", "Maintenance",
+      "RepositoryReplication", "SnapshotReplication",
+    )
+
+  override val searched =
+    listOf(
+      ResourceType("Snapshot", KopiurPages.GROUP, "v1alpha1", "snapshots", namespaced = true),
+      ResourceType("SnapshotPolicy", KopiurPages.GROUP, "v1alpha1", "snapshotpolicies", namespaced = true),
+      ResourceType("SnapshotSchedule", KopiurPages.GROUP, "v1alpha1", "snapshotschedules", namespaced = true),
+      ResourceType("Restore", KopiurPages.GROUP, "v1alpha1", "restores", namespaced = true),
+      ResourceType("Repository", KopiurPages.GROUP, "v1alpha1", "repositories", namespaced = true),
+      ResourceType("ClusterRepository", KopiurPages.GROUP, "v1alpha1", "clusterrepositories", namespaced = false),
+    )
 
   override val words =
     mapOf(

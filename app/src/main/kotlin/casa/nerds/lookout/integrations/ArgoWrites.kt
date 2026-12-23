@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -174,7 +175,7 @@ object ArgoWrites {
   }
 
   /** An Argo CD Application at [version], the one [KnownVersions] picks for the cluster. */
-  fun path(version: String, namespace: String, name: String) = "/apis/${KnownVersions.ARGO}/$version/namespaces/$namespace/applications/$name"
+  fun path(version: String, namespace: String, name: String) = "/apis/${IntegrationPages.ARGO}/$version/namespaces/$namespace/applications/$name"
 
   /** What the Argo CD UI sends for Refresh: the controller compares again and removes the annotation. */
   fun refresh(hard: Boolean): String = annotationsPatch("argocd.argoproj.io/refresh" to if (hard) "hard" else "normal")
@@ -263,7 +264,7 @@ object ArgoWrites {
     }.toString()
   }
 
-  private suspend fun pathOf(api: WriteApi, namespace: String, name: String): String = path(api.version(KnownVersions.ARGO, "Application"), namespace, name)
+  private suspend fun pathOf(api: WriteApi, namespace: String, name: String): String = path(api.version(IntegrationPages.ARGO, "Application"), namespace, name)
 
   /** Writes the operation [body] makes of the app as it is now, unless a sync window holds it. */
   private suspend fun operate(api: WriteApi, namespace: String, name: String, body: (JsonObject) -> String): Sent {
@@ -280,7 +281,7 @@ object ArgoWrites {
    */
   private suspend fun held(app: JsonObject, namespace: String, api: WriteApi): Txt? {
     val unknown = txt(R.string.write_argo_window_unknown)
-    val version = api.versionOf(KnownVersions.ARGO, ArgoProjects.KIND) ?: return unknown
+    val version = api.versionOf(IntegrationPages.ARGO, ArgoProjects.KIND) ?: return unknown
     val name = projectOf(app)
     val project =
       try {

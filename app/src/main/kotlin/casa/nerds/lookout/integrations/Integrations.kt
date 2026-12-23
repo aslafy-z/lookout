@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ApiCatalog
-import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KeptItems
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
@@ -307,7 +307,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     val g = groups.await()
     val versions = g.getOrNull()?.associate { it.name to it.ordered() }
     val operated = async { versions?.let { runCatching { Operated.read(client, it) }.getOrNull() } }
-    val argoApps = async { versions?.get(KnownVersions.ARGO)?.let { runCatching { servesApplication(client, it) }.getOrNull() } }
+    val argoApps = async { versions?.get(IntegrationPages.ARGO)?.let { runCatching { servesApplication(client, it) }.getOrNull() } }
     val s = services.await()
     val nodes = nodeList.await()
     val n = nodes.map { list -> list.map { it.status.nodeInfo.osImage } }
@@ -354,7 +354,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
 
   /** Whether one of the [versions] of Argo CD's group serves its Application. */
   private suspend fun servesApplication(client: KubeClient, versions: List<String>): Boolean =
-    versions.any { v -> ApiCatalog.fromResourceList(KnownVersions.ARGO, v, client.raw("/apis/${KnownVersions.ARGO}/$v")).any { it.kind == "Application" } }
+    versions.any { v -> ApiCatalog.fromResourceList(IntegrationPages.ARGO, v, client.raw("/apis/${IntegrationPages.ARGO}/$v")).any { it.kind == "Application" } }
 
   private fun integrationsOf(seen: Seen, given: List<GivenService>, mimirTenant: String = _mimirTenant.value, lokiTenant: String = _lokiTenant.value, choice: String? = _storeChoice.value) =
     GivenService.into(
@@ -391,10 +391,10 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
 
     /** Every Argo CD Application served at [version], or those of [namespace]. */
     suspend fun argoApps(client: KubeClient, version: String, namespace: String? = null): List<ArgoApp> =
-      client.get(KubeClient.collection("/apis/${KnownVersions.ARGO}/$version", "applications", namespace), ArgoAppList.serializer()).items
+      client.get(KubeClient.collection("/apis/${IntegrationPages.ARGO}/$version", "applications", namespace), ArgoAppList.serializer()).items
 
     /** Every Rook CephCluster served at [version], or those of [namespace]. */
     suspend fun cephClusters(client: KubeClient, version: String, namespace: String? = null): List<CephCluster> =
-      client.get(KubeClient.collection("/apis/${KnownVersions.CEPH}/$version", "cephclusters", namespace), CephClusterList.serializer()).items
+      client.get(KubeClient.collection("/apis/${IntegrationPages.CEPH}/$version", "cephclusters", namespace), CephClusterList.serializer()).items
   }
 }

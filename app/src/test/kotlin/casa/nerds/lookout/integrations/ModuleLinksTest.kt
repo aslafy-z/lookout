@@ -1,6 +1,6 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
@@ -61,15 +61,15 @@ class ModuleLinksTest {
     val clusters =
       listOf("other", "storage").map { ns -> KubeClient.json.decodeFromString(CephCluster.serializer(), """{"metadata":{"namespace":"$ns","name":"ceph-$ns"}}""") }
     val read = { kind: IntegrationKind -> if (kind == IntegrationKind.ROOK_CEPH) ModuleRead.of(RookCephModule, clusters, now) else null }
-    val link = marked("CephBlockPool", KnownVersions.CEPH, read = read).single()
+    val link = marked("CephBlockPool", IntegrationPages.CEPH, read = read).single()
     assertEquals("Ceph cluster", link.said.en())
-    assertEquals(ObjectKey("CephCluster", "storage", "ceph-storage", KnownVersions.CEPH), link.target)
-    assertEquals("not read yet: the Ceph screen", CephKey, marked("CephBlockPool", KnownVersions.CEPH).single().target)
+    assertEquals(ObjectKey("CephCluster", "storage", "ceph-storage", IntegrationPages.CEPH), link.target)
+    assertEquals("not read yet: the Ceph screen", CephKey, marked("CephBlockPool", IntegrationPages.CEPH).single().target)
   }
 
   @Test
   fun otherObjectsLinkToNothing() {
-    assertTrue(marked("CephCluster", KnownVersions.CEPH).isEmpty())
+    assertTrue(marked("CephCluster", IntegrationPages.CEPH).isEmpty())
     assertTrue(marked("CephBlockPool", "example.com").isEmpty())
     assertTrue(marked("ConfigMap").isEmpty())
   }

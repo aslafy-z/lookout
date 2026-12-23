@@ -131,7 +131,7 @@ object QuietNow {
       val at = (app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt)?.let(::instant) ?: return@mapNotNull null
       if (!recent(at, now)) return@mapNotNull null
       val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
-      Change("Application", KnownVersions.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+      Change("Application", IntegrationPages.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
     }
 
   /** The releases whose latest revision is deployed and was written within [LATELY]. */

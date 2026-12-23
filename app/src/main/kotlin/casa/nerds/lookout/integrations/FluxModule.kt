@@ -6,10 +6,12 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.navigation.Owner
@@ -36,6 +38,24 @@ object FluxModule : IntegrationModule<FluxLists> {
   private val SOURCES = listOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
 
   override val kind = IntegrationKind.FLUX
+
+  /**
+   * The sources keep the shape of their conditions from v1beta2 to v1. A HelmRelease has no history
+   * at v2beta1: its page reads the last applied revision there.
+   */
+  override val known =
+    listOf(Known(IntegrationPages.FLUX_KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(IntegrationPages.FLUX_HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
+      Known.each(IntegrationPages.FLUX_SOURCE, listOf("v1", "v1beta2"), "GitRepository", "OCIRepository", "Bucket", "HelmRepository", HELM_CHART)
+
+  override val searched =
+    listOf(
+      ResourceType("Kustomization", IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations", namespaced = true),
+      ResourceType("HelmRelease", IntegrationPages.FLUX_HELM, "v2", "helmreleases", namespaced = true),
+      ResourceType("GitRepository", IntegrationPages.FLUX_SOURCE, "v1", "gitrepositories", namespaced = true),
+      ResourceType("OCIRepository", IntegrationPages.FLUX_SOURCE, "v1", "ocirepositories", namespaced = true),
+      ResourceType("Bucket", IntegrationPages.FLUX_SOURCE, "v1", "buckets", namespaced = true),
+      ResourceType("HelmRepository", IntegrationPages.FLUX_SOURCE, "v1", "helmrepositories", namespaced = true),
+    )
 
   override val lists = setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases")) + SOURCES.map { Listed(IntegrationPages.FLUX_SOURCE, it.second) }
 

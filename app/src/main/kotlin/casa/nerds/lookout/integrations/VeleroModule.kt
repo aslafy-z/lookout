@@ -5,10 +5,12 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.VersionOf
@@ -37,6 +39,20 @@ object VeleroModule : IntegrationModule<VeleroLists> {
   private val KINDS = listOf("Schedule" to "schedules", "Backup" to "backups", "BackupStorageLocation" to "backupstoragelocations", "Restore" to "restores")
 
   override val kind = IntegrationKind.VELERO
+
+  override val known =
+    Known.each(
+      VeleroPages.GROUP, listOf("v1"), "Backup", "Restore", "Schedule", "BackupStorageLocation", "VolumeSnapshotLocation", "PodVolumeBackup", "PodVolumeRestore",
+      "DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "BackupRepository",
+    ) + Known.each(VeleroPages.GROUP, listOf("v2alpha1"), "DataUpload", "DataDownload")
+
+  override val searched =
+    listOf(
+      ResourceType("Backup", VeleroPages.GROUP, "v1", "backups", namespaced = true),
+      ResourceType("Restore", VeleroPages.GROUP, "v1", "restores", namespaced = true),
+      ResourceType("Schedule", VeleroPages.GROUP, "v1", "schedules", namespaced = true),
+      ResourceType("BackupStorageLocation", VeleroPages.GROUP, "v1", "backupstoragelocations", namespaced = true),
+    )
 
   override val words =
     mapOf(

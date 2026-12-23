@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
+import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.Monitoring
@@ -139,6 +140,20 @@ class IntegrationModulesTest {
     assertNull(CrossplaneModule.runsAhead(CrossplaneLists(emptyList(), emptyList()), Instant.EPOCH))
   }
 
+  /** The versions of a kind told twice would be those of only one of the two, and a pin or Now would skip a kind told by none. */
+  @Test
+  fun eachKindOfAModuleIsKnownOnce() {
+    assertEquals(emptyList<Pair<String, String>>(), KnownVersions.all.groupBy { it.group to it.kind }.filterValues { it.size > 1 }.keys.toList())
+    for (module in IntegrationModules.all) {
+      val known = module.known.map { it.group to it.kind }
+      for ((group, kinds) in module.watched) for (kind in kinds - module.unserved) assertTrue("$kind of $group", group to kind in known)
+      for (type in module.searched) assertTrue("$type", module.known.any { it.group == type.group && it.kind == type.kind && type.version in it.versions })
+    }
+    assertEquals(listOf("v2", "v1"), KnownVersions.of("apiextensions.crossplane.io", "CompositeResourceDefinition")?.versions)
+    assertEquals(listOf("v2alpha1"), KnownVersions.of("velero.io", "DataUpload")?.versions)
+    assertEquals(listOf("v1beta1"), KnownVersions.of("karpenter.azure.com", "AKSNodeClass")?.versions)
+  }
+
   /** A short name two modules give, or one that Search has of its own, would list the objects of only one of them. */
   @Test
   fun eachShortNameOfAKindIsReadBySearch() {
@@ -170,7 +185,7 @@ class IntegrationModulesTest {
   @Test
   fun sharedCodeNamesNoModule() {
     val root = File("src/main/kotlin/casa/nerds/lookout")
-    val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
+    val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "kube/KnownVersions.kt", "kube/ObjectRef.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)

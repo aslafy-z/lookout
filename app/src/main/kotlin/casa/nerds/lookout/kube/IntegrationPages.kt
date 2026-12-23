@@ -30,6 +30,8 @@ data class Trouble(val message: Txt, val failing: Boolean) {
  * name a kind Cluster, Backup or Gateway.
  */
 object IntegrationPages {
+  const val ARGO = "argoproj.io"
+  const val CEPH = "ceph.rook.io"
   const val CERT_MANAGER = "cert-manager.io"
   const val CNPG = "postgresql.cnpg.io"
   const val GATEWAY = GatewayPages.GROUP

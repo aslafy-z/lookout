@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.CaStatus
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
@@ -39,6 +40,9 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
   private const val RUNS = "cluster-autoscaler"
 
   override val kind = IntegrationKind.CLUSTER_AUTOSCALER
+
+  override val known =
+    listOf(Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")), Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")))
 
   /** Its status is one ConfigMap, read by its name. */
   override val lists = emptySet<Listed>()
