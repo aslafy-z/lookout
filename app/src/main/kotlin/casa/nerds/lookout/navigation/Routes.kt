@@ -20,13 +20,15 @@ fun objectKeyOf(group: String, kind: String, namespace: String?, name: String, c
 }
 
 /** The integration screen an object has in place of the object page, when Lookout has one ([IntegrationModules.screenOf]), whichever way it was reached. */
-fun integrationScreen(key: ObjectKey): NavKey? = IntegrationModules.screenOf(key)
+fun integrationScreen(key: ObjectKey): IntegrationScreen? = IntegrationModules.screenOf(key)
 
 /**
  * Whether the page of [key] reads a Secret as it opens: a core Secret, or a screen of an
  * integration that reads one, however it was reached. Such a page waits for a tap.
  */
-fun readsSecret(key: NavKey): Boolean {
-  if (key !is ObjectKey) return IntegrationModules.readsSecret(key)
-  return (key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key)?.let(IntegrationModules::readsSecret) == true
-}
+fun readsSecret(key: NavKey): Boolean =
+  when (key) {
+    is IntegrationScreen -> key.readsSecret
+    is ObjectKey -> (key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key)?.readsSecret == true
+    else -> false
+  }

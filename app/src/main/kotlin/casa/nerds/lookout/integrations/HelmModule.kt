@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
+import casa.nerds.lookout.navigation.IntegrationScreen
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.objectKeyOf
@@ -112,11 +113,8 @@ object HelmModule : IntegrationModule<HelmList> {
    * group for a release tells it from a custom kind called Release: it is no API kind, so no
    * event names one.
    */
-  override fun screenOf(key: ObjectKey): NavKey? =
+  override fun screenOf(key: ObjectKey): IntegrationScreen? =
     if (key.kind == Helm.KIND && key.group == Helm.GROUP) key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey else null
-
-  /** The page of a release reads the Secret that stores it; the list of releases reads their labels only. */
-  override fun readsSecret(key: NavKey): Boolean = key is HelmReleaseKey
 
   override val stateSecret = Helm.SECRET_TYPE
 

@@ -355,10 +355,14 @@ package `casa.nerds.lookout`).
   after it was written. Keys are written by their serial names, which R8
   leaves alone, under a discriminator of their own (`screen`); the stack
   stops at the first key the build cannot read, and before a shell, a
-  Velero file, a Secret or a Helm release (`ViewFile.restorable`). Pages it reopened read
+  Secret, or a screen of an integration that reads one or does more than
+  read (`ViewFile.restorable`). Pages it reopened read
   `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
   only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/IntegrationScreen.kt`: the screens of the integrations. Each
+  key says its pane, whether it docks as a log, whether it reads a Secret
+  and what it reopens as; `ui/integrations/IntegrationPage.kt` draws them.
 - `navigation/Routes.kt`: the screen an object opens on when it is not its
   object page: an integration's screen, and for a Node the page of its
   machine (`ui/machines/MachineScreen.kt`). That page is the one place a

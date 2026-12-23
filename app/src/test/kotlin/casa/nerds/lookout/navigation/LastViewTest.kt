@@ -165,8 +165,8 @@ class LastViewTest {
   @Test
   fun everyScreenIsKeptOrNamedAsNotReopened() {
     val sources = MainSources.kotlin
-    val declared = sources.values.flatMap { source -> Regex("""data (?:object|class) (\w+)\b(?:(?!data (?:object|class) |\n\n)[\s\S])*? : NavKey\b""").findAll(source).map { it.groupValues[1] } }.toSet()
-    val kept = Regex("""subclass\((\w+)::class\)""").findAll(sources.getValue("casa/nerds/lookout/navigation/LastView.kt")).map { it.groupValues[1] }.toSet()
+    val declared = sources.values.flatMap { source -> Regex("""data (?:object|class) (\w+)\b(?:(?!data (?:object|class) |\n\n)[\s\S])*? : (?:NavKey|IntegrationScreen)\b""").findAll(source).map { it.groupValues[1] } }.toSet()
+    val kept = Regex("""subclass\((\w+)::class\)""").findAll(listOf("LastView", "IntegrationScreen").joinToString("\n") { sources.getValue("casa/nerds/lookout/navigation/$it.kt") }).map { it.groupValues[1] }.toSet()
     assertTrue(declared.size > 20)
     // OwnedLog is handed to navigate and never on the back stack.
     assertEquals(declared - setOf("ShellKey", "VeleroFileKey", "HelmReleaseKey", "OwnedLog"), kept)

@@ -4,7 +4,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.kube.VeleroFiles
 
 /**
  * The fold of a foldable, in the window: where it starts, [at] from the left (or the top), the
@@ -208,6 +207,6 @@ fun docks(key: NavKey): Boolean =
   when (key) {
     is LogsKey,
     is TalosLogKey -> true
-    is VeleroFileKey -> key.file.target in VeleroFiles.LOGS
+    is IntegrationScreen -> key.dock != null
     else -> false
   }

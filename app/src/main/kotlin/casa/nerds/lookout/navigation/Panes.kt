@@ -1,7 +1,6 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.data.ShellPlace
-import casa.nerds.lookout.kube.VeleroFiles
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 
@@ -20,13 +19,9 @@ enum class Pane {
 /** The pane of the screen [key] opens. An object takes the pane of the screen it opens on. */
 fun paneOf(key: NavKey): Pane =
   when (key) {
+    is IntegrationScreen -> key.pane
     Tabs,
     is SearchKey,
-    AlertsKey,
-    is AlertLinkKey,
-    SilencesKey,
-    ArgoAppsKey,
-    HelmReleasesKey,
     SettingsKey,
     is TalosTypesKey,
     is TalosResourcesKey,
@@ -37,8 +32,7 @@ fun paneOf(key: NavKey): Pane =
     is LogsKey,
     is ShellKey,
     is TalosLogKey -> Pane.FULL
-    is VeleroFileKey -> if (key.file.target in VeleroFiles.LOGS) Pane.FULL else Pane.DETAIL
-    is ObjectKey -> integrationScreen(key)?.let(::paneOf) ?: Pane.DETAIL
+    is ObjectKey -> integrationScreen(key)?.pane ?: Pane.DETAIL
     else -> Pane.DETAIL
   }
 

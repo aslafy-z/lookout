@@ -166,14 +166,7 @@ object ViewFile {
       subclass(ObjectKey::class)
       subclass(LogsKey::class)
       subclass(SearchKey::class)
-      subclass(AlertsKey::class)
-      subclass(AlertKey::class)
-      subclass(AlertLinkKey::class)
-      subclass(SilencesKey::class)
-      subclass(SilenceKey::class)
-      subclass(ArgoAppsKey::class)
-      subclass(HelmReleasesKey::class)
-      subclass(CephKey::class)
+      integrationScreens()
       subclass(MachineKey::class)
       subclass(TalosFilesKey::class)
       subclass(TalosLogKey::class)
@@ -202,15 +195,15 @@ object ViewFile {
 
   /**
    * Whether the view may reopen on [key] without a tap. A shell is a session in a container,
-   * opened after the unlock; a Velero file is a request written to the cluster; a Secret is never
-   * read without a tap (as at rest beside a list), nor is a Helm release, whose page reads the
-   * Secret that stores it. The view stops before the first of them.
+   * opened after the unlock; a Secret is never read without a tap (as at rest beside a list), on
+   * its own page or on the screen of an integration, which may also do more than read as it opens
+   * ([IntegrationScreen.reopens]). The view stops before the first of them.
    */
   fun restorable(key: NavKey): Boolean =
-    key !is ShellKey && key !is VeleroFileKey && !readsSecret(key)
+    key !is ShellKey && !(key is IntegrationScreen && key.reopens == null) && !readsSecret(key)
 
-  /** The key [key] is written as: the alert list a link opened pushes its alert once read, so it reopens as the plain list. */
-  private fun written(key: NavKey): NavKey = if (key is AlertLinkKey) AlertsKey else key
+  /** The key [key] is written as. */
+  private fun written(key: NavKey): NavKey = (key as? IntegrationScreen)?.reopens ?: key
 
   /** The text that keeps [view], written at [savedAt] by the build installed at [installedAt]; null when there is no cluster to reopen. */
   fun text(view: ShownView, installedAt: Long, savedAt: Long): String? {
