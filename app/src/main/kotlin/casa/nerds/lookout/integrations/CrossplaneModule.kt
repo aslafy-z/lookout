@@ -80,6 +80,9 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
 
   override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = runCatching { CrossplaneOwners.of(obj, reads) }.getOrNull()
 
+  override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> =
+    if (group == Crossplane.OBJECTS || group == Crossplane.CLUSTER_OBJECTS) Crossplane.secretFields(obj) else emptyList()
+
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = CrossplaneWrites.actions(obj, path)
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = CrossplanePages.of(group, kind, obj, now)

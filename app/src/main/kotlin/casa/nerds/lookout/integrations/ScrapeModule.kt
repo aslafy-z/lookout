@@ -49,6 +49,22 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
         "VMScrapeConfig", "VMAlertmanager", "VMAlertmanagerConfig", "VMAuth", "VMUser",
       )
 
+  /** The servers of the VictoriaMetrics operator that take a license key inline. */
+  private val LICENSED = setOf("VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMAlertmanager", "VMAuth")
+
+  private const val USER = "VMUser"
+
+  override val sensitive = LICENSED + USER
+
+  /** The password and the bearer token of a VMUser, and the license key of a server. */
+  override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> =
+    when {
+      group != IntegrationPages.VICTORIA_METRICS -> emptyList()
+      kind == USER -> listOf(listOf("spec", "password"), listOf("spec", "bearerToken"))
+      kind in LICENSED -> listOf(listOf("spec", "license", "key"))
+      else -> emptyList()
+    }
+
   /** The scrapes, their scrapers and the Services they pick. */
   override val lists =
     (Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))

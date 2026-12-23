@@ -206,6 +206,13 @@ interface IntegrationModule<R> {
   val poolLabels: List<PoolLabel>
     get() = emptyList()
 
+  /** The paths, as keys from the root of [obj], a [kind] of [group], of the fields that may hold a credential in clear: they are masked wherever the object shows. */
+  fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = emptyList()
+
+  /** The kinds with [credentials] of their own: a YAML being typed that names one is not kept in clear. */
+  val sensitive: Set<String>
+    get() = emptySet()
+
   /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
 
@@ -322,6 +329,13 @@ object IntegrationModules {
   /** The labels that name the pool of a node, of every module ([IntegrationModule.poolLabels]). */
   val poolLabels: List<PoolLabel>
     get() = all.flatMap { it.poolLabels }
+
+  /** The fields of [obj], a [kind] of [group], that may hold a credential in clear, of every module ([IntegrationModule.credentials]). */
+  fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = all.flatMap { it.credentials(group, kind, obj) }
+
+  /** The kinds of every module whose fields may hold a credential ([IntegrationModule.sensitive]). */
+  val sensitive: Set<String>
+    get() = all.flatMapTo(LinkedHashSet()) { it.sensitive }
 
   /** The short names of the kinds of every module ([IntegrationModule.words]). */
   val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }

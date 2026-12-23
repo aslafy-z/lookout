@@ -66,6 +66,12 @@ object Crossplane {
     )
   }
 
+  /** The paths of the values of the Secret [wrapper], an Object, writes, as it asks for it and as its status last saw it; empty when it holds no Secret. */
+  fun secretFields(wrapper: JsonObject): List<List<String>> =
+    listOf(listOf("spec", "forProvider", "manifest"), listOf("status", "atProvider", "manifest"))
+      .mapNotNull { path -> (wrapper.at(*path.toTypedArray()) as? JsonObject)?.takeIf { it.at("kind")?.text() == "Secret" }?.let { path to it } }
+      .flatMap { (path, secret) -> listOf("data", "stringData").flatMap { field -> (secret.at(field) as? JsonObject)?.keys.orEmpty().map { path + field + it } } }
+
   /** Whether [obj] is a composite, whatever its kind: Crossplane 2 keeps its fields under `spec.crossplane`, before they were in the spec itself. */
   fun isComposite(obj: JsonObject): Boolean = obj.at("spec", "crossplane") is JsonObject || (obj.at("spec", "compositionRef") is JsonObject && obj.at("spec", "resourceRefs") is JsonArray)
 
