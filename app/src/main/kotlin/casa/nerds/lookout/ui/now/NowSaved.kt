@@ -28,7 +28,7 @@ enum class NowPart {
 }
 
 /** This state with [part] told by a read of this run, no longer as the snapshot saved it. */
-fun NowUiState.Ready.read(part: NowPart): NowUiState.Ready = if (part in saved) copy(saved = saved - part) else this
+fun NowUiState.Ready.read(part: NowPart): NowUiState.Ready = if (part in saved || part !in told) copy(saved = saved - part, told = told + part) else this
 
 /**
  * This state once the nodes and pods were read and worked out into [items] at [at]. When the

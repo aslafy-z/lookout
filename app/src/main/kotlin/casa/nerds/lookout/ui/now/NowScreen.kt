@@ -503,7 +503,7 @@ private fun NowContent(
         item(key = "pins") {
           // The addresses of the machines pinned, from the nodes Now reads anyway.
           val nodes = if (cluster != null && pins.any { it.kind == "Node" }) app.data(cluster).nodes.state.collectAsStateWithLifecycle().value.value else null
-          val states = remember(pins, s.list, nodes) { pins.map { pin -> pin to PinState.of(pin, s.list, if (pin.kind == "Node") setOfNotNull(pin.name, nodes?.firstOrNull { it.metadata.name == pin.name }?.address) else emptySet()) } }
+          val states = remember(pins, s.list, nodes, s.told) { pins.map { pin -> pin to PinState.of(pin, s.list, if (pin.kind == "Node") setOfNotNull(pin.name, nodes?.firstOrNull { it.metadata.name == pin.name }?.address) else emptySet(), s.told) } }
           PinChips(states, onOpen = navigate, onMore = { openTab(TopLevel.SEARCH) }, Modifier.padding(horizontal = 16.dp))
         }
       }

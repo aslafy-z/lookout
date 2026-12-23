@@ -652,6 +652,7 @@ private class MetricState<T : Any>(
 private fun <T : Any> rememberMetric(key: String, seen: String? = null, fetch: suspend (Prom) -> T): MetricState<T> {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val store = rememberMetricsStore()
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
   val name = store?.kind?.title ?: stringResource(R.string.metrics_source_generic)
   val noMetrics = stringResource(R.string.metrics_none)
   val poll = LocalWindowPoll.current
@@ -659,8 +660,7 @@ private fun <T : Any> rememberMetric(key: String, seen: String? = null, fetch: s
     // A chart whose series the store was found not to have keeps its read, polled slowly ([seriesPoll]).
     rememberRead("metrics|${store?.let(StoreCircuit::key)}|$key|$poll", { seriesPoll(seen?.let(seriesMemory::state), poll) }) {
       val client = kube()
-      app.integrations.ready(client)
-      val active = app.integrations.metricsStore() ?: error(noMetrics)
+      val active = cluster?.let { app.integrations.of(it, client) }?.metricsStore() ?: error(noMetrics)
       app.integrations.metricsCircuit.call(StoreCircuit.key(active)) { fetch(Prom(client, active)) }
     }
   // A window a person picked is read now if it is not current, and the page waits for it.

@@ -55,7 +55,9 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
@@ -138,6 +140,9 @@ sealed interface FleetUiState {
       val told = change(talosByMachine[name] ?: FleetTalos())
       return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
     }
+
+    /** The rows without what the Talos API told, once no talosconfig is paired. */
+    fun withoutTalos(): Ready = talosByMachine.keys.fold(this) { s, name -> s.withTalos(name) { FleetTalos() } }.copy(talosByMachine = emptyMap())
 
     /** The machines from the Talos API alone the list shows: while it shows no Node, or only Nodes held from an earlier run, which the live roster beats. */
     val aloneShown: List<TalosAlone>?
@@ -266,7 +271,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
 
   val state: StateFlow<FleetUiState> =
     app.clusters.selected
-      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).generation.map { cluster to it } }
+      .flatMapLatest { cluster -> if (cluster == null) flowOf(null to 0) else app.data(cluster).let { data -> combine(data.generation, changes(data.talosPaired)) { generation, _ -> cluster to generation } } }
       .flatMapLatest { (cluster, generation) ->
         if (cluster == null) flow { app.clusters.awaitLoaded(); emit(FleetUiState.NoCluster) }
         else
@@ -301,6 +306,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             val talos = data.hasTalos()
             // Nodes already unread or refused turn the list to the Talos API alone: it reads its roster from the start.
             val aloneNow = talos && (data.nodes.state.value.unread || data.access.state.value.value?.nodes == false)
+            if (!talos) update { it.withoutTalos() }
             update { it.copy(talos = talos, talosKnown = true, aloneReading = aloneNow || (talos && it.aloneReading), alone = it.alone.takeIf { talos }) }
             if (talos) {
               followTalos(data, followed, ::update)
@@ -319,6 +325,9 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
           }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FleetUiState.Starting)
+
+  /** Emits at once, then each time [paired] turns to another value: the list starts over with the Talos API, or without it. */
+  private fun changes(paired: Flow<Boolean>): Flow<Int> = paired.drop(1).runningFold(0) { n, _ -> n + 1 }
 
   /** Nodes paint the rows, pods fill their counts; rows keep what the Talos API told about them. */
   private fun CoroutineScope.follow(data: ClusterData, poolLabel: Flow<String?>, update: ((FleetUiState.Ready) -> FleetUiState.Ready) -> Unit) {

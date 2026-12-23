@@ -214,9 +214,40 @@ enum class LokiForm(val namespace: String, val pod: String, val container: Strin
   OPEN_TELEMETRY("k8s_namespace_name", "k8s_pod_name", "k8s_container_name", filtered = true),
 }
 
-/** The [LokiForm] that answered with lines in one cluster: the only one asked from then on. */
+/**
+ * The [LokiForm]s that answered with lines in one cluster: the only one asked for a subject it
+ * answered, and the first tried for another, whose lines another agent may send. Those of one
+ * store: another starts over.
+ */
 class LokiFormKept {
-  @Volatile var form: LokiForm? = null
+  private val bySubject = HashMap<LogSubject, LokiForm>()
+  private var last: LokiForm? = null
+  private var store: String? = null
+
+  @Synchronized
+  fun toAsk(store: String, subject: LogSubject): List<LokiForm> {
+    if (store != this.store) clear()
+    return bySubject[subject]?.let(::listOf) ?: (listOfNotNull(last) + LokiForm.entries).distinct()
+  }
+
+  @Synchronized
+  fun answered(store: String, subject: LogSubject, form: LokiForm) {
+    this.store = store
+    if (bySubject.size >= SUBJECTS) bySubject.clear()
+    bySubject[subject] = form
+    last = form
+  }
+
+  @Synchronized
+  fun clear() {
+    bySubject.clear()
+    last = null
+    store = null
+  }
+
+  private companion object {
+    const val SUBJECTS = 200
+  }
 }
 
 /**
@@ -255,7 +286,7 @@ class LogStore(private val kube: KubeClient, private val integration: Integratio
 
   /**
    * Up to [limit] lines of [subject] written in [start, before), newest first. A Loki that has
-   * not answered with a line yet is asked in each [LokiForm] until one finds some: an empty
+   * given no line of [subject] yet is asked in each [LokiForm] until one finds some: an empty
    * answer may only mean that its pods are no label there.
    */
   suspend fun page(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE, timeoutMs: Long = TIMEOUT_MS): List<StoredLine> {
@@ -263,11 +294,11 @@ class LogStore(private val kube: KubeClient, private val integration: Integratio
       val text = ask(LogQueries.victoriaPath(subject, start, before, limit), timeoutMs)
       return withContext(Dispatchers.Default) { LogQueries.parseVictoria(text) }
     }
-    for (form in kept.form?.let(::listOf) ?: LokiForm.entries) {
+    for (form in kept.toAsk(integration.id, subject)) {
       val text = ask(LogQueries.lokiPath(subject, start, before, limit, form), timeoutMs)
       val lines = withContext(Dispatchers.Default) { LogQueries.parseLoki(text) }
       if (lines.isNotEmpty()) {
-        kept.form = form
+        kept.answered(integration.id, subject, form)
         return lines
       }
     }

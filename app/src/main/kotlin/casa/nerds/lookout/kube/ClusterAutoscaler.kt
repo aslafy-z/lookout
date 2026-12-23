@@ -251,6 +251,7 @@ object ClusterAutoscaler {
         silent -> txt(R.string.ca_state_silent)
         status.state == "Initializing" -> txt(R.string.ca_state_initializing)
         wide.health == "Unhealthy" -> txt(R.string.ca_state_unhealthy)
+        backoff.isNotEmpty() -> txt(R.string.ca_backoff)
         wide.health == "Healthy" -> txt(R.string.state_healthy)
         else -> txt(R.string.state_unknown)
       }

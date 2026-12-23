@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -35,6 +36,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
@@ -281,13 +283,17 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     if (a != null && b != null) return@coroutineScope a + b
     val coreKinds = async { ApiCatalog.fromResourceList("", "v1", raw("/api/v1")) }
     val list = get("/apis", ApiGroupList.serializer()).groups
-    // A version whose server is down (a broken aggregated API) is skipped, not fatal.
+    // A version whose server is down (a broken aggregated API) is skipped, not fatal. A connection lost on the way
+    // says nothing of the version: the whole read fails, as a list without it would pass for the kinds of the cluster.
     val perGroup =
       list.map { g ->
-        async { ApiCatalog.merged(g.ordered().map { v -> async { runCatching { ApiCatalog.fromResourceList(g.name, v, raw("/apis/${g.name}/$v")) }.getOrDefault(emptyList()) } }.awaitAll()) }
+        async { ApiCatalog.merged(g.ordered().map { v -> async { runCatching { ApiCatalog.fromResourceList(g.name, v, raw("/apis/${g.name}/$v")) }.getOrElse { if (lost(it)) throw it else emptyList() } } }.awaitAll()) }
       }
     coreKinds.await() + perGroup.awaitAll().flatten()
   }
+
+  /** Whether [e] is a connection lost, not an answer of the server nor its silence. */
+  private fun lost(e: Throwable): Boolean = e is CancellationException || (e is IOException && e !is KubeApiException && e !is SocketTimeoutException)
 
   suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String =
     withContext(Dispatchers.IO) {

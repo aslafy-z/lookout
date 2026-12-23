@@ -101,4 +101,37 @@ class DraTest {
     assertEquals(listOf("gpu-1" to "free", "gpu-2" to "tainted: ecc-errors \u00b7 free", "gpu-10" to "free"), rows(group))
     assertTrue(group.look)
   }
+
+  private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun claimOf(name: String, device: String, pod: String, more: String = "", request: String = "gpu") =
+    obj("""{"metadata":{"name":"$name","namespace":"a"},"spec":{"devices":{"requests":[{"name":"gpu","firstAvailable":[{"name":"large","deviceClassName":"large"},{"name":"small","deviceClassName":"small"}]}]}},
+      "status":{"allocation":{"devices":{"results":[{"request":"$request","driver":"d","pool":"p","device":"$device"$more}]}},"reservedFor":[{"resource":"pods","name":"$pod"}]}}""")
+
+  @Test
+  fun aClaimThatWatchesADeviceLeavesItFree() {
+    val slice = obj("""{"spec":{"driver":"d","pool":{"name":"p"},"devices":[{"name":"gpu-0"},{"name":"gpu-1"}]}}""")
+    val watch = ""","adminAccess":true"""
+    val claims = listOf(claimOf("w0", "gpu-0", "exporter", watch), claimOf("w1", "gpu-1", "exporter", watch), claimOf("t", "gpu-1", "trainer"))
+    val group = Dra.node(listOf(slice), claims).single()
+    assertEquals(1 to 2, group.held to group.of)
+    assertEquals(listOf("gpu-0" to "free \u00b7 watched by exporter", "gpu-1" to "held by trainer \u00b7 watched by exporter"), rows(group))
+    val pod = obj("""{"metadata":{"name":"exporter","namespace":"a"},"spec":{"resourceClaims":[{"name":"gpu","resourceClaimName":"w0"}]}}""")
+    assertEquals(listOf("gpu-0" to "watches it, does not hold it"), rows(Dra.pod(pod, claims, emptyList()).single()))
+  }
+
+  @Test
+  fun aPartOfADeviceHeldWholeIsNotFree() {
+    fun device(name: String, set: String) = """{"name":"$name","consumesCounters":[{"counterSet":"$set","counters":{"memory":{"value":"1Gi"}}}]}"""
+    val slice = obj("""{"spec":{"driver":"d","pool":{"name":"p"},"devices":[${device("gpu-0", "a")},${device("gpu-0-half", "a")},${device("gpu-1", "b")}]}}""")
+    val group = Dra.node(listOf(slice), listOf(claimOf("t", "gpu-0", "trainer"))).single()
+    assertEquals(setOf("gpu-0" to "held by trainer", "gpu-0-half" to null, "gpu-1" to "free"), rows(group).toSet())
+    assertEquals("no count of parts and wholes together", null, group.held)
+  }
+
+  @Test
+  fun theClassIsTheOneOfTheChoiceGiven() {
+    assertEquals(listOf("small"), Dra.claim(claimOf("t", "gpu-0", "trainer", request = "gpu/small")).classes)
+    assertEquals(listOf("large"), Dra.claim(claimOf("t", "gpu-0", "trainer")).classes)
+  }
 }

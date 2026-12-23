@@ -74,4 +74,18 @@ class NodeResourcesTest {
   private companion object {
     const val GI = 1024.0 * 1024 * 1024
   }
+
+
+  @Test
+  fun devicesThatCannotBeGivenAreNotFree() {
+    fun room(given: Int) = NodeResources.room(json("""{"status":{"capacity":{"nvidia.com/gpu":"8"},"allocatable":{"nvidia.com/gpu":"$given"}}}"""))
+    val asks = NodeResources.asks(listOf(pod("trainer", """{"limits":{"nvidia.com/gpu":"7"}}""")))
+    val one = NodeResources.lines(room(7), null, null, asks).single()
+    assertEquals("7 / 7" to true, one.short.en() to one.look)
+    assertEquals("1 of 8 cannot be given \u00b7 asked for by trainer", NodeResources.words(one, room(7), asks)!!.en())
+    val gone = NodeResources.lines(room(0), null, null, NodeAsks(emptyMap(), emptyMap())).single()
+    assertEquals("0 / 0", gone.short.en())
+    assertEquals("8 of 8 cannot be given", NodeResources.words(gone, room(0), null)!!.en())
+    assertFalse(NodeResources.lines(room(8), null, null, asks).single().look)
+  }
 }

@@ -130,12 +130,12 @@ private fun WidgetSetup(id: Int, onBack: () -> Unit) {
   var unmetered by rememberSaveable { mutableStateOf(settings.unmeteredOnly) }
   val scope = rememberCoroutineScope()
   val confirm = stringResource(R.string.lock_confirm)
-  // Kept as chosen; an empty pick of clusters stands for the one in use until one is ticked.
+  // Kept as chosen.
   LaunchedEffect(mode, chosen, names, interval, unmetered) {
     val picked =
       when {
         mode == ALL -> WidgetClusters.All
-        mode == CHOSEN && chosen.isNotEmpty() -> WidgetClusters.Chosen(chosen.toSet())
+        mode == CHOSEN -> initial.ticked(chosen.toSet())
         else -> WidgetClusters.InUse
       }
     settings.set(id, picked, names)

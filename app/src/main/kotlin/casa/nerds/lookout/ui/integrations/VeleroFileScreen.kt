@@ -55,7 +55,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.text
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /**
@@ -68,7 +68,16 @@ import kotlinx.coroutines.withContext
 fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val file = key.file
-  val files by produceState<Map<VeleroFile, VeleroFetched>>(emptyMap(), file) { (app.currentData()?.veleroFiles ?: flowOf(emptyMap())).collect { value = it } }
+  val files by
+    produceState<Map<VeleroFile, VeleroFetched>>(emptyMap(), file) {
+      val data = app.currentData() ?: return@produceState
+      val shown = setOf(file, file.copy(target = VeleroFiles.BACKUP_VOLUME_INFOS))
+      // A cleared cache (another Act as) takes what was read before it.
+      data.generation.collectLatest {
+        value = emptyMap()
+        data.veleroFiles.collect { read -> value = VeleroFiles.onScreen(value, read, shown) }
+      }
+    }
   val fetched = files[file]
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val title =

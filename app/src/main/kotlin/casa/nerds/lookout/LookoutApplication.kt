@@ -137,7 +137,7 @@ class LookoutApplication : Application() {
       // Every call of the cluster's client tells whether its API server answers; the demo needs no network.
       val reach = Reach(if (cluster.demo) MutableStateFlow(true) else deviceOnline, scope)
       val active = combine(foreground, clusters.selected) { shown, selected -> shown && selected?.key == cluster.key }.stateIn(scope, SharingStarted.Eagerly, false)
-      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active)
+      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active, talosChanges = combine(talos.pairs, talos.configs) { _, _ -> })
     }
 
   /**
@@ -342,7 +342,7 @@ class LookoutApplication : Application() {
       val _ = runCatching { data.refresh(data.nodes, data.pods) }
       data.retryRefused()
       if (clusters.selected.value?.key == clusterKey) {
-        val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+        val _ = runCatching { data.discover(Priority.BACKGROUND) }
       }
     }
   }
@@ -451,14 +451,14 @@ class LookoutApplication : Application() {
                 val answer = combine(data.nodes.last, data.pods.last) { n, p -> answering(n, p) }
                 val failed = integrations.known.map { it.cluster == cluster.key && it.problem != null }
                 combine(answer, failed) { a, d -> a && d }.distinctUntilChanged().filter { it }.collect {
-                  val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                  val _ = runCatching { data.discover(Priority.BACKGROUND) }
                 }
               }
-              val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+              val _ = runCatching { data.discover(Priority.BACKGROUND) }
               // An app opened again after a while may find what was installed meanwhile.
               var discoveredAt = System.currentTimeMillis()
               foreground.filter { shown -> shown && System.currentTimeMillis() - discoveredAt >= DISCOVER_AGAIN }.collect {
-                val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                val _ = runCatching { data.discover(Priority.BACKGROUND) }
                 discoveredAt = System.currentTimeMillis()
               }
             }
@@ -526,7 +526,7 @@ class LookoutApplication : Application() {
     // After the reads forgot their values: a list written by a read on its way is forgotten too.
     heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
-      val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
+      val _ = runCatching { data.discover(Priority.USER) }
     }
   }
 

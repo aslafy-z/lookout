@@ -113,6 +113,8 @@ sealed interface NowUiState {
     val readAt: Long? = null,
     /** The parts still as the snapshot saved them: no read of this run told them yet. */
     val saved: Set<NowPart> = emptySet(),
+    /** The parts a read of this run told, of an integration still in use. */
+    val told: Set<NowPart> = emptySet(),
     /** What is shown from before this visit and still to be read again. */
     val checking: NowChecking = NowChecking(),
     /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
@@ -518,7 +520,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    */
   private fun CoroutineScope.integrations(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     // Without integrations the rest of Now still shows.
-    launch { val _ = runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
+    launch { val _ = runCatching { data.call(Priority.BACKGROUND) { app.integrations.of(data.key, it) } } }
     launch {
       combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread } }
         .filterNotNull()
@@ -564,6 +566,20 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
                   refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
+              told =
+                it.told -
+                  setOfNotNull(
+                    NowPart.GIT_OPS.takeUnless { argo },
+                    NowPart.STORAGE.takeUnless { ceph },
+                    NowPart.CERTIFICATES.takeUnless { certificates },
+                    NowPart.DATABASES.takeUnless { databases },
+                    NowPart.FLUX.takeUnless { flux },
+                    NowPart.VELERO.takeUnless { velero },
+                    NowPart.KOPIUR.takeUnless { kopiur },
+                    NowPart.CROSSPLANE.takeUnless { crossplane },
+                    NowPart.KARPENTER.takeUnless { karpenter },
+                    NowPart.SCRAPES.takeUnless { scrapes },
+                  ),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
@@ -715,30 +731,32 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    * is told those reads, for a pull to make them again.
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    val key = if (data.hasTalos()) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
-    update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
-    if (key == null) return
-    val members = data.etcdMembers(key.node)
-    val alarms = data.etcdAlarms(key.node)
-    followed(listOf(members, alarms))
-    coroutineScope {
-      launch {
-        members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-          val tile = Etcd.tile(read)
-          update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)).read(NowPart.ETCD) }
-        }
-      }
-      launch {
-        // Nodes not read (refused, or failing) leave the control planes unknown (null): the members etcd lists stand for them.
-        val controlPlanes = data.nodes.state.filter { it.value != null || it.error != null }.map { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
-        // What an earlier run showed stays until the members answer, or fail.
-        combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
-            val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
-            Attention.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+    data.talosPaired.collectLatest { paired ->
+      val key = if (paired) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
+      update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
+      if (key == null) return@collectLatest followed(emptyList())
+      val members = data.etcdMembers(key.node)
+      val alarms = data.etcdAlarms(key.node)
+      followed(listOf(members, alarms))
+      coroutineScope {
+        launch {
+          members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
+            val tile = Etcd.tile(read)
+            update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)).read(NowPart.ETCD) }
           }
-          .distinctUntilChanged()
-          .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.ETCD) } }
+        }
+        launch {
+          // Nodes not read (refused, or failing) leave the control planes unknown (null): the members etcd lists stand for them.
+          val controlPlanes = data.nodes.state.filter { it.value != null || it.error != null }.map { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
+          // What an earlier run showed stays until the members answer, or fail.
+          combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
+              val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
+              Attention.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.ETCD) } }
+        }
       }
     }
   }
@@ -748,14 +766,16 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    * the read Machines lists them from then, shared with it.
    */
   private suspend fun followTalosAnswers(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    if (!data.hasTalos()) return update { it.copy(talosAnswers = false) }
-    data.nodes.state
-      .map { it.unread }
-      .distinctUntilChanged()
-      .collectLatest { unread ->
-        if (!unread) return@collectLatest update { it.copy(talosAnswers = false) }
-        data.talosRoster.state.map { it.value != null && it.error == null }.distinctUntilChanged().collect { answers -> update { it.copy(talosAnswers = answers) } }
-      }
+    data.talosPaired.collectLatest { paired ->
+      if (!paired) return@collectLatest update { it.copy(talosAnswers = false) }
+      data.nodes.state
+        .map { it.unread }
+        .distinctUntilChanged()
+        .collectLatest { unread ->
+          if (!unread) return@collectLatest update { it.copy(talosAnswers = false) }
+          data.talosRoster.state.map { it.value != null && it.error == null }.distinctUntilChanged().collect { answers -> update { it.copy(talosAnswers = answers) } }
+        }
+    }
   }
 
   /**
@@ -764,20 +784,22 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    * while shown. A pull does not make them again: they cost a call per machine.
    */
   private suspend fun followTalosServices(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    if (!data.hasTalos()) return update { it.copy(talos = emptyList()) }
-    data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { it.metadata.name to it.address } }
-      .distinctUntilChanged()
-      .collectLatest { machines ->
-        if (machines.isEmpty()) return@collectLatest update { it.copy(talos = emptyList()) }
-        combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
-          // What an earlier run showed stays until every machine answered, or failed.
-          .filter { all -> all.none { it.third.value == null && it.third.error == null } }
-          .map { all -> Attention.talosServices(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
-          .distinctUntilChanged()
-          .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(talos = items).read(NowPart.TALOS) } }
-      }
+    data.talosPaired.collectLatest { paired ->
+      if (!paired) return@collectLatest update { it.copy(talos = emptyList()) }
+      data.nodes.state
+        .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { it.metadata.name to it.address } }
+        .distinctUntilChanged()
+        .collectLatest { machines ->
+          if (machines.isEmpty()) return@collectLatest update { it.copy(talos = emptyList()) }
+          combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
+            // What an earlier run showed stays until every machine answered, or failed.
+            .filter { all -> all.none { it.third.value == null && it.third.error == null } }
+            .map { all -> Attention.talosServices(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .collect { items -> update { it.copy(talos = items).read(NowPart.TALOS) } }
+        }
+    }
   }
 
   /**
@@ -787,28 +809,30 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    * again every few minutes while shown. A pull does not make them again.
    */
   private suspend fun followFleetHealth(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    if (!data.hasTalos()) return update { it.copy(fleet = emptyList()) }
-    data.nodes.state
-      .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { Triple(it.metadata.name, it.address, it.status.nodeInfo.kubeletVersion) } }
-      .distinctUntilChanged()
-      .collectLatest { machines ->
-        if (machines.isEmpty()) return@collectLatest update { it.copy(fleet = emptyList()) }
-        combine(
-            machines.map { (name, address, kubelet) ->
-              combine(data.talosNode(address).state, data.talosHealth(address).state) { node, health ->
-                // Null until both reads of the machine answered, or failed.
-                if ((node.value == null && node.error == null) || (health.value == null && health.error == null)) null
-                else FleetSubject(name, address, node.value?.version, kubelet, health.value)
+    data.talosPaired.collectLatest { paired ->
+      if (!paired) return@collectLatest update { it.copy(fleet = emptyList()) }
+      data.nodes.state
+        .mapNotNull { l -> l.value?.filter { it.runsTalos && it.address != null }?.map { Triple(it.metadata.name, it.address, it.status.nodeInfo.kubeletVersion) } }
+        .distinctUntilChanged()
+        .collectLatest { machines ->
+          if (machines.isEmpty()) return@collectLatest update { it.copy(fleet = emptyList()) }
+          combine(
+              machines.map { (name, address, kubelet) ->
+                combine(data.talosNode(address).state, data.talosHealth(address).state) { node, health ->
+                  // Null until both reads of the machine answered, or failed.
+                  if ((node.value == null && node.error == null) || (health.value == null && health.error == null)) null
+                  else FleetSubject(name, address, node.value?.version, kubelet, health.value)
+                }
               }
-            }
-          ) { it.toList() }
-          // What an earlier run showed stays until every machine answered, or failed.
-          .filter { all -> all.none { it == null } }
-          .map { all -> FleetHealth.attention(all.filterNotNull(), Instant.now()) }
-          .distinctUntilChanged()
-          .flowOn(Dispatchers.Default)
-          .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
-      }
+            ) { it.toList() }
+            // What an earlier run showed stays until every machine answered, or failed.
+            .filter { all -> all.none { it == null } }
+            .map { all -> FleetHealth.attention(all.filterNotNull(), Instant.now()) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
+        }
+    }
   }
 
   private companion object {

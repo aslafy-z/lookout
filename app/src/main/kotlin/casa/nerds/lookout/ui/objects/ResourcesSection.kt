@@ -189,6 +189,7 @@ private fun ShortLine(line: ResourceLine) {
     val named = if (fill != null) Modifier.width(NAME_WIDTH * LocalDensity.current.fontScale) else Modifier.weight(1f)
     Text(label(line.resource), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = named)
     if (fill != null) UseBar(line, fill, Modifier.weight(1f))
+    if (line.look) HealthGlyph(Health.WARN, size = 10.dp)
     Text(line.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = if (fill != null) Modifier.weight(VALUE_WEIGHT) else Modifier)
   }
 }
@@ -228,8 +229,9 @@ private fun FullDevices(group: DeviceGroup, navigate: (NavKey) -> Unit) {
 @Composable
 internal fun FullLine(line: ResourceLine, words: Txt?) {
   Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(label(line.resource), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+      if (line.look) HealthGlyph(Health.WARN, size = 10.dp)
       Selectable { Text(line.value.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
     }
     line.fill?.let { UseBar(line, it) }

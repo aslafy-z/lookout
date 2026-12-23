@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -149,7 +148,7 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
    * the chip asks for them. The streams run only while this is collected: while the tab shows.
    */
   private fun talosEvents(data: ClusterData): Flow<Pair<Boolean, TalosEventsState?>> =
-    flow { emit(data.hasTalos()) }
+    data.talosPaired
       .flatMapLatest { paired ->
         if (!paired) flowOf<Pair<Boolean, TalosEventsState?>>(false to null)
         else

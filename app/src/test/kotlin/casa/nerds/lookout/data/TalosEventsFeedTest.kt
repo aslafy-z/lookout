@@ -85,6 +85,39 @@ class TalosEventsFeedTest {
   }
 
   @Test
+  fun theEventsOfAMachineThatGoesSilentStayUntilItsTailComes() = runBlocking {
+    val asked = CopyOnWriteArrayList<String>()
+    val feed =
+      TalosEventsFeed(
+        scope,
+        machines = { listOf("cp1" to "10.0.0.1") },
+        stream = { _, after ->
+          asked += after ?: "tail"
+          flow {
+            when (asked.size) {
+              1 -> {
+                emit(event("a"))
+                delay(200)
+              }
+              2 -> Unit
+              else -> {
+                emit(event("z"))
+                awaitCancellation()
+              }
+            }
+            throw IOException("connection reset")
+          }
+        },
+        batch = 10,
+      )
+    val seen = CopyOnWriteArrayList<List<String>>()
+    withTimeout(20_000) { feed.state.first { s -> s.events?.let { e -> seen += e.map { it.event.id } }; asked.size == 3 && s.problems.isEmpty() } }
+    assertEquals(listOf("tail", "a", "tail"), asked.toList())
+    assertEquals(listOf(listOf("a"), listOf("z")), seen.filter { it.isNotEmpty() }.distinct())
+    assertEquals("never gone in between", seen.indexOfLast { it.isEmpty() }, seen.indexOfFirst { it.isNotEmpty() } - 1)
+  }
+
+  @Test
   fun aClusterWithoutTalosMachinesAnswersWithNothing() = runBlocking {
     val feed = TalosEventsFeed(scope, machines = { emptyList() }, stream = { _, _ -> error("not asked") })
     val state = feed.await { it.events != null }
