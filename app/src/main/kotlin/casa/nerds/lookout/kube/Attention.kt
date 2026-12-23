@@ -208,11 +208,12 @@ sealed interface AttentionItem {
    * before [message] with its age. [about] are other objects its trouble is with, which an alert
    * about them is folded into. [place] is what it belongs to when it has no [namespace]. [title]
    * is what it goes by where its name says less. With [waits] it stands only while pods wait for
-   * a node, and that is how many do. [trouble] is the module's own word: items in the same one
+   * a node, and that is how many do. [holds] is how many objects cannot go on, or get no change,
+   * until it is well again. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes. One [underWay] needs no person yet.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val title: Txt? = null, val underWay: Boolean = false) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val holds: Int = 0, val title: Txt? = null, val underWay: Boolean = false) : AttentionItem {
     override val severity: Severity
       get() = if (underWay) Severity.UNDER_WAY else if (failing) Severity.FAIL else Severity.WARN
   }

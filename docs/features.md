@@ -211,9 +211,12 @@ full volumes, from the kubelets, say) goes until that part's read answers.
     sources (GitRepository, OCIRepository, Bucket, HelmRepository,
     HelmChart) that fail, one item each: what they feed stays Ready at the
     old revision. A HelmChart is not listed beside its HelmRelease or the
-    source it is read from. And the ones suspended for over 24 h, dated by when
-    `spec.suspend` was written (managed fields; not listed when they do not
-    tell);
+    source it is read from. It is one item by cause: it says how many objects
+    wait for it ("12 objects wait for it"), through `dependsOn`, or for a
+    source through what is made from it, and a Kustomization or HelmRelease
+    that stopped at a failing source has no item of its own. And the ones
+    suspended for over 24 h, dated by when `spec.suspend` was written (managed
+    fields; not listed when they do not tell);
   - with Velero found: the backups that failed or partly failed in the last
     day, one item per schedule that made them (with how many and the last
     failure; a schedule whose later backup completed has healed and is not

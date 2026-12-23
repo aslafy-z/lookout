@@ -1,5 +1,6 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -61,11 +62,11 @@ enum class PinState {
       return pin.group.isNullOrEmpty() || pin.group == group
     }
 
-    /** What the item is about, as [Attention] names it, and what its page opens on. An item of a module is about its own object, not the others in its trouble. */
+    /** What the item is about, as [Attention] names it, and what its page opens on. An item of a module is about its own object, not the others in its trouble; one of Flux is told for those that stopped at it too. */
     private fun AttentionItem.named(): List<Subject> {
       val own = id.let { Subject(it.kind, it.namespace, it.name) }
       return when (this) {
-        is AttentionItem.OfModule -> listOf(own)
+        is AttentionItem.OfModule -> if (integration == IntegrationKind.FLUX) about + own else listOf(own)
         // An alert on a machine names the pod that measured it, which is fine.
         is AttentionItem.Alert -> instances.filter { it.machine == null }.mapNotNull { it.target }
         else -> with(Attention) { subjects } + own
