@@ -136,6 +136,16 @@ class YamlCreateTest {
   }
 
   @Test
+  fun aNamespaceWithoutTheQuotesItNeedsIsRefusedNotReplaced() {
+    fun of(ns: String) = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  namespace: $ns\n"
+    for (ns in listOf("no", "on", "123", "1e3", "{a: b}")) assertEquals(ns, CreateRead.Bad(5, 1, CreateProblem.NotText("metadata.namespace")), bad(of(ns)))
+    assertEquals("no", ok(of("\"no\"")).single().namespace)
+    assertEquals("123", ok(of("'123'")).single().namespace)
+    for (ns in listOf("", "null", "\"\"")) assertEquals(ns, "shop", ok(of(ns)).single().namespace)
+    assertEquals(CreateRead.Bad(4, 1, CreateProblem.NotText("metadata.name")), bad("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: 12\n"))
+  }
+
+  @Test
   fun aKindTheClusterDoesNotServeIsPointedAt() {
     assertEquals(CreateRead.Bad(3, 1, CreateProblem.UnknownKind("example.com/v1", "Widget")), bad("metadata:\n  name: a\nkind: Widget\napiVersion: example.com/v1\n"))
     // The kind is there, but not in the group the document names.

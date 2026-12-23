@@ -80,8 +80,8 @@ object YamlWrite {
   private fun literal(s: String): Boolean {
     if ('\n' !in s || s.trimEnd('\n').isEmpty()) return false
     val lines = s.trimEnd('\n').split('\n')
-    // A block takes its indent from its first line that is not empty: one that starts with a space would give its own.
-    if (lines.first { it.isNotEmpty() }.startsWith(' ')) return false
+    // A block takes its indent from its first line that is not empty: one that starts with a space would give its own, and kubectl refuses a tab there.
+    if (lines.first { it.isNotEmpty() }[0] in " \t") return false
     return lines.none { line -> line.any { it != '\t' && shapeless(it) } || (line.isNotEmpty() && line.isBlank()) || line.endsWith(' ') || line.endsWith('\t') }
   }
 
@@ -104,9 +104,10 @@ object YamlWrite {
 
   /**
    * Whether [c] is a character a person cannot see and a YAML reader may take for something
-   * else: a control character, a line or paragraph separator, a byte order mark.
+   * else: a control character, a line or paragraph separator, a byte order mark, what is
+   * no character.
    */
-  private fun shapeless(c: Char): Boolean = c < ' ' || c in '\u007f'..'\u009f' || c == '\u2028' || c == '\u2029' || c == '\ufeff'
+  private fun shapeless(c: Char): Boolean = c < ' ' || c in '\u007f'..'\u009f' || c == '\u2028' || c == '\u2029' || c == '\ufeff' || c >= '\ufffe'
 
   /**
    * Strings a YAML reader takes for a number, written in quotes: with a fraction or an exponent,
@@ -119,7 +120,7 @@ object YamlWrite {
     Regex(
       "[-+]?(" +
         "0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|" +
-        "(\\.[0-9_]+|[0-9][0-9_,]*(\\.[0-9_]*)?)([eE][-+]?[0-9]+)?|" +
+        "(\\.[0-9_]+|[0-9][0-9_,]*(\\.[0-9_]*)?)([eE][-+]?[0-9_]+)?|" +
         "[0-9][0-9_]*(:[0-9]+)+(\\.[0-9_]*)?|" +
         "\\.(inf|Inf|INF)" +
         ")|\\.(nan|NaN|NAN)"

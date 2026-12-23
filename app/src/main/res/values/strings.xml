@@ -1870,6 +1870,7 @@
     <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
     <string name="create_reading">Reading the kinds this cluster serves…</string>
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
+    <string name="create_bad_not_text">Line %1$d: %2$s has to be text. Put its value in quotes.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
     <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
