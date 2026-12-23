@@ -77,17 +77,21 @@ object MonitoringReads {
     val vmagents = async { runCatching { list(kube, versionOf, Monitoring.VM, "VMAgent") }.getOrDefault(emptyList()) }
     val operated = prometheus.await().flatMap { shards(it, "prometheus", "Prometheus") } + agents.await().flatMap { shards(it, "prom-agent", "Prometheus agent") }
     val vm =
-      vmagents.await().mapNotNull { a ->
-        val ns = a.str("metadata", "namespace") ?: return@mapNotNull null
-        val name = a.str("metadata", "name") ?: return@mapNotNull null
-        Scraper("vmagent $name", "/api/v1/namespaces/$ns/services/vmagent-$name:${a.str("spec", "port") ?: "8429"}/proxy", vm = true)
-      }
+      vmagents.await().mapNotNull(::vmagent)
     // An operator's Prometheus is asked at its pods above; others are plain installs.
     val plain =
       found
         .filter { it.kind == IntegrationKind.PROMETHEUS && !it.operated && it.service != null && it.service.name != "prometheus-operated" && !it.service.name.endsWith("-operated") }
         .map { Scraper("Prometheus ${it.service!!.name}", it.service.proxyPath() + it.pathPrefix, vm = false) }
     operated + vm + plain
+  }
+
+  /** The vmagent of [obj], a VMAgent, at the port it names: its text goes into a path, so only a port number is taken, else the default one. */
+  fun vmagent(obj: JsonObject): Scraper? {
+    val ns = obj.str("metadata", "namespace") ?: return null
+    val name = obj.str("metadata", "name") ?: return null
+    val port = obj.str("spec", "port")?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 8429
+    return Scraper("vmagent $name", "/api/v1/namespaces/$ns/services/vmagent-$name:$port/proxy", vm = true)
   }
 
   /**

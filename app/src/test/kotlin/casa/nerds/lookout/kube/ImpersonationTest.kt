@@ -100,12 +100,11 @@ class ImpersonationTest {
   }
 
   @Test
-  fun aRedirectToAnotherHostGoesWithoutThem() {
+  fun aRedirectToAnotherHostIsNotFollowed() {
     server.enqueue(MockResponse.Builder().code(302).addHeader("Location", elsewhere.url("/out")).build())
-    elsewhere.enqueue(MockResponse(body = "ok"))
-    assertEquals(200, get(alice, "/api/v1/namespaces/x/services/y/proxy/"))
+    assertEquals(302, get(alice, "/api/v1/namespaces/x/services/y/proxy/"))
     assertEquals("alice", server.takeRequest().headers["Impersonate-User"])
-    assertTrue(elsewhere.takeRequest().headers.names().none { it.startsWith("Impersonate-", ignoreCase = true) })
+    assertEquals(0, elsewhere.requestCount)
   }
 
   @Test
@@ -265,7 +264,6 @@ class ImpersonationTest {
 
   @Test
   fun theSocketClientsFollowNoRedirect() {
-    // A WebSocket skips network interceptors: a redirect elsewhere would keep the headers, so none is followed.
     server.enqueue(MockResponse.Builder().code(302).addHeader("Location", elsewhere.url("/out")).build())
     val sockets = KubeTls.sockets(KubeTls.client(context(alice)), 20)
     assertEquals(302, sockets.newCall(Request.Builder().url(server.url("/api/v1/namespaces/a/pods/b/exec")).build()).execute().use { it.code })

@@ -86,4 +86,14 @@ class OperatedTest {
     assertEquals("$base/silences", server.takeRequest().target)
     assertEquals("$base/silence/0f9d3f0e-6a6b-4b43-8f0a-1f0f6f1f0a11", Silences.request(am, AlertWrite.Expire("0f9d3f0e-6a6b-4b43-8f0a-1f0f6f1f0a11")).path)
   }
+
+  @Test
+  fun aVmagentIsAskedAtAPortNumberOnly() {
+    fun base(port: String?) =
+      MonitoringReads.vmagent(kotlinx.serialization.json.Json.parseToJsonElement("""{"metadata":{"namespace":"monitoring","name":"vm"},"spec":{${port?.let { "\"port\":\"$it\"" }.orEmpty()}}}""") as kotlinx.serialization.json.JsonObject)!!.base
+    val default = "/api/v1/namespaces/monitoring/services/vmagent-vm:8429/proxy"
+    assertEquals(default, base(null))
+    assertEquals("/api/v1/namespaces/monitoring/services/vmagent-vm:9000/proxy", base("9000"))
+    for (port in listOf("1/proxy/../../x", "0", "65536", "http")) assertEquals(port, default, base(port))
+  }
 }
