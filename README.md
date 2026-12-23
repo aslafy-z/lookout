@@ -71,7 +71,8 @@
     <td width="50%" valign="top">
       <b>Everything stays on the device</b><br>
       No account, no server, no call home: configs stay on the device,
-      encrypted. Only the optional updates reach out, to GitHub's releases.
+      encrypted. The app talks to your clusters and <a href="#privacy-and-security">the services they name</a>;
+      updates, off by default, come from GitHub.
     </td>
   </tr>
 </table>
