@@ -5,12 +5,13 @@ import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.time.Instant
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** Run on the real clock: the check has a time limit, which a virtual clock would reach while the read is on its thread. */
 class GivenCheckTest {
   private val server = FakeServer()
 
@@ -23,7 +24,7 @@ class GivenCheckTest {
   private fun status(code: Int, message: String) = """{"kind":"Status","code":$code,"message":"$message"}"""
 
   @Test
-  fun eachKindIsAskedWhatOnlyItAnswers() = runTest {
+  fun eachKindIsAskedWhatOnlyItAnswers() = runBlocking<Unit> {
     val proxy = "/api/v1/namespaces/monitoring/services/store:9090/proxy/x"
     val ok = """{"status":"success","data":{}}"""
     for (kind in listOf(IntegrationKind.PROMETHEUS, IntegrationKind.VICTORIA_METRICS, IntegrationKind.MIMIR)) {
@@ -41,7 +42,7 @@ class GivenCheckTest {
   }
 
   @Test
-  fun whatAnsweredInItsPlaceIsTold() = runTest {
+  fun whatAnsweredInItsPlaceIsTold() = runBlocking<Unit> {
     val page = "A web page answered, not Prometheus: a login, or another path."
     assertEquals(page, check(IntegrationKind.PROMETHEUS, 200, "\n<!doctype html><html></html>"))
     assertEquals(page, check(IntegrationKind.PROMETHEUS, 302, ""))
@@ -51,7 +52,7 @@ class GivenCheckTest {
   }
 
   @Test
-  fun aServiceThatIsNotThereIsNotOneThatRefuses() = runTest {
+  fun aServiceThatIsNotThereIsNotOneThatRefuses() = runBlocking<Unit> {
     val absent = "The cluster has no Service store in monitoring with port 9090."
     assertEquals(absent, check(IntegrationKind.PROMETHEUS, 404, status(404, "services \\\"store\\\" not found")))
     assertEquals(absent, check(IntegrationKind.PROMETHEUS, 503, status(503, "no service port 9090 found for service \\\"store\\\"")))
