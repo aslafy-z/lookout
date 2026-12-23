@@ -223,7 +223,7 @@ object ClusterAutoscaler {
   fun page(cm: JsonObject, status: CaStatus, deployment: String?, now: Instant = Instant.now()): KindPage {
     val ns = cm.at("metadata", "namespace").str()
     val written = written(cm, status)
-    val silent = written != null && Duration.between(written, now) > SILENT
+    val silent = silent(written, now)
     val wide = status.cluster
     val c = wide.counts
     val backoff = status.groups.filter { it.backoff }
@@ -313,28 +313,8 @@ object ClusterAutoscaler {
     )
   }
 
-  // What Now reads
-
-  /**
-   * What Now reads of Cluster Autoscaler: its [items], and for its tile its [state] in a word
-   * (Healthy, Unhealthy, Initializing, Silent; null when the status does not say) and its node
-   * [groups], of which [groupsOk] are healthy and not in backoff.
-   */
-  data class Read(val items: List<AttentionItem>, val state: String?, val groups: Int, val groupsOk: Int)
-
-  /** The [Read] of the status [status] of [namespace], written at [written]. */
-  fun read(namespace: String, status: CaStatus?, written: Instant?, now: Instant): Read {
-    val silent = written != null && Duration.between(written, now) > SILENT
-    val groups = status?.groups.orEmpty()
-    val state =
-      when {
-        silent -> SILENT_STATE
-        status == null -> null
-        status.state == "Initializing" -> "Initializing"
-        else -> status.cluster.health
-      }
-    return Read(items(namespace, status, written, now), state, groups.size, groups.count { it.health != "Unhealthy" && !it.backoff })
-  }
+  /** Whether a status [written] then says at [now] that the autoscaler does not run. */
+  fun silent(written: Instant?, now: Instant): Boolean = written != null && Duration.between(written, now) > SILENT
 
   /** The nodes of [groups] and the sum of their maximums; null when a group has no maximum or they sum to none. */
   fun capacity(groups: List<CaGroup>): Pair<Int, Int>? {
@@ -343,35 +323,8 @@ object ClusterAutoscaler {
     return groups.sumOf { it.counts.registered } to max
   }
 
-  /** The state of an autoscaler whose status is not written any more. */
-  const val SILENT_STATE = "Silent"
-
-  /**
-   * What the tile of Cluster Autoscaler shows: its node groups healthy and not in backoff of all,
-   * else, with no group, its state in the words of its page.
-   */
-  fun tile(state: String?, groups: Int?, groupsOk: Int?): Txt? =
-    when {
-      groups != null && groupsOk != null && groups > 0 -> raw("$groupsOk/$groups")
-      state == SILENT_STATE -> txt(R.string.ca_state_silent)
-      state == "Healthy" -> txt(R.string.state_healthy)
-      state == "Unhealthy" -> txt(R.string.ca_state_unhealthy)
-      state == "Initializing" -> txt(R.string.ca_state_initializing)
-      else -> null
-    }
-
-  /** What needs a person in [status], written at [written]: Cluster Autoscaler silent or unhealthy, and each node group that backs off. */
-  fun items(namespace: String, status: CaStatus?, written: Instant?, now: Instant): List<AttentionItem> {
-    if (written != null && Duration.between(written, now) > SILENT) return listOf(AttentionItem.ClusterAutoscaler(namespace, SILENT_STATE, null, written.toString()))
-    status ?: return emptyList()
-    val unhealthy = status.cluster.health == "Unhealthy"
-    return listOfNotNull(
-      AttentionItem.ClusterAutoscaler(namespace, "Unhealthy", nodesLine(status.cluster.counts), status.cluster.healthSince?.toString()).takeIf { unhealthy }
-    ) + status.groups.filter { it.backoff }.map { AttentionItem.NodeGroupBackoff(namespace, it.name, it.backoffCode, it.backoffMessage) }
-  }
-
-  /** The nodes of [c] that are not ready, as data: what an item keeps of them. */
-  private fun nodesLine(c: CaCounts): String =
+  /** The nodes that are not as they should be, by the names of the status. */
+  fun nodesLine(c: CaCounts): String =
     listOfNotNull("ready=${c.ready}/${c.registered}", "unready=${c.unready}".takeIf { c.unready > 0 }, "notStarted=${c.notStarted}".takeIf { c.notStarted > 0 }, "longUnregistered=${c.longUnregistered}".takeIf { c.longUnregistered > 0 }).joinToString(" ")
 
   // Reading JSON

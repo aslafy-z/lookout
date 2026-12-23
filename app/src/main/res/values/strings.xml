@@ -4501,7 +4501,8 @@
     <string name="now_node_claim_launch">Launch failing</string>
     <string name="now_node_claim_register">Node not joined</string>
     <string name="now_node_claim_initialize">Node not started</string>
-    <string name="now_autoscaler_silent">Silent for %1$s: its status is not written, it does not run</string>
+    <string name="now_autoscaler_silent">Its status is not written: it does not run</string>
+    <string name="now_autoscaler_silent_for">Silent</string>
     <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
     <string name="now_node_group_backoff">In backoff</string>
     <string name="now_node_removed">On %1$s, which %2$s is taking away</string>

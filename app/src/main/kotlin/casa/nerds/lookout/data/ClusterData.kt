@@ -48,7 +48,6 @@ import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
@@ -807,21 +806,6 @@ class ClusterData(
   }
 
   /**
-   * Cluster Autoscaler silent or unhealthy, its node groups in backoff, and the figures of its
-   * tile, from the status it publishes where discovery found it.
-   */
-  val autoscalerTrouble: Resource<ClusterAutoscaler.Read> =
-    Resource(scope, queue) {
-      val kube = kube()
-      val ns = integrations.of(key, kube).active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
-      val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
-      withContext(Dispatchers.Default) {
-        val status = ClusterAutoscaler.status(cm)
-        ClusterAutoscaler.read(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
-      }
-    }
-
-  /**
    * The admission webhooks and policies of the cluster and how the Services of the webhooks
    * answer, for an object's page to say which ones its writes go through. A webhook that fails
    * closed loses its endpoints in a rollout or an outage, so the endpoints are read as often as
@@ -842,7 +826,6 @@ class ClusterData(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
-      IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       IntegrationKind.HELM to helmReleases,
     ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
   }

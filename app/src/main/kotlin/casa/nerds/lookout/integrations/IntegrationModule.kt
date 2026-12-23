@@ -53,7 +53,7 @@ interface IntegrationModule<R> {
   /** What of [read] needs a person at [now], the worst first. */
   fun problems(read: R, now: Instant): List<AttentionItem.OfModule>
 
-  /** What a row calls an item of [kind]: more than the kind for one that several integrations have (a Restore). */
+  /** What a row calls an item of [kind]: more than the kind for one that several integrations have (a Restore), empty for one whose name says it all. */
   fun named(kind: String): Txt = raw(kind)
 
   /** The same when the last read told [before], for an object whose state says nothing while it tries again. */
@@ -68,7 +68,7 @@ interface IntegrationModule<R> {
   /** The certificates of [read] close to their end at [now] and not told by [problems], for "Coming up". */
   fun endsAhead(read: R, now: Instant): List<ComingUp.Certificate> = emptyList()
 
-  /** Its tile on Now from [read], null before the first one; none for a module without a tile. */
+  /** Its tile on Now from [read], null before the first one; none for a module without a tile, or with nothing to put on it. */
   fun tile(read: R?): ModuleTile? = null
 
   /** What its [tile] opens while Now lists [items] of it. */
@@ -108,7 +108,7 @@ class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(KarpenterModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
 

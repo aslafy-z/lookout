@@ -94,7 +94,7 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   /** The pools that can launch (Ready, under their limits) of all. */
   override fun tile(read: KarpenterLists?): ModuleTile {
     val pools = read?.pools
-    return ModuleTile(pools?.let { "${it.size - states(read).size}/${it.size}" }, plural(R.plurals.now_tile_node_pools, pools?.size ?: 0), ModuleObject(POOL, Karpenter.GROUP, "", ""))
+    return ModuleTile(pools?.let { raw("${it.size - states(read).size}/${it.size}") }, plural(R.plurals.now_tile_node_pools, pools?.size ?: 0), ModuleObject(POOL, Karpenter.GROUP, "", ""))
   }
 
   /** The one pool [items] flag, a stuck claim flagging its own; else all of them. */

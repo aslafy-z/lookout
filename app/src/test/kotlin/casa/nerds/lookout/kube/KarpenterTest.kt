@@ -98,7 +98,7 @@ class KarpenterTest {
     assertEquals("Its nodes fail to register: RegistrationFailed: Failed to register node", page.problem?.en())
     assertEquals(PageHealth.WARN, page.health)
     assertEquals(emptyList<AttentionItem>(), KarpenterModule.ofPools(listOf(pool)))
-    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(pool), emptyList())).value)
+    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(pool), emptyList())).value?.en())
   }
 
   @Test
@@ -235,11 +235,11 @@ class KarpenterTest {
   @Test
   fun theTileCountsThePoolsThatCanLaunch() {
     val read = KarpenterLists(pools, claims)
-    assertEquals("0/2", KarpenterModule.tile(read).value)
+    assertEquals("0/2", KarpenterModule.tile(read).value?.en())
     assertEquals(mapOf("default" to "At its limits", "gpu" to "Not ready"), KarpenterModule.states(read).mapValues { it.value.en() })
     assertEquals(KarpenterModule.ofPools(pools) + KarpenterModule.ofClaims(claims, now), KarpenterModule.problems(read, now))
     val free = Json.parseToJsonElement("""{"metadata":{"name":"free"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""").jsonObject
-    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(free), emptyList())).value)
+    assertEquals("1/1", KarpenterModule.tile(KarpenterLists(listOf(free), emptyList())).value?.en())
     assertNull("in use and not read yet", KarpenterModule.tile(null).value)
   }
 
