@@ -33,7 +33,6 @@ import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.SearchQuery
 import casa.nerds.lookout.kube.Typos
 import casa.nerds.lookout.talos.TalosCatalog
-import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.store.Uses
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.talos.TalosType
@@ -88,13 +87,16 @@ data class SearchUiState(
   val talos: Boolean = false,
   /** Whether a node of the cluster has a pool: `pool:` is then among the filters offered. */
   val pools: Boolean = false,
+  /** The kind of the API server the query's one word names, listed before the objects; null while the query keeps to one kind already. */
+  val kindNamed: KindHit? = null,
   /** The Talos type the query names, listed before the objects. */
   val talosNamed: TalosTypeHit? = null,
-  /** The Talos types the query could name, listed after the objects. */
+  /** The Talos types the query could name, listed after [talosNamed]. */
   val talosTypes: List<TalosTypeHit> = emptyList(),
-  /** Types past [talosTypes], which `is:talos` with [talosWord] lists. */
+  /** Types past [talosTypes], which `is:talos` with [typeWord] lists. */
   val talosMore: Int = 0,
-  val talosWord: String = "",
+  /** The word of the query that may name a type, marked in the names that hold it. */
+  val typeWord: String = "",
   /** Whether the query is an `is:talos` one, which lists types only. */
   val talosScope: Boolean = false,
   /** Words after the type of an `is:talos` query, handed to the view of a type as its value filter. */
@@ -116,13 +118,13 @@ data class SearchUiState(
   /** Why the index was not read again while it holds what an earlier read gave: it stays searchable, dated by that read. */
   val stale: Notice? = null,
 ) {
-  /** Whether Talos types close a list of objects or of kinds, under a header of their own. */
-  val talosAfter: Boolean
-    get() = talosTypes.isNotEmpty() && (hits.isNotEmpty() || kindChoices.isNotEmpty())
-
   /** Whether the results are of both sides, so `is:talos` and `is:kubernetes` tell them apart. */
   val mixed: Boolean
-    get() = talosAfter || (talosNamed != null && hits.isNotEmpty())
+    get() = (talosNamed != null || talosTypes.isNotEmpty()) && (hits.isNotEmpty() || kindChoices.isNotEmpty())
+
+  /** Whether the types found stand over objects, each group under its header. */
+  val typesOverObjects: Boolean
+    get() = hits.isNotEmpty() && (kindNamed != null || talosNamed != null || talosTypes.isNotEmpty())
 }
 
 /**
@@ -147,8 +149,11 @@ internal data class IndexProblem(val failure: ReadFailure, val since: Long?) {
 /** A kind to pick while typing `kind:`, and the token that selects it. */
 data class KindChoice(val token: String, val kind: String, val group: String, val namespaced: Boolean)
 
-/** A Talos resource type among the results: it opens on every machine. [locked] says why it holds secrets, if it does. */
-data class TalosTypeHit(val type: String, val name: String, val group: String, val locked: Txt? = null)
+/** A kind of the API server among the results: how many objects the query finds of it ([count], null until they are read), and the [query] that lists them. */
+data class KindHit(val kind: String, val group: String, val count: Int?, val query: String)
+
+/** A Talos resource type among the results: it opens on every machine. */
+data class TalosTypeHit(val type: String, val name: String, val group: String)
 
 /** The Talos resource types of the cluster's machines once read, or why they could not be. */
 internal class TalosTypes(val catalog: TalosCatalog?, val error: Txt?)
@@ -351,13 +356,16 @@ internal fun talosWord(q: String): String? {
 }
 
 /** [this] as a result row. */
-private fun TalosType.hit() = TalosTypeHit(type, name, type.substringAfter('.'), TalosGate.locked(this))
+private fun TalosType.hit() = TalosTypeHit(type, name, type.substringAfter('.'))
 
 /** What a row of the results is told by: one object is one row, though the index and a read of its kind may hold it at two moments. */
 internal fun rowKey(o: IndexedObject): String = "${o.group}/${o.kind}/${o.namespace}/${o.name}"
 
-/** Talos types listed after the objects of a search that did not ask for them. */
+/** Talos types listed by a search that did not ask for them. */
 private const val TALOS_TYPES = 5
+
+/** The same over objects, the type the query names included: the first objects stay in sight. */
+private const val TALOS_TYPES_OVER = 3
 
 /** The fewest letters that list the Talos types they start; fewer only name one by its alias. */
 private const val TALOS_PREFIX = 3
@@ -483,17 +491,26 @@ internal fun searchUiState(
   val notFound = if (completing == null && refersUnlisted.isEmpty()) idx?.let { Search.missing(it, parsed) } else null
   val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
-  // Talos types: the one the word names goes first, the ones it starts after the objects.
+  // The kind one word names. With a `kind:`, the list is of that kind alone and has no row for it.
+  val kindNamed =
+    kindWord(parsed)?.takeIf { !talosScope && completing == null && parsed.kind == null }?.let { w ->
+      cat?.resolve(w)?.let { k ->
+        val count = if (k.indexed) idx?.let { Search.search(it, parsed.copy(text = "", kind = k.kind)).size } else named.size.takeIf { customList?.kind == k && customList.objects != null }
+        val rest = q.trim().split(' ').filter { it.isNotEmpty() && !it.equals(w, ignoreCase = true) }
+        KindHit(k.kind, k.type.group, count, (rest + "kind:${cat.token(k)}").joinToString(" ", postfix = " "))
+      }
+    }
+  // Talos types: the one the word names goes first, then the ones it starts.
   val word = talosWord(q).takeIf { talos }
   val types = talosTypes?.catalog?.takeIf { word != null }
-  // A `kind:` that lists objects has the Talos type of that name after them; alone, that type goes first.
+  // A `kind:` that lists objects has the Talos type of that name over them, and is not read as naming it.
   val kindOnly = !talosScope && completing == null && parsed.kind != null
   val sameName = if (kindOnly && all.isNotEmpty()) types?.resolve(word.orEmpty()) else null
   val talosNamed = if (word == null || completing?.first == "kind:" && !talosScope || (kindOnly && all.isNotEmpty())) null else types?.resolve(word)
   val wide = talosScope || word.orEmpty().length >= TALOS_PREFIX
   // Words after a named type are for its rows: the other types would only repeat them.
   val startable = if (sameName != null) listOf(sameName) else if (word == null || kindOnly || !wide || (talosNamed != null && talosScope && parsed.text.isNotEmpty())) emptyList() else types?.matching(word).orEmpty().filter { it != talosNamed }
-  val talosListed = if (talosScope) startable else startable.take(TALOS_TYPES)
+  val talosListed = if (talosScope) startable else startable.take(if (all.isEmpty()) TALOS_TYPES else TALOS_TYPES_OVER - (if (talosNamed != null) 1 else 0))
   val typeCompletions = if (completing == null || types == null) emptyList() else (listOfNotNull(talosNamed) + startable).map { completing.first + types.token(it) }
   val reading = talos && talosTypes?.catalog == null && talosTypes?.error == null
   // Kinds the credentials may not list were not searched: all of them, or the one the query asks for.
@@ -526,10 +543,11 @@ internal fun searchUiState(
     otherKinds = if (blank) idx.orEmpty().mapTo(HashSet()) { it.kind to it.group }.let { shown -> cat?.kinds?.count { !it.indexed && (it.kind to it.type.group) !in shown } } ?: 0 else 0,
     talos = talos,
     pools = idx.orEmpty().any { it.pool != null },
+    kindNamed = kindNamed,
     talosNamed = talosNamed?.hit(),
     talosTypes = talosListed.map { it.hit() },
     talosMore = startable.size - talosListed.size,
-    talosWord = word.orEmpty(),
+    typeWord = talosWord(q) ?: kindWord(parsed).orEmpty(),
     talosScope = talosScope,
     talosFilter = if (talosScope) parsed.text else "",
     kindChoices = kindChoices,

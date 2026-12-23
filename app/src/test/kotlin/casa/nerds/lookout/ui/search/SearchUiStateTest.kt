@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.search
 
-import casa.nerds.lookout.text.en
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.IndexedObject
@@ -253,7 +252,7 @@ class SearchUiStateTest {
   }
 
   @Test
-  fun aWordThatStartsTalosTypesListsThemAfterTheObjects() {
+  fun aWordThatStartsTalosTypesListsThem() {
     val s = talos("mount")
     assertEquals(null, s.talosNamed)
     assertEquals(listOf("MountStatuses.block.talos.dev", "MountStatuses.runtime.talos.dev"), s.talosTypes.map { it.type })
@@ -269,7 +268,7 @@ class SearchUiStateTest {
     val s = talos("link", types = many)
     assertEquals(5, s.talosTypes.size)
     assertEquals(3, s.talosMore)
-    assertEquals("link", s.talosWord)
+    assertEquals("link", s.typeWord)
     val scoped = talos("talos:link", types = many)
     assertEquals(8, scoped.talosTypes.size)
     assertEquals(0, scoped.talosMore)
@@ -283,15 +282,40 @@ class SearchUiStateTest {
   }
 
   @Test
-  fun typesThatHoldSecretsAreListedWithTheirMark() {
-    val named = talos("mc").talosNamed!!
-    assertEquals("MachineConfigs.config.talos.dev", named.type)
-    assertEquals("it holds the machine configuration", named.locked?.en())
-    val secrets = talos("talos:secret").talosTypes
-    assertEquals(listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev"), secrets.map { it.type })
-    assertTrue(secrets.all { it.locked?.en() == "it sits in the secrets namespace" })
-    assertEquals("Talos marks it sensitive", talos("talos:kubespanidentit").talosTypes.single().locked?.en())
-    assertNull(talos("MachineStatus").talosNamed?.locked)
+  fun typesThatHoldSecretsAreListedAsTheOthers() {
+    assertEquals("MachineConfigs.config.talos.dev", talos("mc").talosNamed?.type)
+    assertEquals(listOf("OSRootSecrets.secrets.talos.dev", "TrustdCertificates.secrets.talos.dev"), talos("talos:secret").talosTypes.map { it.type })
+  }
+
+  @Test
+  fun aWordThatNamesAKindListsTheKindOverItsObjects() {
+    val certificates = ApiKind(ResourceType("Certificate", "cert-manager.io", "v1", "certificates", namespaced = true), "certificate", listOf("cert"))
+    val cat = ApiCatalog(listOf(certificates))
+    val objects = listOf("argocd" to "argocd-server", "home" to "mqtt").map { (ns, name) -> IndexedObject("Certificate", ns, name, group = "cert-manager.io") }
+    fun found(q: String, read: List<IndexedObject>? = objects) = searchUiState("c", index, null, q, 50, cat, CustomList(certificates, read, null), talos = false)
+    val s = found("Certificate")
+    assertEquals(KindHit("Certificate", "cert-manager.io", 2, "kind:certificate "), s.kindNamed)
+    assertEquals("certificate", s.typeWord.lowercase())
+    assertTrue(s.typesOverObjects)
+    // The rest of the query stays, and the count follows it.
+    assertEquals(KindHit("Certificate", "cert-manager.io", 1, "ns:home kind:certificate "), found("ns:home cert").kindNamed)
+    assertEquals("cert", found("ns:home cert").typeWord)
+    // Nothing is counted before the objects are read.
+    assertEquals(null, found("certificate", read = null).kindNamed?.count)
+    // A list that keeps to the kind does not say it over itself.
+    assertNull(found("kind:certificate ").kindNamed)
+    assertNull(found("argocd").kindNamed)
+    // A kind of the index is counted there, without a read of its own.
+    assertEquals(KindHit("Pod", "", 2, "kind:pod "), searchUiState("c", index, null, "pod", 50, ApiCatalog(listOf(builtIn("Pod", "po"))), null, talos = false).kindNamed)
+  }
+
+  @Test
+  fun fewerTalosTypesStandOverObjects() {
+    val many = TalosTypes(casa.nerds.lookout.talos.TalosCatalog.of((1..8).map { casa.nerds.lookout.talos.CosiResource("rd$it", Definitions.spec("Link${it}Statuses.net.talos.dev", "network", listOf("link${it}status"))) }), null)
+    val s = talos("link", index + IndexedObject("ConfigMap", "kube-system", "links"), many)
+    assertEquals(3, s.talosTypes.size)
+    assertEquals(5, s.talosMore)
+    assertTrue(s.typesOverObjects)
   }
 
   @Test
@@ -369,14 +393,14 @@ class SearchUiStateTest {
   }
 
   @Test
-  fun aKindOfBothSidesListsItsObjectsThenTheTalosType() {
+  fun aKindOfBothSidesListsTheTalosTypeAndItsObjects() {
     val types = TalosTypes(casa.nerds.lookout.talos.TalosCatalog.of(listOf(casa.nerds.lookout.talos.CosiResource("Services", Definitions.spec("Services.v1alpha1.talos.dev", "runtime", listOf("service", "svc"))))), null)
     val idx = listOf(IndexedObject("Service", "web", "shop"))
     val s = talos("kind:service ", idx, types)
     assertEquals(listOf("shop"), s.hits.map { it.obj.name })
     assertEquals(null, s.talosNamed)
     assertEquals(listOf("Services"), s.talosTypes.map { it.name })
-    assertTrue(s.talosAfter)
+    assertTrue(s.typesOverObjects)
     assertEquals(emptyList<TalosTypeHit>(), talos("kind:service is:kubernetes ", idx, types).talosTypes)
     assertEquals("Services", talos("kind:service is:talos ", idx, types).talosNamed?.name)
   }

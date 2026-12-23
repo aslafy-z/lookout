@@ -889,8 +889,13 @@ column out: its title or its query names the kind. In Search its rows then
 say the namespace at the end of the name's line, so a row is one line, and
 under the name where the two do not fit or the row has a machine or a
 problem to tell. No header parts the namespaces or the kinds: most hold two
-or three rows. With `ns:` the namespace is said by the query alone. Talos resource types
-take the column too, with "Talos" in it.
+or three rows. With `ns:` the namespace is said by the query alone. A type found
+beside objects takes the column too, with the API it is from in it (`kube`,
+`talos`), then its name with what was typed marked, its group under it, and
+at its end how many objects a Kubernetes one has. Types stand over the
+objects, each group under its header ("Types", "Objects"): a type opens a
+list, an object its page. A list of one API (`is:talos`) leaves the column
+out. That a type holds credentials is said where its resources are listed.
 
 A machine or a namespace found by Search ends its row with an arrow to the
 upper left, as a browser's suggestions do: it replaces the query with
