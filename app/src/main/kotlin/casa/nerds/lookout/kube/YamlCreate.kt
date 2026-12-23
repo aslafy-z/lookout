@@ -111,7 +111,7 @@ object YamlCreate {
             seen[key] = document
           }
           val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
-          made += NewObject(document, doc.line, type, ns, name ?: generateName!!, name == null, collection(type, ns), JsonObject(obj + ("metadata" to meta)))
+          made += NewObject(document, doc.line, type, ns, name ?: generateName!!, name == null, collection(type, ns), YamlView.withoutHiddenApplied(JsonObject(obj + ("metadata" to meta))))
           null
         }
       if (problem != null) return problem

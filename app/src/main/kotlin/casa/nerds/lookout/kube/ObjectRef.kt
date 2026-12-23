@@ -125,6 +125,17 @@ object YamlView {
     return JsonObject(obj + ("metadata" to JsonObject(metadata + ("annotations" to JsonObject(annotations + (LAST_APPLIED to JsonPrimitive(HIDDEN)))))))
   }
 
+  /** Whether the last-applied annotation of [obj] holds the word written in its place, not a manifest. */
+  fun appliedHidden(obj: JsonObject): Boolean = (((obj["metadata"] as? JsonObject)?.get("annotations") as? JsonObject)?.get(LAST_APPLIED) as? JsonPrimitive)?.contentOrNull == HIDDEN
+
+  /** [obj] without a last-applied annotation that is only that word, copied from a text shown here: `kubectl apply` fails on it. */
+  fun withoutHiddenApplied(obj: JsonObject): JsonObject {
+    if (!appliedHidden(obj)) return obj
+    val metadata = obj["metadata"] as JsonObject
+    val annotations = JsonObject(metadata["annotations"] as JsonObject - LAST_APPLIED)
+    return JsonObject(obj + ("metadata" to JsonObject(if (annotations.isEmpty()) metadata - "annotations" else metadata + ("annotations" to annotations))))
+  }
+
   const val HIDDEN = "<hidden>"
   const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 }

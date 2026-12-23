@@ -1113,7 +1113,8 @@ token, the license key of the VictoriaMetrics servers, the values of a Secret
 a Crossplane Object writes, and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
-typed over, and the Edit sheet shows such a field as dots until its Show, as
+typed over (the last-applied annotation of any object too: the word is
+never sent, and one pasted from another object is dropped), and the Edit sheet shows such a field as dots until its Show, as
 it does a Secret's value. A copy of such an object leaves them out, and the
 editor names them for the person to set.
 
