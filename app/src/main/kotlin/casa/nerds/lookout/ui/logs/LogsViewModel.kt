@@ -330,6 +330,8 @@ data class LogsUiState(
   val heldSince: Instant? = null,
   /** The lines missing at a marker, asked for from it. */
   val reading: HoleRead? = null,
+  /** The markers of skipped lines ([LogLine.seq]) the log store had nothing for. */
+  val unstored: Set<Long> = emptySet(),
 ) {
   /** The containers read. */
   val read: List<String>
@@ -942,19 +944,27 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /**
    * Reads the lines missing at [marker] in their place, as many as the log holds: a followed log
-   * pauses, as its lines stay to be read. Another read back on its way is left for it.
+   * pauses, as its lines stay to be read. Another read back on its way is left for it. Once the
+   * node gave all it has of the stream, the log store is asked.
    */
   fun fillHole(marker: LogLine) {
     val d = data ?: return
     val stream = readStreams.firstOrNull { it.pod == marker.source && it.container == marker.container } ?: return
     olderJob?.cancel()
+    val was = _state.value
     _state.update { it.fillingHole(marker.seq) }
     val s = _state.value
+    val interleaved = readStreams.size > 1 || s.pods.size > 1
+    val gap = if (s.store != null && stream.key in s.started) s.lines.gapAt(marker) else null
+    if (s.store != null && gap != null) {
+      askStore(d, s, stream, marker.seq, gap, s.store, interleaved, was.older.kept(cut = false))
+      return
+    }
     val source = olderSource(d, stream, previous = false)
     olderJob =
       viewModelScope.launch {
         try {
-          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, listOf(source), emptySet(), ReadBack.MAX_LINES, gap = s.dropped, holes = true, interleaved = readStreams.size > 1 || s.pods.size > 1) }
+          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, listOf(source), emptySet(), ReadBack.MAX_LINES, gap = s.dropped, holes = true, interleaved = interleaved) }
           _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false), reading = null) else now.filled(read, readStreams.map { it.key }) }
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
@@ -965,10 +975,28 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
       }
   }
 
+  /** Reads the [gap] at the marker [seq] of [stream] from the log [store]; [older] is what is past the oldest line of the log [s]. */
+  private fun askStore(d: ClusterData, s: LogsUiState, stream: LogStream, seq: Long, gap: Gap, store: String, interleaved: Boolean, older: Older) {
+    val subject = LogSubject("Pod", key.namespace, stream.pod, stream.container)
+    olderJob =
+      viewModelScope.launch {
+        try {
+          val read = readStored(gap, ReadBack.MAX_LINES - s.lines.size) { start, before -> d.logHistory(subject, start, before) }
+          val filled = withContext(Dispatchers.Default) { s.storedIn(seq, gap, read, store, interleaved, older) }
+          _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false), reading = null) else now.copy(lines = filled.lines, older = filled.older, reading = null, unstored = filled.unstored) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          val failure = app.failure(e)
+          _state.update { if (it.lines !== s.lines || it.follow) it.copy(older = it.older.kept(cut = false), reading = null) else it.copy(older = older, reading = HoleRead(seq, failure)) }
+        }
+      }
+  }
+
   /** [stream] read back: its newest lines, as many as asked, of the run shown. */
   private fun olderSource(d: ClusterData, stream: LogStream, previous: Boolean): OlderSource {
     val pod = stream.pod.takeIf { tagged }
-    val marks = { l: LogLine -> l.source == stream.pod && (l.container == null || l.container == stream.container) && (l.marker!!.hole || l.marker == LogMarker.Joined || l.marker is LogMarker.Restarted) }
+    val marks = { l: LogLine -> l.source == stream.pod && (l.container == null || l.container == stream.container) && (l.marker!!.hole || l.marker == LogMarker.Joined || l.marker is LogMarker.Restarted || l.marker is LogMarker.FromStore) }
     return OlderSource(stream.key, mine = { it.marker == null && it.source == pod && it.container == stream.container }, marks = marks) { count ->
       val text = readRunLog(previous) { d.call(Priority.USER) { c -> c.logs(key.namespace, stream.pod, stream.container, previous, count) } }
       SourceRead(withContext(Dispatchers.Default) { LogLine.split(text).map { l -> LogLine.parse(l, pod, container = stream.container) } })
