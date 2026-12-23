@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
@@ -13,6 +14,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.serialization.json.JsonObject
 
 /** The CephClusters that do not report HEALTH_OK, or whose health nobody checks any more. */
 object RookCephModule : IntegrationModule<List<CephCluster>> {
@@ -77,6 +79,8 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
   override val screen = CephKey
 
   override fun target(item: AttentionItem.OfModule) = CephKey
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == KnownVersions.CEPH) CephPoolKind.of(kind)?.let { CephPools.page(it, obj) } else null
 
   /** Each cluster has its own checks. */
   override fun groupTitle(trouble: String): Int? = null

@@ -85,11 +85,8 @@ import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
-import casa.nerds.lookout.kube.VeleroPages
-import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
@@ -100,7 +97,6 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.PodInfo
@@ -141,6 +137,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.PageObject
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.GoneWays
@@ -188,6 +185,8 @@ import kotlinx.serialization.json.jsonObject
 
 /** A link from one object to another, shown as a chip. [target] null means "Machines". */
 data class Link(val label: Txt, val name: String, val target: NavKey)
+
+private fun linkOf(link: Pair<Txt, Ref>): Link = link.let { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
 
 /**
  * [links], then the chip of [namespace], on every page of an object in one: last, as what is
@@ -886,18 +885,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
-    // A NodePool lists its NodeClaims; a node made by Karpenter links its NodeClaim, found among those of its NodePool.
-    val claimList =
-      async {
-        val pool =
-          when {
-            designed && type.group == Karpenter.GROUP && key.kind == "NodePool" -> key.name
-            key.kind == "Node" && type.group.isEmpty() -> objectRead.await().path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()
-            else -> null
-          } ?: return@async emptyList()
-        val version = versionOf(Karpenter.GROUP, "NodeClaim") ?: return@async emptyList()
-        items(runCatching { client.raw("/apis/${Karpenter.GROUP}/$version/nodeclaims?labelSelector=" + java.net.URLEncoder.encode("${Karpenter.NODEPOOL_LABEL}=$pool", "UTF-8")) }.getOrNull())
-      }
+    val pageObject = PageObject(type.group, key.kind, ns, key.name) { objectRead.await() }
+    // A kind of an integration has the page of its module; a built-in one links what an integration made of it.
+    val modulePage = async { if (designed && key.builtIn == null) IntegrationModules.page(pageObject, client, versionOf) else null }
+    val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     // The status of Cluster Autoscaler links the Deployment that runs it, in its namespace.
     val autoscalerDeployment =
       async {
@@ -928,14 +919,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
-        "Node" -> ofNode(raw, claimList)
+        "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofConfigMap(type, raw, autoscalerDeployment)
         "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
         "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
-        else -> ofCustom(client, type, raw, designed, found, versionOf, claimList, namespacePodsOfVpa, hpaList)
+        else -> ofCustom(client, type, raw, designed, found, versionOf, modulePage, namespacePodsOfVpa, hpaList)
       }
     val links = family.links
+    links += moduleLinks.await().map(::linkOf)
     val pods = family.pods
     val page = family.page
     var headline = family.headline
@@ -1247,7 +1239,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
     }
 
-  private suspend fun ofNode(raw: JsonObject, claimList: Deferred<List<JsonObject>>): Family =
+  private fun ofNode(raw: JsonObject): Family =
     Family(raw(key.kind)).apply {
       // The page of a machine shows it: as kubectl words its state, with what the kubelet last said when it is not ready.
       page = KindPages.node(raw)
@@ -1257,10 +1249,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
       if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
       health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
-      raw.path("metadata", "labels", Karpenter.NODEPOOL_LABEL)?.str()?.let { pool ->
-        Karpenter.claimOf(raw, claimList.await())?.path("metadata", "name")?.str()?.let { links += Link(txt(R.string.link_node_claim), it, ObjectKey("NodeClaim", null, it, Karpenter.GROUP)) }
-        links += Link(txt(R.string.link_node_pool), pool, ObjectKey("NodePool", null, pool, Karpenter.GROUP))
-      }
     }
 
   /** An autoscaler, a budget over pods, or a namespace. */
@@ -1305,7 +1293,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         it.headline?.let { h -> headline = h }
         problem = it.problem
         health = it.health
-        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        links += it.links.map(::linkOf)
       }
     }
   }
@@ -1319,7 +1307,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = it.headline ?: headline
         problem = it.problem
         health = it.health
-        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        links += it.links.map(::linkOf)
       }
     }
 
@@ -1331,7 +1319,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     designed: Boolean,
     found: List<Integration>,
     versionOf: VersionOf,
-    claimList: Deferred<List<JsonObject>>,
+    modulePage: Deferred<KindPage?>,
     namespacePodsOfVpa: Deferred<WorkloadPods?>,
     hpaList: Deferred<List<JsonObject>>,
   ): Family {
@@ -1354,7 +1342,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val designedPage =
         when {
           !designed -> null
-          type.group == Karpenter.GROUP && key.kind == "NodePool" -> Karpenter.nodePool(raw, claimList.await())
           around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
           vpaPage -> {
             val target = Vpas.target(raw)
@@ -1369,10 +1356,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             val unread = related.unread.map { (name, e) -> txt(R.string.label_gateway) to txt(R.string.intg_gateway_unread, name, app.failure(e).sentence) }
             GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
           }
-          type.group == VeleroPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, velero = veleroRelated(client, versionOf))
-          type.group == KopiurPages.GROUP -> IntegrationPages.of(type.group, key.kind, raw, kopiur = kopiurRelated(client, versionOf, raw))
           policy != null -> policyPage(client, policy)
-          else -> IntegrationPages.of(type.group, key.kind, raw) ?: CrossplanePages.of(type.group, key.kind, raw)
+          else -> modulePage.await()
         }
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
@@ -1386,7 +1371,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         health = it.health ?: health
         facts = facts + it.details
-        links += it.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
+        links += it.links.map(::linkOf)
       }
       if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
       designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
@@ -1481,68 +1466,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
     // A run the CronJob removed since its owners were listed is simply not found.
     CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
-  }
-
-  /**
-   * What the page of a Velero object lists beside it ([VeleroPages.related]): the volumes of a
-   * backup or a restore, the backups of a schedule, each kind at the version Lookout knows. A
-   * list that cannot be read leaves its part empty: the object's own status still tells.
-   */
-  private suspend fun veleroRelated(client: KubeClient, versionOf: VersionOf): VeleroPages.Related = coroutineScope {
-    val ns = key.namespace ?: return@coroutineScope VeleroPages.Related()
-    val lists =
-      VeleroPages.related(key.kind, key.name)
-        .map { (kind, plural, selector) ->
-          async {
-            val version = versionOf(VeleroPages.GROUP, kind) ?: return@async emptyList()
-            val path = KubeClient.collection("/apis/${VeleroPages.GROUP}/$version", plural, ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
-            // Items of a list may come without their kind, which the rows need to open them.
-            items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
-          }
-        }
-        .awaitAll()
-        .flatten()
-    if (key.kind == "Schedule") VeleroPages.Related(backups = lists) else VeleroPages.Related(volumes = lists)
-  }
-
-  /**
-   * What the page of a Kopiur object lists beside it: the Snapshots of a schedule or a policy
-   * ([KopiurPages.snapshotsOf]) or of a repository ([kopiurHeld]), and whether the mover Job of a
-   * Snapshot or a Restore is still there, which its link opens with its logs. A read that fails
-   * leaves its part empty: the object's own status still tells.
-   */
-  private suspend fun kopiurRelated(client: KubeClient, versionOf: VersionOf, raw: JsonObject): KopiurPages.Related {
-    if (key.kind == "Repository" || key.kind == "ClusterRepository") return KopiurPages.Related(held = kopiurHeld(client, versionOf, raw))
-    val ns = key.namespace ?: return KopiurPages.Related()
-    KopiurPages.job(key.kind, raw)?.let { job ->
-      val there = runCatching { client.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess
-      return KopiurPages.Related(job = there)
-    }
-    val selector = KopiurPages.snapshotsOf(key.kind, key.name) ?: return KopiurPages.Related()
-    val version = versionOf(KopiurPages.GROUP, "Snapshot") ?: return KopiurPages.Related()
-    val path = KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", "snapshots", ns) + "?labelSelector=" + java.net.URLEncoder.encode(selector, "UTF-8")
-    // Items of a list may come without their kind, which the rows need to open them.
-    return KopiurPages.Related(snapshots = items(runCatching { client.raw(path) }.getOrNull()).map { JsonObject(it + ("kind" to JsonPrimitive("Snapshot"))) })
-  }
-
-  /**
-   * The Snapshots that go to the Repository or ClusterRepository [raw] ([KopiurPages.heldBy]),
-   * with the SnapshotPolicies that name the repository of a snapshot that has not run yet. Both
-   * are listed across the cluster, as a snapshot may name a repository of another namespace; where
-   * that is refused, in [KopiurPages.namespacesOf]. Null when no list of snapshots could be read.
-   */
-  private suspend fun kopiurHeld(client: KubeClient, versionOf: VersionOf, raw: JsonObject): List<JsonObject>? = coroutineScope {
-    val namespaces = KopiurPages.namespacesOf(key.kind, raw)
-    suspend fun list(kind: String, plural: String): List<JsonObject>? {
-      val version = versionOf(KopiurPages.GROUP, kind) ?: return null
-      suspend fun read(ns: String?) = runCatching { client.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", plural, ns)) }.getOrNull()
-      // Items of a list may come without their kind, which the rows need to open them.
-      val lists = read(null)?.let(::listOf) ?: namespaces.map { async { read(it) } }.awaitAll().filterNotNull().takeIf { it.isNotEmpty() } ?: return null
-      return lists.flatMap(::items).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
-    }
-    val snapshots = async { list("Snapshot", "snapshots") }
-    val policies = async { list("SnapshotPolicy", "snapshotpolicies").orEmpty() }
-    snapshots.await()?.let { KopiurPages.heldBy(key.kind, raw, it, policies.await()) }
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

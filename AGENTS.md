@@ -96,9 +96,10 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `TxtGuardTest` scans the sources
   for it, and `StringsTest` fails on a string of `strings.xml` nothing names.
 - An object of an integration opens on the screen that knows it
-  (`navigation/Routes.kt`); integration kinds without a screen get a page in
-  `kube/IntegrationPages.kt`, and a richer designed Overview on the object
-  page through `integrations/DesignedObjects.kt` and
+  (`navigation/Routes.kt`); integration kinds without a screen get a page
+  through their module (`page`, with what it reads beside the object, from
+  `kube/IntegrationPages.kt` and its neighbours), and a richer designed
+  Overview on the object page through `integrations/DesignedObjects.kt` and
   `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph).
 - What Now, the widget, the snapshot and the pins need of an integration
   comes from its module (`integrations/IntegrationModule.kt`: its lists, its

@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.ArgoSets
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.KarpenterModule
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /**
@@ -46,8 +48,9 @@ class UnknownFieldsTest {
     val obj = json(text)
     val extra = extended(obj)
     assertNotEquals(obj, extra)
-    val page = IntegrationPages.of(group, kind, obj, now)
-    assertEquals("$group $kind", page, IntegrationPages.of(group, kind, extra, now))
+    fun page(of: JsonObject) = if (group == GatewayPages.GROUP) GatewayPages.of(kind, of) else IntegrationModules.page(group, kind, of, now)
+    assertNotNull("$group $kind", page(obj))
+    assertEquals("$group $kind", page(obj), page(extra))
   }
 
   @Test

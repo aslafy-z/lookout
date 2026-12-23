@@ -4,13 +4,16 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -112,6 +115,33 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
         word?.let { Attention.named(p).second to txt(it) }
       }
       .toMap()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group == Karpenter.GROUP && kind == CLAIM -> Karpenter.nodeClaim(obj, now)
+      group == Karpenter.AWS && kind == "EC2NodeClass" -> Karpenter.nodeClass(group, obj)
+      group == Karpenter.AZURE && kind == "AKSNodeClass" -> Karpenter.nodeClass(group, obj)
+      else -> null
+    }
+
+  /** A pool lists its claims, which its name is enough to ask for: they are read with it, not after it. */
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
+    if (of.group != Karpenter.GROUP || of.kind != POOL) return@coroutineScope null
+    val claims = async { claimsOf(of.name, kube, versionOf) }
+    Karpenter.nodePool(of.json(), claims.await())
+  }
+
+  /** The claim and the pool of a node Karpenter made; nothing for another one. */
+  override suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> {
+    if (of.kind != "Node" || of.group.isNotEmpty()) return emptyList()
+    val node = of.json()
+    val pool = node.text("metadata", "labels", Karpenter.NODEPOOL_LABEL) ?: return emptyList()
+    val claim = Karpenter.claimOf(node, claimsOf(pool, kube, versionOf))?.text("metadata", "name")
+    return listOfNotNull(claim?.let { txt(R.string.link_node_claim) to Ref(CLAIM, null, it, Karpenter.GROUP) }, txt(R.string.link_node_pool) to Ref(POOL, null, pool, Karpenter.GROUP))
+  }
+
+  private suspend fun claimsOf(pool: String, kube: KubeClient, versionOf: VersionOf): List<JsonObject> =
+    IntegrationReads.labelled(kube, versionOf, Karpenter.GROUP, CLAIM, "nodeclaims", null, "${Karpenter.NODEPOOL_LABEL}=$pool")
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.BLOCKED || trouble == Reason.AT_LIMIT) R.string.now_group_node_pools else R.string.now_group_node_claims
 }

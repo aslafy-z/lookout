@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
@@ -17,6 +18,7 @@ import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -88,6 +90,21 @@ object VeleroModule : IntegrationModule<VeleroLists> {
   override fun runsAhead(read: VeleroLists, now: Instant): List<ComingUp.Run> = VeleroPages.runsAhead(read.schedules, now)
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == VeleroPages.GROUP) VeleroWrites.actions(kind, obj, path) else emptyList()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == VeleroPages.GROUP) VeleroPages.of(kind, obj, now) else null
+
+  /**
+   * With what it lists beside the object ([VeleroPages.related]): the volumes of a backup or a
+   * restore, the backups of a schedule. A list that cannot be read leaves its part empty: the
+   * object's own status still tells.
+   */
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
+    if (of.group != VeleroPages.GROUP) return@coroutineScope null
+    val lists = of.namespace?.let { ns -> VeleroPages.related(of.kind, of.name).map { (kind, plural, selector) -> async { IntegrationReads.labelled(kube, versionOf, VeleroPages.GROUP, kind, plural, ns, selector) } } }.orEmpty()
+    val obj = of.json()
+    val beside = lists.awaitAll().flatten()
+    VeleroPages.of(of.kind, obj, Instant.now(), if (of.kind == "Schedule") VeleroPages.Related(backups = beside) else VeleroPages.Related(volumes = beside))
+  }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

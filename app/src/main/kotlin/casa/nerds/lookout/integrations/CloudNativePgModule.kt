@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
@@ -44,6 +45,14 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
     AttentionItem.OfModule(kind, CLUSTER, IntegrationPages.CNPG, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.CNPG && kind == "Cluster") CloudNativePgWrites.actions(obj, path) else emptyList()
+
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      group != IntegrationPages.CNPG -> null
+      kind == "Cluster" -> IntegrationPages.database(obj, now)
+      kind == "Backup" -> IntegrationPages.databaseBackup(obj, now)
+      else -> null
+    }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded
 }

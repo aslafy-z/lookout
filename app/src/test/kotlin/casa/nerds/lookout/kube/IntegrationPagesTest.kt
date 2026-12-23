@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -354,10 +355,10 @@ class IntegrationPagesTest {
   @Test
   fun kindsAreToldApartByGroup() {
     val cluster = json("""{"metadata":{"name":"x"},"spec":{},"status":{}}""")
-    assertTrue(IntegrationPages.of("postgresql.cnpg.io", "Cluster", cluster, now)?.en() != null)
-    assertNull(IntegrationPages.of("cluster.x-k8s.io", "Cluster", cluster, now)?.en())
-    assertNull(IntegrationPages.of("networking.istio.io", "Gateway", cluster, now)?.en())
-    assertTrue(IntegrationPages.of("monitoring.coreos.com", "PrometheusRule", cluster, now)?.en() != null)
-    assertNull(IntegrationPages.of("cert-manager.io", "Order", cluster, now)?.en())
+    assertTrue(IntegrationModules.page("postgresql.cnpg.io", "Cluster", cluster, now)?.en() != null)
+    assertNull(IntegrationModules.page("cluster.x-k8s.io", "Cluster", cluster, now)?.en())
+    assertNull(IntegrationModules.page("networking.istio.io", "Gateway", cluster, now)?.en())
+    assertTrue(IntegrationModules.page("monitoring.coreos.com", "PrometheusRule", cluster, now)?.en() != null)
+    assertNull(IntegrationModules.page("cert-manager.io", "Order", cluster, now)?.en())
   }
 }

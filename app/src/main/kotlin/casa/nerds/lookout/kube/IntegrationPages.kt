@@ -1,10 +1,6 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.ArgoProjects
-import casa.nerds.lookout.integrations.ArgoSets
-import casa.nerds.lookout.integrations.CephPoolKind
-import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -28,12 +24,10 @@ data class Trouble(val message: Txt, val failing: Boolean) {
 
 /**
  * Designed pages for the kinds of integrations that have no screen of their own: cert-manager,
- * CloudNativePG, Gateway API (in [GatewayPages]), the VictoriaMetrics and Prometheus operators,
- * Flux, the Argo CD AppProject, Rook's pools, filesystems and object stores, Karpenter's
- * NodeClaims and NodeClasses ([Karpenter]), Cluster Autoscaler's ProvisioningRequests and
- * CapacityBuffers, and the kinds of Velero ([VeleroPages]) and Kopiur ([KopiurPages]). A NodePool reads its NodeClaims too: its page is [Karpenter.nodePool]. Each
- * reads one object's JSON; kinds are told apart by API group, since several operators name a
- * kind Cluster, Backup or Gateway.
+ * CloudNativePG, the VictoriaMetrics and Prometheus operators, Flux, Cluster Autoscaler's
+ * ProvisioningRequests and CapacityBuffers. Each reads one object's JSON. The module of an
+ * integration says which kind has which page, told apart by API group, since several operators
+ * name a kind Cluster, Backup or Gateway.
  */
 object IntegrationPages {
   const val CERT_MANAGER = "cert-manager.io"
@@ -68,57 +62,6 @@ object IntegrationPages {
       "Kustomization" -> FLUX_KUSTOMIZE
       "HelmRelease" -> FLUX_HELM
       else -> FLUX_SOURCE
-    }
-
-  /**
-   * The page of [kind] in [group], or null when Lookout has none for it. [gateway] is what a page
-   * of the Gateway API reads besides its object, [velero] and [kopiur] what a page of Velero or
-   * Kopiur lists beside it.
-   */
-  fun of(group: String, kind: String, obj: JsonObject, now: Instant = Instant.now(), gateway: GatewayPages.Related = GatewayPages.Related(), velero: VeleroPages.Related = VeleroPages.Related(), kopiur: KopiurPages.Related = KopiurPages.Related()): KindPage? =
-    when (group) {
-      VeleroPages.GROUP -> VeleroPages.of(kind, obj, now, velero)
-      KopiurPages.GROUP -> KopiurPages.of(kind, obj, now, kopiur)
-      CERT_MANAGER ->
-        when (kind) {
-          "Certificate" -> certificate(obj, now)
-          "Issuer", "ClusterIssuer" -> issuer(obj)
-          "CertificateRequest" -> certificateRequest(obj)
-          else -> null
-        }
-      CNPG ->
-        when (kind) {
-          "Cluster" -> database(obj, now)
-          "Backup" -> databaseBackup(obj, now)
-          else -> null
-        }
-      GATEWAY -> GatewayPages.of(kind, obj, gateway)
-      VICTORIA_METRICS ->
-        when (kind) {
-          "VMSingle", "VMCluster", "VMAgent", "VMAlert" -> metricsComponent(obj, kind)
-          "VMRule" -> rules(obj)
-          else -> null
-        }
-      PROMETHEUS -> if (kind == "PrometheusRule") rules(obj) else null
-      FLUX_KUSTOMIZE -> if (kind == "Kustomization") kustomization(obj) else null
-      FLUX_HELM -> if (kind == "HelmRelease") helmRelease(obj) else null
-      Karpenter.GROUP -> if (kind == "NodeClaim") Karpenter.nodeClaim(obj, now) else null
-      Karpenter.AWS -> if (kind == "EC2NodeClass") Karpenter.nodeClass(group, obj) else null
-      Karpenter.AZURE -> if (kind == "AKSNodeClass") Karpenter.nodeClass(group, obj) else null
-      AUTOSCALING ->
-        when (kind) {
-          "ProvisioningRequest" -> provisioningRequest(obj)
-          "CapacityBuffer" -> capacityBuffer(obj)
-          else -> null
-        }
-      ArgoProjects.GROUP ->
-        when (kind) {
-          ArgoProjects.KIND -> ArgoProjects.page(obj, now)
-          ArgoSets.KIND -> ArgoSets.page(obj)
-          else -> null
-        }
-      KnownVersions.CEPH -> CephPoolKind.of(kind)?.let { CephPools.page(it, obj) }
-      else -> null
     }
 
   // cert-manager
