@@ -42,9 +42,9 @@ answers within half a second after it was not asked for shows nothing
 either. Each pane of two has its own.
 Now and Events also keep their last state on disk, encrypted, so a cold start
 opens on it, marked with the time it was read, while fresh data loads. On Now,
-what was not read again yet stands on a skeleton, without its color but with
-all its words and figures, until its own source answers; the same after more
-than two minutes away.
+what was not read again yet stands on a skeleton from the first frame, with
+all its words, figures and glyphs, until its own source answers; the same
+after more than two minutes away.
 While the nodes or pods fail to be read, Now never tells what it shows as
 current: the headline is dimmed and a strip under it says "Data from
 14:02" (the time of the snapshot, or of the last read of this run), how

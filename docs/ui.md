@@ -1425,9 +1425,9 @@ items and its tile say so without hiding anything
   figure too, on a bar of `surfaceContainerHighest`, 4 dp wider than the
   text at each side. One sheen runs over the bars of the whole page. The
   list never changes its shape: no card, nothing moves.
-- **The state waits.** The glyph is the ring of what is under way, red and
-  amber words take the second text color, a tile that warned has the fill
-  of the others. A screen reader hears "Checking" for the glyph.
+- **The glyph stays**, as the words do: it is what was read. Red and amber
+  words take the second text color, a tile that warned has the fill of the
+  others. A screen reader hears "Checking" after the state of the glyph.
 - **Each on its own.** An item or a tile takes its colors back when its own
   source answers, and an item that is over leaves the list. A source that
   fails has answered: its notice says why, as before.
@@ -1435,8 +1435,8 @@ items and its tile say so without hiding anything
   checking…" under it until every source answered. That line then fades out
   and keeps its room.
 - **When.** At a cold start on a snapshot, and for a source whose last read
-  is over two minutes and its own poll old. Nothing says it in the first
-  500 ms, so a quick answer does not flicker. While the cluster cannot be
+  is over two minutes and its own poll old. It is there from the first frame,
+  so what is old never shows as current. While the cluster cannot be
   read, the strip of Now says it instead.
 - With the animations of the device off, the bars stand still.
 
