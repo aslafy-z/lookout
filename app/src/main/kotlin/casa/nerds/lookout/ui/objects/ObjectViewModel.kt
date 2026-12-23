@@ -5,10 +5,12 @@ import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
+import casa.nerds.lookout.integrations.WorkloadGuard
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.ui.integrations.DesignedPage
@@ -22,7 +24,6 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Held
 import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.Resource
-import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
@@ -54,7 +55,6 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
@@ -78,7 +78,6 @@ import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ForwardPorts
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
@@ -296,45 +295,6 @@ data class ObjectDetail(
 internal fun madeUids(uid: String, pods: List<KubePod>, replicaSets: List<JsonObject>): Set<String> {
   val owned = replicaSets.filter { r -> (r.path("metadata", "ownerReferences") as? JsonArray).orEmpty().any { (it as? JsonObject)?.path("uid")?.str() == uid } }
   return (listOf(uid) + pods.map { it.metadata.uid } + owned.mapNotNull { it.path("metadata", "uid")?.str() }).filterTo(HashSet()) { it.isNotEmpty() }
-}
-
-/** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
-data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
-  companion object {
-    /**
-     * The pods [list] reads, or its refusal: credentials that may read a workload but not the pods
-     * of its namespace still get its page. Any other failure fails the read of the page.
-     */
-    suspend fun read(list: suspend () -> List<KubePod>): WorkloadPods =
-      try {
-        WorkloadPods(list(), null)
-      } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        val failure = ReadFailure.of(e)
-        if (failure.kind == FailureKind.FORBIDDEN) WorkloadPods(null, failure) else throw e
-      }
-
-    /**
-     * The pods [list] reads, or their refusal, for a page whose pods are a part of it (a
-     * namespace, a claim, a VPA, a monitoring operator's object). Credentials the cluster
-     * refused, or none that reached it (a 401, a 403 for `system:anonymous`, a client
-     * certificate refused), fail the read of the page, as on a workload's; any other failure
-     * reads as none.
-     */
-    suspend fun readOrNone(list: suspend () -> List<KubePod>): WorkloadPods =
-      try {
-        read(list)
-      } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        if (ReadFailure.of(e).kind in CREDENTIALS) throw e
-        WorkloadPods(emptyList(), null)
-      }
-
-    /** The kinds of a read whose credentials the cluster refused or never got, a client certificate refused at the handshake too. */
-    private val CREDENTIALS = setOf(FailureKind.CREDENTIALS, FailureKind.SIGN_IN, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.IMPERSONATION, FailureKind.ACT_AS_INVALID)
-  }
 }
 
 /** The PersistentVolume of a claim, by [name] (null while it is not bound), and the running pods that mount it: null when the credentials may not list them. */
@@ -852,13 +812,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val namespacePodList = async { if (namespaced) WorkloadPods.readOrNone { client.listPods(key.name).items } else null }
     val quotaList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/resourcequotas") }.getOrNull()) else emptyList() }
     val limitRangeList = async { if (namespaced) items(runCatching { client.raw("/api/v1/namespaces/${key.name}/limitranges") }.getOrNull()) else emptyList() }
-    // The VerticalPodAutoscaler of a workload; a cluster without one, or that does not let them be listed, has none.
-    val sizedByVpa = ns != null && type.group == "apps" && key.kind in VPA_TARGETS
-    val vpaList = async { if (sizedByVpa) versionOf(Vpas.GROUP, Vpas.KIND)?.let { v -> items(runCatching { client.raw(Vpas.listPath(ns, v)) }.getOrNull()) }.orEmpty() else emptyList() }
-    // A VPA's page compares its targets with the pods of its workload, and looks for an HPA that fights it.
-    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
-    val namespacePodsOfVpa = async { if (vpaPage) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
-    val hpaList = async { if (vpaPage) hpas(client, ns) else emptyList() }
     // Whether a claim may grow is its StorageClass's to say, named on the claim.
     val expansion =
       async {
@@ -869,18 +822,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
     val pageObject = PageObject(type.group, key.kind, ns, key.name) { objectRead.await() }
-    // A kind of an integration has the page of its module; a built-in one links what an integration made of it.
-    val modulePage = async { if (designed && key.builtIn == null) IntegrationModules.page(pageObject, client, versionOf) else null }
+    // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in; a built-in kind
+    // links what an integration made of it, and a workload lists what one does to its pods.
+    val modulePage = async { if (designed && (key.builtIn == null || key.builtIn == "ConfigMap")) IntegrationModules.page(pageObject, client, versionOf) else null }
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
-    // The status of Cluster Autoscaler links the Deployment that runs it, in its namespace.
-    val autoscalerDeployment =
-      async {
-        if (key.kind != "ConfigMap" || type.group.isNotEmpty() || key.name != ClusterAutoscaler.STATUS || ns == null) return@async null
-        items(runCatching { client.raw("/apis/apps/v1/namespaces/$ns/deployments") }.getOrNull())
-          .map { it.path("metadata", "name")?.str().orEmpty() to it.toString() }
-          .firstOrNull { (name, text) -> "cluster-autoscaler" in name || "cluster-autoscaler" in text }
-          ?.first
-      }
+    val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -899,16 +845,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, autoscalerList, vpaList, budgetList)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
-        "ConfigMap" -> ofConfigMap(type, raw, autoscalerDeployment)
+        "ConfigMap" -> ofConfigMap(raw, modulePage)
         "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
         "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
-        else -> ofCustom(client, type, raw, designed, found, versionOf, modulePage, namespacePodsOfVpa, hpaList)
+        else -> ofCustom(client, type, raw, designed, found, versionOf, modulePage)
       }
     val links = family.links
     links += moduleLinks.await().map(::linkOf)
@@ -1092,7 +1038,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     eventRead: Deferred<Result<List<KubeEvent>>>,
     replicaSetList: Deferred<JsonObject?>,
     autoscalerList: Deferred<List<JsonObject>>,
-    vpaList: Deferred<List<JsonObject>>,
+    moduleGuards: Deferred<List<WorkloadGuard>>,
     budgetList: Deferred<List<JsonObject>>,
   ): Family {
     val ns = key.namespace
@@ -1150,9 +1096,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
         autoscaler = hpa?.let(Autoscalers::hold)
         val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-        // The VPA sits next to the HPA it may fight, before the budgets.
-        val vpa = Vpas.targeting(vpaList.await(), key.kind, key.name)
-        guards = listOfNotNull(hpa?.let(Autoscalers::row), vpa?.let { Vpas.row(it, pods, autoscalerList.await()) }) + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
+        // Those of the integrations sit next to the HPA one may fight, before the budgets.
+        guards = listOfNotNull(hpa?.let(Autoscalers::row)) + moduleGuards.await().map { it.row(pods, autoscalerList.await()) } + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
       }
       // The revisions a Deployment can go back to.
       replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
@@ -1276,10 +1221,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofConfigMap(type: ResourceType, raw: JsonObject, autoscalerDeployment: Deferred<String?>): Family =
+  private suspend fun ofConfigMap(raw: JsonObject, modulePage: Deferred<KindPage?>): Family =
     Family(raw(key.kind)).apply {
-      val status = if (key.name == ClusterAutoscaler.STATUS && type.group.isEmpty()) ClusterAutoscaler.status(raw) else null
-      val own = status?.let { ClusterAutoscaler.page(raw, it, autoscalerDeployment.await()) }
+      val own = modulePage.await()
       page = own ?: KindPages.configMap(raw)
       own?.let {
         headline = it.headline ?: headline
@@ -1298,11 +1242,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     found: List<Integration>,
     versionOf: VersionOf,
     modulePage: Deferred<KindPage?>,
-    namespacePodsOfVpa: Deferred<WorkloadPods?>,
-    hpaList: Deferred<List<JsonObject>>,
   ): Family {
     val ns = key.namespace
-    val vpaPage = type.group == Vpas.GROUP && key.kind == Vpas.KIND && ns != null
     return Family(raw(key.kind)).apply {
       // Any other kind, CRDs included, as the list of its kind reads it.
       ObjectStates.custom(raw).let { state ->
@@ -1321,12 +1262,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           !designed -> null
           around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
-          vpaPage -> {
-            val target = Vpas.target(raw)
-            val read = namespacePodsOfVpa.await()
-            podsRefused = read?.refused
-            Vpas.page(raw, read?.pods.orEmpty().filter { p -> target != null && p.workload.kind == target.kind && p.workload.name == target.name }, hpaList.await())
-          }
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
@@ -1350,6 +1285,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = it.health ?: health
         facts = facts + it.details
         links += it.links.map(::linkOf)
+        podsRefused = it.podsRefused ?: podsRefused
       }
       designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
       designedObject?.headline?.let {
@@ -1438,8 +1374,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
-  private suspend fun hpas(client: KubeClient, namespace: String): List<JsonObject> = items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") }.getOrNull())
-
   /**
    * What the page of a monitoring kind reads around its object, with the pods of a server; null
    * for any other kind. A monitor reads what its selector picks and the targets of the scrapers;
@@ -1525,7 +1459,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     private val GUARDED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page names the VerticalPodAutoscaler that sizes their pods. */
-    private val VPA_TARGETS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
 
     /** The kinds whose page links the Services in front of their pods. */
     private val WITH_SERVICES = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

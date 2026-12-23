@@ -1,9 +1,6 @@
-package casa.nerds.lookout.ui.objects
+package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.data.FailureKind
-import casa.nerds.lookout.kube.KubeApiException
-import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.PodMeta
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

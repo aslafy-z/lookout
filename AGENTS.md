@@ -107,12 +107,12 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   comes from its module (`integrations/IntegrationModule.kt`: its lists, its
   read, its problems, its tile, what it runs soon, the titles of its
   cards), as does what a person can do to its objects (`actions`, a list of
-  `kube/ModuleWrite.kt` written in `integrations/*Writes.kt`) and what
-  their marks link an object to (`marked`), and that shared code names no
-  module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph, Velero,
-  Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux, cert-manager, CloudNativePG, the Vertical Pod
-  Autoscaler, Helm, Alertmanager and the scrapes of the monitoring operators
-  have theirs.
+  `kube/ModuleWrite.kt` written in `integrations/*Writes.kt`), what their
+  marks link an object to (`marked`) and what changes the pods of a workload
+  (`guard`). Shared code names no module: `IntegrationModulesTest` checks it.
+  Argo CD, Rook Ceph, Velero, Kopiur, Crossplane, Karpenter, Cluster
+  Autoscaler, Flux, cert-manager, CloudNativePG, the Vertical Pod Autoscaler,
+  Helm, Alertmanager and the scrapes of the monitoring operators have theirs.
 
 ## Conventions
 

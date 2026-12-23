@@ -7,9 +7,11 @@ import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleObject
@@ -149,6 +151,9 @@ interface IntegrationModule<R> {
   /** What the page of a built-in object links to that this integration made or keeps for it. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
 
+  /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
+  suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? = null
+
   /**
    * What the marks of [obj], an object of any kind in [group], link it to. [read] is what the
    * module holds now, null before its first read: nothing is waited for. [on] tells whether an
@@ -177,6 +182,11 @@ interface IntegrationModule<R> {
 
 /** The object a page shows. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
 class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val json: suspend () -> JsonObject)
+
+/** The [row] of an object that changes the pods of a workload, given these pods and the HorizontalPodAutoscalers of its namespace. */
+fun interface WorkloadGuard {
+  fun row(pods: List<KubePod>, autoscalers: List<JsonObject>): Entry
+}
 
 /** A chip of an object's page: [name], said to be [said], opens [target]. With [check], it shows only once the read of that module holds its target ([IntegrationModule.holds]): the marks of an object may outlive what they name. */
 class ModuleLink(val said: Txt, val name: String, val target: NavKey, val check: IntegrationKind? = null)
@@ -277,6 +287,9 @@ object IntegrationModules {
 
   /** What the page of [of] links to, of every module. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = all.flatMap { it.links(of, kube, versionOf) }
+
+  /** What changes the pods of the workload [of], of every module. */
+  suspend fun guards(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<WorkloadGuard> = all.mapNotNull { it.guard(of, kube, versionOf) }
 
   /** What the marks of [obj], in [group], link it to, of every module; [read] gives what a module holds now. */
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> = all.flatMap { marked(it, obj, group, on, read(it.kind)) }
