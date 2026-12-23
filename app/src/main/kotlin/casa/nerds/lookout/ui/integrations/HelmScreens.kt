@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.integrations
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.ModuleRead
+import casa.nerds.lookout.integrations.helmObjectKey
 import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.rememberPull
@@ -60,7 +61,6 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.helmObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageModel

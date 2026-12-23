@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.page.PageHealth
@@ -94,8 +95,8 @@ val Entry.tap: RowTap
  * problem marks the headline broken. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
  * there is no entry; [failed] is told there instead when what the entries are read from could
- * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a Karpenter
- * NodePool's), as bars. [phaseTold] says the headline words `status.phase` in its own way, so
+ * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a NodePool's),
+ * as bars. [phaseTold] says the headline words `status.phase` in its own way, so
  * the page's details leave the phase out. [details] are rows of that section, before the ones
  * every object has: facts of the kind that say nothing of its state. [pods] run the
  * object, listed as those of a workload; [podsRefused] is why these, or the pods the page
@@ -260,15 +261,12 @@ object KindPages {
     return KindPage(
       listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
       listTitle = txt(R.string.list_keys),
-      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (type == HELM_RELEASE) v else v.unpackable(s) } } },
+      values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (IntegrationModules.keepsState(type)) v else v.unpackable(s) } } },
     )
   }
 
   /** This value with the gzip bytes [base64] writes, when that is what it is packed as. */
   private fun KeyValue.unpackable(base64: String): KeyValue = if (packing?.reads == true) copy(gzip = base64) else this
-
-  /** The state of a Helm release, whose Secret links to the release's page: its JSON holds the chart, base64 again. */
-  private const val HELM_RELEASE = "helm.sh/release.v1"
 
   private fun decode(base64: String): ByteArray = runCatching { Base64.getDecoder().decode(base64) }.getOrDefault(ByteArray(0))
 
