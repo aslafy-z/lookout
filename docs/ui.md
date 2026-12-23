@@ -2242,6 +2242,13 @@ What stays out of the bar:
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.
+- **The form of a new object** (`CreateFormWindow`) stands on the same ground
+  (`EditorFrame`): the kind as its title, then one column of fields. A field
+  is its name in the manifest and its type in mono on one 48 dp row, which
+  opens its description, over the box to type in or the chips of its few
+  values. No sentence helps to fill it. What is wrong shows under the field,
+  in red, once Review was tapped; a text that is no number says so at once.
+  Edit as YAML and Review stay under the part that scrolls.
 
 ## Content
 

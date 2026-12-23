@@ -2912,8 +2912,23 @@ own tool does:
   (`kind:deploy`, `ns:shop`: a skeleton of that kind
   in that namespace), and the action bar of an object's page: Create in
   this namespace on a Namespace, Duplicate on any other object but a
-  Secret. A skeleton is built from the kind's OpenAPI schema, read when the
-  editor opens (`/openapi/v3/apis/<group>/<version>`, the
+  Secret. A new object of one kind opens as a form (`kube/CreateForm.kt`): a
+  field for each value its skeleton leaves to fill, under its name in the
+  manifest (`image`, `backendRefs.port`), with its type and default
+  (`int = 1`), then a few optional ones (`replicas`, `containerPort`, the
+  `app` a Service selects, the storage class of a claim). A tap on the name
+  opens what the schema says of it. The name typed is also the `app` label,
+  the selector and the container's name of a workload. Review shows under
+  each field what is missing or is no number, and puts the cursor on the
+  first; then comes the same confirmation as for a text. Edit as YAML goes
+  on in the editor with what was typed, and does not come back: the next
+  Create from the same place opens on that text. What is typed in the form
+  itself is not kept once it is closed, which asks first. A kind that may
+  hold a credential, one that asks for more than twelve values, one that
+  asks for a name alone though it is empty without more (a ConfigMap, a
+  Role), and one whose schema cannot be read open as YAML.
+  A skeleton is built from the kind's OpenAPI schema, read when the
+  creation opens (`/openapi/v3/apis/<group>/<version>`, the
   CustomResourceDefinition where that is not served) and kept until the
   cluster's cache is cleared: the fields the schema requires, all the way
   down. A required object holds its required fields, a required list (or
