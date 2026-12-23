@@ -184,7 +184,7 @@ val AttentionItem.trouble: String
           progressingSince != null -> Reason.PROGRESSING
           else -> sync
         }
-      is AttentionItem.Storage -> health
+      is AttentionItem.Storage -> if (uncheckedSince != null) "$health unchecked" else health
       is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
       is AttentionItem.OomBelowTarget -> ReasonClass.OOM_BELOW_TARGET

@@ -62,4 +62,15 @@ class PodProblemTest {
     assertEquals(listOf("web-7f9-1", "jobs-7f9-1", "web-7f9-2"), read.take(3).map { it.metadata.name })
     assertEquals(failing.take(20), Attention.troubled(failing))
   }
+
+  @Test
+  fun aPodStillNotReadyKeepsSinceWhenAsItWasReadWhole() {
+    fun line(uid: String, ready: Boolean = false) = pod("Running", ContainerStatus("web", ready = ready, state = running), emptyList()).let { it.copy(metadata = it.metadata.copy(uid = uid)) }
+    val since = PodCondition("Ready", "False", lastTransitionTime = "2026-12-07T10:00:00Z")
+    val whole = line("a").let { it.copy(status = it.status.copy(conditions = it.status.conditions + since)) }
+    fun kept(now: KubePod) = Attention.withTimesOf(listOf(now), listOf(whole)).single().notReadySince
+    assertEquals(java.time.Instant.parse("2026-12-07T10:00:00Z"), kept(line("a")))
+    assertNull("ready again", kept(line("a", ready = true)))
+    assertNull("another pod of the name", kept(line("b")))
+  }
 }

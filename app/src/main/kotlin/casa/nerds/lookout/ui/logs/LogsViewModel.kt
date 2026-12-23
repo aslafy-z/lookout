@@ -347,6 +347,10 @@ data class LogsUiState(
       if (onlyPod == null && onlyContainer == null) lines
       else lines.filter { (onlyPod == null || it.source == onlyPod) && (onlyContainer == null || it.container == onlyContainer || it.marker != null && it.container == null) }
 
+  /** How many pods are followed now: one deleted keeps its lines and its color among [pods]. */
+  val followedPods: Int
+    get() = pods.count { it in allPods }
+
   /** The pods whose lines are on screen: the running ones of a live log, those found in a history. */
   val shownPods: List<String>
     get() = if (history) historyPods else pods
@@ -383,6 +387,14 @@ private fun LogsUiState.cut(cut: Boolean, failed: Boolean): LogsUiState =
 
 /** The streams [keys] may have older lines than the ones shown: a read back asks for them. */
 internal fun LogsUiState.unstarted(keys: Collection<String>): LogsUiState = copy(started = started - keys.toSet(), older = if (older == Older.START && keys.isNotEmpty()) Older.MORE else older)
+
+/** With the containers the pods have now: a filter on one that is gone shows every line again. */
+internal fun LogsUiState.offering(containers: List<LogContainer>, allContainers: List<String>): LogsUiState =
+  if (containers.isEmpty() || containers == this.containers && allContainers == this.allContainers) this
+  else copy(containers = containers, allContainers = allContainers, onlyContainer = onlyContainer?.takeIf { it in allContainers })
+
+/** Whether the one container read is in no pod any more. */
+internal fun LogsUiState.readsGone(): Boolean = !all && container != null && containers.none { it.name == container }
 
 /** A previous run is read only of a container that ran before: otherwise back to the live log, followed. */
 internal fun LogsUiState.runChecked(): LogsUiState = if (!previous || read.any { it in restarted }) this else copy(previous = false, follow = true)
@@ -1161,29 +1173,51 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           tail.revive(source)
         }
       }
-      val s = _state.value
-      if (!tagged || pod.metadata.deletionTimestamp != null || name in s.allPods) continue
-      order = order + name
-      // A pod of the same name as one deleted (a StatefulSet's) is a new one, and takes no slot of its own until it is followed.
-      val followed = s.pods.count { it !in deleted }
-      val streams = tail.states.value.keys.count { LogStream.of(it).pod !in deleted }
-      val returning = deleted.remove(name)
-      val joining = LogStreams.of(pod, if (s.all) s.allContainers else listOf(s.container), s.all).second
-      if (followed < PodLogs.MAX_FOLLOWED && streams + joining.size <= PodLogs.MAX_STREAMS) {
-        val at = podStart(pod) ?: Instant.now()
-        joining.forEach { starts[it.key] = readFrom(pod) ?: at }
-        // A pod that joins is read from its start, as many lines as its share: one that ran for long has older ones.
-        readStreams = readStreams + joining
-        _state.update { it.unstarted(joining.map { j -> j.key }) }
-        // Appended, not sorted in: the pods already shown keep their colors.
-        _state.update { it.copy(pods = if (returning && name in it.pods) it.pods else it.pods + name, allPods = (it.allPods + name).sorted()) }
-        markers += LogMarker.line(name, LogMarker.Joined, at)
-        joining.forEach { tail.add(it.key) }
-      } else {
-        _state.update { it.copy(allPods = (it.allPods + name).sorted(), streamCapped = it.streamCapped || followed < PodLogs.MAX_FOLLOWED) }
-      }
     }
+    if (found.isNotEmpty() && containersChanged(found)) return
+    if (tagged) join(found, markers)
     if (markers.isNotEmpty()) deliver(markers)
+  }
+
+  /**
+   * The containers offered and read are those of the pods now: a rollout adds, renames or drops
+   * one. The one container read, in no pod any more, gives way to what an opening would read once
+   * the log is followed. Whether the log is read again for it.
+   */
+  private fun containersChanged(found: List<KubePod>): Boolean {
+    _state.update { it.offering(PodLogs.containers(found), PodLogs.allRead(found)) }
+    val s = _state.value
+    if (!s.follow || !s.readsGone()) return false
+    val now = PodLogs.opening(found, null)
+    _state.update { it.copy(all = now.all, container = now.container, onlyContainer = null) }
+    reload()
+    return true
+  }
+
+  /** The pods of [found] that take the free slots join the log, with a marker each in [markers]; the ones gone leave the pods of the workload. */
+  private fun join(found: List<KubePod>, markers: MutableList<LogLine>) {
+    val s = _state.value
+    val names = found.mapTo(HashSet()) { it.metadata.name }
+    val states = tail.states.value.entries.groupBy({ LogStream.of(it.key).pod }, { it.value })
+    // One that ended and that the workload no longer has holds no slot.
+    val busy = s.pods.filterTo(HashSet()) { it !in deleted && (it in names || states[it].orEmpty().any { state -> state !is TailState.Ended }) }
+    val joining = LogStreams.joining(found, busy, streams = busy.sumOf { states[it].orEmpty().size }, containers = if (s.all) s.allContainers else listOf(s.container), all = s.all)
+    val present = found.filter { it.metadata.deletionTimestamp == null }.mapTo(HashSet()) { it.metadata.name } + busy
+    order = order.filter { it in present } + (present - order.toSet()).sorted()
+    for ((pod, streams) in joining.pods) {
+      val name = pod.metadata.name
+      // A pod of the same name as one deleted (a StatefulSet's) is a new one.
+      deleted.remove(name)
+      val at = podStart(pod) ?: Instant.now()
+      streams.forEach { starts[it.key] = readFrom(pod) ?: at }
+      // A pod that joins is read from its start, as many lines as its share: one that ran for long has older ones.
+      readStreams = readStreams + streams
+      // Appended, not sorted in: the pods already shown keep their colors.
+      _state.update { it.unstarted(streams.map { j -> j.key }).copy(pods = if (name in it.pods) it.pods else it.pods + name) }
+      markers += LogMarker.line(name, LogMarker.Joined, at)
+      streams.forEach { tail.add(it.key) }
+    }
+    _state.update { it.copy(allPods = present.sorted(), streamCapped = joining.capped) }
   }
 
   /** The screen is back: the streams open again from their last line shown, still followed if they were. */

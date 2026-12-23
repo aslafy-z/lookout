@@ -312,7 +312,7 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
 
 /** What an item goes by on its row and in the snooze sheet: its object's name, or for Ceph its health. */
 @Composable
-private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) stringResource(R.string.now_ceph_title, item.health) else item.id.name
+private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) item.title.text() else item.id.name
 
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
@@ -509,6 +509,8 @@ private fun NowContent(
       }
     }
     val firstFailing = s.core?.firstOrNull { it is AttentionItem.FailingWorkload }
+    // The line was read for the workload that was first then.
+    val logged = (firstFailing as? AttentionItem.FailingWorkload)?.workload == s.firstFailureOf
     // The first failing workload the list shows on its own is told in full: the others, and those of a group, on a line.
     val lead = entries.firstNotNullOfOrNull { ((it as? AttentionEntry.One)?.item as? AttentionItem.FailingWorkload) }
     entries.forEachIndexed { at, entry ->
@@ -522,7 +524,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, open = entry.item == lead, logsOff, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing && logged }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, open = entry.item == lead, logsOff, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -536,7 +538,7 @@ private fun NowContent(
           if (open) {
             items(entry.items, key = { it.id.key }) { item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = true, open = false, logsOff, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing && logged }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = true, open = false, logsOff, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
@@ -868,7 +870,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.ShortWorkload -> {
-      val detail = stringResource(R.string.now_short_detail, item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
       SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
         open()
       }
@@ -937,7 +939,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, open)
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.Storage -> {
+      val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
+      SimpleRow(health, nested, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         open()

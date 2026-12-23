@@ -631,8 +631,11 @@ private fun rememberCrashLine(pod: KubePod?): String? {
   if (pod == null || !PodTrouble.crashed(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
-  // Another run ended, another line.
-  return rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value?.value
+  // Another run ended, another line: the one before stays until it is read.
+  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
+  val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
+  if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
+  return last[0]
 }
 
 /** What the pod, or the pods of a workload, use of what they ask for and may use. */

@@ -138,6 +138,16 @@ class MimirTest {
   }
 
   @Test
+  fun aPrometheusThatStartsOffIsStillAskedForItsRules() {
+    val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
+    val prometheus = Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef("m", "prometheus", 9090))
+    val vmalert = Integration(IntegrationKind.VMALERT, raw(""), ServiceRef("m", "vmalert", 8080))
+    assertEquals(listOf(vmalert, mimir, prometheus), MetricsStores.ruleEngines(listOf(prometheus, mimir, vmalert), setOf(prometheus.id)))
+    assertEquals(listOf(prometheus), MetricsStores.ruleEngines(listOf(prometheus, mimir), setOf(prometheus.id, mimir.id)))
+    assertEquals("a lone Prometheus is off by choice", emptyList<Integration>(), MetricsStores.ruleEngines(listOf(prometheus), setOf(prometheus.id)))
+  }
+
+  @Test
   fun prometheusStartsOffNextToMimir() {
     val mimir = Integration(IntegrationKind.MIMIR, raw(""), ServiceRef("m", "mimir-gateway", 80), Mimir.PATH_PREFIX)
     val prometheus = Integration(IntegrationKind.PROMETHEUS, raw(""), ServiceRef("m", "prometheus", 9090))

@@ -115,12 +115,15 @@ data class PodSummary(
         else -> ContainerState(running = StateRunning())
       }
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning())) }
-    val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", "Unschedulable")) else emptyList()
+    val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", if (status == GATED) GATED else "Unschedulable")) else emptyList()
     return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
   companion object {
-    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing")
+    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", GATED)
+
+    /** Held out of the scheduler until a queue lets it go: it waits as planned. */
+    private const val GATED = "SchedulingGated"
     private const val CRASH_LOOP = "CrashLoopBackOff"
     const val LOOP_RESTARTS = 3
     val LOOP_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)

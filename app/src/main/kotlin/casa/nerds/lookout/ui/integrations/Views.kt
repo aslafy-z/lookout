@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import java.time.Instant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -80,12 +81,17 @@ object Views {
   fun apps(apps: List<ArgoApp>) = AppsLine(apps.count { it.sync == "Synced" }, apps.size)
 
   /** The CephCluster that needs a look first, the one the Ceph screen opens on; null when none reports its health. */
-  fun ceph(clusters: List<CephCluster>): CephLine? {
-    val ceph = Ceph.byTrouble(clusters).firstOrNull()?.status?.ceph ?: return null
+  fun ceph(clusters: List<CephCluster>, now: Instant = Instant.now()): CephLine? {
+    val first = Ceph.byTrouble(clusters, now).firstOrNull() ?: return null
+    val ceph = first.status.ceph
     val health = ceph.health ?: return null
     val capacity = ceph.capacity
-    return CephLine(health.removePrefix("HEALTH_"), if (capacity.bytesTotal > 0) (capacity.bytesUsed * 100 / capacity.bytesTotal).toInt() else null, health != "HEALTH_OK")
+    val old = health == "HEALTH_OK" && Ceph.uncheckedSince(first, now) != null
+    return CephLine(if (old) OLD else health.removePrefix("HEALTH_"), if (capacity.bytesTotal > 0) (capacity.bytesUsed * 100 / capacity.bytesTotal).toInt() else null, old || health != "HEALTH_OK")
   }
+
+  /** What the tile says of a health that was fine and that nobody checks any more. */
+  private const val OLD = "OLD"
 }
 
 /**

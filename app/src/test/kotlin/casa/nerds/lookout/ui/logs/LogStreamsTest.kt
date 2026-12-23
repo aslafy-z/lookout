@@ -95,6 +95,50 @@ class LogStreamsTest {
     assertEquals(listOf("web-1/app", "web-1/debugger-x1", "web-2/app"), plan.followed.map { it.key })
   }
 
+  /** [n] pods of a rollout, made at [hour]. */
+  private fun release(prefix: String, n: Int, hour: Int, containers: List<String> = listOf("app")) = (1..n).map { i -> pod("$prefix-$i", containers).let { it.copy(metadata = it.metadata.copy(creationTimestamp = "2026-12-23T%02d:00:%02dZ".format(hour, i))) } }
+
+  @Test
+  fun theNewPodsOfARolloutTakeTheSlotsOfTheOldOnesAsTheyGo() {
+    val old = release("old", 20, 8)
+    val new = release("new", 20, 9)
+    val names = old.map { it.metadata.name }
+    fun joins(found: List<KubePod>, busy: List<String>) = LogStreams.joining(found, busy.toSet(), busy.size, listOf("app"), all = false).pods.map { it.first.metadata.name }
+    // Every slot is taken: none joins, and none is forgotten.
+    assertEquals(emptyList<String>(), joins(old + new, names))
+    // Five old ones went: the newest take their place, whether or not they were seen before.
+    assertEquals(listOf("new-20", "new-19", "new-18", "new-17", "new-16"), joins(old.drop(5) + new, names.drop(5)))
+    assertEquals(20, joins(new, emptyList()).size)
+  }
+
+  @Test
+  fun aPodThatJoinsNeedsItsStreamsFreeAndTheContainerRead() {
+    val two = release("new", 3, 9, listOf("app", "proxy"))
+    val capped = LogStreams.joining(two, setOf("old-1"), streams = 27, containers = listOf("app", "proxy"), all = true)
+    assertEquals(listOf("new-3/app", "new-3/proxy"), capped.pods.single().second.map { it.key })
+    assertEquals(true, capped.capped)
+    // Renamed by the release: its stream would only be refused.
+    assertEquals(emptyList<Any>(), LogStreams.joining(release("new", 2, 9, listOf("web")), setOf("old-1"), 1, listOf("app"), all = false).pods)
+    // On its way out: it is not followed anew.
+    val leaving = two.first().let { it.copy(metadata = it.metadata.copy(deletionTimestamp = "2026-12-23T09:10:00Z")) }
+    assertEquals(emptyList<Any>(), LogStreams.joining(listOf(leaving), emptySet(), 0, listOf("app"), all = false).pods)
+  }
+
+  @Test
+  fun theContainersOfferedAreThoseOfThePodsNow() {
+    fun state(vararg containers: String) = LogsUiState(containers = PodLogs.containers(listOf(pod("web-1", containers.toList()))), allContainers = containers.toList(), container = "app")
+    fun LogsUiState.now(vararg containers: String) = listOf(pod("web-2", containers.toList())).let { offering(PodLogs.containers(it), PodLogs.allRead(it)) }
+    val added = state("app").now("app", "proxy")
+    assertEquals(listOf("app", "proxy"), added.containers.map { it.name })
+    assertEquals(false, added.readsGone())
+    assertEquals(true, state("app").now("web").readsGone())
+    // Every container is read: the filter on the one that went is lifted.
+    val filtered = state("app", "proxy").copy(all = true, onlyContainer = "proxy")
+    assertEquals(null, filtered.now("app", "agent").onlyContainer)
+    assertEquals("proxy", filtered.now("proxy", "agent").onlyContainer)
+    assertEquals(1, LogsUiState(pods = listOf("web-1", "web-2"), allPods = listOf("web-2", "web-3")).followedPods)
+  }
+
   @Test
   fun aLogReadAgainKeepsItsPodsAndFillsUpFromTheOthers() {
     // web-b was deleted while followed: its stream would only answer 404.

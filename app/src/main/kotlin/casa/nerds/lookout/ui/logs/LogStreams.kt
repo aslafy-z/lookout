@@ -20,6 +20,9 @@ data class LogStream(val pod: String, val container: String?) {
 /** What a log reads: its [pods], the [read] streams whose last lines it shows, and the [followed] ones it keeps open. */
 data class StreamPlan(val pods: List<String>, val read: List<LogStream>, val followed: List<LogStream>)
 
+/** The [pods] that join a followed log, each with its streams; [capped] when only the number of streams keeps the next one out. */
+data class Joining(val pods: List<Pair<KubePod, List<LogStream>>>, val capped: Boolean)
+
 object LogStreams {
 
   /**
@@ -74,6 +77,29 @@ object LogStreams {
       followed += kept
     }
     return StreamPlan(pods, read, followed)
+  }
+
+  /**
+   * The pods of [found] that take the slots left free by the ones followed, [busy], and their
+   * [streams]: seen before or not, so that the new pods of a rollout come in as the old ones go.
+   * Failing and newest first, as a log opens. A pod on its way out, or without the container
+   * read, takes none.
+   */
+  fun joining(found: List<KubePod>, busy: Set<String>, streams: Int, containers: List<String?>, all: Boolean, maxPods: Int = PodLogs.MAX_FOLLOWED, maxStreams: Int = PodLogs.MAX_STREAMS): Joining {
+    val free = found.filter { it.metadata.deletionTimestamp == null && it.metadata.name !in busy }
+    val taken = ArrayList<Pair<KubePod, List<LogStream>>>()
+    var open = streams
+    for (pod in PodLogs.followed(free, max = free.size)) {
+      if (busy.size + taken.size >= maxPods) break
+      val has = PodLogs.containers(listOf(pod)).map { it.name }
+      if (!all && has.isNotEmpty() && containers.none { it == null || it in has }) continue
+      val own = of(pod, containers, all).second
+      if (own.isEmpty()) continue
+      if (open + own.size > maxStreams && (busy.isNotEmpty() || taken.isNotEmpty())) return Joining(taken, capped = true)
+      taken += pod to own.take(maxStreams)
+      open += own.size
+    }
+    return Joining(taken, capped = false)
   }
 
   /**

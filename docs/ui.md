@@ -261,6 +261,7 @@ Two families, each with one job (`ui/theme/Type.kt`).
 - **Inter** for every word Lookout says: titles, labels, sentences,
   numbers. The titles use its display cut (the optical size axis at 28),
   the rest its text cut.
+- Neither face joins signs (`NO_LIGATURES`): `->` and `|-` show as typed.
 - **JetBrains Mono** for what the cluster or a machine said: names,
   images, addresses, versions, YAML, logs, shell output, requests, paths
   and file names. Mono means "this is data and it can be copied". A path

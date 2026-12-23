@@ -38,6 +38,17 @@ class AttentionRulesTest {
   }
 
   @Test
+  fun severalEnginesMakeOneItem() {
+    val mimir = AttentionItem.AlertRules("Mimir", 1, 3, null)
+    val prometheus = AttentionItem.AlertRules("Prometheus", 2, 10, "many-to-many")
+    assertEquals(null, Attention.alertRules(emptyList<AttentionItem.AlertRules>()))
+    assertEquals(mimir, Attention.alertRules(listOf(mimir)))
+    assertEquals(AttentionItem.AlertRules("Mimir, Prometheus", 3, 13, "many-to-many"), Attention.alertRules(listOf(mimir, prometheus)))
+    val down = AttentionItem.AlertRules("vmalert", 0, 0, "503")
+    assertEquals(down, Attention.alertRules(listOf(mimir, down)))
+  }
+
+  @Test
   fun healthyRulesMakeNoItem() {
     assertNull(Attention.alertRules("vmalert", listOf(RuleGroup("g", listOf(rule("A", "ok"), rule("B", "unknown"))))))
   }

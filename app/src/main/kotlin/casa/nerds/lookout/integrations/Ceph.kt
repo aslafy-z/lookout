@@ -7,6 +7,8 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -76,19 +78,38 @@ object Ceph {
       else -> 2
     }
 
-  /** An item for each of [clusters] that does not report HEALTH_OK, with the check that threatens the most, and which cluster it is when there are several. */
-  fun attention(clusters: List<CephCluster>): List<AttentionItem.Storage> =
+  /**
+   * When the health of [c] was last checked, when that is too long before [now] to be its health
+   * still: more than [STALE] and than [MISSED] checks. The operator writes the time at each check,
+   * failed ones included, so it stops with the operator. Null for a health that is fresh, or
+   * whose checks are turned off or never tell their time.
+   */
+  fun uncheckedSince(c: CephCluster, now: Instant): String? {
+    val said = c.status.ceph.lastChecked ?: return null
+    val check = c.spec.healthCheck.daemonHealth.status
+    val at = runCatching { Instant.parse(said) }.getOrNull()
+    if (check.disabled || at == null) return null
+    val allowed = maxOf(STALE, check.interval?.let(::goDuration)?.multipliedBy(MISSED) ?: STALE)
+    return said.takeIf { Duration.between(at, now) > allowed }
+  }
+
+  private val STALE = Duration.ofMinutes(10)
+  private const val MISSED = 5L
+
+  /** An item for each of [clusters] that does not report HEALTH_OK or that is not checked any more, with the check that threatens the most, and which cluster it is when there are several. */
+  fun attention(clusters: List<CephCluster>, now: Instant = Instant.now()): List<AttentionItem.Storage> =
     clusters
-      .filter { it.status.ceph.health != null && it.status.ceph.health != "HEALTH_OK" }
-      .map { c ->
+      .map { it to uncheckedSince(it, now) }
+      .filter { (c, unchecked) -> c.status.ceph.health != null && (c.status.ceph.health != "HEALTH_OK" || unchecked != null) }
+      .map { (c, unchecked) ->
         val check = checks(c.status.ceph.details).firstOrNull()?.second?.message
         val which = "${c.metadata.namespace}/${c.metadata.name}".takeIf { clusters.size > 1 }
-        AttentionItem.Storage(c.status.ceph.health!!, listOfNotNull(which, check).joinToString(": ").ifEmpty { null }, c.metadata.namespace, c.metadata.name)
+        AttentionItem.Storage(c.status.ceph.health!!, listOfNotNull(which, check).joinToString(": ").ifEmpty { null }, c.metadata.namespace, c.metadata.name, unchecked)
       }
 
-  /** [clusters] with the one to look at first: errors, warnings, the ones that report no health, then the healthy, each by namespace and name. */
-  fun byTrouble(clusters: List<CephCluster>): List<CephCluster> =
-    clusters.sortedWith(compareBy({ healthRank(it.status.ceph.health) }, { it.metadata.namespace }, { it.metadata.name }))
+  /** [clusters] with the one to look at first: errors, warnings, the ones that report no health or whose health is old, then the healthy, each by namespace and name. */
+  fun byTrouble(clusters: List<CephCluster>, now: Instant = Instant.now()): List<CephCluster> =
+    clusters.sortedWith(compareBy({ c -> healthRank(c.status.ceph.health).let { if (uncheckedSince(c, now) != null) minOf(it, 2) else it } }, { it.metadata.namespace }, { it.metadata.name }))
 
   /** What a CephCluster says of itself besides its health: its phase and message while it is not settled, else nothing. */
   fun state(status: CephClusterStatus): String? {
