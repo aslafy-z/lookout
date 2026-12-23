@@ -5,12 +5,15 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.FormCustom
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Named
+import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
@@ -36,10 +39,11 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   private const val PLURAL = "certificates"
   private const val ISSUER = "Issuer"
   private const val CLUSTER_ISSUER = "ClusterIssuer"
+  private const val REQUEST = "CertificateRequest"
 
   override val kind = IntegrationKind.CERT_MANAGER
 
-  override val known = Known.each(IntegrationPages.CERT_MANAGER, listOf("v1"), CERTIFICATE, ISSUER, CLUSTER_ISSUER, "CertificateRequest")
+  override val known = Known.each(IntegrationPages.CERT_MANAGER, listOf("v1"), CERTIFICATE, ISSUER, CLUSTER_ISSUER, REQUEST)
 
   override val searched = listOf(ResourceType(CERTIFICATE, IntegrationPages.CERT_MANAGER, "v1", PLURAL, namespaced = true))
 
@@ -48,6 +52,11 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   override val watched = mapOf(IntegrationPages.CERT_MANAGER to setOf(CERTIFICATE, ISSUER, CLUSTER_ISSUER))
 
   override val reasonClass = ReasonClass.CERTIFICATE
+
+  /** The issuers of the cluster are offered for what they sign, each with its kind. */
+  private val issued = Naming("issuerRef.name" to listOf(CLUSTER_ISSUER, ISSUER).map { Named(it, IntegrationPages.CERT_MANAGER, sets = mapOf("kind" to it)) })
+
+  override fun form(group: String, kind: String): FormCustom? = issued.takeIf { group == IntegrationPages.CERT_MANAGER && (kind == CERTIFICATE || kind == REQUEST) }
 
   /** Each kind is read on its own: credentials of one namespace may not list the ClusterIssuers. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): CertManagerLists = coroutineScope {

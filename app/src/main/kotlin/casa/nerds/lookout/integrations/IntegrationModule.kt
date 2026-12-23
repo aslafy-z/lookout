@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.FormCustom
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
@@ -214,6 +215,9 @@ interface IntegrationModule<R> {
   val poolLabels: List<PoolLabel>
     get() = emptyList()
 
+  /** What the form of a new [kind] of [group], one of its own, has over the one its schema gives; null for nothing. */
+  fun form(group: String, kind: String): FormCustom? = null
+
   /** The paths, as keys from the root of [obj], a [kind] of [group], of the fields that may hold a credential in clear: they are masked wherever the object shows. */
   fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = emptyList()
 
@@ -337,6 +341,9 @@ object IntegrationModules {
   /** The labels that name the pool of a node, of every module ([IntegrationModule.poolLabels]). */
   val poolLabels: List<PoolLabel>
     get() = all.flatMap { it.poolLabels }
+
+  /** What a module gives the form of a [kind] of [group] ([IntegrationModule.form]). */
+  fun form(group: String, kind: String): FormCustom? = all.firstNotNullOfOrNull { it.form(group, kind) }
 
   /** The fields of [obj], a [kind] of [group], that may hold a credential in clear, of every module ([IntegrationModule.credentials]). */
   fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = all.flatMap { it.credentials(group, kind, obj) }
