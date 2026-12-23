@@ -1,0 +1,889 @@
+# Writes and the shell
+
+Writes are few and guarded: restart, scale (Deployment, StatefulSet, and a
+ReplicaSet no Deployment owns),
+deleting an object of any kind (a pod is recreated by its controller, or
+gone for good when nothing owns it, as its confirmation says), force
+deleting a pod stuck past its grace period, what kubectl does to a node
+(drain included), a
+CronJob and a workload's rollout, edits shown as a diff (one field, one key
+of a ConfigMap or a Secret, or the whole object as YAML, sent as a patch of
+what changed), new objects created from YAML, and what each integration's
+own tool does:
+
+- Scale reads the live count of the scale subresource when the sheet checks
+  it and again when it is sent, and sends a merge patch held to the
+  `metadata.resourceVersion` it read. When the cluster has another count than
+  the page showed (an autoscaler moved it), the sheet says so and counts from
+  the live one; a count that moves between the check and the send is refused
+  ("nothing was sent") and the sheet starts again from the new count. A
+  conflict from the status alone (a pod got ready) is sent again on a new read.
+- Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
+  autoscaler sets the replicas, between its min and max, and that a count
+  set here is undone at its next sync. "Change the autoscaler's range
+  instead" turns the sheet to Edit range, the same change the autoscaler's
+  own page offers: its min and max stepped apart (the min at least 1, at
+  most the max), dry run, the exact request (a merge patch of
+  `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
+  sent anyway goes as any other.
+- Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
+  `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
+- Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
+  the node, the pods bound to it and the cluster's PodDisruptionBudgets: the
+  cordon, then each pod to evict with its controller; DaemonSet pods and
+  static (mirror) pods are left on the node and listed with why; a pod with
+  an `emptyDir` volume is flagged, its data is lost for good; a pod a
+  PodDisruptionBudget allows no disruption for names that budget. When no
+  other node can take the pods to evict (every one cordoned, not Ready, or
+  with a NoSchedule or NoExecute taint none of them tolerates), an amber
+  sentence says they will stay Pending; the drain stays possible. Pods
+  without a controller are skipped unless "Also delete pods without a
+  controller" is ticked (off by default): nothing starts them again. A pod
+  that has finished is evicted like the others. The cordon and every
+  eviction (`POST .../pods/<name>/eviction`, the dry run asked for in the
+  query and in the Eviction's `deleteOptions`) pass a server-side dry run,
+  which already tells which evictions a budget holds (when they do not all
+  pass, a row for each answer with its count); one a busy API server
+  turned away (a 429 that names no budget) is told apart and does not stop
+  the drain. After one screen lock the node is cordoned and the pods are
+  evicted one after the other, each with its own line: evicting, stopping,
+  gone once a re-read of the node no longer finds it (every 2 s), held with
+  the API server's words on a 429 that names a PodDisruptionBudget as its
+  cause, turned away by a busy API server on a 429 that names none (API
+  Priority and Fairness: "the API server is busy, try again", in amber,
+  never told as a budget), or failed. A held, turned away or failed pod has
+  Retry: during a run the run takes it up; otherwise it asks for the screen
+  lock, and a lock turned down leaves the pod as it was, with what held it,
+  in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Stop sends no further eviction. Once the node is cordoned its pods are
+  read again, and a pod scheduled there since the plan was read is checked
+  by a dry run, added and evicted too, as `kubectl drain` lists the pods
+  after its cordon; only a pod a controller starts again and without an
+  `emptyDir` is added, the ones the sheet would have warned about stay. A
+  read that fails or is stopped is tried again by the next run. Each
+  Eviction carries the pod's UID as a precondition, so a pod that took the
+  name since the plan is never evicted in its place. The node stays cordoned
+  afterwards. Once something was sent the sheet closes with its button only,
+  and the page's action bar says how the drain ended: in the OK color only
+  when every pod is gone; as a turn-down when every pod left is held by a
+  PodDisruptionBudget (amber, "Drain held by a PodDisruptionBudget": how
+  many pods could not be evicted, which budget, and to drain again once it
+  allows a disruption, with Retry and the budget's page); amber when some
+  left and others did not, or when every pod left was turned away by a
+  budget or a busy API server, with how many are left and why (held, turned
+  away by a busy API server, refused, still stopping, not evicted); red when
+  none left the node for another reason or the run stopped before the
+  cordon, in the API server's words then. A run the person stopped with
+  Stop is no failure: amber, "Drain stopped", with how many pods are left
+  and why, or, stopped before the cordon was answered, that no pod was
+  evicted and the node may be cordoned. A drain before a Talos reboot that
+  stopped there is told the same way, its title saying the reboot was not
+  sent ("Drain not finished, reboot not sent", "Drain failed, reboot not
+  sent", "Drain held, reboot not sent", "Drain stopped, reboot not sent",
+  or "Stopped, reboot not sent" when Stop came after every pod was gone)
+  and its body how to reboot after all: held, with the drain once the
+  budget allows a disruption; otherwise again with the drain to finish
+  it, or without the drain. No Retry, as draining alone would not
+  reboot. A drain lives as long as its
+  sheet: closing the app or turning the device ends it where it is, and
+  Drain again goes on from there.
+- CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
+  `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
+  CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
+  is created, the bar offers to open the new Job.
+- CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
+- Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
+  `kubectl rollout undo --to-revision`. The sheet names the revision the
+  workload is at with its images, and lists the earlier ones, newest first,
+  each with its age and images: the previous one is picked, a tap picks
+  another, and the dry run and the request follow the pick. A Deployment's
+  revisions are the ReplicaSets it owns, by
+  `deployment.kubernetes.io/revision`; the request is a JSON patch that
+  replaces its pod template with that ReplicaSet's, less the
+  `pod-template-hash` label, refused while the Deployment is paused, as
+  kubectl does. A StatefulSet's and a DaemonSet's are their
+  ControllerRevisions; the request is the strategic merge patch the revision
+  holds (`.data`), which replaces the pod template. Either is refused when the
+  revision moved since the page read it. A workload without an earlier
+  revision has no such action. It stays in the menu of the action bar.
+- Deployments: Pause rollout or Resume rollout, whichever applies
+  (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
+  A paused Deployment keeps its running pods and holds a change to its pod
+  template until it is resumed; its page says Paused in the rollout block.
+- ReplicaSets: one a Deployment owns says so at the top of its page, in a
+  banner that opens the Deployment, and offers no change, Edit included: the Deployment
+  would put it back. One that stands alone has Scale and Edit; a Scale sent
+  for an owned one is refused before it reaches the cluster.
+- Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
+  a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
+  change), built-in or custom: Delete, last in the menu of the bar, in the
+  error color; on a pod it is Delete pod and keeps its button. The sheet
+  lists what becomes of the things around it, a group for each and a row a
+  kind or an object. "Deleted with it": the objects it owns at any depth, by
+  kind with their count, from the index Search follows `of:` through (read
+  again when the sheet opens); for a Namespace what it holds; for a
+  CustomResourceDefinition how many objects of its kind go too (listed in
+  its stored version, `> 500` past that). "Not counted": custom kinds,
+  which are not in the index, and the kinds the credentials may not list or
+  whose read failed. For a PersistentVolumeClaim, its volume with its
+  `reclaimPolicy`, under what the policy does with it (with Delete, a red
+  line says that the data is lost), and "Holds it until gone", the pods
+  that still mount it; credentials that may not list the pods of its
+  namespace get the volume all the same, and a gray notice saying so. For
+  an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
+  finalizer (or its `/background` or `/foreground` form), the sheet says
+  first, in red, that Argo CD also deletes what the app deployed, counts it
+  by kind from its status, and asks for the app's name to be typed; without
+  the finalizer those kinds are under "Stays in the cluster", with why.
+  A Namespace or a CRD asks for its name to be typed too
+  before the button wakes, and so does an Argo CD app until its read says
+  it has no such finalizer. The request is `DELETE` on the object with
+  `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
+  the UID the page read as a precondition, so an object that took the name
+  since stays; the dry run is asked for in the query and in the options,
+  since the API server reads a delete's options from its body. Once sent,
+  the notice says whether the object is gone, still within its grace
+  period, or held by finalizers (named), and its page says Deleted with
+  Back once it is gone. An object being deleted says so as its headline,
+  for how long and which finalizers hold it; its Delete is dimmed.
+- Pods: Force delete, in place of Delete pod once the pod is being deleted,
+  dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
+  `kubectl delete --grace-period=0 --force`. The sheet warns that the
+  containers may still run on the node, out of sight, and that a
+  StatefulSet may start a pod of the same name elsewhere meanwhile, and
+  names the finalizers that still hold the pod: Lookout never removes
+  finalizers, of any kind.
+- Any object: Edit, the first change in the bar. It opens the list of the
+  edits its kind takes, one line each, with Edit YAML last. A quick edit is a
+  short form prefilled from the object, with a back arrow to the list: a
+  refusal shows under the field it is about as it is typed, the keyboard's
+  Done key sends the edit to the dry run like the button, and the button
+  stays above the keyboard. Leaving the confirmation without sending comes
+  back to the form as it was. The quick edits:
+  - Image (Deployment, StatefulSet, DaemonSet): the image of one container
+    of the pod template, init containers included.
+  - Environment variable (same kinds): set, add or remove one plain `value`
+    of one container. A variable that takes its value from `valueFrom` (a
+    Secret, a ConfigMap, a field) is refused, and the form says where the
+    value lives.
+  - Requests and limits (same kinds): the CPU or memory request or limit of
+    one container, set or removed.
+  - Size (PersistentVolumeClaim, first in the list): the storage the claim
+    asks for (`spec.resources.requests.storage`), prefilled with it. It only
+    grows: a smaller or equal size is refused, compared in bytes (`22G` is
+    more than `20Gi`), and so is a claim that is not bound. The claim's
+    StorageClass is read with the page: when it does not set
+    `allowVolumeExpansion`, or the claim was bound by hand without one, the
+    line says so and stays off; a class that cannot be read leaves the dry
+    run to tell. Sent as a JSON merge patch of that one field, as a label is;
+    the StorageClass's driver then grows the volume, and the claim's
+    conditions say while the filesystem waits for a pod to be resized.
+  - Label and Annotation (every kind): add, change or remove one, on the
+    object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
+    of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
+    are refused: Kubernetes and its components own them. The recommended
+    labels (`app.kubernetes.io/name`) and node roles
+    (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
+  - Data key (ConfigMap, Secret): the value of one key of `data`, in a field
+    of several lines; pick a key of the object, or type a new one to add
+    it, or remove one. A Secret's value is decoded for the form and sent
+    back in base64 by Lookout. It follows the rule of the Secret's page:
+    what is there and what is typed show as dots until Show is tapped, a
+    field of dots offers no copy or cut, the keyboard is asked for a
+    password (so it keeps and suggests nothing), and the value is kept out
+    of the state Android saves of the screen. The request on the
+    confirmation shows `••••••••` in place of each value, and the diff
+    says `<hidden>` for a value that stays and `<hidden, new value>` for
+    one that changes. The copy of the manifest that `kubectl apply` keeps in
+    the `kubectl.kubernetes.io/last-applied-configuration` annotation, which
+    holds a Secret's values in clear, reads `<hidden>` too, in the diff and
+    on the YAML tab, and the Annotation form does not offer it. A value that is not text (a Secret's bytes, a
+    ConfigMap's `binaryData`) is refused, and so is any change to an
+    object marked `immutable`.
+  - Spec field (custom resources, and every built-in kind outside the core
+    group): one plain field directly under `spec`, with the input its
+    schema asks for: a switch for a boolean, a number field for an integer
+    (held to the schema's `minimum` and `maximum`), the list of values of
+    an `enum`, a text field for any other string (a duration such as
+    `interval`, checked against the schema's `pattern`). The schema's
+    description is the help under the input (its first paragraph), with
+    the default when the field is not set, and a field the schema does not
+    require can be removed. The schema is read when the list of edits
+    opens, from the OpenAPI v3 document the API server publishes for the
+    group (`/openapi/v3/apis/<group>/<version>`), which needs no right on
+    CustomResourceDefinitions, or from the CRD itself where that document
+    is not served; it is kept for the session. The form offers at most 16
+    fields: the ones the object sets first, then switches, choices, numbers
+    and text. It leaves out objects, lists and `status` (Edit YAML has
+    them), fields the schema marks as set once (a `self == oldSelf` rule, a
+    description saying immutable or deprecated), and what an action of the
+    page already changes: `suspend` of a Flux object or a CronJob,
+    `replicas` and `paused` of a workload. While the schema is read, or
+    when it has no such field (a CRD that only preserves unknown fields),
+    the line says so and stays off.
+
+  Pod template edits are strategic merge patches that name one container
+  and one field; labels, annotations and the size of a claim are JSON merge patches, which custom
+  resources take too; a data key and a spec field are the JSON Patch of the
+  YAML editor below (a `test` of the version, then one operation on the one
+  path). Each body carries the `resourceVersion` the page read:
+  an object that changed since is refused, by the app before it sends and by
+  the API server if it changes in between, and the sheet says so in plain
+  words. The page goes on reading the object while a form is open. When the
+  value the form was filled with is another one on the cluster, the form
+  says so over its button, which waits for Start over (the value as it is
+  now) or Keep my change (the diff then shows what it undoes); a change
+  elsewhere in the object is no conflict, and a form nobody typed in
+  follows the cluster. Remove is for the name it was asked on: another name,
+  picked or typed, turns it off. The sheet shows a diff of the object as the dry run returned it
+  against the object now, as YAML: only the changed lines, three lines
+  around them and the keys above them
+  (`spec › template › spec › containers › name: web`), removed lines in the
+  error colors and added ones in the OK colors, with a copy button.
+  `generation` and `resourceVersion`, which every write moves, are left out
+  of it, and a Secret's values stay hidden.
+- Any object: All its fields, once the schema of its kind is
+  read: the form of a new object (`kube/EditForm.kt`), filled with what the
+  object sets; a field that holds its default is not shown, and Any field
+  adds it. Each item of a list and each entry of a map is a card that
+  can be removed, more are added as on a new object, and an optional field
+  left empty is taken out. Only what was changed is checked and sent, by the
+  same path as Edit YAML below; the rest stays as the cluster holds it. A
+  form nobody typed in follows the cluster, and so does one with changes
+  elsewhere; a change of a field being edited holds Review back until Start
+  over or Keep my change. Left out: `status`, the name and namespace, the
+  labels and annotations Kubernetes writes, credentials, and the fields set
+  once (the `selector` of a workload, the `type` of a Secret). A list whose texts hold a comma, and
+  what no control takes, are edited as YAML in their field. An object that
+  sets more than 400 values has Edit YAML only.
+- A Secret: All its fields and Edit YAML open after the device unlock
+  (fingerprint, face or screen lock), each time. Its values show as text, under
+  `stringData`, and go back to `data`; what is not text stays in base64. The
+  window takes no screenshot, copies are flagged sensitive, what is typed is
+  never kept on the device, and the request and the change hide the values.
+- Any object: Edit YAML, the whole object in an editor over the
+  full screen, custom resources included. The text is the object as read
+  without what the API server owns: `status`, and in `metadata`
+  `managedFields`, `resourceVersion`, `uid`, `generation`,
+  `creationTimestamp`, `selfLink` and the deletion fields; pasted back in,
+  they are dropped again. Strings of several lines are literal blocks (`|`),
+  so a file in a ConfigMap reads as a file. The editor is monospace with
+  line numbers, keys and markers in the second text color, lines do not wrap and the text scrolls sideways under fixed
+  numbers, the keyboard is asked for the one it shows for a visible password
+  (no suggestions, corrections or learning of what is typed, as in the
+  shell), and a line break keeps the indent of the line above, to where
+  its key starts under a list item (two spaces deeper under a `key:`). A long text (a CRD of
+  thousands of lines) stays quick to type in and scroll: the field
+  holds the lines around the screen and around the cursor, 150 each side,
+  so text selection and Select all reach that far; scrolling more than 1,500
+  lines away from the cursor puts the keyboard away. A row above the keyboard has outdent and indent
+  (the lines of the selection), `-`, `:`, both quotes (as a pair around the
+  selection), `?`, undo, redo and Review. `?`, and Describe in the text menu
+  (with Copy and Paste, or under its overflow), open the same sheet as a tap in the YAML
+  tab, for the line of the cursor (or the first line of the selection), in
+  the schema of the kind the text names at its root. Over the row of keys,
+  once that schema is read, a row of suggestions follows the cursor: on a
+  line with no key yet, the fields of the object it is in that the text
+  does not set yet (the required ones first, those that start with what is
+  typed), and after `key: ` the values the field allows (its enum, or
+  `true` and `false`). A tap puts the suggestion in place of what was typed,
+  a field that holds an object or a list with its line break and indent,
+  the first field of a list item with its dash, at the column of the
+  list's other items. The text is parsed on the device as it
+  is typed: a syntax error, a character YAML does not allow (a control
+  character, pasted), a document that is not an object, or a changed
+  `apiVersion`, `kind`, name or namespace is marked on its line with the
+  reason, a tap on the reason goes to the line, and Review stays off until
+  the text reads and differs from the object. A word or a number without
+  quotes is what kubectl makes of it, here and in Create: `yes`, `no`, `on`,
+  `off`, `y` and `n` are booleans, `0755` is octal (493), `0x1F` and `1_000`
+  are numbers, and so are those of a key, which is their value as text. In
+  quotes each is a string, and Lookout writes a string that reads as one of
+  them in quotes. Find, in the header, opens the
+  same search field as the YAML tab over the text being edited: the marks
+  follow what is typed, a step scrolls sideways too when the line is longer
+  than the screen, and the cursor and the selection stay where they were.
+
+  Review opens the same confirmation as every write: dry run, diff, exact
+  request, screen lock. The request is a `PATCH` that carries only what the
+  text changed: a JSON Patch (RFC 6902) worked out on the device from the
+  object as read and the object as written, one operation per field that
+  differs (`replace`, `add`, `remove` at its JSON Pointer, `/` and `~` in a
+  key escaped), an item of a list by its index. Its first operation is a
+  `test` of `metadata.resourceVersion` against the version read right
+  before, so an object that changed in between is refused whole. `status`
+  and the metadata the API server owns are compared on neither side and are
+  in no operation. It goes with `fieldValidation=Strict`, so a field the
+  kind does not have is refused (as kubectl does) and not dropped. A JSON
+  Patch was chosen over a JSON merge patch, which custom resources take
+  too: a merge patch sends a list whole to change one item of it and
+  cannot set a field to `null`, which it reads as a removal. A strategic
+  merge patch is not an option, custom resources do not take it, and a
+  server-side apply by the manager `lookout` would only release what that
+  manager owned when a field is taken out of the text. The diff is the dry
+  run's answer against the object now, in the YAML of the editor.
+
+  An object whose status alone moved since the editor opened is not a
+  conflict: the request takes the newer version. One whose editable part
+  changed is refused before anything is sent, and by the API server if it
+  changes between the read and the patch (a `test` that fails is answered
+  422 without a reason, so Lookout reads the object again to tell a changed
+  object from an edit the API server finds invalid). The confirmation says so and
+  goes back to the editor, which keeps the text and offers Keep my text (the
+  next diff then shows what the text would undo of the other change) or
+  Start over from the object as it is now. An editor nobody typed in follows
+  the cluster by itself. Closing an editor with unsent text asks first. A
+  text typed and not sent outlives the app: it is kept encrypted on the
+  device for a day after it was last typed in, and Edit (or the same Create)
+  opens on it, saying when it was typed. The page of an object deleted
+  meanwhile offers to copy it. A creation that stopped on the way keeps its
+  text too, for the next Create from the same place. Sending it, discarding
+  it or removing the cluster deletes it. One that names a kind that may hold a
+  credential in clear (a Secret, a VMUser) is kept in memory only. A
+  Secret is not opened as YAML: the text would show its values. Its keys are
+  edited one at a time, with Data key.
+- New objects: Create from YAML, one object or several in one text
+  (documents separated by `---`), any kind the cluster serves and lists,
+  custom resources included. It starts from three places: the Create button
+  of the Browse page, the same button on a list of one kind, one namespace
+  or what a name finds (`kind:deploy`, `ns:shop`, `kind:cm app`), and the
+  action bar of an object's page: Create in this namespace on a Namespace,
+  Duplicate on any other object but a Secret. On the page of an object that
+  left the cluster while it was shown, Create again takes the place of
+  Duplicate: the same text under the object's own name, which the page then
+  reads in place. It is not offered for an object a controller made, which
+  only that controller makes again. Where the start names no
+  kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
+  of the first objects found, then the kinds opened most, the usual ones
+  and the others by name, only those the server takes new objects of. Its
+  field finds a kind by a part of its name, a short name or its group, and
+  Create from YAML under the list opens an empty text; a kind the cluster
+  does not serve (`kind:cert`) opens the sheet too, with that word in its
+  field; a text left there
+  before opens at once. A new object of any kind whose schema can be read opens as a
+  form (`kube/CreateForm.kt`), made from that schema alone: a field for each
+  value its skeleton leaves to fill, under its name in the manifest
+  (`image`, `backendRefs.port`), empty with its default or its type in gray,
+  then the optional ones its kind puts forward, and the namespace when the
+  screen names none, typed or picked from those of the cluster. Any other
+  field of the schema is added to it (`kube/FormFields.kt`), by one of a few
+  shortcuts or by its name under Any field. An item of a list comes with the
+  fields it requires and takes more of its own, an entry of a map with its
+  key; several of one kind fold under a title with their count. The type
+  gives the control: two or three choices are buttons, more a menu, a list
+  of texts goes on one line with commas, and what no control takes (a map of
+  maps, free JSON) is typed as YAML in its own field. A tap on the name
+  opens what the schema says of it.
+  What a kind has beyond its schema is its `FormCustom`
+  (`kube/FormCustoms.kt`), each part optional: the fields shown from the
+  start (`replicas`, the `app` a Service selects, the storage class of a
+  claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
+  from a claim, a ConfigMap or a Secret and `args` on a workload; any other
+  kind offers its first optional fields), and another control for a field
+  (the values of a ConfigMap take several lines). The schemas of built-in
+  kinds leave out the values some fields take (`protocol`,
+  `imagePullPolicy`): the same file lists them. The name typed is also the
+  `app` label, the selector and the container's name of a workload.
+  A field that names an object of the cluster lists those it may name
+  (`kube/FormNames.kt`): what a pod reads (a claim, a ConfigMap, a Secret),
+  its service account and classes, the Service of an Ingress, the target of
+  an autoscaler, the Gateway and the Services of a route, the issuer of a
+  Certificate, the project of an Argo CD Application. They are those of the
+  namespace of the new object, or of any where the reference may cross:
+  picking one then fills the fields beside it (`namespace`, `kind`). The
+  names come from the index of Search, or are read by name when the field
+  shows. Any other text can be typed, and nothing is offered when the list
+  cannot be read. The port of a backend, by name or by number, is offered
+  from the Service named beside it; one of the two is enough.
+  Each field is checked while it is typed (`kube/FormChecks.kt`): against
+  the bounds, length, pattern and format of the schema, and against the rules
+  the API server keeps in code (names, labels, ports, quantities). What only
+  the cluster knows (a quota, a webhook, a name taken) is left to the dry
+  run. Review puts the cursor on the first field missing or wrong; then
+  comes the same confirmation as for a text. Edit as YAML goes
+  on in the editor with what was typed, and does not come back: the next
+  Create from the same place opens on that text. What is typed in the form
+  itself is not kept once it is closed, which asks first. The form of a kind
+  that may hold a credential (a Secret) stays out of screenshots, and what is
+  typed in it is not saved with the state of the screen. A kind whose schema
+  cannot be read opens as YAML.
+  A skeleton is built from the kind's OpenAPI schema, read when the
+  creation opens (`/openapi/v3/apis/<group>/<version>`, the
+  CustomResourceDefinition where that is not served) and kept until the
+  cluster's cache is cleared: the fields the schema requires, all the way
+  down. A required object holds its required fields, a required list (or
+  one that must hold an item) one item built the same way, and a value its
+  default, else nothing: the key is written with an empty value, and a
+  hint drawn in gray after `key: ` says what goes there (`<image>`, or the
+  values it may take, `Exact | ImplementationSpecific | Prefix`). A hint is
+  not in the text: it is not copied, found, undone or sent. Typing a value
+  hides it, deleting the value back shows it again, and a tap anywhere on
+  its line puts the cursor after `key: `. Where a schema says a field is
+  exactly one, or at least one, of several, the first is written and a
+  comment names them all; a value with a default that may take a few
+  values names them in a comment beside it. A default list or object of an
+  optional field (an HTTPRoute's rule matching `/`) is written too, and a
+  comment over `spec` names its optional fields. Where the API server's
+  validation needs more than the schema says, Lookout adds it: a
+  container's image, a workload's pod template with an `app` label its
+  selector matches (one value to fill in both), `restartPolicy: Never` in a
+  Job's pods, a Service's port, an Ingress rule with a path and a backend
+  Service, a claim's access mode and size, an HTTPRoute's (or GRPCRoute's)
+  parent Gateway and backend with its port. While a value with a hint is
+  empty, a gray line names its line ("fill the values shown in gray, then
+  Review"); Review stays on, and a tap on it with one left sends nothing:
+  it shows that line as the problem, in red ("`image` needs a value"), and
+  puts the cursor on it. A value that holds `<` is a value like any other.
+  When the schema cannot be read (an API server that
+  serves neither document, access refused), the skeleton
+  is the kind and an empty name, and a gray line over the text says so. A
+  duplicate is the object without what the API
+  server and its controllers wrote: the fields Edit YAML leaves out, its
+  owners, the `kubectl apply` copy and the annotations of the deployment,
+  volume and binding controllers, a Service's cluster IPs and node ports, a
+  claim's `volumeName`, a pod's node and the hash labels of its workload, a
+  Job's generated selector and labels (unless `manualSelector`); it is
+  named `<name>-copy`, or keeps its `generateName` for the API server to
+  make a new name. The text opens in the YAML editor of Edit YAML, find
+  included, and is read as it is typed: each document must be an object
+  with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
+  cluster serves in that group (Lookout's own kinds, then API discovery),
+  and not the same kind, namespace and name as an earlier document; the
+  first that is not is pointed at by its line. A namespaced object without
+  a namespace goes to the one of the screen it was started from, else
+  `default`, and its body says so; a namespace written on a kind of the
+  whole cluster is dropped, as kubectl does. Fields the API server owns are
+  dropped, as in Edit YAML.
+
+  Review opens one confirmation for all documents. Each is a `POST` to the
+  collection of its kind, in the version its `apiVersion` names (`POST
+  /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
+  `fieldValidation=Strict`, as kubectl creates. Every document is checked
+  with a server-side dry run first, one after the other, each with its line
+  (accepted, or refused in the API server's words) and its request (the
+  body under Details when there are several); Confirm stays off until all of
+  them pass. One screen lock, then the requests go in the order of the
+  text, each with its result: created (with the name the API server gave,
+  and Open), failed with the API server's words, or not sent. The first
+  that fails stops the rest, and nothing created is deleted again: the
+  sheet says how many were created and which document failed, and Back to
+  the text returns to the editor, the created documents still in it. Once
+  something was sent the sheet closes with its button only. Lookout
+  creates, it does not apply: an object that exists already is refused
+  (AlreadyExists) and left as it is. All dry runs come before any request,
+  so a document that needs an earlier one to exist (a Namespace and the
+  objects in it) fails its dry run: create that one first. A Secret can be
+  created; the request on the confirmation shows `••••••••` in place of
+  each value of `data` and `stringData`, and `<hidden>` for the
+  `kubectl apply` copy. Nothing is created on Talos.
+- Argo CD, on the app's page: Refresh and Hard refresh (the
+  `argocd.argoproj.io/refresh` annotation), Sync (the `operation` the Argo CD
+  server writes, with Prune, Dry run, Only out-of-sync and Force as options),
+  Terminate while an operation runs, and Roll back to an entry of the
+  history: the `operation` that `argocd app rollback` has the server write
+  (that entry's revision and source, or each of them for an app with several
+  sources, applied without hooks, with the app's own sync options; Prune and
+  Dry run as options). It is refused with the reason while auto-sync is on
+  (an `automated` block without Argo CD 3's `enabled: false`), which would
+  undo it, while an operation runs, and for an entry that kept no source.
+  The app's Overview shows its "auto-sync" pill on the same rule.
+- Flux Kustomizations and HelmReleases: Reconcile (the
+  `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
+  HelmRelease upgrade), Suspend and Resume.
+- Crossplane composites and managed resources, of any kind: Pause and Resume
+  (the `crossplane.io/paused` annotation).
+- cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
+  on the status).
+- Velero Schedules: Back up now, a Backup made from the schedule's
+  template, labelled with `velero.io/schedule-name` and named after the
+  second it was asked for, as `velero backup create --from-schedule` and a
+  scheduled run make it (the schedule's next run does not move); Pause and
+  Unpause (`spec.paused`, as `velero schedule pause`).
+- Velero Backups: Restore, of a backup that completed or partly failed: a
+  Restore of the whole backup into the namespaces it was taken from, as
+  `velero restore create --from-backup` without a filter (what exists there
+  already is kept as it is; another namespace needs the velero command
+  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  the backup's name and uid, as `velero backup delete` does: Velero then
+  removes the backup's files and snapshots with it. A plain delete of the
+  object is not offered: Velero would sync it back from the storage
+  location, or leave its files behind.
+- Velero's files, read as the velero command line reads them (`velero
+  backup logs`, `velero restore logs`, `velero backup describe --details`):
+  Logs on a Backup or a Restore that ran (the first button there), Errors
+  and warnings on one that reports some (Velero's own, the cluster's and
+  each namespace's, from BackupResults or RestoreResults), and Contents on
+  a Backup that completed or partly failed (what it holds by kind then
+  namespace, with the names, a filter over kinds, namespaces and names,
+  and its volumes from BackupVolumeInfos: method, result, snapshot). The
+  line under a partly failed one's headline points to them. Each is a
+  DownloadRequest (`<owner>-<uuid>`, as the command line names it): a
+  write, so it has the dry run, the request shown and the unlock. Velero
+  signs a link to the gzipped file in its storage location; the link is
+  asked of the store from the device first, then, when its host is a
+  Service of the cluster (`<service>.<namespace>.svc`), through the API
+  server's service proxy with the signed query as it is, then over a
+  port-forward to a ready pod behind that Service with the Host the link
+  was signed for. A store that signs the Host header (S3's SigV4: MinIO,
+  SeaweedFS, AWS) refuses the proxy, which sends another host: on a kind
+  cluster with SeaweedFS it answered SignatureDoesNotMatch, and the
+  port-forward read the file. A store reachable by none of them is named
+  ("The backup store at minio.velero.svc:9000 is not reachable from this
+  device"), with the command. A request still valid that someone else made
+  (the command line's) is used as it is and left to Velero; one Lookout
+  made is deleted once its file is read or failed to be, rather than left
+  for Velero to delete when its link expires 10 min later. A file read is
+  kept in memory for 10 min and shown again without a new request. A log
+  past 16 MiB keeps its end, and says so. On a cluster set read-only the
+  same buttons show the velero command that reads the file, and nothing is
+  created.
+- Kopiur, as its kubectl plugin changes it: Back up now on a
+  SnapshotPolicy and on a SnapshotSchedule that names one policy (a
+  Snapshot that names the policy, labelled as made by hand and named
+  `<policy>-manual-<time>`, as `kubectl kopiur snapshot now`; the schedule
+  runs as planned); Suspend and Resume on a SnapshotSchedule
+  (`spec.schedule.suspend`), a SnapshotPolicy, a Repository, a
+  ClusterRepository and both replications (`spec.suspend`), as `kubectl
+  kopiur suspend`; Run now on a Maintenance (quick, or full with its
+  switch) and on a replication, through the `run-requested` annotation
+  stamped with the time of the ask (and `run-mode`), as `kubectl kopiur
+  maintenance run` and `replication run`; Restore on a Snapshot that
+  succeeded and saved one claim of its namespace: a Restore
+  (`restore-<snapshot>-<time>`) into a new claim
+  `<claim>-restored-<time>`, of the size, access modes and storage class
+  of the claim it was taken from (read when the dry run is made), as
+  `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
+  exists is written over, and the new claim stays when the Restore is
+  deleted. A restore in place or of some paths only is left to the plugin.
+  Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
+  into the deletion of the kopia snapshot unless its `deletionPolicy` is
+  Retain or Orphan; the sheet says so. The files in a snapshot are not
+  read: Kopiur serves them only through a session pod the plugin starts
+  and execs into, with the repository's credentials, which is no request
+  the API answers. Its logs are the mover Job's, linked from the snapshot
+  or restore while the Job is kept, and the tail Kopiur keeps in its
+  status after that.
+- Helm releases take no write: a rollback, an uninstall or an upgrade runs
+  hooks and rewrites release records in ways only Helm does safely. Use
+  `helm`, or the Flux HelmRelease when there is one.
+- CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
+  primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
+  risky.
+- Alertmanager: Silence, from an alert (a matcher per label) or from a group
+  (a matcher per label its alerts share). A matcher can be removed or turned
+  into a regular expression, which starts as the escaped value and can then
+  be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
+  `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
+  of an alert's page or in the bar of a silence's own page, ends it. Both go through the API server's service proxy
+  to Alertmanager's API v2 (`POST /api/v2/silences`,
+  `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
+
+Each one names its target, shows the exact request, is checked with a
+server-side dry run, needs the device's screen lock or a fingerprint, and
+carries the field manager `lookout`. A device without a screen lock cannot
+write. Every change (a write, a silence, a drain, a call to a Talos
+machine), every shell and every port-forward is sent only with the proof
+the unlock hands over, taken once and within a minute of the prompt: the
+data layer refuses one without it, so the unlock is not left to each sheet.
+A change made of several requests (a drain, a drain before a reboot, the
+objects of one YAML text) takes one unlock; going on after Stop asks again. While a confirmation's
+request is out, its sheet closes with its button only, not with a swipe.
+A write or its dry run that cannot reach the server, or whose credentials
+are refused, says so in the same plain sentence a read would; what the API
+server refuses (a conflict, an invalid object, a webhook) keeps its words.
+A write on an object with an Admission tab, from its page or its machine's,
+says above its check line which of those checks catch it ("Through
+admission"), by the request its dry run gave, else by what the action is
+(a delete, a scale, a status for a renewal or a promotion, else an update;
+nothing for a write that makes another object, a Job, a backup, a restore,
+a copy, an autoscaler's range). While none is down they are named on one
+quiet line. A webhook down is a row in a block, red when the write fails
+for it, amber when it goes through unchecked, the others named under it as
+"Checked by" (they answer) and "May be checked by" (their Service could not
+be told, or they only may apply). A restart, a scale up (from 0 too), a
+rollback, a rollout resumed or a YAML edit that raises the replicas or
+changes the pod template also lists the webhooks down that turn its
+new pods away, in red: none is created.
+Everything else is read-only.
+
+An object that Argo CD manages (its tracking annotation or instance label)
+or that Flux manages (the `kustomize.toolkit.fluxcd.io/name` or
+`helm.toolkit.fluxcd.io/name` label) says so at the top of its page, and the
+confirmation sheet of a change to it warns that the change may be undone.
+That banner opens the owner on a tap (a chevron at its end): the app's
+page, the Flux object's page, or the list of apps while the app is not read
+yet. An object only Helm installed names its release there the same way.
+For Argo CD the banner follows the app's sync policy: live edits get
+reverted with self-heal on, show as drift until the next sync with
+auto-sync alone, and until someone syncs without auto-sync (or with
+`automated.enabled: false`). For Flux it follows the spec of the
+Kustomization or HelmRelease the labels name (read with the page): a
+Kustomization applies its source again at each reconcile, so live edits get
+reverted then, every `spec.interval`; a HelmRelease does the same only with
+`spec.driftDetection.mode: enabled`, shows them as drift until the next
+upgrade with `warn`, and otherwise keeps them until the next upgrade; while
+either is suspended, live edits it would revert stay until it resumes. The
+object's own marks, in a label or an annotation of the live object, come
+first: with `helm.toolkit.fluxcd.io/driftDetection: disabled` its
+HelmRelease keeps live edits until the next upgrade, and with
+`kustomize.toolkit.fluxcd.io/reconcile: disabled` or
+`kustomize.toolkit.fluxcd.io/ssa: Ignore` its Kustomization leaves it as it
+is, so live edits stay. When the owner cannot
+be read, the banner names it only.
+
+Alertmanager has no dry run, and the silence sheet says so. In its place it
+shows how many of the alerts firing now the matchers cover, counted on the
+device from the alert list (regular expressions as Alertmanager reads them,
+in RE2's syntax). The silence starts when
+the sheet opened, so the request on screen is the request sent.
+
+A pod or workload page also opens a shell in a running container or
+sidecar, from the Shell button or a container's row, over the API server's exec
+WebSocket. The connect sheet names the target, shows the exact argv, and
+checks what it can without running anything: the right to `create pods/exec`
+and the container's state. There is no dry run, and Argo CD neither sees nor
+reverts what a command does.
+
+The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
+with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
+`top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
+sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
+press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
+the clipboard at that tap only. A long press on the text selects it, Copy all
+takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
+the text size, which is kept. The terminal's size follows the keyboard and the
+rotation. When a session ends or drops, the scrollback stays, a line says how
+it ended, and Reconnect opens a new shell under it. Leaving the screen ends
+the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
+connection closes. A program that takes neither key, an editor for one, stays
+in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
+
+Line by line is the other mode: every line typed runs as a command of its own
+(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over,
+and Stop closes the connection without signalling the command, which may run
+on in the container.
+
+When the image has no shell (the runtime answers "executable file not found",
+or the command ends at once with 126 or 127), the screen says so and offers a
+debug container: an ephemeral container added to the pod through
+`pods/ephemeralcontainers`, next to the container and sharing its processes.
+It runs `busybox:stable` (the image can be changed on the sheet and is
+remembered per cluster) as `sleep 3600`, as user 65534 with no privilege
+escalation, no capabilities and the runtime's seccomp profile, which passes
+the `restricted` Pod Security Standard. The sheet shows the exact request,
+checks it with a server-side dry run, so a refusal by RBAC or admission shows
+in the API server's words before anything is added, then asks for the screen
+lock. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
+and stays listed until the pod is replaced. One that still runs is used again
+instead of adding another, and the connect sheet offers it next to the pod's
+containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
+container's processes but not all of their files.
+
+A debug container is also there when the image has a shell, from three
+places: Debug container in the menu of a Pod's page (it asks next to which
+running container or sidecar when the pod runs more than one), Debug
+container on a running container's unfolded row, next to Open a shell, and
+Add a debug container in the menu of a pod's shell screen. When one already
+runs in the pod, the page's action and the rows read Open the debug
+container and open it again with one unlock. Adding one is a change: a
+read-only cluster and the demo cluster refuse it.
+
+A Talos machine's page opens a debug shell on the machine, from Debug shell
+in its bar, as `talosctl debug` does: a container the Talos API runs
+(`machine.DebugService/ContainerRun`) in Talos's own containerd, the one that
+runs before and without Kubernetes, so it needs no pod and works with
+Kubernetes down. The sheet names the machine, says what the shell can reach
+and shows both calls field by field as they are sent; the Talos API has no
+dry run. What goes beyond one line of consequence (the namespaces a profile
+runs in, where the image is kept, the role it takes) is under a folded
+Details row. Two profiles, as the API names them, each a chip under its
+own words:
+
+- `PRIVILEGED` ("Privileged container"): a container with every
+  capability and every device, in the machine's network, process and IPC
+  namespaces, with the machine's files under `/host`. The tools are those
+  of the image: `busybox:stable` running `sh` unless changed.
+- `HOST_NS` ("Host root"): a shell on the machine's own root, in its
+  mount namespace, so the machine's programs run at their own paths and a
+  mount made there is the machine's. The tools come from `/nix` of the image only, so it has to
+  be a Nix image (`docker.io/nixos/nix:latest` unless changed, unpacked
+  under `/var`); with no argument it runs the bash of the image's Nix
+  profile.
+
+The image and the arguments can be changed on the sheet; the image is
+remembered per cluster and profile once a machine has pulled it. After the
+screen lock the machine pulls the image (`machine.ImageService/Pull`), with
+the layers and bytes shown as they come, and the shell opens as a terminal
+(there is no line mode, and one output stream: stderr comes with the rest).
+The terminal's size follows the screen, and the session ends with the
+container's exit code. Leaving the screen ends the call, on which the
+machine closes the container's stdin, kills what still runs and removes the
+container; nothing is left to delete. The image stays in the machine's
+memory, where that containerd keeps its images, until a restart. All of it
+takes a talosconfig with the `os:admin` role: a refusal says so. A machine
+that cannot pull the image, or cannot run the container, answers in its own
+words, which the sheet or the terminal shows. A read-only cluster refuses
+the pull and the run, and the action is dimmed with the reason.
+
+A Talos machine also takes three changes through the Talos API, each on a
+sheet that names the machine, says what the call does and shows it field by
+field as it is sent. The Talos API has no dry run, and the sheet says so;
+the screen lock comes before every call, a read-only cluster refuses them
+and dims their buttons, and a refusal for the talosconfig's role names the
+roles that may ask (`os:admin`, `os:operator`).
+
+- **Restart** on a service row of the machine's page
+  (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).
+  The machine decides which services take it: Talos 1.14 restarts `kubelet`
+  and answers that `etcd` and `machined` do not support a restart through
+  the API, and those words are shown.
+- **Reboot** in the machine's bar (`machine.MachineService/Reboot`, mode
+  `DEFAULT`, `talosctl reboot`). When the machine is a Kubernetes node that
+  is Ready, "Drain the node first" is offered and on: the sheet then holds
+  the drain's plan and dry run, the drain runs after the screen lock as from
+  Drain, and the reboot is sent only once every pod to evict is gone.
+  A drain that is stopped, or left with pods held or failed, sends no
+  reboot.
+- **Hand off leadership** in the bar of the etcd screen
+  (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
+  forfeit-leadership`), sent to the leader's machine; the answer names the
+  new leader. Dimmed, with the reason, when etcd has one voting member or no
+  known leader.
+
+Once the machine took the call, what shows it is read again at once, on
+every screen: its row in Machines, its page and its System tab, and etcd
+(members, alarms, the etcd screen, the tile on Now) after a restart of
+`etcd`, a reboot or a leadership handed over. Then the machine is followed:
+read every 3 s, with what shows it, until the restarted service runs again
+without a failing health check (2 min at most), or until the rebooted
+machine went away and answers again with every service settled (10 min at
+most, the node and pod lists read once more at the end). The end of a debug
+shell has the machine's reads made again too. On the Kubernetes side, a
+cordon, an edit or a delete of a node, an eviction, a deleted pod or node
+shell has the node and pod lists that Machines, a machine's page and Now
+share read again a second later.
+
+Every change goes to the machine its page names. The Talos API sends a call
+that names no machine to the endpoint's own, so a machine whose Node gives no
+address (`InternalIP`, else `ExternalIP`) has no Talos part on its page, which
+says why. Right before a change, a debug shell and the drain ahead of a
+reboot, the machine at that address is asked for its name: when it answers
+with another one, nothing is sent and the sheet names both.
+
+Before a reboot of a machine that may hold an etcd member (every machine
+but a known worker), and before a restart of `etcd`, the sheet reads etcd's
+members and asks each one for its status, 4 s at most per member, then
+counts what would be left: a member is healthy when it answers, follows a
+leader and reports no error. The call is refused, with the count and the
+members to bring back first, when it would leave fewer healthy voting
+members than quorum (one of two healthy of three, either of two), when
+etcd cannot be read, and when none of its members can be told to be the
+machine's own (by the id its etcd gives, its address or its name). It warns when quorum is kept with nothing to spare
+(one of three healthy). When the machine holds etcd's only member, the
+button stays off until "The whole cluster goes down until this machine is
+back; do it anyway" is ticked. A member that is already unhealthy takes
+nothing away and is not held back. etcd is counted again right before the
+call, after a drain.
+
+A machine's page opens a shell on the node itself, from Node shell in its bar,
+as `kubectl debug node/<name>` does: a pod named
+`lookout-node-<node>-<5 random characters>` (at most 63 characters) pinned to
+the node with `nodeName`, in the node's process, network and IPC namespaces
+(`hostPID`, `hostNetwork`, `hostIPC`), with one privileged container that
+mounts the node's root at `/host` and runs `sleep 3600`. It tolerates every
+taint (one toleration with `operator: Exists`), is never restarted, ends after
+an hour whether or not it started (`activeDeadlineSeconds: 3600`) and carries
+the label `lookout.nerds.casa/node-shell`. The sheet shows that Pod as it is
+sent. The namespace (`default`) and the image (`busybox:stable`) can be
+changed there and are remembered per cluster. This is full root on the
+machine: every process and every file of the node, those of the other pods
+included. Where the node has a shell of its own, `chroot /host` gives it;
+Talos has none, so there the shell is the busybox of the pod's image, with
+the node's files under `/host` (the sheet keeps this, and what becomes of
+the pod, under a folded Details row). The namespace has to admit
+privileged pods: Talos enforces the `baseline` Pod Security Standard
+everywhere but `kube-system`.
+
+The pod is checked with a server-side dry run, so a refusal by RBAC, Pod
+Security or admission shows in the API server's words and the button stays
+disabled; then comes the screen lock, the pod is created, and the sheet waits
+for it to run, telling why when it does not (the node cannot pull the image,
+say) and offering to delete it. The shell then opens in it like in any
+container, as a terminal or line by line. A node shell pod that already runs
+on the node is used again instead of creating another. Leaving the shell (its
+Back, or in two panes a row, a tab, Settings or another cluster) asks
+what becomes of the pod: Delete goes through the confirmation of any removal
+(the request, a dry run, the screen lock), Keep leaves it running. A pod that
+was kept is listed under Safety on the cluster's page, with Delete, until it
+is gone. Lookout deletes a pod only after reading it and finding the label,
+and deletes that very pod (a UID precondition); a read-only cluster refuses
+the pod and its deletion. Pods created by older builds carry
+`lookout.casa.nerds/node-shell` instead: they are listed, used again and
+deleted the same way, one list per label, as a label selector cannot ask for
+either of two keys.
+
+The screen lock or a fingerprint unlocks one container's shell at a time,
+until 10 min pass without a key or output, the app lock engages, or the app
+spends more than 60 s in the background. Output stays on the screen and in
+memory only, and nothing of a session or of a call to a Talos machine is
+stored on the device. A
+cluster can be set read-only: the data layer then refuses every write,
+every shell and every port-forward before anything is sent, and the buttons are dimmed with the
+reason.
+
+A pod, a Service or a workload page forwards a port, from Forward port in
+its bar (a button on a Service's page, in the menu elsewhere), as
+`kubectl port-forward` does: a port of the device, on `127.0.0.1`
+only, leads to a port of a pod through the API server's portforward
+subresource. A pod offers the TCP ports its containers declare and any other
+port typed in; a Service offers its ports, each led to its target port in
+the first ready pod behind it (a Service that selects no pods, an
+ExternalName among them, or declares no TCP port keeps the action dimmed and
+says why); a workload offers the ports of its first
+ready pod. The local port is the pod's own number when it is free and above
+1023, else one the system picks. A port that looks like a web page (its
+name, its `appProtocol`, a usual number) is marked `http` or `https`, which
+the sheet lets you change; such a forward opens in a Custom Tab of the
+browser, at `http://127.0.0.1:<port>`.
+
+A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
+or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
+connection goes to the pod that is ready there now, with nothing to do and
+nothing lost of what the browser sent. For a workload, that is a pod it owns:
+the labels of another can match its selector. With no ready pod, or for a
+forward to a pod by its name once that pod is gone, the list, the notification
+and the row on Now say that it leads nowhere. The first one looks for a ready
+pod every 30 s and says so no more once one is there, or once a connection opens.
+
+A forward passes the same gate as a shell: a read-only cluster refuses it,
+and the screen lock is asked each time one starts. It then stays open when
+you leave Lookout, held by a foreground service, until you stop it: the app
+lock and the time away do not end it. Each forward has an ongoing
+notification for as long as it runs (the local address, the pod or Service
+and its port, the namespace and the cluster): a tap opens the list in the
+app, Open in browser (a web page only) opens it, Copy URL (Copy address
+when it is no web page) puts `http://127.0.0.1:<port>` (or
+`127.0.0.1:<port>`) on the clipboard, and Stop ends that forward. Android
+asks for the right to show notifications the first time; refused, the
+forward still runs and shows in the list. The list of the forwards that
+run, of every cluster, is one sheet, Port forwards: it opens when a forward
+starts, from that notification, and from a row on Now that says how many
+forwards run and where they listen, shown only while one runs. It gives each forward's address with a copy button,
+the connections open and served, why the last one failed (nothing listens
+on the port, the right to `pods/portforward` is missing), Open in browser
+and Stop. Stopping closes the listener and every connection. Setting the
+cluster read-only or removing its kubeconfig stops its forwards at once;
+the service ends with the last one. Nothing of what passes through a
+forward is kept. While a forward runs, any app on the device can connect to
+its port.
+
+The actions of a page sit in one bar at its bottom, above the navigation bar,
+on every page that has some (objects, Argo CD apps, an alert, machines, etcd,
+a cluster's settings): reads first, then changes, removals apart at the end,
+and a menu for those that do not fit. The rule, and what stays out of the
+bar, is in [`ui.md`](../ui.md).
+
+Each fact has one place: Now's tiles give one number each and open the screen
+that owns the detail; the cluster's page, Machines and
+Search link to those screens by name without repeating their numbers. The
+table of which surface owns what is in [`ui.md`](../ui.md), "One place per fact".

@@ -1,0 +1,457 @@
+# Now and the widget
+
+What needs a person, on Now and on the home screen, and the links that open a page of the app.
+
+## Tabs and large screens
+
+Tabs: Now, Machines, Events, Browse, swiped between like every tabbed view (an
+object's tabs). Settings sits behind the gear on Now. A magnifier at the top
+right of Now, Machines and Events (in the rail, under the cluster, on a large
+screen) opens Browse ready to type. Back from another tab
+returns to Now; Back from Now leaves the app.
+On a tablet, an unfolded foldable or any window that large, a list keeps
+the left pane while what it opens shows on the right, split on the fold
+where there is one, and no pane is ever empty: each list shows its first
+row's page until another is opened. From 880 dp of width the bar is a rail
+with the cluster at its top and Settings at its foot. A log opens beside
+the list, which narrows by itself to a name and a line under it a row
+(the kind in Search, a problem as its glyph);
+with 1000 dp of height under the tabs it docks under both panes instead,
+its header one row that drags it, and stays while they change. The divider
+drags between four widths; on a fold its handle keeps a gutter of the
+page beside it, and a sheet opens in the half that asked. Another cluster
+closes the pages still open (a shell open beside the list asks first, as
+before a row, a tab or Settings closes it): until its lists have read, they and the pane
+beside them show their skeleton or the page each list offered when that
+cluster was last in use. The rules are in [ui.md](../ui.md), "Large
+screens". A phone, also on its side, keeps one page at a time.
+The cluster pill on Now, or a tap on the Now tab while it shows, opens the
+cluster sheet (beside a page, a menu by the pill): a tap on a cluster puts it in use and
+closes the sheet, its pencil opens its page without switching, and "Add a
+cluster" opens Settings, where clusters are added; there too, the radio of a cluster puts it in use and
+the rest of its row opens its page. Every
+screen keeps its last data per cluster in memory: opened again it shows at
+once and refreshes behind, after 30 s or when pulled down. Now and Machines
+fill in part by part as calls answer.
+While a page is brought up to date (a pull, Refresh, the read that follows
+a change such as a Restart, a Scale or a cordon, or a page opened again on
+data older than its poll), a thin gray line runs along its top until the
+reads it shows have answered; routine polls show nothing, and a read that
+answers within half a second after it was not asked for shows nothing
+either. Each pane of two has its own.
+Now and Events also keep their last state on disk, encrypted, so a cold start
+opens on it, marked with the time it was read, while fresh data loads. On Now,
+what was not read again yet stands on a skeleton from the first frame, with
+all its words, figures and glyphs, until its own source answers; the same
+after more than two minutes away.
+While the nodes or pods fail to be read, Now never tells what it shows as
+current: the headline is dimmed and a strip under it says "Data from
+14:02" (the time of the snapshot, or of the last read of this run), how
+long ago, and why, with what helps (see "Notices" in `docs/ui.md`). Once the
+cluster answers again, every list that failed with it is read again at
+once, and what the snapshot held of a part not read again since (nearly
+full volumes, from the kubelets, say) goes until that part's read answers.
+
+## Now
+
+What needs a person in the selected cluster, polled every 30 s
+(the pods every minute from 2000 of them and every 2 min from 5000, the
+Argo CD apps the same from 100 and 250; an app that syncs is followed
+all the while):
+failing workloads (the first one told in full: what is wrong, when the
+kubelet tries again, the last log line or, for a container that cannot
+start, what the kubelet says, how the last run ended and after how long,
+and the Argo CD app that lists the workload among its resources as a line
+that opens the app), CronJobs with failed runs (one
+item per CronJob, with the count of failed runs and the last failure, not
+one per Job; a failed pod is no item once its Job completed on another
+try, or once a later run of its CronJob completed, nor is it failing in
+Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, Argo CD
+apps that are degraded, missing or out of sync, or that Argo CD reports an
+error on (a ComparisonError, SyncError or InvalidSpecError condition,
+with its message; such an app may be neither out of sync nor unhealthy,
+and fails only when it is also degraded or missing), Argo CD apps whose
+health is Unknown (not in the first 2 min of an app that dates its
+creation), Ceph health (an item per CephCluster, named when the cluster
+has several),
+cert-manager Certificates that are not Ready,
+expired, or within 7 days of their end with their renewal overdue, and
+CloudNativePG clusters without a primary or short of ready instances,
+whose WAL has not been archived for over 10 min, or whose last backup
+failed (as the status tells it of backups set in the cluster itself).
+With the Vertical Pod Autoscaler found, a workload with a container
+OOMKilled in the last hour whose memory limit, or else request, is below
+the target of the VPA that sizes it: one item per workload, naming the
+container, what it had and the target, opening the VPA (a workload
+without a VPA has no such item).
+With Karpenter found, a tile counts its NodePools that can launch (Ready
+and under their limits) of all, amber while a pool or a NodeClaim has an
+item; it opens that pool when one alone is flagged, else the NodePools in
+Search, whose rows say "At its limits" or "Not ready". With Cluster
+Autoscaler found by its status, a tile counts its node groups healthy and
+not in backoff of all ("5/5 node groups"; its state in the page's words,
+"Healthy", "Not reporting", when it has no group), amber while it has an
+item, opening its page. The tiles of the integrations
+stand three to a row, as many rows as they need.
+With Karpenter found, its NodePools that launch no node (at 95 % of a
+limit, or not Ready: a NodeClass not ready, a spec not valid), only while pods wait for a node, with how many wait;
+and its NodeClaims stuck before they are ready: a launch failing for over
+2 min, a node not joined 10 min after the launch, a node not finished
+starting 10 min after it joined, each with what Karpenter says. With
+Cluster Autoscaler found by its status, the autoscaler when it is
+Unhealthy (it stops scaling) or silent (its status not written for
+10 min: it does not run, a red item), and each node group in backoff with
+the cloud's error. A pod the scheduler cannot place carries what a node
+autoscaler said last about it: Cluster Autoscaler adding nodes (the group
+and its size) or not, and why (a group at its maximum size, a selector no
+group matches, the cluster at its maximum), Karpenter making room on a
+NodeClaim or refusing with its reason. A failing, not ready, stuck
+starting or stuck terminating workload whose pods sit on a node Karpenter
+(`karpenter.sh/disrupted`) or Cluster Autoscaler
+(`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
+the failure may be the drain.
+It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
+PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
+VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of
+every Prometheus, Prometheus agent and vmagent the operators run, one item
+per object with how many are down and the last error in plain words
+("Nothing listens on that port."), failing when all are; or whose selector
+picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
+the VictoriaMetrics operator converted from a Prometheus operator object
+shows on that object's item, and an alert about a Service or Pod a down
+target scrapes (TargetDown names the Service) is one more line on it.
+It lists each admission webhook configuration with webhooks whose
+Service has no ready endpoint for 5 minutes or more (a one-replica
+webhook restarting is not listed), from the same read as the Admission
+tab, every 2 min: one item per configuration saying what becomes of the
+writes and naming the Services down, then its kind, failing when one of
+them fails closed (every write it catches fails, whatever object it is;
+the Services of the ones down that fail open are one more line) and
+amber when they all fail open (writes go through unchecked), opening the
+configuration's page, which lists the webhooks. A
+webhook called by URL or through an ExternalName, or whose endpoint
+slices could not be read, is not listed. The widget's background read
+reads them too, and counts the 5 minutes from one read to the next (from
+a read over 3 h old it starts again); a failed read keeps the last.
+With an Alertmanager in use it lists the alerts that page: firing with a
+severity of `critical` or `page`, neither silenced nor inhibited, one item
+per alert name with the count of its instances, opening the alert's page
+(the alert list when several fire). An alert that names an object already
+listed (a pod or its workload, a node, a claim) is not an item of its own:
+it shows as one more line on that object's card, "Alert X firing".
+Warnings and the other severities stay behind the alerts tile, which
+counts every firing alert but those of severity `none`: the Watchdog of
+kube-prometheus-stack always fires, by design, and its InfoInhibitor
+serves inhibit rules. An alert another cluster sends to the same
+Alertmanager counts for nothing here (see Alerts).
+With vmalert, the ruler of Mimir or a Prometheus found, the `/api/v1/rules` of each (of a
+Prometheus that is off next to a store too, when it answers) says whether the
+alerting rules evaluate: rules that fail, or a rule engine that does not
+answer, make one item "Alerts not evaluated" with the first error, so a
+count of zero alerts is not read as all clear.
+It also lists what is wrong without failing yet, each only past a delay so
+that work under way stays out:
+
+- nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
+  node with every pressure it reports;
+- nodes cordoned for over 1 h, dated by the unschedulable taint or, without
+  a time on it, by when `spec.unschedulable` was written (managed fields).
+  A cordon the cluster does not date is not listed, nor is a node already
+  listed as NotReady or under pressure;
+- pods on a node for over 10 min whose containers have not started
+  (ContainerCreating, Init), one item per workload, with the last warning
+  event of one of them (FailedAttachVolume, FailedMount);
+- pods running but not ready for over 10 min (since their Ready condition
+  turned false), one item per workload, with the last warning event of one
+  of them (a failed readiness probe, say);
+- pods still there 10 min after the end of their grace period (stuck
+  Terminating, a finalizer or a dead node), one item per workload;
+- Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
+  Deployment owns them) short of available pods while
+  none of their pods is in trouble (failing, waiting, not ready, being
+  deleted: such a pod has its own item), with what the cluster says keeps
+  them short, in one line: a Deployment whose ReplicaSet fails to create
+  pods (ReplicaFailure: a quota exceeded, an admission webhook that
+  denies, a missing ServiceAccount) for over 5 min or whose rollout is
+  past its deadline (ProgressDeadlineExceeded), a StatefulSet, a
+  DaemonSet or a ReplicaSet by its last warning event, begun over 5 min
+  ago and seen in the last 30 min. None available is red, fewer than wanted amber; the
+  item opens the workload. The counts come from the Table view of the
+  four kinds, read every 2 min while Now shows, and the conditions of a
+  short Deployment from the Deployment itself;
+- PersistentVolumeClaims Pending for over 5 min, with the StorageClass
+  they ask for and whether the cluster has it. A claim of a class that
+  binds at the first consumer is listed only once a pod that mounts it
+  has a node: until then it waits as planned;
+- claims whose volume is 85 % full or more (amber), 95 % or more of its
+  bytes or of its inodes (red), as the kubelets measure them: one item per
+  claim with its namespace, the fill, used of capacity, and the pods that
+  mount it, opening the claim. The fill is read from each ready node's
+  `stats/summary` through the API server (`nodes/proxy`, get; an admin
+  kubeconfig has it), the same read as the claim's page, every 5 min
+  while Now shows and not on a pull, and not at all while no claim is
+  bound. Credentials refused that access list nothing, without a line. A
+  volume whose filesystem is over twice its claim (a local path or a host
+  path, which lives on the node's disk) is left out: its fill is the
+  node's disk, which the node tells as DiskPressure. The home-screen
+  widget does not count these items: it does not read the kubelets;
+- Argo CD apps Progressing for over 30 min, since when their health
+  changed (`status.health.lastTransitionTime`, Argo CD 2.14 and later).
+  Without it only a sync that still runs dates the app, by its start
+  (`status.operationState.startedAt`): a sync that ended says nothing of
+  an app that turned Progressing later, so such an app is not listed;
+- Argo CD apps whose sync has run for over 30 min, whatever their
+  health ("Sync running for 2 h"): it waits on something that does not
+  come, a hook that hangs or a resource that never turns healthy. Within
+  those 30 min, an app out of sync or missing what its sync has not
+  created yet is no item: it is under way;
+- with Flux found: Kustomizations and HelmReleases whose reconciliation
+  failed (Ready is False, not in their first 5 min), and which stay
+  listed while the controller tries again after a failure ("Last attempt
+  failed (HealthCheckFailed), trying again"): it says Reconciling at the
+  start of every try, for as long as the health checks take. So are the
+  sources (GitRepository, OCIRepository, Bucket, HelmRepository,
+  HelmChart) that fail, one item each: what they feed stays Ready at the
+  old revision. A HelmChart is not listed beside its HelmRelease or the
+  source it is read from. It is one item by cause: it says how many objects
+  wait for it ("12 objects wait for it"), through `dependsOn`, or for a
+  source through what is made from it, and a Kustomization or HelmRelease
+  that stopped at a failing source has no item of its own. And the ones
+  suspended for over 24 h, dated by when `spec.suspend` was written (managed
+  fields; not listed when they do not tell);
+- with Velero found: the backups that failed or partly failed in the last
+  day, one item per schedule that made them (with how many and the last
+  failure; a schedule whose later backup completed has healed and is not
+  listed), and a backup made by hand on its own; schedules Velero cannot
+  read; schedules with no backup for two of their periods (the longest
+  gap between two runs of the cron, counted from the last backup, or from
+  the schedule's creation when it made none; not while paused); schedules
+  whose last backup failed over a day ago, which no failure of the day
+  tells any more (a weekly schedule); BackupStorageLocations Velero
+  reports Unavailable, with its message (not in their first 5 min);
+  restores that failed in the last day, and the ones still running after
+  6 h. An item opens the schedule (its backups worst first), the backup,
+  the location or the restore;
+- with Kopiur found: the snapshots that failed in the last day, one item
+  per SnapshotSchedule that made them, or per policy for the ones made by
+  hand (with how many and why the last one failed: its failure, else the
+  condition that names it, such as a hook; a later snapshot that
+  succeeded heals the group); snapshots pending for over 15 min with
+  Kopiur's reason (a missing claim, missing credentials; left out when
+  their repository is listed already); Repositories and
+  ClusterRepositories that failed, are degraded, or did not come up
+  within 15 min, with Kopiur's message (not while suspended); schedules
+  Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+  over 30 min past (not while suspended); restores that failed in the
+  last day, that wait on something for over 15 min, or that run for over
+  6 h; Maintenances whose quick or full pass failed on its last runs;
+- with Crossplane found: composites of any kind that are not synced or not
+  ready for over 5 min, with what Crossplane says, the ones paused for
+  over 24 h, and providers, functions and configurations that are not
+  installed or healthy. The definitions name the kinds that are listed. A
+  managed resource that no composite made is not told here;
+- with Helm found: releases whose latest revision failed, and the ones in
+  a pending status (install, upgrade, rollback) for over 10 min, dated by
+  the `modifiedAt` label of the revision: Helm was interrupted. An item
+  opens the release. A release with the namespace and name of a Flux
+  HelmRelease already listed is told by that item alone;
+- with a talosconfig paired: Talos machines with a service that is not
+  healthy (the read per machine that Machines makes, shared with it,
+  every 5 min while shown and not on a pull), and etcd when it raises an
+  alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
+  members leave no margin: two, or one where the cluster has several
+  control planes. A cluster built on one control plane is not listed for
+  it;
+- with a talosconfig paired, from the health each machine reports (the
+  reads Machines makes, shared with it, every 5 min while shown and not on
+  a pull): a machine whose clock is not in sync for over 5 min (a machine
+  told not to sync, a container, is left out), a machine out of the
+  `running` stage for over 10 min, dated by when its MachineStatus last
+  changed, and Talos versions that differ while nothing is being upgraded:
+  every machine runs, none has an upgrade staged, and none changed state in
+  the last 30 min. The versions item opens the Version resource of every
+  machine; three machines stuck in the same stage, or with a clock out of
+  sync, show as one entry;
+- the client certificate of the kubeconfig in its last 14 days (amber),
+  or once it has ended (red: the API server answers 401 to it), read from
+  the stored kubeconfig and not from the cluster, so it shows whatever the
+  reads answer. It opens the cluster page.
+When the nodes or the pods cannot be read and nothing was read before,
+the headline says "Cluster not read" (not "Checking…") and a notice under
+it says why: a short title ("Connection timed out", "Credentials
+refused"), one plain sentence with the next step, the server's own words
+under Technical details, and what helps (Retry while the way or the
+server fails, Cluster settings or Sign in when a person has to mend the
+credentials). The words are the same wherever a read fails (Machines,
+Events, Search, an object's page, logs, a machine's page, the widget):
+the device is offline, the server's
+name does not resolve (a VPN that is off), nothing answers at its
+address, no answer in time, the server's certificate is not trusted, is
+for another name or has expired, the server refused the client
+certificate, the kubeconfig's client certificate has ended, the cluster
+refused the sign-in (OpenID Connect, a cloud) or the credentials of the
+kubeconfig, Talos refused the talosconfig, the credentials may connect
+but not read this (403), or the API server answers 5xx. A failure of no
+such kind keeps its own words. When the cluster page shows beside the list
+it says why, and Now keeps the headline alone. Talos calls are put in
+the same kinds (UNAUTHENTICATED, PERMISSION_DENIED, UNAVAILABLE,
+DEADLINE_EXCEEDED, and the network failures under them); a machine row
+on Machines says "Talos API not answering" when it is silent, and the
+sentence of its kind when it answered and refused.
+Three or more items in the same trouble (workloads that keep crashing,
+that cannot pull their image, CronJobs with failed runs, NotReady nodes,
+apps out of sync, ...) show as one entry with their count and namespaces,
+as bad as the worst of them; a tap opens it in place on each item. An
+Argo CD app has one item, told by its worst trouble: degraded or missing,
+then out of sync, then the type of the error Argo CD reports (apps with a
+ComparisonError go together, apart from those with a SyncError), then
+health Unknown, then Progressing for long. The
+snooze button on the right edge of an item sets it aside for 1 h, 8 h,
+24 h, or until its trouble or its severity changes (a crash loop that
+becomes a pull failure, an app that goes from out of sync to degraded or
+from one error to another);
+on a group it snoozes every item of the group. Every item, every group
+and the items of an open group are flat rows with hairlines between them.
+A tap on the log line of the first failing workload, or on its Logs, opens
+the log. A snoozed item leaves the
+list and the count, and the "N snoozed" line at the end of the list opens
+them, each with Unsnooze. Snoozes are kept on the device per cluster, by
+kind, namespace, name and kind of trouble, and dropped once they end; an
+"until it changes" one holds while its item is not listed. An alert is
+snoozed by its name, every instance with it, and an alert told on an
+object's item is set aside with that item; another critical alert that
+starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
+some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
+running of those that are to run, a Completed pod in neither, nor one its
+ReplicaSet replaced, and opens the failing ones in Search when there are
+some, else every pod), then one per integration in use,
+each opening its view: Argo CD apps synced, Ceph health and fill, etcd
+members, Helm releases deployed (the Argo CD tile is amber only while an
+app has an item). Now lists no event: the warnings tile and the Events tab open
+them. After the items, whatever the headline says, Now lists the Argo CD
+apps with a sync asked, running or terminating, and the apps Progressing
+within 30 min, as gray rows in no count and without a snooze: how far the
+sync is (its hooks, how many resources are synced, its wave) and for how
+long, the time moving each second; three or more under way the same way
+make one row ("3 Argo CD apps syncing"). Each app under way is watched on
+its own while Now or the list of apps shows (eight at most), the rest of
+the list read every 30 s. A sync that ends leaves the list; one that fails
+or lasts past 30 min becomes an item. The list of Argo CD apps tells the
+same on each row, under the name, and its "In progress" chip keeps the
+apps with an operation under way or Progressing. While nothing needs a person ("Nothing needs you"), the room under
+the tiles tells what comes next, from the lists Now reads, in two
+sections of at most five lines, six for both, each line opening the page of what it
+names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
+are not an item, with when cert-manager plans to renew them; the
+kubeconfig's client certificate from 30 days before its end, until it is
+an item at 14; claims whose volume is 70 % full or more, until they are
+an item at 85 %; the CronJobs that run within the hour, suspended ones
+aside, with in how long and at what time, from their schedule (five
+fields or a macro such as `@hourly`) and their time zone, UTC when they
+name none; the next backup of each Velero Schedule within the hour, by
+Velero's own rule: the first time of its cron after its last backup,
+`@every` counted from that backup, paused ones aside); the next snapshot
+of each Kopiur SnapshotSchedule within the hour, at the time Kopiur wrote
+in its status (jitter included), suspended ones aside) and "Changed lately" (the last sync of each Argo CD app
+and the latest deployed revision of each Helm release, within 7 days, the
+newest first). A section with nothing to tell is not shown, and both go
+as soon as an item is listed.
+
+## Home-screen widget
+
+What needs you in one or several clusters, with
+the time it was read ("As of Mon 14:02", the weekday because the time
+alone would read as today). While a widget is on the home screen,
+Lookout reads its clusters in the background, the one exception to
+reading nothing in the background: every 30 min by default (15 min,
+1 h, 2 h or off in the setup, for every widget), on any network or on
+Wi-Fi only, never while the battery is low, and later when Android defers
+it (Doze, app standby). Each read asks what Now needs for its list, once:
+nodes, pods, Jobs, claims, warning events and the integrations Now
+lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux,
+Karpenter, Cluster Autoscaler, Helm); the warning events alone tell
+nothing of Cluster Autoscaler's words on a pod, which are Normal events;
+no watch, no log, no metric, and no Talos call: Talos and etcd items stay
+as Now last saw them. It saves the same encrypted snapshot Now saves, so
+the app opens on it. The widget is also drawn again whenever Now saves,
+a snooze changes, a cluster is put in use or removed, or the app lock
+turns. Removing the last widget stops the reads.
+A cluster that does not answer keeps its last state with its age, Now's
+stale icon in the tone of the cause, and the title Now gives the failure
+("As of Mon 14:02 · Connection timed out", "· Signed out", "· Credentials
+refused", "· Access denied"); one never read says "Cluster not read" and
+the title under it, with where to go ("Credentials refused. Open Lookout
+to see why."). It is asked less often after each failure (up
+to every 4 h); a lapsed sign-in and refused credentials are asked at the
+longest wait, as only the person can end them, in the app. Once the app
+read the cluster itself, that failure is over: the widget says no more of
+it, and the next run asks as usual. A list that fails (events, claims,
+Jobs, the workloads short of pods, an integration) does not fail the
+read: it keeps what the last one said.
+A widget whose chosen clusters were all removed says "Cluster removed",
+and how to choose another.
+Each cluster is drawn as soon as its own read ends; one that is slow to
+answer (a read gives up after 60 s), when the widget is drawn meanwhile
+for another, is told as Now tells a read under way: "As of Mon 14:02 ·
+refreshing…", "prod 3, refreshing…" on the line of several, or
+"Checking…" for one never read. A run stopped on the
+way (Android stops it when the network goes) draws once more.
+Several clusters (all of them, or a chosen few, in the setup) make one
+report: the headline counts every item, a line gives each cluster's
+count (or why it was not read), and the items are mixed worst first,
+each cluster in turn within a severity, tagged with their cluster.
+Sizes: small (the count, the worst item, the cluster), medium (the three
+worst items with their glyph, kind and namespace, five when it is a row
+taller) and large (the tiles for nodes, pods and alerts, red when some are critical, or one tile per
+cluster, and five items). A tap opens Now; a tap on an item opens that
+item's page through its `lookout://` link, so the app lock asks first
+when it is on, and an item of another cluster than the one in use asks
+to switch. Light and dark follow the device, in Lookout's own colors.
+Its setup opens when it is placed (later, from a long press on it); each
+choice is kept as it is made, with no Done to press. It picks the clusters: the one in use (the default), all, or
+some. The snapshots stay encrypted on the device and are decrypted only
+to draw the widget. **With the app lock on, the widget shows counts and
+cluster names only, never the name of an object**, since a home screen
+is seen without the unlock. The setup can show names anyway; turning
+that on asks for the unlock, and the setup itself waits behind the lock.
+
+## Links
+
+Lookout sends no notification about a cluster and, but for the
+home-screen widget, reads nothing in the background. A notification from
+elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
+`lookout://` link that opens the right page:
+
+- `lookout://now` and `lookout://alerts`;
+- `lookout://alert/<fingerprint>`: the alert's page, or Alerts with a line
+  saying that Alertmanager no longer lists it;
+- `lookout://object/<kind>/<namespace>/<name>`, and
+  `lookout://object/<kind>/<name>` for a cluster-scoped kind; a kind that is
+  not built in carries its API group as kubectl writes it,
+  `<kind>.<group>` (`Certificate.cert-manager.io`). An object of an
+  integration opens on the integration's screen;
+- `lookout://logs/<namespace>/<pod>`: the pod's logs, over the pod's page,
+  which the page of its workload replaces once the pod is read;
+- `lookout://machine/<node>`: the machine's page, the same one
+  `lookout://object/Node/<node>` opens;
+- `lookout://kind/<kind>[.<group>]`: every object of a custom kind, the list
+  the Instances tab of its CustomResourceDefinition shows;
+- `lookout://explain/<kind>[.<group>][/<version>]`: the kind's schema, field
+  by field, with `?field=<path>` to unfold one.
+
+Any link takes `?cluster=<context or server>`. It opens at once when that is
+the cluster in use; another stored cluster is asked for first ("Switch to
+X?"), and a cluster that is not on the device is said in one line on Now.
+Without it the cluster in use is used.
+
+A link only navigates: none writes or opens a shell. One Lookout does not
+read opens Now with a line that shows it. The app lock, when on, asks before
+the page opens. Back from a linked page goes to the tab it belongs to. Only
+the custom scheme is taken, no `https://` link: Lookout has no domain to
+verify.
+
+"Copy link" gives the link of a page, with the cluster in use in it: in the
+copy menu next to the name on an object's page and on a machine's page, and
+in the copy menu of the first label of an alert's page.
+[`links.md`](../links.md) has the full scheme and examples for ntfy and for an
+Alertmanager receiver.

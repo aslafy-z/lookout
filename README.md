@@ -199,7 +199,9 @@ external credential helper cannot work on a device; use one with embedded
 certificates or a token. The exceptions are [kubelogin](https://github.com/int128/kubelogin),
 whose OIDC issuer Lookout signs in at itself, and the plugins of EKS, GKE,
 AKS, DigitalOcean and Rancher, whose token Lookout makes from credentials
-given once on the device, see [OIDC sign-in and Cloud sign-in](docs/features.md).
+given once on the device, see
+[OIDC sign-in](docs/features/settings.md#oidc-sign-in) and
+[Cloud sign-in](docs/features/settings.md#cloud-sign-in).
 A cluster can act as another user and its groups, as `kubectl --as` does,
 from the kubeconfig's `as` fields or its page's Act as setting, see
 [Acting as another user](docs/reaching-a-cluster.md#acting-as-another-user).
@@ -311,8 +313,9 @@ Each line opens on its detail. The full description of every screen is in
   with the time it was read.
 - A home-screen widget shows what needs you in one or several clusters
   and when it was read, from a count and the worst item to the tiles and
-  five items: see [docs/features.md](docs/features.md) for how and how
-  often it reads. A tap opens Now, or the item tapped.
+  five items: see
+  [Home-screen widget](docs/features/now.md#home-screen-widget) for how and
+  how often it reads. A tap opens Now, or the item tapped.
 
 </details>
 
@@ -634,7 +637,7 @@ sample objects of every integration in every state.
 
 | Read | For |
 |---|---|
-| [docs/features.md](docs/features.md) | Every screen and every write, in detail |
+| [docs/features.md](docs/features.md) | Every screen and every write, in detail: the list of its pages |
 | [docs/development.md](docs/development.md) | Requirements, the local clusters, every task, releases and signing |
 | [docs/reaching-a-cluster.md](docs/reaching-a-cluster.md) | How the device reaches the Kubernetes and Talos APIs, and a least-privilege kubeconfig |
 | [docs/links.md](docs/links.md) | The `lookout://` links, with examples for ntfy and an Alertmanager receiver |

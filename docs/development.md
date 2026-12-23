@@ -1460,7 +1460,7 @@ sometimes before the receiver runs and sometimes after, and a notification
 posted and cancelled within a second could stay over the reopened app.
 Opening Lookout removes it.
 Either way the new build opens on the view the person left
-(`navigation/LastView.kt`, see [features.md](features.md), Updates).
+(`navigation/LastView.kt`, see [Updates](features/settings.md#updates)).
 An install of the same APK over itself counts as an update for that, so
 a pull request's APK installed twice with `adb install -r` checks it.
 Without the notification permission nothing shows; the launcher icon is
