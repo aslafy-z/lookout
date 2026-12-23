@@ -13,10 +13,14 @@ import kotlinx.serialization.Serializable
  */
 class Uses(val all: Map<String, Use> = emptyMap(), private val now: Long = 0) {
   private val weights: Map<String, Double> by lazy { all.mapValues { (_, use) -> faded(use, now) } }
+  private val kinds: Map<String, Double> by lazy { summed { (kind, _, _) -> kind } }
   private val namespaces: Map<String, Double> by lazy { summed { (_, namespace, _) -> namespace } }
 
   /** How much the object is used; 0 when it is not enough to count. */
   fun of(kind: String, namespace: String?, name: String): Double = counting(weights[key(kind, namespace, name)])
+
+  /** How much the objects of [kind] are used, together. */
+  fun ofKind(kind: String): Double = counting(kinds[kind])
 
   /** How much the namespace [name] is used: what was opened in it, and its own page. */
   fun ofNamespace(name: String): Double = counting((namespaces[name] ?: 0.0) + (weights[key("Namespace", null, name)] ?: 0.0))

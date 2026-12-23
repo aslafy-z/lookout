@@ -23,7 +23,17 @@ class CreateStartTest {
   }
 
   @Test
-  fun aListOfWhatWasSearchedOffersNoCreation() {
-    for (query in listOf("web", "kind:pod web", "kind:pod is:failing", "kind:pod on:worker-1", "ns:shop app=web", "kind:pod of:deploy/web", "ns:shop uses:cm/web", "talos:links")) assertNull(query, createStart(query))
+  fun aSearchByNameAsksForTheKindTheOneLookedForFirst() {
+    val named = createStart("kind:cm app", listOf("ConfigMap"))
+    assertEquals(listOf("ConfigMap"), named?.near)
+    assertNull(named?.kind)
+    val found = createStart("ns:shop app", listOf("Deployment", "Service", "Pod", "Secret"))
+    assertEquals("shop" to listOf("Deployment", "Service", "Pod"), found?.namespace to found?.near)
+    assertEquals(emptyList<String>(), createStart("nothing-like-it")?.near)
+  }
+
+  @Test
+  fun aListOfWhatIsFilteredOffersNoCreation() {
+    for (query in listOf("kind:pod is:failing", "kind:pod on:worker-1", "ns:shop app=web", "kind:pod of:deploy/web", "ns:shop uses:cm/web", "talos:links")) assertNull(query, createStart(query))
   }
 }

@@ -2242,6 +2242,9 @@ What stays out of the bar:
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.
+- **The kind of a new object** (`CreateKindSheet`) is asked in a sheet, a
+  field over one list: a row is the kind and its group, no section, no
+  sentence, and what the person was looking at comes first.
 - **The form of a new object** (`CreateFormWindow`) stands on the same ground
   (`EditorFrame`): the kind as its title, then one column of fields. A field
   is its name in the manifest, small, in mono, which opens its description,

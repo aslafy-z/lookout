@@ -8,9 +8,10 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * One kind the cluster serves and lists, with what people type for it. [type] is at the
  * preferred version of its group, or the first one that serves the kind when the preferred one
- * does not; [versions] are every version that serves it, in the group's order of preference.
+ * does not; [versions] are every version that serves it, in the group's order of preference;
+ * [creates] says the server takes new objects of it.
  */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version)) {
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true) {
   val kind: String
     get() = type.kind
 
@@ -96,11 +97,13 @@ class ApiCatalog(val kinds: List<ApiKind>) {
             version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
               val plural = r.str("resource") ?: return@mapNotNull null
               val kind = (r["responseKind"] as? JsonObject)?.str("kind") ?: return@mapNotNull null
-              if ("list" !in r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }) return@mapNotNull null
+              val verbs = r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+              if ("list" !in verbs) return@mapNotNull null
               ApiKind(
                 ResourceType(kind, name, v, plural, namespaced = r.str("scope") == "Namespaced"),
                 singular = r.str("singularResource") ?: kind.lowercase(),
                 shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+                creates = "create" in verbs,
               )
             }
           }
@@ -117,11 +120,13 @@ class ApiCatalog(val kinds: List<ApiKind>) {
       doc.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
         val plural = r.str("name")?.takeIf { '/' !in it } ?: return@mapNotNull null
         val kind = r.str("kind") ?: return@mapNotNull null
-        if ("list" !in r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }) return@mapNotNull null
+        val verbs = r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        if ("list" !in verbs) return@mapNotNull null
         ApiKind(
           ResourceType(kind, group, version, plural, namespaced = (r["namespaced"] as? JsonPrimitive)?.contentOrNull == "true"),
           singular = r.str("singularName")?.ifEmpty { null } ?: kind.lowercase(),
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+          creates = "create" in verbs,
         )
       }
 

@@ -59,16 +59,34 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Where a creation starts: [namespace], the one the screen is in, for documents that name none;
- * [kind] (with its [group]) for a skeleton of that kind, or [from], an object to copy. [id] keeps
+ * [kind] (with its [group]) for a skeleton of that kind, or [from], an object to copy. With
+ * neither, the kind is asked first ([CreateKinds]), those [near] named before the others, in any
+ * word the cluster knows them by. [id] keeps
  * the text apart from the other creations of the cluster while it is written.
  */
-data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null) {
+data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null, val near: List<String> = emptyList()) {
   companion object {
     /** Keeps a start that copies no object across a screen built again (a configuration change), as an edit's text is kept. */
     val Saver: Saver<CreateStart?, Any> =
-      listSaver(save = { s -> s?.let { listOf(it.id, it.namespace, it.kind, it.group) }.orEmpty() }, restore = { l -> l.firstOrNull()?.let { CreateStart(it, l[1], l[2], l[3]) } })
+      listSaver(save = { s -> s?.let { listOf(it.id, it.namespace, it.kind, it.group, it.near.joinToString(",")) }.orEmpty() }, restore = { l -> l.firstOrNull()?.let { CreateStart(it, l[1], l[2], l[3], near = l[4].orEmpty().split(',').filter { w -> w.isNotEmpty() }) } })
   }
 }
+
+/** Creates from [start], once the kind of the new object is picked when [start] names none and no text was left there before. */
+@Composable
+fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  var picked by rememberSaveable(start.id, stateSaver = CreateStart.Saver) {
+    val left = YamlDrafts.has(DraftId(app.clusters.selected.value?.key.orEmpty(), "create ${start.id}"))
+    mutableStateOf(start.takeIf { it.kind != null || it.from != null || left })
+  }
+  // A copy is not saved, and a start that names its kind needs no picking.
+  val ready = if (start.kind != null || start.from != null) start else picked
+  if (ready != null) CreateObjects(ready, navigate, onDone) else CreateKindSheet(start.near, onPick = { picked = start.of(it) }, onYaml = { picked = start }, onDismiss = onDone)
+}
+
+/** This start for a new object of [type]; its text is kept apart from those of the other kinds. */
+private fun CreateStart.of(type: ResourceType) = copy(id = "$id ${type.kind}.${type.group}", kind = type.kind, group = type.group)
 
 /**
  * Creating objects on the cluster in use: the form of a new object of one kind ([CreateForm]),
@@ -80,7 +98,7 @@ data class CreateStart(val id: String, val namespace: String?, val kind: String?
  * that was created; [onDone] closes it all.
  */
 @Composable
-fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Unit) {
+private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   // The cluster in use when the flow opened: the text, the dry runs and the requests all go to it.
   val stored = remember { app.clusters.selected.value }
