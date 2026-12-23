@@ -15,10 +15,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import casa.nerds.lookout.store.AppLock
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.lock.LockWindow
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -70,5 +73,31 @@ class LockWindowTest {
     rule.waitUntil(5_000) { dialogPixels() == 0 }
     locked = false
     rule.waitUntil(5_000) { dialogPixels() > 0 }
+  }
+
+  /** A page restored while the app is locked asks for its sheet at once: it waits for the lock to go. */
+  @OptIn(ExperimentalMaterial3Api::class)
+  @Test
+  fun aSheetAskedForWhileLockedWaits() {
+    val lock = (rule.activity.application as LookoutApplication).lock
+    try {
+      rule.runOnUiThread {
+        lock.setEnabled(true)
+        lock.setDelay(0)
+        lock.onLeave()
+        lock.onReturn()
+      }
+      assertTrue(lock.locked.value)
+      rule.setContent { LookoutTheme(dark = true) { Box(Modifier.fillMaxSize()) { Sheet(onDismissRequest = {}) { Box(Modifier.size(200.dp).background(Color.Magenta)) } } } }
+      Thread.sleep(1_500)
+      assertEquals(0, dialogPixels())
+      rule.runOnUiThread { lock.unlocked() }
+      rule.waitUntil(5_000) { dialogPixels() > 0 }
+    } finally {
+      rule.runOnUiThread {
+        lock.setEnabled(false)
+        lock.setDelay(AppLock.DEFAULT_DELAY)
+      }
+    }
   }
 }

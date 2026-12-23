@@ -1175,6 +1175,9 @@ the sheet names.
 
 ### Loading, empty and failed
 
+- **Entries that do not read**: one odd entry of a list from an integration
+  (`KeptItems`) costs that entry alone. A line above the list counts them,
+  "1 entry could not be read"; when none reads, the read fails as a whole.
 - **Loading**: a spinner where the content will be (`LoadContent`,
   `ui/components/Load.kt`), and nothing else when it is the whole page. A
   part of a page that reads on its own (a chart, a section, a field of a

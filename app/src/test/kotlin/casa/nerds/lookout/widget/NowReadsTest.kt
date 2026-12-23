@@ -165,6 +165,14 @@ class NowReadsTest {
   }
 
   @Test
+  fun aFailedJobStaysWhileTheJobsAreUnread() {
+    val failed = listOf(AttentionItem.FailedJob("shop", "import", null), AttentionItem.FailingCronJob("shop", "backup", 1, "Failed", null))
+    fun kept(reads: NowReads) = reads.snapshot(before(core = failed), now).core!!.filter { it in failed }
+    assertEquals(emptyList<AttentionItem>(), kept(reads))
+    assertEquals(failed, kept(reads.copy(unread = setOf(CoreList.CRON_JOBS))))
+  }
+
+  @Test
   fun aFailedRunIsItsCronJobsEvenWhenTheJobsAreUnread() {
     val run =
       KubePod(

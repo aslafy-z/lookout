@@ -835,6 +835,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       // One alert opens on its page; several of one name on the list, which groups them by name.
       SimpleRow(health, nested, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.FailedJob -> {
+      val started = instant(item.started)
+      SimpleRow(health, nested, item.name, if (started != null) stringResource(R.string.now_job_failed, item.namespace, agoPhrase(started, now)) else stringResource(R.string.now_job_failed_undated, item.namespace), note = note, onSnooze = onSnooze) {
+        open()
+      }
+    }
     is AttentionItem.FailingCronJob -> {
       val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
       SimpleRow(health, nested, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace), note = note, onSnooze = onSnooze) {
@@ -1056,6 +1062,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       when (group.trouble) {
         Reason.IMAGE -> stringResource(R.string.now_group_image, n)
         Reason.CONFIG -> stringResource(R.string.now_group_config, n)
+        Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }
     ReasonClass.FAILED_RUNS -> stringResource(R.string.now_group_cronjobs, n)

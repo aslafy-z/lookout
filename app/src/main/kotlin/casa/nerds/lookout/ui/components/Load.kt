@@ -35,7 +35,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
+import androidx.compose.ui.res.pluralStringResource
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -142,7 +144,8 @@ internal fun <T> Loaded<T>.toLoad(talos: Boolean = false): Load<T> {
  * Shows a spinner, a notice, or [content] for a read, under pull to refresh, which reads it
  * again ahead of background reads. Collecting it keeps it polled. A read that fails with nothing
  * to show is an expanded notice in the room of the content; a refresh that fails keeps the
- * content and puts a compact notice above it, with the time it was read. [navigate] opens the
+ * content and puts a compact notice above it, with the time it was read. Items of a list that
+ * could not be read ([Kept]) are counted in a line above the others. [navigate] opens the
  * page where a person mends the failure (the cluster's, or the Talos page on a [talos] page).
  */
 @Composable
@@ -161,6 +164,15 @@ private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, fixes: Map<Fix, 
       is Load.Ready ->
         Column(Modifier.fillMaxSize()) {
           StaleStrip(s.problem, fixes)
+          val unread = Kept.unread(s.value).takeIf { it > 0 } ?: Kept.unread((s.value as? Pair<*, *>)?.second)
+          if (unread > 0) {
+            Text(
+              pluralStringResource(R.plurals.load_unread, unread, unread),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+          }
           Box(Modifier.weight(1f)) { content(s.value) }
         }
     }

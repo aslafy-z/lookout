@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.Kept
+
 /**
  * The names the clusters that send to one Alertmanager go by in the labels of their alerts, by
  * label: [own] those of the cluster looked at, [known] those of any.
@@ -17,7 +19,7 @@ data class AlertClusters(val own: Map<String, Set<String>>, val known: Map<Strin
     val dogs = alerts.filter { it.name == WATCHDOG }
     val others = own.mapValues { (label, mine) -> dogs.mapNotNull { it.labels[label] }.let { names -> if (names.isNotEmpty() && names.none { it in mine }) emptySet() else (known[label].orEmpty() + names).filter { it.isNotEmpty() }.toSet() - mine } }.filterValues { it.isNotEmpty() }
     if (others.isEmpty()) return alerts
-    return alerts.map { a -> others.firstNotNullOfOrNull { (label, names) -> a.labels[label]?.takeIf { it in names } }?.let { a.copy(elsewhere = it) } ?: a }
+    return Kept.of(alerts.map { a -> others.firstNotNullOfOrNull { (label, names) -> a.labels[label]?.takeIf { it in names } }?.let { a.copy(elsewhere = it) } ?: a }, listOf(alerts))
   }
 
   companion object {
