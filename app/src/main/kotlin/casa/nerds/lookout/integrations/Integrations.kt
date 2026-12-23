@@ -10,7 +10,6 @@ import casa.nerds.lookout.kube.KeptItems
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.autoscalerStatuses
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async

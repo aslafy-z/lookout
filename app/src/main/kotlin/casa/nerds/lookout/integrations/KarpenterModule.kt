@@ -3,7 +3,6 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient

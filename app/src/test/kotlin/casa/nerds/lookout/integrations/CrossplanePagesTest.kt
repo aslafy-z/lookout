@@ -1,6 +1,8 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.Crossplane
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en

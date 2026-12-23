@@ -6,7 +6,6 @@ import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
