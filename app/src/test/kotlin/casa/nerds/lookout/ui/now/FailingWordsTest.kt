@@ -45,14 +45,14 @@ class FailingWordsTest {
 
   @Test
   fun theFactsLeaveOutWhatIsNotKnown() {
-    assertEquals("Exit 1 after 3 s · 6 restarts · Deployment in media", FailingWords.facts(item(), failure()).en())
-    assertEquals("OOMKilled after 12 min · 1 restart · Deployment in media", FailingWords.facts(item(restarts = 1), failure(EndedRun(137, "OOMKilled", Duration.ofMinutes(12)))).en())
-    assertEquals("Exit 2 · 6 restarts · Deployment in media", FailingWords.facts(item(), failure(EndedRun(2, null, null))).en())
-    assertEquals("Deployment in media", FailingWords.facts(item("ImagePullBackOff", 0), failure(run = null)).en())
+    assertEquals("Exit 1 after 3 s · 6 restarts", FailingWords.facts(item(), failure())?.en())
+    assertEquals("OOMKilled after 12 min · 1 restart", FailingWords.facts(item(restarts = 1), failure(EndedRun(137, "OOMKilled", Duration.ofMinutes(12))))?.en())
+    assertEquals("Exit 2 · 6 restarts", FailingWords.facts(item(), failure(EndedRun(2, null, null)))?.en())
+    assertNull(FailingWords.facts(item("ImagePullBackOff", 0), failure(run = null)))
   }
 
   @Test
-  fun aRowOfOneLineSaysTheSameState() = assertEquals("Keeps crashing · 6 restarts · Deployment in media", FailingWords.line(item()).en())
+  fun aRowOfOneLineSaysTheSameState() = assertEquals("Keeps crashing · 6 restarts", FailingWords.line(item()).en())
 
   @Test
   fun theErrorIsTheLogsLastLineElseWhatWasSaid() {

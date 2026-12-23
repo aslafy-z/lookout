@@ -86,13 +86,14 @@
         <item quantity="other">etcd members, no leader</item>
     </plurals>
     <string name="now_argo_app">Argo CD app</string>
+    <string name="now_where_database">PostgreSQL cluster</string>
+    <string name="now_where_helm">Helm release</string>
+    <string name="now_where_node_group">Cluster Autoscaler node group</string>
     <string name="now_argo_progressing">Progressing for %1$s</string>
     <string name="now_argo_syncing">Sync running for %1$s</string>
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
-    <string name="now_certificate_detail">Certificate · %1$s · %2$s</string>
-    <string name="now_database_detail">PostgreSQL cluster · %1$s · %2$s</string>
     <string name="now_pin_calm">nothing needs you</string>
     <plurals name="now_pins_more">
         <item quantity="one">%d more pinned object, in Browse</item>
@@ -108,22 +109,21 @@
     <string name="now_failing_exit">Exit %1$d</string>
     <string name="now_failing_after">%1$s after %2$s</string>
     <!-- What the failing workload is: "Deployment in media". -->
-    <string name="now_failing_what">%1$s in %2$s</string>
-    <string name="now_job_failed">Job failed in %1$s · started %2$s</string>
-    <string name="now_job_failed_undated">Job failed in %1$s</string>
+    <string name="now_job_failed">Failed · started %1$s</string>
+    <string name="now_job_failed_undated">Failed</string>
     <plurals name="now_cronjob_detail">
-        <item quantity="one">%1$d failed run · %2$s, %3$s · CronJob in %4$s</item>
-        <item quantity="other">%1$d failed runs · %2$s, last %3$s · CronJob in %4$s</item>
+        <item quantity="one">%1$d failed run · %2$s, %3$s</item>
+        <item quantity="other">%1$d failed runs · %2$s, last %3$s</item>
     </plurals>
     <string name="now_node_pressure">Node under %1$s</string>
     <string name="now_node_cordoned">Node cordoned for %1$s</string>
     <plurals name="now_stuck_deletion_detail">
-        <item quantity="one">Terminating for %2$s · %3$s in %4$s</item>
-        <item quantity="other">%1$d pods terminating, the first for %2$s · %3$s in %4$s</item>
+        <item quantity="one">Terminating for %2$s</item>
+        <item quantity="other">%1$d pods terminating, the first for %2$s</item>
     </plurals>
     <plurals name="now_stuck_starting_detail">
-        <item quantity="one">%5$s for %2$s · %3$s in %4$s</item>
-        <item quantity="other">%1$d pods %5$s, the first for %2$s · %3$s in %4$s</item>
+        <item quantity="one">%3$s for %2$s</item>
+        <item quantity="other">%1$d pods %3$s, the first for %2$s</item>
     </plurals>
     <string name="now_rules_title">Alerts not evaluated</string>
     <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
@@ -135,13 +135,14 @@
         <item quantity="one">%1$d of %2$d alert rule fails in %3$s</item>
         <item quantity="other">%1$d of %2$d alert rules fail in %3$s</item>
     </plurals>
-    <string name="now_claim_detail">Claim · %1$s · Pending for %2$s · %3$s</string>
+    <string name="now_claim_detail">Pending for %1$s · %2$s</string>
     <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
     <string name="now_claim_class_missing">StorageClass %1$s not found</string>
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
-    <string name="now_volume_detail">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
+    <string name="now_volume_detail">%1$d %% full · %2$s of %3$s</string>
     <string name="owned_claim_full">%1$d %% full</string>
     <string name="object_claim_filling">Volume %1$d %% full</string>
     <string name="object_claim_inodes">Volume with %1$d %% of its inodes used</string>
@@ -149,7 +150,6 @@
     <string name="now_volume_pods">Mounted by %1$s</string>
     <string name="now_group_volumes">%1$d claims filling up</string>
     <string name="now_group_volumes_full">%1$d claims nearly full</string>
-    <string name="now_flux_detail">Flux %1$s · %2$s · %3$s</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
     <plurals name="now_talos_services">
@@ -181,11 +181,11 @@
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <plurals name="now_not_ready_detail">
-        <item quantity="one">Not ready for %2$s · %3$s in %4$s</item>
-        <item quantity="other">%1$d pods not ready, the first for %2$s · %3$s in %4$s</item>
+        <item quantity="one">Not ready for %2$s</item>
+        <item quantity="other">%1$d pods not ready, the first for %2$s</item>
     </plurals>
-    <string name="now_behind_detail">%1$d of %2$d updated for %3$s · %4$s in %5$s</string>
-    <string name="now_short_detail">%1$d of %2$d available for %3$s · %4$s in %5$s</string>
+    <string name="now_behind_detail">%1$d of %2$d updated for %3$s</string>
+    <string name="now_short_detail">%1$d of %2$d available for %3$s</string>
     <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
@@ -3218,7 +3218,7 @@
     <string name="vpa_allowed_up_to">%1$s up to %2$s</string>
     <string name="vpa_requests_only">requests only</string>
     <string name="vpa_requests_and_limits">requests and limits</string>
-    <string name="now_vpa_oom">%1$s · %2$s · %3$s OOMKilled %4$s</string>
+    <string name="now_vpa_oom">%1$s OOMKilled %2$s</string>
     <string name="now_vpa_oom_limit">Memory limit %1$s, VPA targets %2$s</string>
     <string name="now_vpa_oom_request">Memory request %1$s, VPA targets %2$s</string>
     <string name="now_group_oom_below_target">%1$d workloads killed for memory below their VPA target</string>
@@ -3638,8 +3638,8 @@
         <item quantity="one">Helm release</item>
         <item quantity="other">Helm releases</item>
     </plurals>
-    <string name="now_helm_failed">Helm release · %1$s · revision %2$d failed</string>
-    <string name="now_helm_pending">Helm release · %1$s · %2$s for %3$s</string>
+    <string name="now_helm_failed">Revision %1$d failed</string>
+    <string name="now_helm_pending">%1$s for %2$s</string>
     <string name="now_group_helm_failed">%1$d Helm releases failed</string>
     <string name="now_group_helm_pending">%1$d Helm releases stopped half way</string>
     <string name="integration_helm_denied">cannot list Secrets</string>
@@ -3942,7 +3942,6 @@
     <string name="mon_every_path">every path</string>
     <string name="mon_scraped_by">Scraped by</string>
     <string name="mon_now_down">%1$d of %2$d targets down: %3$s</string>
-    <string name="now_scrape_detail">%1$s · %2$s · %3$s</string>
     <string name="now_group_scrapes_down">%1$d scrapes with targets down</string>
     <string name="now_group_scrapes_failing">%1$d scrapes with every target down</string>
     <string name="now_group_scrapes_nothing">%1$d scrapes that select nothing</string>
@@ -4133,7 +4132,6 @@
     <string name="write_range_max">Max %1$d → %2$d</string>
     <string name="write_range_invalid">The minimum must be at least 1 and at most the maximum</string>
     <!-- Velero: Now -->
-    <string name="now_velero_detail">Velero %1$s · %2$s · %3$s</string>
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
     <string name="now_group_velero_backup_partial">%1$d Velero schedules with partly failed backups</string>
     <string name="now_group_velero_location">%1$d backup storage locations unavailable</string>
@@ -4486,19 +4484,19 @@
         <item quantity="other">%1$s pods</item>
     </plurals>
     <plurals name="now_node_pool_limit">
-        <item quantity="one">Karpenter NodePool at its limits (%2$s) · %1$d pod waits for a node</item>
-        <item quantity="other">Karpenter NodePool at its limits (%2$s) · %1$d pods wait for a node</item>
+        <item quantity="one">At its limits (%2$s) · %1$d pod waits for a node</item>
+        <item quantity="other">At its limits (%2$s) · %1$d pods wait for a node</item>
     </plurals>
     <plurals name="now_node_pool_blocked">
-        <item quantity="one">Karpenter NodePool launches no node, %1$d pod waits: %2$s</item>
-        <item quantity="other">Karpenter NodePool launches no node, %1$d pods wait: %2$s</item>
+        <item quantity="one">Launches no node, %1$d pod waits: %2$s</item>
+        <item quantity="other">Launches no node, %1$d pods wait: %2$s</item>
     </plurals>
-    <string name="now_node_claim_launch">Karpenter NodeClaim of %1$s · launch failing for %2$s</string>
-    <string name="now_node_claim_register">Karpenter NodeClaim of %1$s · node not joined for %2$s</string>
-    <string name="now_node_claim_initialize">Karpenter NodeClaim of %1$s · node not started for %2$s</string>
+    <string name="now_node_claim_launch">Launch failing for %1$s</string>
+    <string name="now_node_claim_register">Node not joined for %1$s</string>
+    <string name="now_node_claim_initialize">Node not started for %1$s</string>
     <string name="now_autoscaler_silent">Silent for %1$s: its status is not written, it does not run</string>
-    <string name="now_autoscaler_unhealthy">Unhealthy in %1$s: too many nodes not ready, it stops scaling</string>
-    <string name="now_node_group_backoff">Cluster Autoscaler node group in backoff</string>
+    <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
+    <string name="now_node_group_backoff">In backoff</string>
     <string name="now_node_removed">On %1$s, which %2$s is taking away</string>
     <string name="now_group_node_pools">%1$d NodePools launch no node</string>
     <string name="now_group_node_claims">%1$d NodeClaims not %2$s</string>
@@ -4557,8 +4555,6 @@
     <string name="velero_command_read_only">This cluster is read-only: Lookout asks Velero for nothing on it. On a computer, the velero command line reads the same file.</string>
     <string name="velero_command_copy">command</string>
     <!-- Kopiur: Now -->
-    <string name="now_kopiur_detail">Kopiur %1$s · %2$s · %3$s</string>
-    <string name="now_kopiur_cluster">cluster</string>
     <string name="now_group_kopiur_snapshot_failed">%1$d Kopiur schedules with failed snapshots</string>
     <string name="now_group_kopiur_snapshot_waiting">%1$d Kopiur snapshots waiting</string>
     <string name="now_group_kopiur_repository">%1$d Kopiur repositories not usable</string>
