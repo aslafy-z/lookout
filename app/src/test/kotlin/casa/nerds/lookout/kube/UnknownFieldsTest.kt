@@ -10,6 +10,10 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.Karpenter
 import casa.nerds.lookout.integrations.KarpenterModule
 import casa.nerds.lookout.integrations.KopiurPages
+import casa.nerds.lookout.integrations.Monitoring
+import casa.nerds.lookout.integrations.MonitoringContext
+import casa.nerds.lookout.integrations.MonitoringPages
+import casa.nerds.lookout.integrations.ScrapeReport
 import casa.nerds.lookout.integrations.VeleroPages
 import java.time.Instant
 import kotlinx.serialization.json.Json

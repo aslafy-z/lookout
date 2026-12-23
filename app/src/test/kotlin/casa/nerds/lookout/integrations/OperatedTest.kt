@@ -1,6 +1,5 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.runBlocking

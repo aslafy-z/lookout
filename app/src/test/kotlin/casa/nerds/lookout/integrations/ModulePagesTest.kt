@@ -4,7 +4,6 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
-import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.Vpas

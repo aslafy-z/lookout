@@ -1,10 +1,7 @@
-package casa.nerds.lookout.data
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.Helm
-import casa.nerds.lookout.integrations.HelmPayload
-import casa.nerds.lookout.integrations.HelmRelease
-import casa.nerds.lookout.integrations.HelmRevision
-import casa.nerds.lookout.integrations.HelmSummary
+import casa.nerds.lookout.data.FetchQueue
+import casa.nerds.lookout.data.Priority
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow

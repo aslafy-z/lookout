@@ -1,13 +1,8 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.Monitoring
-import casa.nerds.lookout.kube.MonitoringContext
-import casa.nerds.lookout.kube.MonitoringPages
-import casa.nerds.lookout.kube.NamespaceScope
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.kube.at

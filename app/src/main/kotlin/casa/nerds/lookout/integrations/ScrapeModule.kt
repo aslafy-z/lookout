@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EntryList
@@ -10,12 +9,8 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.Monitoring
-import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceTypes
-import casa.nerds.lookout.kube.ScrapeReport
-import casa.nerds.lookout.kube.ScrapeTrouble
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.txt
 import java.time.Instant
