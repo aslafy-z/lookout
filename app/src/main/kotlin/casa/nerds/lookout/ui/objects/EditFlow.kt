@@ -5,6 +5,7 @@ import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.kube.SecretText
+import casa.nerds.lookout.text.resolve
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.annotation.VisibleForTesting
