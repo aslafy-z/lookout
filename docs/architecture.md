@@ -124,8 +124,9 @@ package `casa.nerds.lookout`).
   never learned by `Access` as a list refused. A value no header can carry
   (`Impersonation.unsendable`) fails every call there as
   `ImpersonationInvalidException`, an IOException, never OkHttp's own
-  exception on a dispatcher thread. Exec and port-forward WebSockets
-  (`KubeTls.sockets`) follow no redirect: they skip network interceptors.
+  exception on a dispatcher thread. No call of a cluster's client follows
+  a redirect (`KubeTls.client`): a Service behind the API server's proxy
+  could send it, a DELETE included, to any path of the API.
   Such a value is its own kind, `FailureKind.ACT_AS_INVALID` ("Act as
   cannot be used", turned down before it left). A change of Act as bumps
   `ClusterData.generation` (as any cleared cache does, before the snapshots

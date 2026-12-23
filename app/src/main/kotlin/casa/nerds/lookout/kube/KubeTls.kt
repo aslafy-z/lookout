@@ -36,7 +36,11 @@ import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 /** Builds an HTTP client that authenticates to one API server as a kubeconfig context does. */
 object KubeTls {
 
-  /** [bearer] gives the token of a context that signs in: with OpenID Connect, or at its cloud. */
+  /**
+   * [bearer] gives the token of a context that signs in: with OpenID Connect, or at its cloud. No
+   * redirect is followed: a Service behind the API server's proxy answers what it likes, and a
+   * `Location` on the API server would be asked, or deleted, with the person's credentials.
+   */
   fun client(context: ResolvedContext, base: OkHttpClient = OkHttpClient(), bearer: Bearer? = null): OkHttpClient {
     val trustManager =
       when {
@@ -66,6 +70,7 @@ object KubeTls {
       // OkHttp's limits (64 calls, 5 per host name) counted for this connection alone: calls an API server holds
       // without an answer never hold those of another cluster, even on the same host (behind a Rancher, adb reverse).
       .dispatcher(Dispatcher())
+      .followRedirects(false)
       .sslSocketFactory(sockets, trustManager)
       .apply { serverVerifier(context)?.let(::hostnameVerifier) }
       .apply {
@@ -126,8 +131,7 @@ object KubeTls {
 
   /**
    * The client of a connection's WebSockets (exec, port-forward): no read timeout, a ping every
-   * [pingSeconds], and no redirect followed. WebSockets skip network interceptors, so a redirect
-   * to another host would keep the `Impersonate-*` headers.
+   * [pingSeconds], and no redirect followed, as in [client].
    */
   fun sockets(http: OkHttpClient, pingSeconds: Long): OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(pingSeconds, TimeUnit.SECONDS).followRedirects(false).build()
 

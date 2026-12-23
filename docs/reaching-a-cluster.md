@@ -54,7 +54,7 @@ the `Impersonate-User`, `Impersonate-Group` (one per group), `Impersonate-Uid`
 and `Impersonate-Extra-<key>` headers: reads, writes and their dry runs,
 logs, shells, port-forwards and the access reviews that tell what may be
 read, so the cluster's Access section is the user's. Nothing else gets them:
-not the Talos API, not a cloud, not a host a redirect leads to. The
+not the Talos API, not a cloud. The
 credentials need the `impersonate` verb on that user and those groups:
 
 ```yaml
@@ -88,9 +88,9 @@ Changing Act as asks for no unlock: the cluster's RBAC decides what the
 user may do, and every write still passes the read-only switch, its dry run
 and the device unlock. The change closes the cluster's open shells and
 port-forwards, which were opened as the identity before, forgets what was
-read as it (as Clear cache does), and every screen reads anew. Exec and
-port-forward WebSockets follow no redirect, so the headers never reach
-another host that way either.
+read as it (as Clear cache does), and every screen reads anew. No call to
+the API server follows a redirect, so the headers never reach another host
+or another path that way.
 
 What is refused is said where the context shows, in the import sheet, the
 context switcher and the cluster's page: the field, its line in the file,
