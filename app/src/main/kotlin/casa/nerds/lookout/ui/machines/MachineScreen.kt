@@ -114,6 +114,7 @@ import casa.nerds.lookout.ui.shell.TalosDebugSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import casa.nerds.lookout.ui.objects.leftNotice
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Scope
@@ -142,7 +143,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // what goes through the Talos API only on the first two, as the machine may answer when Kubernetes does not.
   val off = rememberActionsOff()
   val talosOff = rememberActionsOff(talos = true)
-  val readOnly = off != null
+  // Its Node left the cluster under the page: its last state stays, and what needs the Node is off.
+  val gone = (state as? ObjectUiState.Ready)?.gone
+  val readOnly = off != null || gone != null
   // The Talos reads (kernel log, files, an etcd snapshot) change nothing: only a phone offline turns them off.
   val talosReads = rememberTalosReadOff() == null
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
@@ -186,6 +189,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var debugShell by remember { mutableStateOf(false) }
   var talosOp by remember { mutableStateOf<TalosOp?>(null) }
   var snapshot by remember { mutableStateOf(false) }
+  LaunchedEffect(gone != null) {
+    if (gone == null) return@LaunchedEffect
+    pending = null
+    nodeShell = false
+    draining = false
+  }
 
   val pull: () -> Unit = {
     viewModel.pull()
@@ -236,7 +245,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
     // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
-    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
+    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.gone?.let { leftNotice(it, r.since) } ?: r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
     PullToRead(pull, Modifier.fillMaxSize()) {
@@ -357,6 +366,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         val reason =
           when {
             talos && !talosReads -> ActionsOff.OFFLINE.reason()
+            gone != null -> stringResource(R.string.object_gone_actions)
             off == ActionsOff.UNREACHABLE && talos && talosOff == null -> stringResource(R.string.actions_unreachable_talos_reason)
             else -> (off ?: talosOff)?.reason()
           }
@@ -392,7 +402,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   }
   detail?.edits?.takeIf { editing }?.let { source ->
-    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target, detail.admission) { message ->
+    EditFlow(source, nodeKey, viewModel.cluster.orEmpty(), null, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { emptyList() }, { viewModel.refresh() }, viewModel.target, detail.admission, gone = gone != null) { message ->
       editing = false
       done(message)
     }
