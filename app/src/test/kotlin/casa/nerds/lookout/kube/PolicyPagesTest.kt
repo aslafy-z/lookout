@@ -121,6 +121,11 @@ class PolicyPagesTest {
     // Metrics not read: amber too, with the page's words.
     assertTrue(Autoscalers.row(json("hpa-unread.json")).look)
     assertEquals("autoscaler · 2 replicas, metrics not read", Autoscalers.row(json("hpa-unread.json")).detail!!.en())
+    // Its workload put at 0 by a person: off, and nothing to look at.
+    val off = Json.parseToJsonElement(json("hpa-unread.json").toString().replace(Regex("\"reason\":\"FailedGet[A-Za-z]*\""), "\"reason\":\"ScalingDisabled\"")).jsonObject
+    assertFalse(Autoscalers.row(off).look)
+    assertEquals("autoscaler · Off while the workload is at 0", Autoscalers.row(off).detail!!.en())
+    assertNull(Autoscalers.state(off).problem)
     // Room left: what it sets and its range, a gray dot.
     val roomy = atMax().let { JsonObject(it + ("spec" to JsonObject(it["spec"]!!.jsonObject + ("maxReplicas" to Json.parseToJsonElement("10"))))) }
     val fine = Autoscalers.row(roomy)

@@ -557,6 +557,7 @@
     <string name="cond_can_scale">Can scale</string>
     <string name="cond_cannot_scale">Cannot scale</string>
     <string name="cond_metrics_read">Metrics read</string>
+    <string name="cond_scaling_off">Off while the workload is at 0</string>
     <string name="cond_metrics_not_read">Metrics not read</string>
     <string name="cond_at_limit">Held at its limit</string>
     <string name="cond_within_limits">Within its limits</string>
@@ -3978,6 +3979,8 @@
     <string name="netpol_policy_line">%1$s · %2$s</string>
     <!-- The page of a HorizontalPodAutoscaler -->
     <string name="hpa_cannot_scale">Cannot scale</string>
+    <string name="hpa_off">Off while the workload is at 0</string>
+    <string name="hpa_metrics_off">not read while the workload is at 0</string>
     <plurals name="hpa_metrics_unread">
         <item quantity="one">%1$d replica, metrics not read</item>
         <item quantity="other">%1$d replicas, metrics not read</item>

@@ -46,6 +46,10 @@ object ConditionReadings {
       c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else Verdict.LOOK
       // Crossplane, told by a person to leave the object alone.
       c.type == "Synced" && c.reason == "ReconcilePaused" -> Verdict.LOOK
+      // Off while its workload is at 0, which the person asked for.
+      c.type == "ScalingActive" && c.reason == Autoscalers.DISABLED -> Verdict.FINE
+      // The kubelet tries again as room frees up, unless the machine can never hold it.
+      c.type == "PodResizePending" -> if (!yes) Verdict.FINE else if (c.reason == "Infeasible") Verdict.LOOK else Verdict.WAITING
       c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
       yes -> Verdict.FINE
       c.type in MAIN -> Verdict.BROKEN
@@ -59,6 +63,7 @@ object ConditionReadings {
       c.type == "Progressing" && c.status == "True" && c.reason == "NewReplicaSetAvailable" -> R.string.cond_rolled_out
       c.type == "Progressing" && c.reason == PAST_DEADLINE -> R.string.cond_rollout_late
       c.type == "Issuing" && c.status == "False" && c.reason != "Failed" -> R.string.cond_issued
+      c.type == "ScalingActive" && c.reason == Autoscalers.DISABLED -> R.string.cond_scaling_off
       c.status == "True" -> yes
       c.status == "False" -> no
       else -> null
@@ -80,10 +85,10 @@ object ConditionReadings {
   private val UNDER_WAY = setOf("Reconciling", "Issuing", "Resizing")
 
   /** Named after what the object waits for: fine when False. */
-  private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget")
+  private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")
 
-  /** Facts that ask nothing, whichever way they hold: a claim in use, an autoscaler at its limit, how a CRD of the Kubernetes groups was approved. */
-  private val FACTS = setOf("Unused", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant")
+  /** Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at its limit, how a CRD of the Kubernetes groups was approved. */
+  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant")
 
   /** What a type means when True and when False. Any other type shows as written: a rule that makes words says things that are not true. */
   private val WORDS =

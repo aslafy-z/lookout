@@ -35,6 +35,8 @@ class CronScheduleTest {
     // 2026-12-08 is a Tuesday.
     assertEquals("2026-12-11T08:00:00Z", next("0 8 * * FRI", "2026-12-08T14:18:20Z", week))
     assertEquals("2026-12-13T08:00:00Z", next("0 8 * * 7", "2026-12-08T14:18:20Z", week))
+    // A step from a weekday ends on Saturday: Monday, Wednesday and Friday.
+    assertEquals("2026-12-28T02:00:00Z", next("0 2 * * 1/2", "2026-12-26T12:00:00Z", week))
     assertEquals("2026-12-14T08:00:00Z", next("0 8 * * mon-fri", "2026-12-11T14:00:00Z", week))
     assertEquals("2027-01-01T00:00:00Z", next("0 0 1 JAN *", "2026-12-08T14:18:20Z", Duration.ofDays(40)))
     assertEquals("2026-12-08T15:00:00Z", next("0 * ? * *", "2026-12-08T14:18:20Z"))
