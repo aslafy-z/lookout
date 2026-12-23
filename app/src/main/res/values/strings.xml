@@ -951,7 +951,7 @@
     </plurals>
 
     <string name="logs_previous">Previous</string>
-    <string name="logs_filter">Filter, regex allowed</string>
+    <string name="logs_filter">Filter, regex, ! hides</string>
     <string name="tail_live">Live · no lines yet</string>
     <string name="logs_marker_joined">+ %1$s joined</string>
     <string name="logs_marker_left">− %1$s left · %2$s</string>
@@ -1037,6 +1037,7 @@
     <string name="logs_saved">Log saved</string>
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_none_match_plain">No lines match these filters. The text filter is not an expression Lookout reads, so it is looked for as typed. To hide lines, start with !</string>
     <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
     <string name="logs_previous_reading">Reading the previous run of %1$s…</string>

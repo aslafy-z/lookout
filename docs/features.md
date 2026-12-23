@@ -1130,7 +1130,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   line) and Pause, which turns to Follow with the count of the lines that
   wait ("↓ 42"). The filter finds the text as typed, in any case, and what
   it says as a regular expression when it is one, in RE2's syntax, whose
-  time grows with the line and no more (`text/Expressions.kt`). Oldest line goes to the top from anywhere, pausing a
+  time grows with the line and no more (`text/Expressions.kt`). A `!` in
+  front hides the lines the rest matches (`!healthz`; `\!` looks for a `!`).
+  An expression that does not read is looked for as typed, and when no line
+  matches the log says so. Oldest line goes to the top from anywhere, pausing a
   followed log, and reads the log back to the start of what the node, the
   machine, the kernel's buffer or the store gives, 5,000 lines at most, then
   says that nothing is older or that the limit is reached; a scroll near the

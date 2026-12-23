@@ -486,7 +486,7 @@ fun LogPane(
         LogBody.HIDDEN ->
           Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
             Column {
-              EmptyNote(stringResource(R.string.logs_none_match), Modifier.padding(16.dp), action = stringResource(R.string.clear_filters)) {
+              EmptyNote(stringResource(if (remember(filter) { Match(filter).unread }) R.string.logs_none_match_plain else R.string.logs_none_match), Modifier.padding(16.dp), action = stringResource(R.string.clear_filters)) {
                 onFilter("")
                 errorsOnly = false
               }

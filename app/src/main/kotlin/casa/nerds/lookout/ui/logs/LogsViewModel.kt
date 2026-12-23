@@ -259,12 +259,12 @@ data class LogLine(
       return LogLine(null, text, styles = clean.runs)
     }
 
-    /** Lines matching [filter], as [Match] reads it. */
+    /** The lines [filter] keeps, as [Match] reads it. */
     fun filter(lines: List<LogLine>, filter: String): List<LogLine> {
       if (filter.isBlank()) return lines
       val match = Match(filter)
       // A line read apart shows its level before its text: a filter reads them as one, as the line is shown.
-      return lines.filter { match.matches(if (it.level == null) it.fullText else "${it.level} ${it.fullText}") }
+      return lines.filter { match.keeps(if (it.level == null) it.fullText else "${it.level} ${it.fullText}") }
     }
 
     /** Interleaves the lines of several pods by time; lines without a time keep their place after the one before. */
