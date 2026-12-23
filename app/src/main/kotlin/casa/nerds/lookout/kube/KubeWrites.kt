@@ -11,10 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** A change the user asked for, described so the confirmation sheet can name it. */
 sealed interface WriteAction {
@@ -400,7 +398,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
    */
   suspend fun toService(request: Sent): Sent =
     withContext(Dispatchers.IO) {
-      val call = Request.Builder().url(server + request.path).header("Accept", "application/json").method(request.method, request.body?.toRequestBody(JSON.toMediaType())).build()
+      val call = Request.Builder().url(server + request.path).header("Accept", "application/json").method(request.method, OnceBody.of(request.method, request.body, JSON)).build()
       http.newCall(call).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
       request
     }
@@ -463,7 +461,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         if (dryRun) append("&dryRun=All")
         if (strict) append("&fieldValidation=Strict")
       }
-      val requestBody = body?.toRequestBody(contentType!!.toMediaType())
+      val requestBody = OnceBody.of(method, body, contentType)
       val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
       http.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else throw KubeApiException.from(response) }
     }

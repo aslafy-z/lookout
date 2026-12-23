@@ -167,8 +167,8 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
    */
   val actAs: StateFlow<Map<String, Impersonation>> = _actAs.asStateFlow()
 
-  /** Who [cluster]'s calls act as: the person's setting, else the kubeconfig's. */
-  fun actAsOf(cluster: StoredCluster): Impersonation = _actAs.value[cluster.key] ?: cluster.kubeconfigActAs
+  /** Who [cluster]'s calls act as: the person's setting, else the kubeconfig's as stored now, which an import may have changed since [cluster] was read. */
+  fun actAsOf(cluster: StoredCluster): Impersonation = _actAs.value[cluster.key] ?: (_clusters.value.firstOrNull { it.key == cluster.key } ?: cluster).kubeconfigActAs
 
   /**
    * Sets who the cluster [clusterKey] acts as. Null, or what its kubeconfig says already, goes

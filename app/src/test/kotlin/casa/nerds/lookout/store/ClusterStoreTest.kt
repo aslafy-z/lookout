@@ -402,4 +402,14 @@ class ClusterStoreTest {
     s.remove(c.fileId)
     assertEquals(emptyMap<String, Impersonation>(), store().actAs.value)
   }
+
+  @Test
+  fun aFileImportedAgainWithAnotherAsIsWhoTheClusterActsAs() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val before = s.clusters.value.single()
+    s.import(kubeconfig("lab", lab).replace("    token: abc123\n", "    token: abc123\n    as: viewer\n"))
+    assertEquals(before.key, s.clusters.value.single().key)
+    assertEquals(Impersonation("viewer"), s.actAsOf(before))
+  }
 }

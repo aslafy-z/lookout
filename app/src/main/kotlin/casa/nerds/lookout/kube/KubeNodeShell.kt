@@ -24,10 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** A node shell pod could not be started; the message says why, in the cluster's words where it gave any. */
 class NodeShellException(txt: Txt) : TxtException(txt)
@@ -61,7 +59,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
         Request.Builder()
           .url(server + path + "?fieldManager=lookout" + if (dryRun) "&dryRun=All" else "")
           .header("Accept", "application/json")
-          .post(body.toRequestBody(JSON.toMediaType()))
+          .post(OnceBody.json(body, JSON))
           .build()
       http.newCall(request).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
       Sent("POST", path, body)

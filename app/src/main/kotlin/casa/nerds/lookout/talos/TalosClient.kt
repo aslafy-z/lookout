@@ -171,7 +171,7 @@ class TalosClient(private val grpc: Grpc) {
    * Sends [op] and gives the machine's answer as it came. A change to the machine, and the Talos
    * API has no dry run: callers pass the write gate first.
    */
-  suspend fun send(op: TalosOp): ByteArray = grpc.unary(op.method, op.message(), headersFor(op.node))
+  suspend fun send(op: TalosOp): ByteArray = grpc.unary(op.method, op.message(), headersFor(op.node), once = true)
 
   suspend fun etcdStatus(node: String?, deadlineMs: Long? = null): EtcdMemberStatus {
     val response = Machine.EtcdStatusResponse.parseFrom(grpc.unary("machine.MachineService/EtcdStatus", ByteArray(0), headersFor(node), deadlineMs))
