@@ -3,6 +3,7 @@ package casa.nerds.lookout.page
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
@@ -23,6 +24,10 @@ class PageHealthTest {
     assertEquals(PageHealth.WARN, PageHealth.of(PageHealth.WARN, raw("held by a finalizer"), underWay = true))
     assertEquals(PageHealth.FAIL, PageHealth.of(null, raw("CrashLoopBackOff"), underWay = true))
     assertEquals(PageHealth.PENDING, PageHealth.of(null, null, underWay = true))
+    assertEquals("a machine has the glyph of its row", PageHealth.WARN, PageHealth.machine(null, MachineRank.LOOK))
+    assertEquals(PageHealth.FAIL, PageHealth.machine(PageHealth.WARN, MachineRank.DOWN))
+    assertEquals(PageHealth.FAIL, PageHealth.machine(PageHealth.FAIL, MachineRank.LOOK))
+    assertEquals(null, PageHealth.machine(null, MachineRank.FINE))
     // As expected has no glyph.
     assertNull(PageHealth.of(null, null))
   }

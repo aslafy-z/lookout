@@ -2,6 +2,7 @@ package casa.nerds.lookout.page
 
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.text.Txt
 import java.time.Instant
@@ -27,6 +28,16 @@ enum class PageHealth {
      * while something is [underWay].
      */
     fun of(set: PageHealth?, problem: Txt?, underWay: Boolean = false): PageHealth? = set ?: FAIL.takeIf { problem != null } ?: PENDING.takeIf { underWay }
+
+    /** The state of a machine whose Node tells [health]: that of its row in Machines ([rank]) when it is worse. */
+    fun machine(health: PageHealth?, rank: MachineRank?): PageHealth? =
+      when (rank) {
+        MachineRank.DOWN,
+        MachineRank.ALERT -> FAIL
+        MachineRank.LOOK -> health ?: WARN
+        MachineRank.FINE,
+        null -> health
+      }
 
     /** What the name of a page carries: broken while a [critical] alert is about its object, else the object's own [health]. */
     fun beside(health: PageHealth?, critical: Boolean): PageHealth? = if (critical) FAIL else health

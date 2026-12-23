@@ -315,7 +315,7 @@ internal class Why(val text: String, val failing: Boolean = false, val look: Boo
  * expected: its row is its name.
  */
 @Composable
-private fun why(m: FleetMachine): Why? {
+internal fun why(m: FleetMachine): Why? {
   val finding = m.findings.firstOrNull { it.level == FindingLevel.WARN }
   val cpu = m.cpuPercent
   val memory = m.memoryPercent

@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -62,6 +63,25 @@ object Replicas {
         } ?: 0
       ReplicaCount(WorkloadRef(kind, row.source?.metadata?.namespace.orEmpty(), name), desired, available, updated = if (kind == "Deployment") cell("Up-to-date").number() else null)
     }
+  }
+
+  /** What [obj], a workload of [kind] read whole, wants and has, counted as the rows of its list are. */
+  fun of(kind: String, obj: JsonObject): ReplicaCount {
+    fun number(vararg path: String): Int? = (path.fold<String, JsonElement?>(obj) { at, key -> (at as? JsonObject)?.get(key) } as? JsonPrimitive)?.intOrNull
+    val meta = obj["metadata"]?.let { KubeClient.json.decodeFromJsonElement(ObjectMeta.serializer(), it) } ?: ObjectMeta()
+    val available =
+      when (kind) {
+        "Deployment" -> number("status", "availableReplicas")
+        "DaemonSet" -> number("status", "numberAvailable")
+        else -> number("status", "readyReplicas")
+      }
+    return ReplicaCount(
+      WorkloadRef(kind, meta.namespace.orEmpty(), meta.name),
+      if (kind == "DaemonSet") number("status", "desiredNumberScheduled") ?: 0 else number("spec", "replicas") ?: 1,
+      available ?: 0,
+      KubeClient.json.decodeFromJsonElement(WorkloadConditions.serializer(), obj).status.conditions,
+      updated = if (kind == "Deployment") number("status", "updatedReplicas") ?: 0 else null,
+    )
   }
 
   /**
