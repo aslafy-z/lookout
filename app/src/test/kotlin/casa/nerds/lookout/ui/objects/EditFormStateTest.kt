@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.kube.CreateForm.Field
+import casa.nerds.lookout.kube.CreateForm.Group
 import casa.nerds.lookout.kube.EditForm
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 import kotlinx.serialization.json.Json
@@ -18,6 +19,17 @@ class EditFormStateTest {
 
   private fun start(count: Int, stopped: Boolean = false) =
     EditForm.Start(Json.parseToJsonElement("""{"spec":{"replicas":$count,"paused":$stopped}}""").jsonObject, listOf(replicas, paused), emptyList(), mapOf(replicas.id to "$count", paused.id to "$stopped"))
+
+  @Test
+  fun anItemGoesWithTheOnesInsideIt() {
+    fun item(id: String) = Field("$id.name".split('.'), "name", ValueType.TEXT, group = Group(id, "item"))
+    val web = item("spec.containers.[1]")
+    val env = item("spec.containers.[1].env.[0]")
+    val other = item("spec.containers.[10]")
+    val state = CreateFormState(added = listOf(web, env, other))
+    state.remove(web.group!!)
+    assertEquals(listOf(other), state.added)
+  }
 
   @Test
   fun aFormNobodyTypedInFollowsTheCluster() {

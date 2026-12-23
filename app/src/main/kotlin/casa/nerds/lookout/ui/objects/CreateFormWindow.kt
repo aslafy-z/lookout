@@ -174,9 +174,9 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
     values.putAll(texts)
   }
 
-  /** Takes away all that came with [group], and what was typed in it. */
+  /** Takes away all that came with [group], the items inside it too, and what was typed in them. */
   fun remove(group: CreateForm.Group) {
-    val (gone, kept) = added.partition { it.group?.id == group.id }
+    val (gone, kept) = added.partition { f -> f.group?.id.orEmpty().let { it == group.id || it.startsWith(group.id + ".") } }
     gone.forEach { values.remove(it.id) }
     added = kept
   }
@@ -233,8 +233,9 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
   var describing by remember { mutableStateOf<CreateForm.Field?>(null) }
   val close = { if (state.untouched) onClose() else leaving = true }
   val groups = state.added.groupBy { it.group }.mapNotNull { (group, held) -> group?.let { it to held } }
-  // What comes as one field stands on its own; the rest is a section by what it is (`env`, `ports`).
-  val (alone, together) = groups.partition { (_, held) -> held.size == 1 }
+  // What is added as one field stands on its own; the rest is a section by what it is (`env`, `ports`).
+  val had = remember(state.from) { state.from?.added.orEmpty().mapTo(mutableSetOf()) { it.group?.id } }
+  val (alone, together) = groups.partition { (group, held) -> held.size == 1 && group.id !in had }
   val sections = together.groupBy { (group, _) -> group.title }
   val order = remember(fields, state.added) { CreateForm.ordered(fields, alone.flatMap { it.second }) }
   val shown = order.first + order.rest + sections.values.flatten().flatMap { it.second }
@@ -247,8 +248,8 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
       spot = { f -> spots.getOrPut(f.id) { Spot() } },
       offers = offers,
       shown = shown,
-      // The names of objects are long.
-      whole = { f -> wide(f) || FormNames.of(type, f).isNotEmpty() },
+      // The names of objects are long, and so are some values an object holds already.
+      whole = { f -> wide(f) || FormNames.of(type, f).isNotEmpty() || f.label.length > HALF_MOST || state.from?.typed?.get(f.id).orEmpty().length > HALF_MOST },
       last = shown.lastOrNull(),
       onDescribe = { describing = it },
     )
@@ -291,7 +292,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
           order.first.forEach { draw(it, true) }
-          if (order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+          if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
           order.rest.forEach { draw(it, false) }
           sections.forEach { (title, items) ->
             key(title) {
@@ -429,6 +430,9 @@ private val NO_FIELDS = SchemaSkeleton.Node.Fields(emptyList())
 
 /** How many objects a menu lists at once: past it, typing narrows them. */
 private const val OFFERED_MOST = 50
+
+/** The characters half a line of a card shows. */
+private const val HALF_MOST = 16
 
 /** The width of a name beside its control, for one of the control. */
 private const val INLINE_NAME = 0.7f

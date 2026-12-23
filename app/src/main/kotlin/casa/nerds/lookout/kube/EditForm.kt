@@ -12,7 +12,8 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * The fields of [CreateForm] on an object that exists: what it sets, each value in its field, and
  * what was changed put back in it. What was not touched stays as the cluster holds it, and a
- * credential is neither shown nor written.
+ * credential is neither shown nor written. A field that holds its default is left out, as on a
+ * new object: it can be added like any other.
  */
 object EditForm {
 
@@ -39,7 +40,9 @@ object EditForm {
       else if (key !in HEADER) reader.read(value, listOf(key), listOf(key), null)
     }
     if (reader.found.isEmpty() || reader.found.size > MOST) return null
-    val (added, own) = reader.found.partition { it.group != null }
+    val (items, own) = reader.found.partition { it.group != null }
+    // An item is read by its name, and labels come after what the object runs.
+    val added = items.groupBy { it.group }.values.flatMap { held -> held.sortedByDescending { it.isKey || it.label == "name" } }.sortedBy { f -> f.keys.any { it in METADATA } }
     val titles = titles(added.mapNotNull { it.group?.id }.distinct(), reader.typed)
     return Start(
       obj,
@@ -118,8 +121,17 @@ object EditForm {
       val label = if (at.last().startsWith('{')) "value" else at.drop(root).filterNot { it.startsWith('[') }.joinToString(".")
       val field = entry?.let { FormFields.leaf(it, at, label, required = it.required && !at.last().startsWith('{'), group) }
       val fitting = field?.let { fit(it, value) }
+      if (fitting != null && fitting.optional && value is JsonPrimitive && isDefault(entry, at, value.content)) return
       if (fitting != null) put(fitting, if (value is JsonArray) value.joinToString(", ") { (it as JsonPrimitive).content } else (value as JsonPrimitive).content)
       else put(Field(at, label, ValueType.YAML, optional = field?.optional ?: true, group = group), yaml(value))
+    }
+
+    private fun isDefault(entry: SchemaEntry?, at: List<String>, text: String): Boolean {
+      if (at.last().startsWith('{')) return false
+      if (entry?.default == text) return true
+      val keys = at.filterNot { it.startsWith('[') || it.startsWith('{') }
+      if (keys.dropLast(1).lastOrNull()?.endsWith("Probe") == true && PROBE[keys.last()] == text) return true
+      return type.group in WORKLOADS && DEFAULTS[keys.last()] == text
     }
 
     /** [field] when its control gives [value] back as it is; null when only YAML does. */
@@ -227,6 +239,25 @@ object EditForm {
       ("StatefulSet" to "apps") to setOf("spec.selector", "spec.serviceName", "spec.podManagementPolicy", "spec.volumeClaimTemplates"),
       ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
     )
+
+  private val WORKLOADS = setOf("", "apps", "batch")
+
+  /** What the API server writes in a workload that leaves them out; its schema does not say so. */
+  private val DEFAULTS =
+    mapOf(
+      "progressDeadlineSeconds" to "600",
+      "revisionHistoryLimit" to "10",
+      "maxSurge" to "25%",
+      "maxUnavailable" to "25%",
+      "dnsPolicy" to "ClusterFirst",
+      "restartPolicy" to "Always",
+      "schedulerName" to "default-scheduler",
+      "terminationGracePeriodSeconds" to "30",
+      "terminationMessagePath" to "/dev/termination-log",
+      "terminationMessagePolicy" to "File",
+      "protocol" to "TCP",
+    )
+  private val PROBE = mapOf("failureThreshold" to "3", "periodSeconds" to "10", "successThreshold" to "1", "timeoutSeconds" to "1")
 
   /** Up to this many fields every section is open. */
   private const val FEW = 16

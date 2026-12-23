@@ -1867,7 +1867,7 @@
     <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change this object?</string>
-    <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_effect">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
     <string name="create_kind_title">Create</string>
     <string name="create_kind_search">Kind, short name or group</string>

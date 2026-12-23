@@ -51,6 +51,25 @@ class EditFormTest {
   }
 
   @Test
+  fun aDefaultIsLeftOutAndCanBeSet() {
+    val more = Json.parseToJsonElement(web.toString().replace("\"paused\":false", "\"paused\":false,\"revisionHistoryLimit\":10,\"progressDeadlineSeconds\":30")).jsonObject
+    val form = EditForm.of(type, schema, more)!!
+    assertNull(form.typed["spec.revisionHistoryLimit"])
+    assertEquals("30", form.typed["spec.progressDeadlineSeconds"])
+    val limit = CreateForm.Field(listOf("spec", "revisionHistoryLimit"), "revisionHistoryLimit", ValueType.INTEGER)
+    val to = EditForm.edited(form, form.all + limit, form.typed + (limit.id to "3"))
+    assertEquals("3", to.getValue("spec").jsonObject["revisionHistoryLimit"].toString())
+    assertEquals(1, JsonPatch.diff(more, to).size)
+  }
+
+  @Test
+  fun anItemStartsWithItsNameAndLabelsComeLast() {
+    assertEquals(listOf("name", "image"), start.added.filter { it.group?.id == "$containers.[0]" }.map { it.label }.take(2))
+    val titles = start.added.mapNotNull { it.group?.title }.distinct()
+    assertTrue(titles.toString(), titles.indexOf("containers") < titles.indexOfFirst { it.endsWith("labels") })
+  }
+
+  @Test
   fun sectionsOfOneNameAreToldApart() {
     val titles = start.added.mapNotNull { it.group }.associate { it.id to it.title }
     assertEquals("containers", titles["$containers.[0]"])
