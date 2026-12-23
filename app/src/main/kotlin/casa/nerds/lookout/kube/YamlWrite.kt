@@ -72,7 +72,9 @@ object YamlWrite {
   private fun plain(s: String): Boolean {
     if (s.isEmpty() || s.trim() != s || NUMBER_LIKE.matches(s) || DATE_LIKE.matches(s) || s.lowercase() in WORDS) return false
     val first = s[0]
-    val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-') && !s.startsWith("---"))
+    // At the start of a line these end a document or begin another.
+    if (s.startsWith("...") || s.startsWith("---")) return false
+    val starts = first.isLetterOrDigit() || first in "_/." || (first == '-' && s.length > 1 && (s[1].isLetter() || s[1] == '-'))
     return starts && s.none(::shapeless) &&": " !in s && " #" !in s && !s.endsWith(':')
   }
 
