@@ -3,14 +3,15 @@ package casa.nerds.lookout.ui.integrations
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.integrations.Argo
-import casa.nerds.lookout.integrations.ArgoFollow
-import casa.nerds.lookout.integrations.ArgoWrites
+import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.WriteAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 
 /**
  * What the Overview of an object page shows for an object of an integration Lookout designed:
@@ -18,23 +19,50 @@ import casa.nerds.lookout.kube.WriteAction
  */
 class DesignedOverview(val items: LazyListScope.() -> Unit, val sheets: @Composable () -> Unit = {})
 
+/** What a designed Overview needs of the page it is on. A change it offers goes to [onWrite], which confirms it as every write of the page. */
+class PageAround(val readOnly: Boolean, val gone: Boolean, val navigate: (NavKey) -> Unit, val openResources: (ManagedFilter) -> Unit, val onWrite: (WriteAction) -> Unit)
+
+/** The line above the action bar: what is under way on the object ([inFlight]), or how it ended. */
+class ProgressLine(val notice: Notice, val inFlight: Boolean)
+
 /**
- * The designed Overview of [designed], with the reads it needs, or null when there is none or
- * its integration is turned off: the page is then the one of any object. An Argo CD app's
- * Overview leads with what [argo] follows of it and leads to its Resources tab, [managed] once
- * worked out, through [openResources]. A change it offers (an Argo CD rollback) goes
- * to [onWrite], which confirms it as every write of the page.
+ * What the integration of an object gives its page: the [overview], null where the integration is
+ * turned off, and the [resources] of its Resources tab. For one whose changes take time, also
+ * what is under way: the [line] that tells it, [moving] while a block of the Overview does,
+ * the [actions] its state allows now, null for those of the last read, and which of them is [busy].
+ * [owns] is false where the page need not read what the object owns through ownerReferences.
  */
-@Composable
-fun designedOverview(designed: DesignedObject?, readOnly: Boolean, navigate: (NavKey) -> Unit, argo: ArgoFollow = ArgoFollow(), managed: Managed? = null, openResources: (ManagedFilter) -> Unit = {}, onWrite: (WriteAction) -> Unit): DesignedOverview? =
-  when (designed) {
-    null -> null
-    is DesignedObject.Application ->
-      if (!integrationOn(IntegrationKind.ARGO_CD)) null
-      else
-        argoAppOverview(designed.app, designed.view, readOnly, argo, navigate, managed, openResources) { entry ->
-          onWrite(ArgoWrites.Rollback(designed.app.metadata.namespace, designed.app.metadata.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }))
-        }
-    is DesignedObject.CephClusterObject -> if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterOverview(designed.cluster, navigate) else null
-    is DesignedObject.CephPool -> if (integrationOn(IntegrationKind.ROOK_CEPH)) cephPoolOverview(designed, navigate) else null
+class DesignedPart(
+  val overview: DesignedOverview? = null,
+  val resources: Managed? = null,
+  val actions: List<WriteAction>? = null,
+  val line: ProgressLine? = null,
+  val moving: Boolean = false,
+  val owns: Boolean = true,
+  val busy: (WriteAction) -> Boolean = { false },
+)
+
+/** What the integrations give the page of an object they designed ([DesignedObject]), and follow of it between two reads: the page asks this and names none. */
+class DesignedPage(scope: CoroutineScope, watch: () -> Flow<WorkloadLive>?, reread: suspend (soon: Boolean) -> Unit, gap: Long) {
+  private val argo = ArgoFollower(scope, watch, reread, gap)
+
+  /** The page read [designed]. */
+  fun saw(designed: DesignedObject?) {
+    if (designed is DesignedObject.Application) argo.saw(designed.app)
   }
+
+  /** The object left the cluster: nothing of it is followed any more. */
+  fun ended() = argo.ended()
+
+  /** [action] was sent from the page. True when it is followed from here: its line then takes the place of the notice. */
+  fun sent(action: WriteAction): Boolean = argo.sent(action)
+
+  @Composable
+  fun part(designed: DesignedObject?, page: PageAround): DesignedPart =
+    when (designed) {
+      null -> DesignedPart()
+      is DesignedObject.Application -> argoAppPart(designed, argo, page)
+      is DesignedObject.CephClusterObject -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterOverview(designed.cluster, page.navigate) else null)
+      is DesignedObject.CephPool -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephPoolOverview(designed, page.navigate) else null)
+    }
+}

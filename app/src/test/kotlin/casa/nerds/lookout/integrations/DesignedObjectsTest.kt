@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -26,7 +27,9 @@ class DesignedObjectsTest {
     assertEquals("shop", designed.app.metadata.name)
     assertEquals(listOf("ComparisonError"), designed.app.status.conditions.map { it.type })
     assertEquals(1, ArgoManaged.of(designed.app, designed.view).rows.size)
-    assertEquals("OutOfSync · Degraded", DesignedObjects.argoHeadline(designed.app).en())
+    assertEquals("OutOfSync · Degraded", designed.headline.en())
+    assertEquals(PageHealth.FAIL, designed.health)
+    assertTrue("its Overview has a row per cause", designed.tellsCauses)
   }
 
   @Test
@@ -43,6 +46,8 @@ class DesignedObjectsTest {
     assertTrue(pool is DesignedObject.CephPool)
     assertEquals(CephPoolKind.FILESYSTEM, (pool as DesignedObject.CephPool).kind)
     assertEquals("rook-ceph", pool.row.namespace)
+    // The page words the state of these itself.
+    for (other in listOfNotNull(cluster, pool)) assertTrue(other.headline == null && other.health == null && !other.tellsCauses)
   }
 
   @Test

@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
+import casa.nerds.lookout.ui.integrations.DesignedPage
 import casa.nerds.lookout.ui.integrations.MadeOf
 import casa.nerds.lookout.ui.integrations.ModuleResources
 import casa.nerds.lookout.ui.integrations.cephRead
@@ -36,7 +37,6 @@ import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.MonitoringReads
-import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
@@ -133,7 +133,6 @@ import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.builtIn
-import casa.nerds.lookout.ui.integrations.ArgoFollower
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.PageObject
 import casa.nerds.lookout.navigation.SearchKey
@@ -520,12 +519,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
-  /** The type the page was last read at: an Argo CD app is watched at it. */
+  /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
 
-  /** What the page of an Argo CD app follows of it: a refresh asked here, an operation that runs. */
-  val argo =
-    ArgoFollower(
+  /** What its integration gives the page, and follows on it: a change asked here, an operation that runs. */
+  val integrationPage =
+    DesignedPage(
       viewModelScope,
       watch = {
         val data = data
@@ -638,7 +637,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
           rolling.value = detail.rollout?.running == true
           servedType = at.type
-          (detail.designed as? DesignedObject.Application)?.let { argo.saw(it.app) }
+          integrationPage.saw(detail.designed)
           val shown =
             detail.copy(
               // The banner is the link to the owner: no chip repeats it.
@@ -744,7 +743,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
-    argo.ended()
+    integrationPage.ended()
     knownSelector = null
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
@@ -1370,11 +1369,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
       designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
+      designedObject?.headline?.let {
+        headline = it
+        health = designedObject?.health
+      }
       when (val d = designedObject) {
-        is DesignedObject.Application -> {
-          headline = DesignedObjects.argoHeadline(d.app)
-          health = Argo.pageHealth(d.app)
-        }
         // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
         is DesignedObject.CephPool -> {
           val cluster = data?.cephRead?.state?.value?.value?.of(RookCephModule)?.firstOrNull { it.metadata.namespace == d.row.namespace }

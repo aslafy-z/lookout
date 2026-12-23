@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoProgress
+import casa.nerds.lookout.integrations.ArgoWrites
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -121,5 +122,15 @@ class ArgoFollowerTest {
     page.read()
     assertEquals(Instant.parse("2026-12-22T10:00:03Z"), page.follower.follow.value.followed)
     assertTrue(page.follower.follow.value.askedHere)
+  }
+
+  @Test
+  fun onlyARefreshASyncAndARollbackAreFollowed() = runTest {
+    val page = Page(this, t0) { app("Synced", "2026-12-22T09:00:00Z") }
+    assertTrue(page.follower.sent(ArgoWrites.Refresh("argocd", "shop", hard = true)))
+    assertEquals(true, page.follower.follow.value.refresh?.hard)
+    assertTrue(page.follower.sent(ArgoWrites.Sync("argocd", "shop", null)))
+    assertTrue(page.follower.sent(ArgoWrites.Rollback("argocd", "shop", 3, "abc")))
+    assertFalse(page.follower.sent(ArgoWrites.Terminate("argocd", "shop")))
   }
 }

@@ -28,7 +28,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
-import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoOpStage
@@ -253,12 +252,9 @@ internal fun refreshOutcome(state: ArgoRefreshState.Done): String {
   }
 }
 
-/** The line above the action bar: what is under way on the app ([inFlight]), or how it ended. */
-class ArgoNotice(val notice: Notice, val inFlight: Boolean)
-
 /** [text] as the action bar tells it: gray while it is [working], red when it [failed], else green. */
-private fun bar(text: String, working: Boolean, failed: Boolean, inFlight: Boolean): ArgoNotice =
-  ArgoNotice(
+private fun bar(text: String, working: Boolean, failed: Boolean, inFlight: Boolean): ProgressLine =
+  ProgressLine(
     when {
       failed -> ActionNotices.failed(raw(text))
       working -> ActionNotices.info(raw(text))
@@ -273,7 +269,7 @@ private fun bar(text: String, working: Boolean, failed: Boolean, inFlight: Boole
  * only when the page asked for it; one of auto-sync stays in the secondary color.
  */
 @Composable
-fun argoNotice(told: ArgoTold?): ArgoNotice? {
+fun argoNotice(told: ArgoTold?): ProgressLine? {
   told ?: return null
   val sync = told.sync
   if (sync != null) {
