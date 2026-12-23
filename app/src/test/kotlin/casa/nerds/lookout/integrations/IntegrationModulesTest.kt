@@ -154,6 +154,16 @@ class IntegrationModulesTest {
     assertEquals(listOf("v1beta1"), KnownVersions.of("karpenter.azure.com", "AKSNodeClass")?.versions)
   }
 
+  @Test
+  fun theScreenOfAnObjectSaysWhetherItReadsASecret() {
+    val release = ObjectKey(Helm.KIND, "shop", "web", Helm.GROUP)
+    assertTrue(IntegrationModules.readsSecret(IntegrationModules.screenOf(release)!!))
+    assertFalse(IntegrationModules.readsSecret(IntegrationModules.screenOf(release.copy(namespace = null))!!))
+    assertNull(IntegrationModules.screenOf(ObjectKey("Deployment", "shop", "web")))
+    assertTrue(IntegrationModules.keepsState("helm.sh/release.v1"))
+    assertFalse(IntegrationModules.keepsState("Opaque"))
+  }
+
   /** A short name two modules give, or one that Search has of its own, would list the objects of only one of them. */
   @Test
   fun eachShortNameOfAKindIsReadBySearch() {
@@ -185,7 +195,7 @@ class IntegrationModulesTest {
   @Test
   fun sharedCodeNamesNoModule() {
     val root = File("src/main/kotlin/casa/nerds/lookout")
-    val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "kube/KnownVersions.kt", "kube/ObjectRef.kt", "kube/ScaleUpEvents.kt", "kube/NodePools.kt", "kube/QuietNow.kt", "kube/InlineCredentials.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
+    val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "kube/KnownVersions.kt", "kube/ObjectRef.kt", "kube/ScaleUpEvents.kt", "kube/NodePools.kt", "kube/QuietNow.kt", "kube/InlineCredentials.kt", "kube/KindPages.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/Routes.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)

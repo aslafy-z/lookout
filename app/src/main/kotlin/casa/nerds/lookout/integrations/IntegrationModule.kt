@@ -125,6 +125,16 @@ interface IntegrationModule<R> {
   val screen: NavKey?
     get() = null
 
+  /** The screen that shows the object at [key] in place of the object page; null for one the object page shows. */
+  fun screenOf(key: ObjectKey): NavKey? = null
+
+  /** Whether the screen at [key], one of its own, reads a Secret as it opens. */
+  fun readsSecret(key: NavKey): Boolean = false
+
+  /** The type of the Secrets that hold its own state: their pages offer no unpacked value, as its screens show what is in them. */
+  val stateSecret: String?
+    get() = null
+
   /** The screen [item] opens, for one told on a screen and not on the page of an object. */
   fun target(item: AttentionItem.OfModule): NavKey? = null
 
@@ -336,6 +346,15 @@ object IntegrationModules {
   /** The kinds of every module whose fields may hold a credential ([IntegrationModule.sensitive]). */
   val sensitive: Set<String>
     get() = all.flatMapTo(LinkedHashSet()) { it.sensitive }
+
+  /** The screen that a module shows the object at [key] on ([IntegrationModule.screenOf]). */
+  fun screenOf(key: ObjectKey): NavKey? = all.firstNotNullOfOrNull { it.screenOf(key) }
+
+  /** Whether the screen of a module at [key] reads a Secret as it opens ([IntegrationModule.readsSecret]). */
+  fun readsSecret(key: NavKey): Boolean = all.any { it.readsSecret(key) }
+
+  /** Whether a Secret of [type] holds the state of an integration ([IntegrationModule.stateSecret]). */
+  fun keepsState(type: String): Boolean = all.any { it.stateSecret == type }
 
   /** The short names of the kinds of every module ([IntegrationModule.words]). */
   val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }

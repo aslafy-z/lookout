@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.IndexedObject
@@ -16,7 +17,9 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.navigation.objectKeyOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -104,6 +107,19 @@ object HelmModule : IntegrationModule<HelmList> {
 
   override val screen = HelmReleasesKey
 
+  /**
+   * A release its page, whichever way it was reached (Search, Events, a link). Only Lookout's own
+   * group for a release tells it from a custom kind called Release: it is no API kind, so no
+   * event names one.
+   */
+  override fun screenOf(key: ObjectKey): NavKey? =
+    if (key.kind == Helm.KIND && key.group == Helm.GROUP) key.namespace?.let { HelmReleaseKey(it, key.name) } ?: HelmReleasesKey else null
+
+  /** The page of a release reads the Secret that stores it; the list of releases reads their labels only. */
+  override fun readsSecret(key: NavKey): Boolean = key is HelmReleaseKey
+
+  override val stateSecret = Helm.SECRET_TYPE
+
   override val words = mapOf("helm" to Helm.KIND, "release" to Helm.KIND, "releases" to Helm.KIND)
 
   override val unserved = setOf(Helm.KIND)
@@ -135,3 +151,10 @@ object HelmModule : IntegrationModule<HelmList> {
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending
 }
+
+/**
+ * The page of an object a Helm manifest names, when the cluster or Lookout knows its kind: from
+ * [catalog], else among the built-in kinds. A namespaced object the manifest gives no namespace
+ * is in [releaseNamespace], where Helm installed it.
+ */
+fun helmObjectKey(obj: HelmObject, releaseNamespace: String, catalog: ApiCatalog?): ObjectKey? = objectKeyOf(obj.group, obj.kind, obj.namespace ?: releaseNamespace, obj.name, catalog)
