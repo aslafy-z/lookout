@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.ModuleRead
+import casa.nerds.lookout.integrations.RookCephModule
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.rememberPull
@@ -111,6 +115,10 @@ internal fun rememberCephMetrics(series: CephSeries, namespace: String, alone: B
   return derived?.takeIf { it.from === answer }
 }
 
+/** The CephClusters as Now reads them: Now and the pages of Ceph share one read. */
+internal val ClusterData.cephRead: Resource<ModuleRead>
+  get() = moduleTrouble.getValue(IntegrationKind.ROOK_CEPH)
+
 /**
  * The Ceph view: the page of a CephCluster of the cluster in use, the one that needs a look
  * first. With several, chips under its header choose another. Without one, a line says so.
@@ -119,8 +127,8 @@ internal fun rememberCephMetrics(series: CephSeries, namespace: String, alone: B
 fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val clusters = cluster?.let { app.data(it).cephClusters }
-  val all = loaded(clusters).value
+  val clusters = cluster?.let { app.data(it).cephRead }
+  val all = loaded(clusters).value?.of(RookCephModule)
   val ordered = remember(all) { all?.let(Ceph::byTrouble) }
   var chosen by rememberSaveable { mutableStateOf<String?>(null) }
   val shown = ordered?.let { list -> list.firstOrNull { it.metadata.namespace == chosen } ?: list.firstOrNull() }
@@ -177,7 +185,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
   val partsRead = rememberRead("ceph-osds|$namespace") { CephReads.osdParts(kube(), namespace) }
   val pools = loaded(poolsRead)
   val parts = loaded(partsRead)
-  val clusters = cluster?.let { loaded(app.data(it).cephClusters).value }
+  val clusters = cluster?.let { loaded(app.data(it).cephRead).value?.of(RookCephModule) }
   val nodes = cluster?.let { loaded(app.data(it).nodes).value }
   val series = rememberCephSeries()
   val derived = rememberCephMetrics(series, namespace, alone = clusters?.size == 1)

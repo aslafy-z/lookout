@@ -11,11 +11,9 @@ import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
-import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
-import casa.nerds.lookout.text.txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -213,12 +211,13 @@ sealed interface AttentionItem {
    * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
    * object, which the item opens unless it [opens] another. [event] is what happened to it, said
    * before [message] with its age. [about] are other objects its trouble is with, which an alert
-   * about them is folded into. [place] is what it belongs to when it has no [namespace]. With
-   * [waits] it stands only while pods wait for a node, and that is how many do. [trouble] is the module's own word: items in the same one
+   * about them is folded into. [place] is what it belongs to when it has no [namespace]. [title]
+   * is what it goes by where its name says less. With [waits] it stands only while pods wait for
+   * a node, and that is how many do. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val title: Txt? = null) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -281,20 +280,6 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most, or
-   * whose health nobody has checked [uncheckedSince]: [health] is then what it was.
-   */
-  @Serializable
-  data class Storage(val health: String, val message: String?, val namespace: String = "", val name: String = "", val uncheckedSince: String? = null) : AttentionItem {
-    /** What the item goes by: the health, unless it was fine when last checked. */
-    val title: Txt
-      get() = if (uncheckedSince != null && health == "HEALTH_OK") txt(R.string.now_ceph_unchecked_title) else txt(R.string.now_ceph_title, health)
-
-    override val severity: Severity
-      get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
-  }
-
-  /**
    * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
    * or [ended]: once over, the API server refuses it.
    */
@@ -325,8 +310,12 @@ sealed interface AttentionItem {
 /** What happened to the object of a module's item, and when, or since when it has been so ([lasting]): its age is worked out where it is drawn. */
 @Serializable data class ModuleEvent(val said: Txt, val at: String, val lasting: Boolean = false)
 
-/** The tile of a module on Now: its [value], null until it is read, what that counts, and what it [opens]; with no name, the objects of the kind in Search. */
-@Serializable data class ModuleTile(val value: Txt?, val label: Txt, val opens: ModuleObject)
+/**
+ * The tile of a module on Now: its [value], null until it is read, what that counts, and what it
+ * [opens]: with no name, the objects of the kind in Search; null for a module with a screen of
+ * its own. It is [refused] while the credentials may not make its read.
+ */
+@Serializable data class ModuleTile(val value: Txt?, val label: Txt, val opens: ModuleObject? = null, val refused: Boolean = false)
 
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)

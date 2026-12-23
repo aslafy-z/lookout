@@ -37,7 +37,6 @@ object ReasonClass {
   const val ETCD = "etcd"
   const val ALERT = "alert"
   const val GITOPS = "gitops"
-  const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
@@ -110,7 +109,6 @@ val AttentionItem.id: ItemId
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass(kind) ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
-      is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
@@ -164,7 +162,6 @@ val AttentionItem.trouble: String
           progressingSince != null -> Reason.PROGRESSING
           else -> sync
         }
-      is AttentionItem.Storage -> if (uncheckedSince != null) "$health unchecked" else health
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
@@ -208,11 +205,11 @@ object AttentionGroups {
 
   /**
    * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble
-   * make one group, where the first of them stood. Ceph health is never grouped: each cluster
-   * has its own checks.
+   * make one group, where the first of them stood. The items of a module without a title for a group
+   * stay one each.
    */
   fun entries(items: List<AttentionItem>): List<AttentionEntry> {
-    fun groupOf(item: AttentionItem) = if (item is AttentionItem.Storage) null else item.id.reasonClass to item.trouble
+    fun groupOf(item: AttentionItem) = if (item is AttentionItem.OfModule && IntegrationModules.of(item.integration)?.groupTitle(item.trouble) == null) null else item.id.reasonClass to item.trouble
     val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= MIN }
     val placed = mutableSetOf<Pair<String, String>>()
     return items

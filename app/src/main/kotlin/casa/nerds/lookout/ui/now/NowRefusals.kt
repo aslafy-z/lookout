@@ -46,7 +46,6 @@ object NowRefusals {
   fun lists(kind: IntegrationKind): Set<Listed> =
     when (kind) {
       IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
-      IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()
     }

@@ -16,7 +16,6 @@ import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.HelmList
 import casa.nerds.lookout.integrations.HelmPayload
 import casa.nerds.lookout.integrations.HelmReads
@@ -768,13 +767,6 @@ class ClusterData(
     emitAll(followObject({ workloadWatch(type, app.metadata.namespace, app.metadata.name) }, read, { ArgoProgress.followed(it, Instant.now()) }))
   }
 
-  /** The Rook CephClusters; none where the cluster serves them at no version Lookout knows. */
-  val cephClusters: Resource<List<CephCluster>> =
-    Resource(scope, queue) {
-      val version = versionOf(KnownVersions.CEPH, "CephCluster") ?: return@Resource emptyList()
-      kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
-    }
-
   /** What each integration module tells. A module may make a list of each kind it finds, so most are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
@@ -801,7 +793,7 @@ class ClusterData(
     val told = AtomicReference(emptyList<AttentionItem.OfModule>())
     return Resource(scope, queue, poll = pollOf(module.pace)) {
       val read = module.read(kube(), ::versionOf, held)
-      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at), module.tile(read), module.states(read)) { now -> module.runsAhead(read, now) } } }
+      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(read, module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at), module.tile(read), module.states(read)) { now -> module.runsAhead(read, now) } } }
     }
   }
 
@@ -825,7 +817,6 @@ class ClusterData(
     mapOf(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
-      IntegrationKind.ROOK_CEPH to cephClusters,
       IntegrationKind.HELM to helmReleases,
     ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
   }

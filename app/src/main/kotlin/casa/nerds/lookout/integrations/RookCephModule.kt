@@ -1,0 +1,83 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleEvent
+import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+
+/** The CephClusters that do not report HEALTH_OK, or whose health nobody checks any more. */
+object RookCephModule : IntegrationModule<List<CephCluster>> {
+  private const val CLUSTER = "CephCluster"
+  private const val OK = "HEALTH_OK"
+  private const val ERROR = "HEALTH_ERR"
+
+  /** What the tile says of a health that was fine and that nobody checks any more. */
+  private const val OLD = "OLD"
+
+  override val kind = IntegrationKind.ROOK_CEPH
+
+  override val lists = setOf(Listed(KnownVersions.CEPH, "cephclusters"))
+
+  override val watched = mapOf(KnownVersions.CEPH to setOf(CLUSTER))
+
+  /** Its screen shows the same read. */
+  override val pace = ReadPace.PODS
+
+  override val reasonClass = "storage"
+
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<CephCluster> {
+    val version = versionOf(KnownVersions.CEPH, CLUSTER) ?: return emptyList()
+    return kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) }
+  }
+
+  /** Each with the check that threatens the most, and which cluster it is when there are several. */
+  override fun problems(read: List<CephCluster>, now: Instant): List<AttentionItem.OfModule> =
+    read.mapNotNull { c ->
+      val health = c.status.ceph.health ?: return@mapNotNull null
+      val unchecked = Ceph.uncheckedSince(c, now)
+      if (health == OK && unchecked == null) return@mapNotNull null
+      val check = Ceph.checks(c.status.ceph.details).firstOrNull()?.second?.message
+      val which = "${c.metadata.namespace}/${c.metadata.name}".takeIf { read.size > 1 }
+      val said = listOfNotNull(which, check).joinToString(": ").ifEmpty { null }
+      AttentionItem.OfModule(
+        kind,
+        CLUSTER,
+        KnownVersions.CEPH,
+        c.metadata.namespace,
+        c.metadata.name,
+        message = listOfNotNull(unchecked?.let { txt(R.string.now_ceph_operator) }, said?.let(::raw)).ifEmpty { listOf(raw("")) }.joined("\n"),
+        failing = health == ERROR,
+        trouble = if (unchecked != null) "$health unchecked" else health,
+        event = unchecked?.let { ModuleEvent(txt(R.string.now_ceph_last_checked), it) },
+        title = if (unchecked != null && health == OK) txt(R.string.now_ceph_unchecked_title) else txt(R.string.now_ceph_title, health),
+      )
+    }
+
+  /** The health of the cluster that needs a look first, the one the Ceph screen opens on, and how full it is. */
+  override fun tile(read: List<CephCluster>?): ModuleTile = tile(read, Instant.now())
+
+  internal fun tile(read: List<CephCluster>?, now: Instant): ModuleTile {
+    val first = read?.let { Ceph.byTrouble(it, now) }?.firstOrNull()
+    val health = first?.status?.ceph?.health ?: return ModuleTile(null, txt(R.string.now_tile_ceph))
+    val capacity = first.status.ceph.capacity
+    val old = health == OK && Ceph.uncheckedSince(first, now) != null
+    val label = if (capacity.bytesTotal > 0) txt(R.string.now_tile_ceph_fill, (capacity.bytesUsed * 100 / capacity.bytesTotal).toInt()) else txt(R.string.now_tile_ceph)
+    return ModuleTile(raw(if (old) OLD else health.removePrefix("HEALTH_")), label)
+  }
+
+  override val screen = CephKey
+
+  override fun target(item: AttentionItem.OfModule) = CephKey
+
+  /** Each cluster has its own checks. */
+  override fun groupTitle(trouble: String): Int? = null
+}

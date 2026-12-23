@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeNode
@@ -34,7 +35,7 @@ class NowWidgetModelTest {
   private fun cordoned(node: String) = AttentionItem.NodeCordoned(node, "2026-12-07T10:00:00Z")
 
   private fun snapshot(core: List<AttentionItem>, alerts: List<AttentionItem> = emptyList(), summary: NowSummary = NowSummary()) =
-    NowSnapshot(core = core, gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = summary, savedAt = SAVED, alerts = alerts)
+    NowSnapshot(core = core, gitOps = emptyList(), firstFailureLog = null, summary = summary, savedAt = SAVED, alerts = alerts)
 
   private fun one(snapshot: NowSnapshot?, snoozes: Map<String, Snooze>, namesHidden: Boolean, stored: List<StoredCluster> = listOf(cluster)) =
     NowWidgetModels.of(listOf(NowWidgetModels.report(cluster, snapshot, snoozes, namesHidden, NOW, stored)), namesHidden) as NowWidgetModel.Report
@@ -183,7 +184,7 @@ class NowWidgetModelTest {
 
   @Test
   fun anItemWithoutAnObjectGoesByNowsTitle() {
-    val model = one(snapshot(emptyList()).copy(storage = listOf(AttentionItem.Storage("HEALTH_WARN", "1 osd down"))), emptyMap(), namesHidden = false)
+    val model = one(snapshot(emptyList()).copy(modules = mapOf(IntegrationKind.ROOK_CEPH to listOf(AttentionItem.OfModule(IntegrationKind.ROOK_CEPH, "CephCluster", "ceph.rook.io", "", "", raw("1 osd down"), failing = false, "HEALTH_WARN", title = raw("Ceph HEALTH_WARN"))))), emptyMap(), namesHidden = false)
     assertEquals("Ceph HEALTH_WARN", model.items.single().name.en())
     assertEquals("CephCluster", model.items.single().where)
   }

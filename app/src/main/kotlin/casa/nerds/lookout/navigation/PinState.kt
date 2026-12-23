@@ -30,7 +30,6 @@ enum class PinState {
     private val READ: Map<String, Pair<Set<String>, NowPart>> =
       mapOf(
         KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
-        KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
       ) +
         IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 

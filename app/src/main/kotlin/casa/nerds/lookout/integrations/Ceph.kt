@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -95,17 +94,6 @@ object Ceph {
 
   private val STALE = Duration.ofMinutes(10)
   private const val MISSED = 5L
-
-  /** An item for each of [clusters] that does not report HEALTH_OK or that is not checked any more, with the check that threatens the most, and which cluster it is when there are several. */
-  fun attention(clusters: List<CephCluster>, now: Instant = Instant.now()): List<AttentionItem.Storage> =
-    clusters
-      .map { it to uncheckedSince(it, now) }
-      .filter { (c, unchecked) -> c.status.ceph.health != null && (c.status.ceph.health != "HEALTH_OK" || unchecked != null) }
-      .map { (c, unchecked) ->
-        val check = checks(c.status.ceph.details).firstOrNull()?.second?.message
-        val which = "${c.metadata.namespace}/${c.metadata.name}".takeIf { clusters.size > 1 }
-        AttentionItem.Storage(c.status.ceph.health!!, listOfNotNull(which, check).joinToString(": ").ifEmpty { null }, c.metadata.namespace, c.metadata.name, unchecked)
-      }
 
   /** [clusters] with the one to look at first: errors, warnings, the ones that report no health or whose health is old, then the healthy, each by namespace and name. */
   fun byTrouble(clusters: List<CephCluster>, now: Instant = Instant.now()): List<CephCluster> =

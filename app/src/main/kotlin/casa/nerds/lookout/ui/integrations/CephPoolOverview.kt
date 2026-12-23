@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.RookCephModule
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -52,7 +53,7 @@ private const val STORAGE_GROUP = "storage.k8s.io"
 internal fun cephPoolOverview(pool: DesignedObject.CephPool, navigate: (NavKey) -> Unit): DesignedOverview {
   val kind = pool.kind
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val clusters = app.clusters.selected.collectAsStateWithLifecycle().value?.let { loaded(app.data(it).cephClusters).value }
+  val clusters = app.clusters.selected.collectAsStateWithLifecycle().value?.let { loaded(app.data(it).cephRead).value?.of(RookCephModule) }
   val series = rememberCephSeries()
   val derived = rememberCephMetrics(series, pool.row.namespace, alone = clusters?.size == 1)
   val classesRead = rememberRead("ceph-storage-classes") { CephReads.storageClasses(kube()) }

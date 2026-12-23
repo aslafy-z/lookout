@@ -32,7 +32,6 @@ class NowSnapshotTest {
       NowSnapshot(
         core = listOf(AttentionItem.FailingWorkload(WorkloadRef("Deployment", "media", "ml"), "CrashLoopBackOff", 16, listOf(KubePod(PodMeta(name = "ml-1", namespace = "media"))))),
         gitOps = listOf(AttentionItem.GitOpsApp("media", "argocd", "Synced", "Degraded")),
-        storage = listOf(AttentionItem.Storage("HEALTH_WARN", "1 host down")),
         firstFailureLog = "CUDA error",
         summary = NowSummary(nodesReady = 5, nodes = 6, podsRunning = 266, pods = 283),
         savedAt = 42,
