@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.SchemaSkeleton.Node
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -200,6 +201,14 @@ object CreateForm {
       else -> Node.Value(primitive(field, text))
     }
 
+  /** What [text] typed in [field] is in the object. */
+  internal fun value(field: Field, text: String): JsonElement =
+    when (field.type) {
+      ValueType.YAML -> yaml(text) ?: JsonNull
+      ValueType.LIST -> JsonArray(text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(::JsonPrimitive))
+      else -> primitive(field, if (field.long) text else text.trim())
+    }
+
   private fun primitive(field: Field, text: String): JsonPrimitive =
     when (field.type) {
       ValueType.INTEGER -> JsonPrimitive(text.toLong())
@@ -241,7 +250,7 @@ object CreateForm {
     else held.copy(fields = held.fields + (step to put(null, rest, value)))
   }
 
-  private fun label(field: Field, all: List<Field>): String {
+  internal fun label(field: Field, all: List<Field>): String {
     val others = all.filter { it.path != field.path }
     // `spec` says nothing of a `type` that `type` alone does not.
     val from = if (field.path.last() in VAGUE && (field.keys.size > 2 || field.path.last() == "name")) 2 else 1

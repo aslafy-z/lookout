@@ -128,7 +128,7 @@ object FormFields {
   }
 
   /** One field for [entry]: by its type, a list of texts on one line, and what no control takes as YAML. The schemas of built-in kinds give `0` to a number that has no default. */
-  private fun leaf(entry: SchemaEntry, at: List<String>, label: String, required: Boolean, group: Group): Field {
+  internal fun leaf(entry: SchemaEntry, at: List<String>, label: String, required: Boolean, group: Group?): Field {
     val type = valueType(entry.type) ?: if (entry.type == TEXTS) ValueType.LIST else ValueType.YAML
     val choices = entry.values.takeIf { type == ValueType.TEXT && it.isNotEmpty() }
     return Field(at, label, if (choices != null) ValueType.CHOICE else type, choices.orEmpty(), optional = !required, default = entry.default?.takeIf { it.isNotEmpty() && !(required && it == "0") && type != ValueType.YAML && type != ValueType.LIST }, group = group)
