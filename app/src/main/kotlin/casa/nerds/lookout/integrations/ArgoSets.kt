@@ -1,12 +1,12 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.row
@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** What Argo CD says of an ApplicationSet: whether it could make its apps, from what, and which ones it made. */
 object ArgoSets {
-  const val GROUP = KnownVersions.ARGO
+  const val GROUP = IntegrationPages.ARGO
   const val KIND = "ApplicationSet"
   const val PLURAL = "applicationsets"
 

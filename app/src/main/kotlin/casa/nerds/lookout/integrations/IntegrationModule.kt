@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -131,6 +132,14 @@ interface IntegrationModule<R> {
   /** The group and the kind of the objects [states] tells of; null when it tells of none. */
   val stated: Pair<String, String>?
     get() = null
+
+  /** The versions of its kinds that Lookout's designed code knows ([casa.nerds.lookout.kube.KnownVersions]). */
+  val known: List<Known>
+    get() = emptyList()
+
+  /** Its kinds whose objects Search finds by name, each at a version of [known]. */
+  val searched: List<ResourceType>
+    get() = emptyList()
 
   /** The short names people type in Search for its kinds, in lower case, each with its kind. */
   val words: Map<String, String>
@@ -282,6 +291,14 @@ object IntegrationModules {
 
   /** Those that tell of alerts. */
   val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }
+
+  /** The versions of the kinds of every module ([IntegrationModule.known]). */
+  val known: List<Known>
+    get() = all.flatMap { it.known }
+
+  /** The kinds of every module that Search finds the objects of ([IntegrationModule.searched]). */
+  val searched: List<ResourceType>
+    get() = all.flatMap { it.searched }
 
   /** The short names of the kinds of every module ([IntegrationModule.words]). */
   val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }

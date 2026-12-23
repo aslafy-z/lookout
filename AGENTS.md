@@ -109,8 +109,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   cards), as does what a person can do to its objects (`actions`, a list of
   `kube/ModuleWrite.kt` written in `integrations/*Writes.kt`), what their
   marks link an object to (`marked`), what changes the pods of a workload
-  (`guard`), what they have about a built-in object (`about`) and what
-  Search knows of its kinds (`words`, `indexed`, `states`). Shared code names
+  (`guard`), what they have about a built-in object (`about`), the versions
+  of its kinds that its code knows (`known`) and what Search knows of them
+  (`searched`, `words`, `indexed`, `states`). Shared code names
   no module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph, Velero,
   Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux, cert-manager,
   CloudNativePG, the Vertical Pod Autoscaler, Helm, Alertmanager and the

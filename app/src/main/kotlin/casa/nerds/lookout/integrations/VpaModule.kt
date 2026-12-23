@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Listed
@@ -29,6 +30,8 @@ data class VpaLists(val vpas: List<JsonObject>, val pods: List<KubePod>)
 /** The workloads with a container killed for memory below the target of their VerticalPodAutoscaler. */
 object VpaModule : IntegrationModule<VpaLists> {
   override val kind = IntegrationKind.VERTICAL_POD_AUTOSCALER
+
+  override val known = listOf(Known(Vpas.GROUP, Vpas.KIND, listOf("v1")))
 
   /** Its pods come from the shared pod list, which Now reads anyway. */
   override val lists = setOf(Listed(Vpas.GROUP, Vpas.PLURAL))

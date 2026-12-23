@@ -7,12 +7,14 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
@@ -33,6 +35,10 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   private const val CLUSTER_ISSUER = "ClusterIssuer"
 
   override val kind = IntegrationKind.CERT_MANAGER
+
+  override val known = Known.each(IntegrationPages.CERT_MANAGER, listOf("v1"), CERTIFICATE, ISSUER, CLUSTER_ISSUER, "CertificateRequest")
+
+  override val searched = listOf(ResourceType(CERTIFICATE, IntegrationPages.CERT_MANAGER, "v1", PLURAL, namespaced = true))
 
   override val lists = setOf(Listed(IntegrationPages.CERT_MANAGER, PLURAL), Listed(IntegrationPages.CERT_MANAGER, "issuers"), Listed(IntegrationPages.CERT_MANAGER, "clusterissuers", namespaced = false))
 

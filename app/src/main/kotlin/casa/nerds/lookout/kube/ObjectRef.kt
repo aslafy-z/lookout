@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -56,30 +57,7 @@ object ResourceTypes {
    * that the cluster serves, and left out where it serves none: the objects of the integrations
    * Now follows, so a name it shows is found.
    */
-  val integrationSearchable: List<ResourceType> =
-    listOf("Backup" to "backups", "Restore" to "restores", "Schedule" to "schedules", "BackupStorageLocation" to "backupstoragelocations").map { (kind, plural) ->
-      ResourceType(kind, VeleroPages.GROUP, "v1", plural, namespaced = true)
-    } +
-      listOf("Snapshot" to "snapshots", "SnapshotPolicy" to "snapshotpolicies", "SnapshotSchedule" to "snapshotschedules", "Restore" to "restores", "Repository" to "repositories").map { (kind, plural) ->
-        ResourceType(kind, KopiurPages.GROUP, "v1alpha1", plural, namespaced = true)
-      } +
-      ResourceType("ClusterRepository", KopiurPages.GROUP, "v1alpha1", "clusterrepositories", namespaced = false) +
-      listOf(
-        ResourceType("Application", KnownVersions.ARGO, "v1alpha1", "applications", namespaced = true),
-        ResourceType("ApplicationSet", KnownVersions.ARGO, "v1alpha1", "applicationsets", namespaced = true),
-        ResourceType("Certificate", IntegrationPages.CERT_MANAGER, "v1", "certificates", namespaced = true),
-        ResourceType("Cluster", IntegrationPages.CNPG, "v1", "clusters", namespaced = true),
-        ResourceType("Kustomization", IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations", namespaced = true),
-        ResourceType("HelmRelease", IntegrationPages.FLUX_HELM, "v2", "helmreleases", namespaced = true),
-        ResourceType("GitRepository", IntegrationPages.FLUX_SOURCE, "v1", "gitrepositories", namespaced = true),
-        ResourceType("OCIRepository", IntegrationPages.FLUX_SOURCE, "v1", "ocirepositories", namespaced = true),
-        ResourceType("Bucket", IntegrationPages.FLUX_SOURCE, "v1", "buckets", namespaced = true),
-        ResourceType("HelmRepository", IntegrationPages.FLUX_SOURCE, "v1", "helmrepositories", namespaced = true),
-        ResourceType("CephCluster", KnownVersions.CEPH, "v1", "cephclusters", namespaced = true),
-        ResourceType("CephBlockPool", KnownVersions.CEPH, "v1", "cephblockpools", namespaced = true),
-        ResourceType("CephFilesystem", KnownVersions.CEPH, "v1", "cephfilesystems", namespaced = true),
-        ResourceType("CephObjectStore", KnownVersions.CEPH, "v1", "cephobjectstores", namespaced = true),
-      )
+  val integrationSearchable: List<ResourceType> by lazy { IntegrationModules.searched }
 }
 
 /**
@@ -108,7 +86,7 @@ object YamlView {
     return YamlWrite.text(if (metadata != null && "managedFields" in metadata) JsonObject(shown + ("metadata" to JsonObject(metadata - "managedFields"))) else shown)
   }
 
-  /** [obj] as YAML with every key and value as it is: for a tree that is no Kubernetes object (the values of a Helm release). */
+  /** [obj] as YAML with every key and value as it is: for a tree that is no Kubernetes object (the values a release is installed with). */
   fun plain(obj: JsonObject): String = YamlWrite.text(obj)
 
   private fun redactSecret(obj: JsonObject) =

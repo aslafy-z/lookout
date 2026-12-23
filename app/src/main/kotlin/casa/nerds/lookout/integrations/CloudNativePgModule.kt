@@ -5,11 +5,13 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -22,6 +24,10 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
   private const val PLURAL = "clusters"
 
   override val kind = IntegrationKind.CLOUDNATIVE_PG
+
+  override val known = Known.each(IntegrationPages.CNPG, listOf("v1"), CLUSTER, "Backup")
+
+  override val searched = listOf(ResourceType(CLUSTER, IntegrationPages.CNPG, "v1", PLURAL, namespaced = true))
 
   override val lists = setOf(Listed(IntegrationPages.CNPG, PLURAL))
 

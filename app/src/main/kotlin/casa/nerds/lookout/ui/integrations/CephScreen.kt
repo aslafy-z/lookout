@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.RookCephModule
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.rememberPull
@@ -58,7 +59,6 @@ import casa.nerds.lookout.integrations.CephCheck
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephMetrics
 import casa.nerds.lookout.integrations.CephOsd
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.objects.ObjectScreen
 import casa.nerds.lookout.ui.objects.rowList
@@ -145,7 +145,7 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
   // Each cluster has its own page, with its own reads and scroll position.
   key(shown.metadata.namespace, shown.metadata.name) {
     ObjectScreen(
-      ObjectKey("CephCluster", shown.metadata.namespace, shown.metadata.name, KnownVersions.CEPH),
+      ObjectKey("CephCluster", shown.metadata.namespace, shown.metadata.name, IntegrationPages.CEPH),
       onBack = onBack,
       navigate = navigate,
       openTab = openTab,
@@ -284,7 +284,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
                 )
               )
             }
-            rowList("ceph-$kind", ofKind) { p -> PoolRow(p, derived?.metrics) { navigate(ObjectKey(kind.kind, namespace, p.name, KnownVersions.CEPH)) } }
+            rowList("ceph-$kind", ofKind) { p -> PoolRow(p, derived?.metrics) { navigate(ObjectKey(kind.kind, namespace, p.name, IntegrationPages.CEPH)) } }
           }
       }
     },

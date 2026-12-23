@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ModuleRead
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,6 @@ import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.ActionBar
@@ -206,7 +206,7 @@ private fun UnderWay(a: ArgoApp) {
 }
 
 /** The page of the app [a]. */
-internal fun argoAppKey(a: ArgoApp): ObjectKey = ObjectKey("Application", a.metadata.namespace, a.metadata.name, KnownVersions.ARGO)
+internal fun argoAppKey(a: ArgoApp): ObjectKey = ObjectKey("Application", a.metadata.namespace, a.metadata.name, IntegrationPages.ARGO)
 
 /** The sync and health states of an app with nothing to look at, as Argo CD names them. */
 private const val SYNCED = "Synced"

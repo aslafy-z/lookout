@@ -1,8 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindCount
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.text.txt
@@ -25,7 +25,7 @@ internal object ArgoDeletes {
   /** What is said of the delete of [kind] of [group] until it is read. A null group (an event names no group) may be Argo CD's. */
   fun unread(kind: String, group: String?): ModuleDelete? =
     when {
-      group != null && group != KnownVersions.ARGO -> null
+      group != null && group != IntegrationPages.ARGO -> null
       kind == APP -> ModuleDelete(typed = true)
       kind == ArgoSets.KIND -> ModuleDelete(typed = true, unread = listOf(APP))
       else -> null
@@ -34,7 +34,7 @@ internal object ArgoDeletes {
   /** The same read now, of the object of [uid] at [path]; null for an Application that is not Argo CD's. */
   suspend fun read(kube: KubeClient, kind: String, uid: String, path: String): ModuleDelete? =
     if (kind == ArgoSets.KIND) appsOf(path)?.let { set(kube.raw(it), uid) } ?: unread(kind, null)
-    else kube.raw(path).takeIf { (it["apiVersion"] as? JsonPrimitive)?.contentOrNull?.startsWith(KnownVersions.ARGO + "/") == true }?.let(::app)
+    else kube.raw(path).takeIf { (it["apiVersion"] as? JsonPrimitive)?.contentOrNull?.startsWith(IntegrationPages.ARGO + "/") == true }?.let(::app)
 
   /** What goes with [app], from its finalizers and its status. */
   fun app(app: JsonObject): ModuleDelete {
@@ -69,7 +69,7 @@ internal object ArgoDeletes {
 
   /** Where the Applications an ApplicationSet at [path] made are listed: they are in its namespace. */
   fun appsOf(path: String): String? =
-    path.takeIf { it.startsWith("/apis/${KnownVersions.ARGO}/") && "/applicationsets/" in it }?.let { it.substringBeforeLast("/applicationsets/") + "/applications" }
+    path.takeIf { it.startsWith("/apis/${IntegrationPages.ARGO}/") && "/applicationsets/" in it }?.let { it.substringBeforeLast("/applicationsets/") + "/applications" }
 
   private fun cascades(app: JsonObject): Boolean =
     ((app["metadata"] as? JsonObject)?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.any { it == FINALIZER || it.startsWith("$FINALIZER/") }

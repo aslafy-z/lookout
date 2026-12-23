@@ -4,7 +4,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.WorkloadRef
@@ -72,7 +72,7 @@ class NowSavedTest {
   fun aFailingWorkloadNamesItsSavedOwnerUntilArgoCdIsReadAgain() {
     val web = WorkloadRef("Deployment", "shop", "web")
     val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
-    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
+    val app = ObjectKey("Application", "argocd", "shop", IntegrationPages.ARGO)
     val owner = IntegrationModules.ownerAt(app)!!
     val read = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), owners = mapOf(web to owner, WorkloadRef("Deployment", "shop", "fine") to owner))
     assertEquals("only the failing workloads' owners are kept", listOf(SavedOwner(web, app)), read.ownersToSave())
@@ -87,7 +87,7 @@ class NowSavedTest {
   fun aSaveBeforeArgoCdAnswersAgainKeepsTheSnapshotsOwners() {
     val web = WorkloadRef("Deployment", "shop", "web")
     val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
-    val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
+    val app = ObjectKey("Application", "argocd", "shop", IntegrationPages.ARGO)
     val owner = IntegrationModules.ownerAt(app)!!
     val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
     val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)

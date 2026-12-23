@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.txt
@@ -9,48 +10,25 @@ import casa.nerds.lookout.text.txt
 typealias VersionOf = suspend (group: String, kind: String) -> String?
 
 /** A kind Lookout has designed code for (a page, a screen, a read for Now, a write), with the [versions] that code reads, newest first. */
-data class Known(val group: String, val kind: String, val versions: List<String>)
+data class Known(val group: String, val kind: String, val versions: List<String>) {
+  companion object {
+    /** Each of [kinds] in [group], all at the same [versions]. */
+    fun each(group: String, versions: List<String>, vararg kinds: String): List<Known> = kinds.map { Known(group, it, versions) }
+  }
+}
 
 /**
- * The one place that says which versions of an integration's kinds Lookout's designed code
- * knows. A kind is read, written and shown on its designed page or screen only at one of these
- * versions, the newest the cluster serves ([pick]); a cluster that serves it at none of them
- * gets the generic page, and the integration's reads for Now are skipped. A new version of a
- * CRD is added here once its page has been checked against it.
+ * The versions Lookout's designed code knows of the kinds not every cluster serves at the same
+ * one: those of an integration are in its module
+ * ([casa.nerds.lookout.integrations.IntegrationModule.known]), the others here. A kind is read,
+ * written and shown on its designed page or screen only at one of these versions, the newest the
+ * cluster serves ([pick]); a cluster that serves it at none of them gets the generic page, and the
+ * integration's reads for Now are skipped. A new version of a CRD is added once its page has been
+ * checked against it.
  */
 object KnownVersions {
-  const val ARGO = "argoproj.io"
-  const val CEPH = "ceph.rook.io"
-
-  /** The kinds Velero serves at velero.io/v1. */
-  private val VELERO_V1 =
+  private val shared =
     listOf(
-      "Backup", "Restore", "Schedule", "BackupStorageLocation", "VolumeSnapshotLocation", "PodVolumeBackup", "PodVolumeRestore", "DeleteBackupRequest", "DownloadRequest",
-      "ServerStatusRequest", "BackupRepository",
-    )
-
-  /** The kinds Kopiur serves at kopiur.home-operations.com/v1alpha1, all nine of its CRDs. */
-  private val KOPIUR_V1ALPHA1 = listOf("Repository", "ClusterRepository", "SnapshotPolicy", "Snapshot", "SnapshotSchedule", "Restore", "Maintenance", "RepositoryReplication", "SnapshotReplication")
-
-  val all: List<Known> =
-    listOf(
-      Known(ARGO, "Application", listOf("v1alpha1")),
-      Known(ARGO, "ApplicationSet", listOf("v1alpha1")),
-      Known(ARGO, "AppProject", listOf("v1alpha1")),
-      Known(CEPH, "CephCluster", listOf("v1")),
-      Known(CEPH, "CephBlockPool", listOf("v1")),
-      Known(CEPH, "CephFilesystem", listOf("v1")),
-      Known(CEPH, "CephObjectStore", listOf("v1")),
-      Known(CrossplanePages.API, "Composition", listOf("v1")),
-      Known(CrossplanePages.API, "CompositionRevision", listOf("v1")),
-      // v2 only adds the scope of the composites.
-      Known(CrossplanePages.API, "CompositeResourceDefinition", listOf("v2", "v1")),
-      Known(IntegrationPages.CERT_MANAGER, "Certificate", listOf("v1")),
-      Known(IntegrationPages.CERT_MANAGER, "Issuer", listOf("v1")),
-      Known(IntegrationPages.CERT_MANAGER, "ClusterIssuer", listOf("v1")),
-      Known(IntegrationPages.CERT_MANAGER, "CertificateRequest", listOf("v1")),
-      Known(IntegrationPages.CNPG, "Cluster", listOf("v1")),
-      Known(IntegrationPages.CNPG, "Backup", listOf("v1")),
       // v1 is v1beta1 promoted without a change of shape.
       Known(IntegrationPages.GATEWAY, "Gateway", listOf("v1", "v1beta1")),
       Known(IntegrationPages.GATEWAY, "GatewayClass", listOf("v1", "v1beta1")),
@@ -65,47 +43,6 @@ object KnownVersions {
       // v1beta1 nests a device's fields under `basic`; v1beta2 has the shape of v1 where Dra reads it.
       Known(Dra.GROUP, Dra.CLAIM, listOf("v1", "v1beta2")),
       Known(Dra.GROUP, Dra.SLICE, listOf("v1", "v1beta2")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMSingle", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMCluster", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMAgent", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMAlert", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMRule", listOf("v1beta1")),
-      Known(IntegrationPages.PROMETHEUS, "PrometheusRule", listOf("v1")),
-      // The Prometheus operator v0.95 and the VictoriaMetrics operator v0.75, checked on kind.
-      Known(IntegrationPages.PROMETHEUS, "ServiceMonitor", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "PodMonitor", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "Probe", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "ScrapeConfig", listOf("v1alpha1")),
-      Known(IntegrationPages.PROMETHEUS, "Prometheus", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "PrometheusAgent", listOf("v1alpha1")),
-      Known(IntegrationPages.PROMETHEUS, "Alertmanager", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "ThanosRuler", listOf("v1")),
-      Known(IntegrationPages.PROMETHEUS, "AlertmanagerConfig", listOf("v1alpha1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMServiceScrape", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMPodScrape", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMNodeScrape", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMProbe", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMScrapeConfig", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMAlertmanager", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMAlertmanagerConfig", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMAuth", listOf("v1beta1")),
-      Known(IntegrationPages.VICTORIA_METRICS, "VMUser", listOf("v1beta1")),
-      Known(IntegrationPages.FLUX_KUSTOMIZE, "Kustomization", listOf("v1")),
-      // v2beta1 has no history: the page reads the last applied revision instead.
-      Known(IntegrationPages.FLUX_HELM, "HelmRelease", listOf("v2", "v2beta2", "v2beta1")),
-      // The sources of both keep the shape of their conditions from v1beta2 to v1.
-      Known(IntegrationPages.FLUX_SOURCE, "GitRepository", listOf("v1", "v1beta2")),
-      Known(IntegrationPages.FLUX_SOURCE, "OCIRepository", listOf("v1", "v1beta2")),
-      Known(IntegrationPages.FLUX_SOURCE, "Bucket", listOf("v1", "v1beta2")),
-      Known(IntegrationPages.FLUX_SOURCE, "HelmRepository", listOf("v1", "v1beta2")),
-      Known(IntegrationPages.FLUX_SOURCE, "HelmChart", listOf("v1", "v1beta2")),
-      Known(Karpenter.GROUP, "NodePool", listOf("v1")),
-      Known(Karpenter.GROUP, "NodeClaim", listOf("v1")),
-      Known(Karpenter.AWS, "EC2NodeClass", listOf("v1")),
-      Known(Karpenter.AZURE, "AKSNodeClass", listOf("v1beta1")),
-      Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")),
-      Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")),
-      Known(Vpas.GROUP, Vpas.KIND, listOf("v1")),
       Known(NetworkPolicies.KUBERNETES, "NetworkPolicy", listOf("v1")),
       Known(NetworkPolicies.CILIUM, "CiliumNetworkPolicy", listOf("v2")),
       Known(NetworkPolicies.CILIUM, "CiliumClusterwideNetworkPolicy", listOf("v2")),
@@ -121,13 +58,11 @@ object KnownVersions {
       Known(Admission.GROUP, "ValidatingAdmissionPolicyBinding", listOf("v1", "v1beta1")),
       Known(Admission.GROUP, "MutatingAdmissionPolicy", listOf("v1", "v1beta1", "v1alpha1")),
       Known(Admission.GROUP, "MutatingAdmissionPolicyBinding", listOf("v1", "v1beta1", "v1alpha1")),
-    ) +
-      CrossplanePages.PACKAGE_KINDS.map { Known(CrossplanePages.PACKAGES, it, listOf("v1")) } +
-      VELERO_V1.map { Known(VeleroPages.GROUP, it, listOf("v1")) } +
-      listOf("DataUpload", "DataDownload").map { Known(VeleroPages.GROUP, it, listOf("v2alpha1")) } +
-      KOPIUR_V1ALPHA1.map { Known(KopiurPages.GROUP, it, listOf("v1alpha1")) }
+    )
 
-  private val byKind = all.associateBy { it.group to it.kind }
+  val all: List<Known> by lazy { shared + IntegrationModules.known }
+
+  private val byKind by lazy { all.associateBy { it.group to it.kind } }
 
   /** What Lookout knows of [kind] in [group]; null when it has no designed code for it. */
   fun of(group: String, kind: String): Known? = byKind[group to kind]

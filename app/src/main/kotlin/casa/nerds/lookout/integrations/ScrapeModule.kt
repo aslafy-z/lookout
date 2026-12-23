@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
@@ -38,6 +39,15 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
   override val kind = IntegrationKind.PROMETHEUS_OPERATOR
 
   override val kinds = setOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR)
+
+  /** As the Prometheus operator v0.95 and the VictoriaMetrics operator v0.75 serve them, checked on kind. */
+  override val known =
+    Known.each(IntegrationPages.PROMETHEUS, listOf("v1"), "PrometheusRule", "ServiceMonitor", "PodMonitor", "Probe", "Prometheus", "Alertmanager", "ThanosRuler") +
+      Known.each(IntegrationPages.PROMETHEUS, listOf("v1alpha1"), "ScrapeConfig", "PrometheusAgent", "AlertmanagerConfig") +
+      Known.each(
+        IntegrationPages.VICTORIA_METRICS, listOf("v1beta1"), "VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMRule", "VMServiceScrape", "VMPodScrape", "VMNodeScrape", "VMProbe",
+        "VMScrapeConfig", "VMAlertmanager", "VMAlertmanagerConfig", "VMAuth", "VMUser",
+      )
 
   /** The scrapes, their scrapers and the Services they pick. */
   override val lists =
