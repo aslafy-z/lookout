@@ -51,7 +51,9 @@ own tool does:
   the API server's words on a 429 that names a PodDisruptionBudget as its
   cause, turned away by a busy API server on a 429 that names none (API
   Priority and Fairness: "the API server is busy, try again", in amber,
-  never told as a budget), or failed. A held, turned away or failed pod has
+  never told as a budget), or failed. While the run goes on, a pod held or
+  turned away is asked again every 6 s, as `kubectl drain` does; the run
+  ends once no pod has moved for 10 minutes. A held, turned away or failed pod has
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.

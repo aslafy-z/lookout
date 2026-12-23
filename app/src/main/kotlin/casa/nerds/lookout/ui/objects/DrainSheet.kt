@@ -47,6 +47,7 @@ import casa.nerds.lookout.data.DrainOutcome
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.DrainStep
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.outcome
@@ -249,6 +250,9 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
       if (daemon.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_daemon, daemon.size, daemon.size), daemon)
       if (mirror.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_mirror, mirror.size, mirror.size), mirror)
+    }
+    if (running && started && plan.targets(withBare).any { state.step(it) == DrainStep.BLOCKED || state.step(it) == DrainStep.BUSY }) {
+      Text(stringResource(R.string.drain_asks_again, NodeDrain.HELD_EVERY * NodeDrain.REREAD_MS / 1_000, NodeDrain.PATIENCE * NodeDrain.REREAD_MS / 60_000), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (!started) {
       val targets = plan.targets(withBare)

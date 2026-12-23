@@ -233,7 +233,8 @@ private fun DrainState.held(node: String, left: List<DrainPod>, rebootNotSent: B
 
 /**
  * Drains one node as `kubectl drain` does: cordon, then one Eviction per pod, one after the
- * other, then re-reads of the node until the evicted pods are gone. Every request goes through
+ * other, then re-reads of the node until the evicted pods are gone, what a budget or a busy API
+ * server holds being asked again meanwhile. Every request goes through
  * [write], so the read-only gate applies to each. One [run] is one operation the owner
  * confirmed: [confirm] takes its proof once, and its cordon and evictions go with the
  * [Confirmed] operation. [run] can be cancelled at any point and called again with a new
@@ -247,6 +248,8 @@ class NodeDrain(
   private val write: suspend (WriteAction, dryRun: Boolean, Proof?) -> Sent,
   /** Runs one operation confirmed by a proof of the device unlock, as [WriteGate.confirmed]. */
   private val confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
+  /** How many re-reads of the node in a row may see no pod move before what is held is left. */
+  private val patience: Int = PATIENCE,
   private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val _state = MutableStateFlow(DrainState())
@@ -293,8 +296,10 @@ class NodeDrain(
 
   /**
    * Cordons the node, evicts every pod still waiting, then watches the node until those the API
-   * server let go have left it, all as one operation confirmed with [proof]. Returns with pods
-   * blocked, turned away or failed left as they are: another call, with a new proof and those
+   * server let go have left it, all as one operation confirmed with [proof]. A pod held by a
+   * budget or turned away is asked again every [HELD_EVERY] re-reads, as `kubectl drain` does,
+   * until [patience] of them saw no pod move. Returns with pods still blocked, turned away or
+   * failed left as they are: another call, with a new proof and those
    * pods [again], takes them up. They are asked again only once the proof is taken: a read-only
    * cluster or a missing proof leaves them as they were, so what held them is still told. A
    * refused cordon ends it at once too.
@@ -316,13 +321,21 @@ class NodeDrain(
     // again by the next run.
     if (!plan.cordoned && !_state.value.relisted) plan = withLate(plan)
     val targets = plan.targets(withBare)
+    fun at(vararg steps: DrainStep) = targets.filter { _state.value.step(it) in steps }
+    var still = 0
     while (true) {
       // Also the pods asked again while the others were stopping.
-      for (pod in targets) if (_state.value.step(pod) == DrainStep.WAITING) evictNow(pod, confirmed)
-      if (targets.none { _state.value.step(it) == DrainStep.LEAVING }) return
+      at(DrainStep.WAITING).forEach { evictNow(it, confirmed) }
+      val leaving = at(DrainStep.LEAVING)
+      if (leaving.isEmpty() && (at(DrainStep.BLOCKED, DrainStep.BUSY).isEmpty() || still >= patience)) return
+      val gone = at(DrainStep.GONE).size
       pause(REREAD_MS)
-      val there = podsThere()
-      _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
+      if (leaving.isNotEmpty()) {
+        val there = podsThere()
+        _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
+      }
+      if (still < patience && ++still % HELD_EVERY == 0) at(DrainStep.BLOCKED, DrainStep.BUSY).forEach { evictNow(it, confirmed) }
+      if (at(DrainStep.GONE).size > gone || at(DrainStep.LEAVING).size > leaving.size) still = 0
     }
   }
 
@@ -361,21 +374,23 @@ class NodeDrain(
       DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
     }
 
+  /** Asks for the eviction of [pod]. One held before keeps saying so until the answer: its line does not blink at each try. */
   private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
-    set(pod, PodDrain(DrainStep.EVICTING))
+    val before = _state.value.pods[pod.uid] ?: PodDrain()
+    if (before.step == DrainStep.WAITING) set(pod, PodDrain(DrainStep.EVICTING))
     val after =
       try {
         val _ = write(evict(pod), false, confirmed)
         PodDrain(DrainStep.LEAVING)
       } catch (e: CancellationException) {
         // Whether the request left is unknown: asked again, a pod that went answers 404.
-        set(pod, PodDrain())
+        set(pod, before)
         throw e
       } catch (e: ReadOnlyException) {
-        set(pod, PodDrain())
+        set(pod, before)
         throw e
       } catch (e: NotUnlockedException) {
-        set(pod, PodDrain())
+        set(pod, before)
         throw e
       } catch (e: KubeApiException) {
         when (e.code) {
@@ -397,6 +412,12 @@ class NodeDrain(
   companion object {
     /** How often the node is read again while evicted pods stop. */
     const val REREAD_MS = 2_000L
+
+    /** What is held is asked again once in this many re-reads. */
+    const val HELD_EVERY = 3
+
+    /** Ten minutes without a pod that moves. */
+    const val PATIENCE = 300
 
     private const val CHECKS_AT_ONCE = 4
     private const val NOT_FOUND = 404
