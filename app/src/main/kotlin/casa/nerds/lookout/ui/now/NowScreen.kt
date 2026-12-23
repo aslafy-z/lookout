@@ -312,7 +312,7 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
 
 /** What an item goes by on its row and in the snooze sheet: its object's name, or for Ceph its health. */
 @Composable
-private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) stringResource(R.string.now_ceph_title, item.health) else item.id.name
+private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) item.title.text() else item.id.name
 
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
@@ -939,7 +939,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, open)
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.Storage -> SimpleRow(health, nested, itemName(item), item.message ?: "", note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.Storage -> {
+      val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
+      SimpleRow(health, nested, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.Certificate ->
       SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
         open()

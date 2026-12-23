@@ -315,6 +315,37 @@ class GatewayPagesTest {
   }
 
   @Test
+  fun aRuleWithoutBackendsSaysWhatItDoes() {
+    fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en()
+    val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""
+    val only = page(redirect)
+    assertEquals(Entry("/", "Redirects to https, 301"), only.entries.single())
+    assertEquals("redirects", only.stats.first().label)
+    val mixed = page("""$redirect,{"matches":[{"path":{"value":"/old"}}],"filters":[{"type":"RequestRedirect","requestRedirect":{"hostname":"new.lab","port":8443,"path":{"type":"ReplaceFullPath","replaceFullPath":"/x"}}}]},{"backendRefs":[{"name":"web","port":80}]},{"matches":[{"path":{"value":"/none"}}]},{"filters":[{"type":"ExtensionRef","extensionRef":{"group":"g","kind":"HTTPRouteFilter","name":"teapot"}}]}""")
+    assertEquals(listOf("Redirects to https, 301", "Redirects to new.lab:8443/x, 302", "→ web:80", "No backend: answers 500", "No backend · filter HTTPRouteFilter/teapot"), mixed.entries.map { it.detail })
+    assertEquals(listOf(false, false, false, true, false), mixed.entries.map { it.look })
+    assertEquals(listOf("1" to "backends", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
+  }
+
+  @Test
+  fun aParentThatNeverAnsweredIsNamed() {
+    fun page(status: String) =
+      GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"internal"},{"name":"publlic"}]},"status":{"parents":[$status]}}""")).en()
+    fun said(name: String, ok: Boolean, more: String = "") = """{"parentRef":{"name":"$name"$more},"conditions":[{"type":"Accepted","status":"${if (ok) "True" else "False"}"}]}"""
+    val one = page(said("internal", true))
+    assertEquals("Accepted in part", one.headline)
+    assertEquals("publlic has not answered", one.problem)
+    assertEquals(Stat("1/2", "gateways ok", true), one.stats[1])
+    // Two controllers on the same parent, and one the route names no more.
+    val two = page(listOf(said("internal", true), said("internal", false), said("gone", true)).joinToString(","))
+    assertEquals("Not accepted", two.headline)
+    assertEquals(Stat("0/2", "gateways ok", true), two.stats[1])
+    val all = page(listOf(said("internal", true, ""","namespace":"media""""), said("publlic", true, ""","sectionName":"http"""")).joinToString(","))
+    assertEquals("Accepted", all.headline)
+    assertEquals(null, all.problem)
+  }
+
+  @Test
   fun anHttpRouteNoGatewayReportedOn() {
     val page = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"gone"}]}}""")).en()
     assertEquals("No gateway", page.headline)

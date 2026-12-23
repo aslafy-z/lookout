@@ -72,6 +72,9 @@
     </plurals>
     <string name="now_tile_ceph">Ceph</string>
     <string name="now_ceph_title">Ceph %1$s</string>
+    <string name="now_ceph_unchecked_title">Ceph not checked</string>
+    <!-- %1$s: "3d ago" -->
+    <string name="now_ceph_unchecked">Last checked %1$s: the Rook operator may not run</string>
     <string name="now_unschedulable">Unschedulable</string>
     <string name="now_tile_ceph_fill">Ceph, %1$d%% full</string>
     <plurals name="now_tile_etcd">
@@ -2798,6 +2801,7 @@
     <string name="stat_listeners_ready">listeners ready</string>
     <string name="stat_routes_attached">routes attached</string>
     <string name="stat_backends">backends</string>
+    <string name="stat_redirects">redirects</string>
     <string name="stat_gateways_ok">gateways ok</string>
     <string name="stat_retention">retention</string>
     <string name="stat_storage">storage</string>
@@ -2939,6 +2943,7 @@
     <string name="state_programmed">Programmed</string>
     <string name="state_not_programmed">Not programmed</string>
     <string name="state_backends_not_resolved">Backends not resolved</string>
+    <string name="state_accepted_in_part">Accepted in part</string>
     <string name="state_no_gateway">No gateway</string>
     <string name="state_suspended">Suspended</string>
     <string name="state_reconciling">Reconciling</string>
@@ -3063,6 +3068,11 @@
     <string name="intg_parent_not_resolved">accepted, backends not resolved</string>
     <string name="intg_parent_resolved">accepted · backends resolved</string>
     <string name="intg_parent_accepted">accepted</string>
+    <string name="intg_parent_no_answer">%1$s has not answered</string>
+    <string name="intg_redirect">Redirects, %1$s</string>
+    <string name="intg_redirect_to">Redirects to %1$s, %2$s</string>
+    <string name="intg_rule_filter">No backend · filter %1$s</string>
+    <string name="intg_rule_no_backend">No backend: answers %1$s</string>
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
     <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>

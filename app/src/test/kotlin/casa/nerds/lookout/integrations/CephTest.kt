@@ -11,6 +11,9 @@ import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.ui.integrations.CephLine
+import casa.nerds.lookout.ui.integrations.Views
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -59,6 +62,25 @@ class CephTest {
   fun anErrorComesBeforeEveryWarning() {
     val checks = Ceph.checks(hostDown + ("MON_CLOCK_SKEW" to CephCheck("clock skew detected on mon.b", "HEALTH_ERR")))
     assertEquals("MON_CLOCK_SKEW", checks.first().first)
+  }
+
+  @Test
+  fun aHealthNobodyChecksAnyMoreIsNotTheHealthOfNow() {
+    val now = Instant.parse("2026-12-23T12:00:00Z")
+    fun cluster(checked: String?, health: String = "HEALTH_OK", check: CephStatusCheck = CephStatusCheck()) =
+      CephCluster(ArgoMeta("main", "rook"), CephClusterStatus(ceph = CephHealth(health, lastChecked = checked)), CephClusterSpec(CephHealthCheck(CephDaemonHealth(check))))
+    fun items(c: CephCluster) = Ceph.attention(listOf(c), now)
+    val old = "2026-12-20T12:00:00Z"
+    val item = items(cluster(old)).single()
+    assertEquals(old, item.uncheckedSince)
+    assertEquals("Ceph not checked", item.title.en())
+    assertEquals("Ceph HEALTH_WARN", items(cluster(old, "HEALTH_WARN")).single().title.en())
+    assertEquals(emptyList<Any>(), items(cluster("2026-12-23T11:59:00Z")))
+    assertEquals(emptyList<Any>(), items(cluster(null)))
+    assertEquals("checks turned off", emptyList<Any>(), items(cluster(old, check = CephStatusCheck(disabled = true))))
+    assertEquals("one check every ten minutes", emptyList<Any>(), items(cluster("2026-12-23T11:20:00Z", check = CephStatusCheck(interval = "10m"))))
+    assertEquals(1, items(cluster("2026-12-23T11:20:00Z")).size)
+    assertEquals(CephLine("OLD", null, warn = true), Views.ceph(listOf(cluster(old)), now))
   }
 
   @Test

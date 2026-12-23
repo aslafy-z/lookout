@@ -1047,26 +1047,36 @@ class ClusterData(
     }
 
   /**
-   * The rule engine's own report on its alerting rules, vmalert before Mimir's ruler before
-   * Prometheus: an item when rules fail to evaluate or the engine does not answer, null when all
-   * evaluate or none is found.
+   * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and
+   * Prometheus: one item when rules fail to evaluate or an engine in use does not answer, null
+   * when all evaluate or none is found. An engine that is switched off only counts when it
+   * answers.
    */
   val alertRules: Resource<AttentionItem.AlertRules?> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
       integrations.ready(kube)
-      val engine = integrations.ruleEngine() ?: return@Resource null
-      val reply =
-        try {
-          kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
-        } catch (e: KubeApiException) {
-          // A Mimir reached at its query frontend has no ruler behind that Service.
-          if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return@Resource null
-          // The proxy answers 502 to 504 when nothing behind the service takes the call.
-          if (e.code in 502..504) return@Resource AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
-        }
-      withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
+      val asked = integrations.ruleEngines().map { it to runCatching { rulesOf(kube, it) } }
+      asked.forEach { (_, said) -> (said.exceptionOrNull() as? CancellationException)?.let { throw it } }
+      val items = asked.mapNotNull { (engine, said) -> said.getOrNull()?.takeIf { it.total > 0 || integrations.isEnabled(engine) } }
+      // An engine that could not be read is told when no other one has anything to say.
+      if (items.isEmpty()) asked.firstOrNull { (engine, said) -> said.isFailure && integrations.isEnabled(engine) }?.second?.exceptionOrNull()?.let { throw it }
+      Attention.alertRules(items)
     }
+
+  /** What [engine] says of its alerting rules, null when all evaluate. */
+  private suspend fun rulesOf(kube: KubeClient, engine: Integration): AttentionItem.AlertRules? {
+    val reply =
+      try {
+        kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
+      } catch (e: KubeApiException) {
+        // A Mimir reached at its query frontend has no ruler behind that Service.
+        if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return null
+        // The proxy answers 502 to 504 when nothing behind the service takes the call.
+        if (e.code in 502..504) return AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
+      }
+    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
+  }
 
   /** Every silence the Alertmanager in use keeps, expired ones included until it forgets them. */
   val silences: Resource<List<AmSilence>> =
