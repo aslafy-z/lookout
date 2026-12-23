@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.ui.components.Reading
-import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
@@ -42,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Confirmed
+import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
@@ -54,7 +55,6 @@ import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
-import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.DrainBlock
 import casa.nerds.lookout.ui.objects.Tick
@@ -87,7 +87,6 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val scope = rememberCoroutineScope()
   val cluster = remember { app.clusters.selected.value } ?: return
   val data = remember { app.data(cluster) }
-  var verdict by remember { mutableStateOf<QuorumVerdict?>(null) }
   var allDown by remember { mutableStateOf(false) }
   var drainFirst by remember { mutableStateOf(drainNode != null) }
   var withBare by remember { mutableStateOf(false) }
@@ -95,92 +94,57 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
-  var drainStarted by remember { mutableStateOf(false) }
-  var sending by remember { mutableStateOf(false) }
-  var unlocking by remember { mutableStateOf(false) }
-  var result by remember { mutableStateOf<String?>(null) }
-  var error by remember { mutableStateOf<String?>(null) }
-  // The person pressed Stop during the last attempt: told as stopped, not as a failure.
-  var stopped by remember { mutableStateOf(false) }
-  // What stopped the last attempt with a failure, as it said it: the drain's notice tells it.
-  var failure by remember { mutableStateOf<String?>(null) }
+  val steps =
+    remember {
+      TalosOpSteps(
+        object : TalosOpDoors {
+          override suspend fun unlock() = requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
+
+          override suspend fun confirmed(proof: Proof, operation: suspend (Confirmed) -> Unit) = data.confirmed(proof, operation)
+
+          override suspend fun check() = data.talosWrites.check(op, machine)
+
+          override suspend fun drain(withBare: Boolean, proof: Confirmed, again: List<String>): Boolean {
+            val d = checkNotNull(drain)
+            d.run(withBare, proof, again)
+            return d.state.value.complete(withBare)
+          }
+
+          override suspend fun quorum() = quorum(data, op, machine)
+
+          override suspend fun send(proof: Confirmed) = data.talosWrites.send(op, machine, proof)
+        },
+        guarded,
+      )
+    }
+  val attempt by steps.state.collectAsState()
   val title = stringResource(titleOf(op))
 
-  LaunchedEffect(Unit) { if (guarded) verdict = quorum(data, op, machine) }
+  LaunchedEffect(Unit) { steps.readQuorum() }
   LaunchedEffect(drainFirst, withBare) {
-    if (drain == null || !drainFirst || drainStarted) return@LaunchedEffect
+    if (drain == null || !drainFirst || attempt.drainStarted) return@LaunchedEffect
     try {
       drain.check(withBare)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      error = e.message
+      steps.tell(e)
     }
   }
 
-  // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given; an unlock
-  // turned down leaves them, and how the last attempt ended, as they were.
-  val go = { again: List<String> ->
-    job =
-      scope.launch {
-        try {
-          // One unlock covers one attempt, the drain and the call together: another attempt asks again.
-          unlocking = true
-          val proof = requireUnlock(context, title, machine, cluster)
-          unlocking = false
-          error = null
-          failure = null
-          stopped = false
-          data.confirmed(proof) { confirmed ->
-            if (drain != null && drainFirst) {
-              // A node is not emptied for a call that would reach another machine.
-              data.talosWrites.check(op, machine)
-              drainStarted = true
-              drain.run(withBare, confirmed, again)
-              if (!drain.state.value.complete(withBare)) {
-                error = context.getString(R.string.talos_op_drain_incomplete)
-                return@confirmed
-              }
-            }
-            if (guarded) {
-              // The drain may have taken minutes: etcd is counted again right before the call.
-              val now = quorum(data, op, machine)
-              verdict = now
-              if (now is QuorumVerdict.Refused || (now is QuorumVerdict.WholeCluster && !allDown)) {
-                error = context.getString(R.string.talos_op_quorum_changed)
-                return@confirmed
-              }
-            }
-            sending = true
-            result = data.talosWrites.send(op, machine, confirmed).resolve(context.resources)
-          }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: UnlockException) {
-          // After a drain, the sheet still tells how it ended and that the call was not sent.
-          if (!drainStarted) error = e.message
-        } catch (e: Exception) {
-          // Never null: the sheet tells by it that the call was not sent.
-          error = e.message ?: e::class.simpleName
-          failure = error
-        } finally {
-          unlocking = false
-          sending = false
-          job = null
-        }
-      }
-  }
+  // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given.
+  val go = { again: List<String> -> job = scope.launch { steps.run(drain != null && drainFirst, withBare, allDown, again) } }
   val close = {
     // Without an answer from the machine, what was done is the drain, told as it ended; a drain
     // that ended but whose call was not sent is not the change asked for.
-    val drained = if (result == null && drainStarted) drain?.state?.value?.beforeReboot(withBare, failure, error, stopped) else null
-    onDone(result?.let { ActionNotices.done(raw(it)) } ?: drained?.notice, drained?.budget)
+    val drained = if (attempt.result == null && attempt.drainStarted) drain?.state?.value?.beforeReboot(withBare, attempt.failure?.resolve(context.resources), attempt.error?.resolve(context.resources), attempt.stopped) else null
+    onDone(attempt.result?.let { ActionNotices.done(it) } ?: drained?.notice, drained?.budget)
   }
 
   // Once a drain started or the machine answered, the sheet closes with its button only.
-  val pinned by rememberUpdatedState(running || drainStarted || result != null)
+  val pinned by rememberUpdatedState(running || attempt.drainStarted || attempt.result != null)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!running && !drainStarted && result == null) close() }, sheetState = sheet, marked = cluster) {
+  Sheet(onDismissRequest = { if (!running && !attempt.drainStarted && attempt.result == null) close() }, sheetState = sheet, marked = cluster) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
@@ -198,7 +162,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
           if (guarded) {
-            when (val v = verdict) {
+            when (val v = attempt.verdict) {
               null -> Reading(stringResource(R.string.talos_op_quorum_reading))
               is QuorumVerdict.Safe -> Text(v.reason.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               is QuorumVerdict.NoMargin -> Text(v.reason.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
@@ -210,12 +174,12 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             }
           }
           if (drain != null) {
-            Tick(stringResource(R.string.talos_op_drain_first), drainFirst, enabled = !running && !drainStarted) { drainFirst = it }
+            Tick(stringResource(R.string.talos_op_drain_first), drainFirst, enabled = !running && !attempt.drainStarted) { drainFirst = it }
             if (drainFirst) {
               Text(stringResource(R.string.talos_op_drain_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              DrainBlock(drainState, withBare, { withBare = it }, started = drainStarted, running = running) { uid ->
+              DrainBlock(drainState, withBare, { withBare = it }, started = attempt.drainStarted, running = running) { uid ->
                 // A drain under way takes it up without another unlock; an attempt waiting for its unlock takes nothing yet.
-                if (!running) go(listOf(uid)) else if (!unlocking) drain.retry(uid)
+                if (!running) go(listOf(uid)) else if (!attempt.unlocking) drain.retry(uid)
               }
             } else {
               Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -234,24 +198,20 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-      if (sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
-      if (stopped && !running && result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
-      result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
-      val quorumOk = !guarded || verdict is QuorumVerdict.Safe || verdict is QuorumVerdict.NoMargin || (verdict is QuorumVerdict.WholeCluster && allDown)
+      if (attempt.sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      attempt.error?.let { Selectable { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (attempt.stopped && !running && attempt.result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
+      attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
+      val quorumOk = !guarded || attempt.verdict?.lets(allDown) == true
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
       when {
-        result != null -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
-        running && drainStarted && !sending -> {
+        attempt.result != null -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        running && attempt.drainStarted && !attempt.sending -> {
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = {
-              // A Stop tapped in the frame where the attempt ended by itself, while the next one waits for its unlock, or once
-              // the reboot is on its way, changes nothing.
-              job?.takeIf { it.isActive && !unlocking && !sending }?.let {
-                stopped = true
-                it.cancel()
-              }
+              // A Stop tapped in the frame where the attempt ended by itself changes nothing.
+              job?.takeIf { it.isActive && steps.stop() }?.cancel()
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
           ) {
@@ -260,9 +220,9 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         }
         else -> {
           Button(enabled = !running && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Text(stringResource(if (drainStarted) R.string.drain_continue else unlockOf(op)))
+            Text(stringResource(if (attempt.drainStarted) R.string.drain_continue else unlockOf(op)))
           }
-          TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (drainStarted) R.string.drain_close else R.string.write_cancel)) }
+          TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (attempt.drainStarted) R.string.drain_close else R.string.write_cancel)) }
         }
       }
     }

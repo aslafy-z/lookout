@@ -148,7 +148,8 @@ package `casa.nerds.lookout`).
   then takes the proof once, within 60 s of the prompt, and runs one
   operation with a `Confirmed` that lets its requests through until it
   returns: a drain's cordon and evictions, or a drain then a reboot, take
-  one proof; the next attempt takes a new one. Dry runs need none. A shell
+  one proof; the next attempt takes a new one (`ui/machines/TalosOpSteps.kt`
+  keeps the order of a drain, a last count of etcd and a reboot). Dry runs need none. A shell
   runs only in a container whose shell window (`data/ShellWindow.kt`) a
   confirmed operation opened: unlocking it, creating a node shell pod,
   adding a debug container or pulling a Talos debug image.
