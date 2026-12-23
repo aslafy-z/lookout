@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.text.raw
@@ -31,13 +32,13 @@ class AttentionGroupsTest {
     assertEquals(listOf(Reason.CRASH), listOf("CrashLoopBackOff", "Error", "OOMKilled").map { failing("api", it).trouble }.distinct())
     assertEquals(Reason.IMAGE, failing("api", "ErrImagePull").trouble)
     assertEquals(Reason.CONFIG, failing("api", "CreateContainerConfigError").trouble)
-    assertEquals("Degraded", AttentionItem.GitOpsApp("a", "argo", "Synced", "Degraded").trouble)
-    assertEquals("OutOfSync", AttentionItem.GitOpsApp("a", "argo", "OutOfSync", "Healthy").trouble)
+    assertEquals("Degraded", ArgoModule.item("a", "argo", "Synced", "Degraded").trouble)
+    assertEquals("OutOfSync", ArgoModule.item("a", "argo", "OutOfSync", "Healthy").trouble)
     assertEquals(cert("a", failing = false).trouble, CertManagerModule.item("edge", "a", raw("Expires in 2 d, not renewed"), false).trouble)
   }
 
   private fun app(name: String, sync: String = "Synced", health: String = "Healthy", condition: String? = null, since: String? = null) =
-    AttentionItem.GitOpsApp(name, "argo", sync, health, condition, condition?.let { "$name cannot be read" }, since)
+    ArgoModule.item(name, "argo", sync, health, condition, condition?.let { "$name cannot be read" }, since)
 
   @Test
   fun anArgoAppIsToldByItsWorstTrouble() {
@@ -64,10 +65,10 @@ class AttentionGroupsTest {
     val entries = AttentionGroups.entries(unreadable + unsynced + blind + slow + out)
     assertEquals(
       listOf(
-        AttentionEntry.Group(ReasonClass.GITOPS, "ComparisonError", unreadable),
+        AttentionEntry.Group("gitops", "ComparisonError", unreadable),
         AttentionEntry.One(unsynced),
-        AttentionEntry.Group(ReasonClass.GITOPS, Reason.HEALTH_UNKNOWN, blind),
-        AttentionEntry.Group(ReasonClass.GITOPS, Reason.PROGRESSING, slow),
+        AttentionEntry.Group("gitops", Reason.HEALTH_UNKNOWN, blind),
+        AttentionEntry.Group("gitops", Reason.PROGRESSING, slow),
         AttentionEntry.One(out[0]),
         AttentionEntry.One(out[1]),
       ),
@@ -80,7 +81,7 @@ class AttentionGroupsTest {
   fun anErrorOnADegradedAppGoesWithTheDegradedOnes() {
     val degraded = listOf(app("a", health = "Degraded"), app("b", sync = "OutOfSync", health = "Degraded", condition = "SyncError"), app("c", health = "Degraded"))
     val entries = AttentionGroups.entries(listOf(app("z", condition = "SyncError")) + degraded)
-    assertEquals(listOf(AttentionEntry.Group(ReasonClass.GITOPS, "Degraded", degraded), AttentionEntry.One(app("z", condition = "SyncError"))), entries)
+    assertEquals(listOf(AttentionEntry.Group("gitops", "Degraded", degraded), AttentionEntry.One(app("z", condition = "SyncError"))), entries)
     assertEquals(listOf(Severity.FAIL, Severity.WARN), entries.map { it.severity })
   }
 

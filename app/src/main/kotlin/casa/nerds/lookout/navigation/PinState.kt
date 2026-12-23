@@ -4,7 +4,6 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Subject
@@ -29,7 +28,6 @@ enum class PinState {
     /** The other kinds whose trouble Now lists, by group, each with the part of Now that reads them. */
     private val READ: Map<String, Pair<Set<String>, NowPart>> =
       mapOf(
-        KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
       ) +
         IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 

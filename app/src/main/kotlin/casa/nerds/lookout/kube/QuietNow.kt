@@ -1,8 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -31,8 +34,8 @@ sealed interface ComingUp {
 sealed interface Change {
   val at: Instant
 
-  /** An Argo CD app synced, to [revision] when the app names one. */
-  data class ArgoSync(val namespace: String, val name: String, val revision: String?, override val at: Instant) : Change
+  /** What an integration changed: the object [kind] [name] of [group], and what happened to it ([said]). */
+  data class OfModule(val kind: String, val group: String, val namespace: String, val name: String, val said: Txt, override val at: Instant) : Change
 
   /** A Helm release took the revision [revision]. */
   data class HelmRevision(val namespace: String, val name: String, val revision: Int, override val at: Instant) : Change
@@ -127,13 +130,13 @@ object QuietNow {
    * The last sync of each app that succeeded within [LATELY]: the end of its last operation, or
    * the last entry of its history when the app keeps no operation.
    */
-  fun argoSyncs(apps: List<ArgoApp>, now: Instant): List<Change.ArgoSync> =
+  fun argoSyncs(apps: List<ArgoApp>, now: Instant): List<Change.OfModule> =
     apps.mapNotNull { app ->
       val last = app.status.history.lastOrNull()
       val at = (app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt)?.let(::instant) ?: return@mapNotNull null
       if (!recent(at, now)) return@mapNotNull null
       val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
-      Change.ArgoSync(app.metadata.namespace, app.metadata.name, revision, at)
+      Change.OfModule("Application", KnownVersions.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
     }
 
   /** The releases whose latest revision is deployed and was written within [LATELY]. */

@@ -91,8 +91,7 @@
     <string name="now_where_database">PostgreSQL cluster</string>
     <string name="now_where_helm">Helm release</string>
     <string name="now_where_node_group">Cluster Autoscaler node group</string>
-    <string name="now_argo_progressing">Progressing for %1$s</string>
-    <string name="now_argo_syncing">Sync running for %1$s</string>
+    <string name="now_argo_syncing">Sync running</string>
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
@@ -420,8 +419,8 @@
         <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
     </plurals>
     <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
-    <string name="now_change_argo">Argo CD app · synced · %1$s</string>
-    <string name="now_change_argo_revision">Argo CD app · synced to %1$s · %2$s</string>
+    <string name="now_change_argo">Argo CD app · synced</string>
+    <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d · %3$s</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>

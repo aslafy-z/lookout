@@ -143,7 +143,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -208,8 +208,6 @@ object NowWidgetModels {
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
-      is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
-      is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
       // A screen of a module has no link either.
       is AttentionItem.OfModule -> if (IntegrationModules.of(item.integration)?.target(item) != null) LinkTarget.Now else item.opens.let { o -> if (o != null) LinkTarget.Object(o.kind, o.namespace.ifEmpty { null }, o.name, o.group) else LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group) }
       is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
@@ -233,8 +231,6 @@ object NowWidgetModels {
     }
 
   private fun where(item: AttentionItem): String = item.id.let { listOf(it.kind, it.namespace) }.filter { it.isNotEmpty() }.joinToString(" · ")
-
-  private const val ARGO = "argoproj.io"
 }
 
 /** The headlines of an empty Now, the most cautious first. */

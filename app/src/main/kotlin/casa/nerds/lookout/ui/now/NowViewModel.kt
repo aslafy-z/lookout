@@ -5,11 +5,9 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
-import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.pageScope
-import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.OwnerKind
@@ -98,7 +96,6 @@ sealed interface NowUiState {
     val server: String?,
     /** From pods and nodes; null until both answered once. */
     val core: List<AttentionItem>? = null,
-    val gitOps: List<AttentionItem> = emptyList(),
     /** Last log line of the first failing pod, so the card shows the error at once. */
     val firstFailureLog: String? = null,
     /** The workload [firstFailureLog] was read for. */
@@ -116,8 +113,9 @@ sealed interface NowUiState {
     val told: Set<NowPart> = emptySet(),
     /** What is shown from before this visit and still to be read again. */
     val checking: NowChecking = NowChecking(),
-    /** Whether Argo CD is in use, and where etcd opens when it can be read: each has a tile. */
-    val argo: Boolean = false,
+    /** The integrations with a module in use, once they are found. */
+    val modulesOn: Set<IntegrationKind> = emptySet(),
+    /** Where etcd opens when it can be read: it has a tile. */
     val etcd: EtcdKey? = null,
     /** With a talosconfig paired and the nodes unread, whether the Talos API still answers: Machines and etcd still open. */
     val talosAnswers: Boolean = false,
@@ -165,15 +163,15 @@ sealed interface NowUiState {
      * key per integration that schedules something (its next backups), set with [withRuns].
      */
     val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
-    /** What Argo CD and Helm changed lately, from the lists their tiles count. */
-    val argoSyncs: List<Change.ArgoSync> = emptyList(),
-    /** The Argo CD app of each workload an app manages: a failing workload's item opens it. */
+    /** What the integration modules say changed lately, by integration. */
+    val changes: Map<IntegrationKind, List<Change.OfModule>> = emptyMap(),
+    /** The object that manages each workload an integration does: a failing workload's item opens it. */
     val owners: Map<WorkloadRef, Owner> = emptyMap(),
-    /** The owners a snapshot kept, of its failing workloads: until Argo CD's apps are read again ([withSavedOwners]). */
+    /** The owners a snapshot kept, of its failing workloads: until their integration is read again ([withSavedOwners]). */
     val savedOwners: Map<WorkloadRef, Owner> = emptyMap(),
     val helmRevisions: List<Change.HelmRevision> = emptyList(),
-    /** The Argo CD apps with something under way and no trouble: listed after every item, in no count. Never saved: it is told live. */
-    val argoUnderWay: List<AttentionItem.ArgoUnderWay> = emptyList(),
+    /** What the integrations have under way without trouble: listed after every item, in no count. Never saved: it is told live. */
+    val underWay: Map<IntegrationKind, List<AttentionItem.OfModule>> = emptyMap(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
     val comingUp: Shown<ComingUp>
@@ -188,14 +186,14 @@ sealed interface NowUiState {
     }
 
     val lately: Shown<Change>
-      get() = QuietNow.lately(comingUp.shown.size, argoSyncs, helmRevisions)
+      get() = QuietNow.lately(comingUp.shown.size, changes.values.flatten(), helmRevisions)
 
     /** While the latest read of the nodes or pods failed: when what is shown was read. It is not now. */
     val notReadSince: Long?
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
   }
 }
 
@@ -209,23 +207,26 @@ internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
   val etcdTile = etcd ?: summary.etcdMembers?.let { EtcdKey(null) }
   if (integrationsFound) return copy(etcd = etcdTile)
   return copy(
-    argo = argo || summary.apps != null,
     etcd = etcdTile,
     helmOn = helmOn || summary.helmReleases != null,
   )
 }
 
 /**
- * The owners a snapshot kept stand in until Argo CD's apps are read again, unless Argo CD is found
- * gone: the owner line of a failing workload's card is there from the first frame instead of
+ * The owners a snapshot kept stand in until the integration of each is read again, unless it is
+ * found gone: the owner line of a failing workload's card is there from the first frame instead of
  * coming in later and pushing the list down.
  */
 internal fun NowUiState.Ready.withSavedOwners(): NowUiState.Ready =
-  if (NowPart.GIT_OPS in saved && !(integrationsFound && !argo) && savedOwners.isNotEmpty()) copy(owners = savedOwners + owners) else this
+  savedOwners.filterValues { o -> o.module?.let { NowPart.of(it) in saved && (!integrationsFound || it.kind in modulesOn) } == true }.let { if (it.isEmpty()) this else copy(owners = it + owners) }
+
+/** The integration module that tells of this owner's object. */
+private val Owner.module: IntegrationModule<*>?
+  get() = (target as? ObjectKey)?.let { IntegrationModules.watching(it.group, it.kind) }
 
 /**
- * The Argo CD apps of the failing workloads listed, which a snapshot keeps: those shown, so a save
- * before Argo CD answers again keeps the ones the last snapshot had.
+ * The owners of the failing workloads listed, which a snapshot keeps: those shown, so a save
+ * before their integration answers again keeps the ones the last snapshot had.
  */
 internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
   val failing = core.orEmpty().filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload }
@@ -263,7 +264,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -284,7 +285,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -327,7 +328,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           withContext(Dispatchers.Default) {
             val folded = Attention.foldAlerts(items)
             val live = Snoozes.live(mine, folded.items, now, folded.alerts)
-            Triple(live, Snoozes.arrange(folded.items, live, now, s.argoUnderWay), folded.alerts)
+            Triple(live, Snoozes.arrange(folded.items, live, now, s.underWay.values.flatten()), folded.alerts)
           }
         // Only the ones that ended go: a snooze made while this ran is not in [live] either.
         if (live.size != mine.size) app.snoozes.remove(s.key, mine.keys - live.keys)
@@ -491,7 +492,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Argo CD, Alertmanager, Helm and the integration modules while found and turned on,
+   * Alertmanager, Helm and the integration modules while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -505,7 +506,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         .collectLatest { active ->
           val inUse = active.map { it.kind }.toSet()
           val alerts = IntegrationKind.ALERTMANAGER in inUse
-          val argo = IntegrationKind.ARGO_CD in inUse
           val modules = IntegrationModules.all.filter { m -> m.kinds.any { it in inUse } }
           val told = modules.map { it.kind }.toSet()
           val helm = IntegrationKind.HELM in inUse
@@ -518,24 +518,17 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                 m.copy(
                   firingAlerts = m.firingAlerts.takeIf { alerts },
                   criticalAlerts = if (alerts) m.criticalAlerts else 0,
-                  appsSynced = m.appsSynced.takeIf { argo },
-                  apps = m.apps.takeIf { argo },
-                  appsWarn = m.appsWarn && argo,
                   helmDeployed = m.helmDeployed.takeIf { helm },
                   helmReleases = m.helmReleases.takeIf { helm },
                   helmWarn = m.helmWarn && helm,
-                  refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
+                  refused = m.refused - setOfNotNull(NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               told =
-                it.told -
-                  setOfNotNull(
-                    NowPart.GIT_OPS.takeUnless { argo },
-                  ) - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
-              gitOps = if (argo) it.gitOps else emptyList(),
+                it.told - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
               certificatesAhead = it.certificatesAhead.filterKeys { k -> k in told },
-              argoSyncs = if (argo) it.argoSyncs else emptyList(),
-              argoUnderWay = if (argo) it.argoUnderWay else emptyList(),
-              owners = if (argo) it.owners else emptyMap(),
+              changes = it.changes.filterKeys { k -> k in told },
+              underWay = it.underWay.filterKeys { k -> k in told },
+              owners = it.owners.filterValues { o -> o.module?.kind in told },
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
               modules = it.modules.filterKeys { k -> k in told },
               runsAhead = it.runsAhead - (IntegrationModules.all - modules.toSet()).map { m -> m.kind.name }.toSet(),
@@ -544,13 +537,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               helmOn = helm,
               integrationsFound = true,
               alerts = if (alerts) it.alerts else emptyList(),
-              argo = argo,
+              modulesOn = told,
             )
           }
           coroutineScope {
             if (alerts) launch { followAlerts(data, update) }
-            if (argo) launch { followArgo(data, update) }
-            if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
             if (reads.isNotEmpty())
               launch {
                 // Refused whole, or read in part: a list of it refused across the cluster (Backups, where Schedules answered).
@@ -563,7 +554,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             for (module in modules) launch { followModule(module, data, update) }
             for (module in modules)
               launch {
-                data.moduleTrouble.getValue(module.kind).state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r ->
+                data.moduleLive.getValue(module.kind).map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r ->
                   update { s -> s.copy(tiles = s.tiles.mapValues { (kind, tile) -> if (kind == module.kind) tile.copy(refused = r) else tile }) }
                 }
               }
@@ -576,8 +567,8 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** What [module] tells, and what it runs within the hour, worked out again as time passes between two reads. */
   private suspend fun followModule(module: IntegrationModule<*>, data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val source = module.kind.name
-    data.moduleTrouble.getValue(module.kind).state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
-      update { it.copy(modules = it.modules + (module.kind to read.trouble), certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: (it.tiles - module.kind)).read(NowPart.of(module)) }
+    data.moduleLive.getValue(module.kind).mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
+      update { it.copy(modules = it.modules + (module.kind to read.trouble), underWay = it.underWay + (module.kind to read.underWay), changes = it.changes + (module.kind to read.changes), owners = read.owners ?: it.owners, certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: (it.tiles - module.kind)).read(NowPart.of(module)) }
       while (true) {
         val runs = withContext(Dispatchers.Default) { read.runsAhead(Instant.now()) } ?: break
         update { if (it.runsAhead[source].orEmpty() != runs) it.withRuns(source, runs) else it }
@@ -601,17 +592,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
   }
 
-  /** The Argo CD apps as the list reads them, an app under way as its own watch tells it: its row follows the sync live. */
-  private suspend fun followArgo(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    data.argoAppsLive.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.conflate().collect { apps ->
-      val now = Instant.now()
-      val (items, line, syncs) = withContext(Dispatchers.Default) { Triple(Attention.argo(apps, now), Views.apps(apps), QuietNow.argoSyncs(apps, now)) }
-      val (underWay, owners) = withContext(Dispatchers.Default) { Attention.argoUnderWay(apps, now) to Owners.argoWorkloads(apps) }
-      // The tile warns for every app that has an item, and for no other: a sync under way is not one.
-      update { it.copy(gitOps = items, argoSyncs = syncs, owners = owners, argoUnderWay = underWay, summary = it.summary.copy(appsSynced = line.synced, apps = line.total, appsWarn = items.isNotEmpty())).read(NowPart.GIT_OPS) }
-    }
-  }
-
   private suspend fun followHelm(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     data.helmReleases.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { list ->
       // A pending release turns stuck with time alone, so the list is looked at again between two reads.
@@ -626,9 +606,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /** Marks [tile] refused while [state] is a list the credentials may not read. */
-  private suspend fun followRefusal(state: Flow<Loaded<*>>, tile: NowTile, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) =
-    state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(tile, r)) } }
-
   /**
    * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane
    * among the nodes, or the talosconfig's endpoint when the nodes cannot be read: the member list

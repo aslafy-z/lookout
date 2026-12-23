@@ -8,7 +8,6 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AccessView
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.store.NowSummary
@@ -45,7 +44,6 @@ object NowRefusals {
   /** The lists Now reads of [kind], each through the access of the connection; none for an integration read otherwise (through a service, one object). */
   fun lists(kind: IntegrationKind): Set<Listed> =
     when (kind) {
-      IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()
     }

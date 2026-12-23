@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.ArgoModule
+import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +83,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** The Argo CD Applications as Now reads them: Now and the pages of Argo CD share one read. */
+internal val ClusterData.argoRead: Resource<ModuleRead>
+  get() = moduleTrouble.getValue(IntegrationKind.ARGO_CD)
+
 /** The apps a filter keeps, and what each chip would show. */
 private data class ArgoAppsView(val shown: List<ArgoApp>, val counts: ArgoAppCounts, val total: Int, val needLook: Int)
 
@@ -87,9 +95,9 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
-  val apps = data.argoApps
+  val apps = data.argoRead
   // The apps under way as their own watches tell them: a row follows its sync live.
-  val live by data.argoAppsLive.collectAsStateWithLifecycle()
+  val live by data.moduleLive.getValue(IntegrationKind.ARGO_CD).collectAsStateWithLifecycle()
   var text by rememberSaveable { mutableStateOf("") }
   var states by rememberSaveable { mutableStateOf(emptySet<ArgoAppState>()) }
   var project by rememberSaveable { mutableStateOf<String?>(null) }
@@ -99,7 +107,7 @@ fun ArgoAppsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       FilterField(text, stringResource(R.string.argo_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
         LoadContent(apps, navigate) { listed ->
-          val all = live.value ?: listed
+          val all = (live.value ?: listed).of(ArgoModule)
           val filter = ArgoAppFilter(states, project, text)
           val view by
             produceState<ArgoAppsView?>(null, all, filter) {

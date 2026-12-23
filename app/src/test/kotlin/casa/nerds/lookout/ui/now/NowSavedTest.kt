@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubePod
@@ -57,10 +58,10 @@ class NowSavedTest {
 
   @Test
   fun aSnapshotKeepsTheTilesItHoldsAReadingFor() {
-    val tiles = snapshot.copy(summary = NowSummary(apps = 7, etcdMembers = 3, helmReleases = 3)).withSavedTiles()
-    assertTrue(tiles.argo && tiles.helmOn && tiles.etcd != null)
-    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().argo)
-    assertFalse("found since: Argo CD turned off", snapshot.copy(summary = NowSummary(apps = 7), integrationsFound = true).withSavedTiles().argo)
+    val tiles = snapshot.copy(summary = NowSummary(etcdMembers = 3, helmReleases = 3)).withSavedTiles()
+    assertTrue(tiles.helmOn && tiles.etcd != null)
+    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().helmOn)
+    assertFalse("found since: Helm turned off", snapshot.copy(summary = NowSummary(helmReleases = 3), integrationsFound = true).withSavedTiles().helmOn)
     assertTrue("etcd waits for the nodes, not the integrations", snapshot.copy(integrationsFound = true).withSavedTiles().etcd != null)
   }
 
@@ -79,8 +80,9 @@ class NowSavedTest {
     assertEquals("only the failing workloads' owners are kept", listOf(SavedOwner(web, app)), read.ownersToSave())
     val cold = snapshot.copy(core = listOf(failing), savedOwners = mapOf(web to owner))
     assertEquals(owner, cold.withSavedOwners().owners[web])
-    assertTrue("read again: the apps say", cold.read(NowPart.GIT_OPS).withSavedOwners().owners.isEmpty())
-    assertTrue("Argo CD found gone", cold.copy(integrationsFound = true, argo = false).withSavedOwners().owners.isEmpty())
+    assertTrue("read again: the apps say", cold.read(NowPart.ARGO_CD).withSavedOwners().owners.isEmpty())
+    assertTrue("Argo CD found gone", cold.copy(integrationsFound = true).withSavedOwners().owners.isEmpty())
+    assertEquals("found again: it stands until the apps are read", owner, cold.copy(integrationsFound = true, modulesOn = setOf(IntegrationKind.ARGO_CD)).withSavedOwners().owners[web])
   }
 
   @Test
@@ -92,7 +94,7 @@ class NowSavedTest {
     val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
     val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)
     assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())
-    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.GIT_OPS).ownersToSave().isEmpty())
+    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.ARGO_CD).ownersToSave().isEmpty())
   }
 
   @Test

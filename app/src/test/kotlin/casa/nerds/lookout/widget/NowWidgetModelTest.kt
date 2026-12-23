@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AlertInstance
@@ -35,7 +36,7 @@ class NowWidgetModelTest {
   private fun cordoned(node: String) = AttentionItem.NodeCordoned(node, "2026-12-07T10:00:00Z")
 
   private fun snapshot(core: List<AttentionItem>, alerts: List<AttentionItem> = emptyList(), summary: NowSummary = NowSummary()) =
-    NowSnapshot(core = core, gitOps = emptyList(), firstFailureLog = null, summary = summary, savedAt = SAVED, alerts = alerts)
+    NowSnapshot(core = core, firstFailureLog = null, summary = summary, savedAt = SAVED, alerts = alerts)
 
   private fun one(snapshot: NowSnapshot?, snoozes: Map<String, Snooze>, namesHidden: Boolean, stored: List<StoredCluster> = listOf(cluster)) =
     NowWidgetModels.of(listOf(NowWidgetModels.report(cluster, snapshot, snoozes, namesHidden, NOW, stored)), namesHidden) as NowWidgetModel.Report
@@ -160,7 +161,7 @@ class NowWidgetModelTest {
           AttentionItem.Alert("Down", listOf(AlertInstance("fp1"))),
           AttentionItem.Alert("Down", listOf(AlertInstance("fp1"), AlertInstance("fp2"))),
           AttentionItem.PendingClaim("db", "data-0", "2026-12-07T10:00:00Z", null, classMissing = false),
-          AttentionItem.GitOpsApp("shop", "argocd", "OutOfSync", "Healthy"),
+          ArgoModule.item("shop", "argocd", "OutOfSync", "Healthy"),
           CertManagerModule.item("web", "tls", raw("Expired"), failing = true),
           AttentionItem.HelmRelease("web", "nginx", "failed", 4, null),
           AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3),
