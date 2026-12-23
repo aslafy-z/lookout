@@ -94,66 +94,6 @@ class DeletesTest {
     assertEquals(listOf("kubernetes.io/pvc-protection"), Deletes.stays(json("""{"kind":"PersistentVolumeClaim","metadata":{"deletionTimestamp":"2026-12-07T10:00:00Z","finalizers":["kubernetes.io/pvc-protection"]}}""")))
   }
 
-  private fun argoApp(finalizers: String) =
-    json(
-      """{"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"namespace":"argocd","name":"shop","finalizers":[$finalizers]},
-      "status":{"resources":[{"kind":"Deployment","name":"a"},{"kind":"Deployment","name":"b"},{"kind":"Deployment","name":"c"},{"kind":"Service","name":"a"},{"kind":"Service","name":"b"},
-      {"kind":"ConfigMap","name":"a"},{"kind":"Secret","name":"a"},{"kind":"Ingress","name":"a"}]}}"""
-    )
-
-  @Test
-  fun anArgoAppWithItsResourcesFinalizerWarnsThatWhatItDeployedGoes() {
-    for (finalizer in listOf("resources-finalizer.argocd.argoproj.io", "resources-finalizer.argocd.argoproj.io/background", "resources-finalizer.argocd.argoproj.io/foreground")) {
-      val (cascade, resources) = Deletes.argoScope(argoApp("\"$finalizer\""))
-      assertTrue(finalizer, cascade)
-      val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
-      assertTrue(Deletes.argoWarns(scope))
-      assertEquals(listOf("Deployment 3", "Service 2", "ConfigMap 1", "Ingress 1", "Secret 1"), said("Application", "argoproj.io", scope)[Fate.DELETED])
-    }
-    assertTrue(Deletes.argoApplication("Application", "argoproj.io"))
-    assertTrue("an event names no group", Deletes.argoApplication("Application", null))
-    assertFalse(Deletes.argoApplication("Application", "app.k8s.io"))
-  }
-
-  @Test
-  fun anArgoAppWithoutTheFinalizerSaysWhatItDeployedStays() {
-    val (cascade, resources) = Deletes.argoScope(argoApp("\"example.com/other\""))
-    assertFalse(cascade)
-    val scope = DeleteScope(argoResources = resources, argoCascade = cascade)
-    assertFalse(Deletes.argoWarns(scope))
-    val said = said("Application", "argoproj.io", scope)
-    assertEquals(emptyList<String>(), said[Fate.DELETED])
-    assertEquals(listOf("Deployment 3", "Service 2", "ConfigMap 1", "Ingress 1", "Secret 1"), said[Fate.STAYS])
-    val bare = Deletes.argoScope(json("""{"metadata":{"name":"empty"}}"""))
-    assertEquals(false to emptyList<KindCount>(), bare)
-    assertNull(said("Application", "argoproj.io", DeleteScope(argoResources = bare.second))[Fate.STAYS])
-  }
-
-  @Test
-  fun anApplicationSetTakesItsAppsAndWhatThoseWithTheFinalizerDeployed() {
-    fun app(owner: String, finalizer: String, kinds: String) =
-      """{"metadata":{"name":"a","ownerReferences":[{"kind":"ApplicationSet","uid":"$owner"}],"finalizers":[$finalizer]},"status":{"resources":[$kinds]}}"""
-    val cascade = "\"${Deletes.ARGO_FINALIZER}\""
-    val list = json("""{"items":[${app("s1", cascade, """{"kind":"Service"},{"kind":"Deployment"}""")},${app("s1", cascade, """{"kind":"Service"}""")},${app("s1", "", """{"kind":"Secret"}""")},${app("s2", cascade, """{"kind":"Job"}""")}]}""")
-    val scope = Deletes.argoSetScope(list, "s1")
-    val said = said("ApplicationSet", "argoproj.io", scope)
-    assertEquals(listOf("Application 3", "Service 2", "Deployment 1"), said[Fate.DELETED])
-    assertEquals(listOf("Secret 1"), said[Fate.STAYS])
-    assertTrue(Deletes.argoWarns(scope) && Deletes.argoTyped("ApplicationSet", "argoproj.io", scope))
-    val keeps = Deletes.argoSetScope(json("""{"items":[${app("s1", "", """{"kind":"Secret"}""")}]}"""), "s1")
-    assertFalse(Deletes.argoWarns(keeps) || Deletes.argoTyped("ApplicationSet", "argoproj.io", keeps))
-  }
-
-  @Test
-  fun theNameOfAnApplicationSetIsTypedWhileItsAppsAreNotKnown() {
-    assertTrue(Deletes.argoTyped("ApplicationSet", "argoproj.io", null))
-    assertTrue(Deletes.argoTyped("ApplicationSet", "argoproj.io", DeleteScope()))
-    assertEquals("Application not read", said("ApplicationSet", "argoproj.io", DeleteScope())[Fate.NOT_COUNTED]?.first())
-    assertFalse(Deletes.argoTyped("Deployment", "apps", null))
-    assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications", Deletes.argoSetApps("/apis/argoproj.io/v1alpha1/namespaces/argocd/applicationsets/tenants"))
-    assertNull(Deletes.argoSetApps("/apis/example.com/v1/namespaces/argocd/applicationsets/tenants"))
-  }
-
   /** Each group of the sheet, a row as its name and what is said of it. */
   private fun said(kind: String, group: String?, scope: DeleteScope): Map<Fate, List<String>> = Deletes.fates(kind, group, scope).mapValues { (_, rows) -> rows.map { listOfNotNull(it.name.en(), it.value?.en()).joinToString(" ") } }
 

@@ -138,11 +138,11 @@ class IntegrationModulesTest {
     assertNull(CrossplaneModule.runsAhead(CrossplaneLists(emptyList(), emptyList()), Instant.EPOCH))
   }
 
-  /** Now, the widget and the snapshot ask the list of modules: naming one there is how a part of it gets forgotten. */
+  /** Now, the widget, the snapshot and the sheet of a delete ask the list of modules: naming one there is how a part of it gets forgotten. */
   @Test
   fun sharedCodeNamesNoModule() {
     val root = File("src/main/kotlin/casa/nerds/lookout")
-    val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/PinState.kt").map { File(root, it) }
+    val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "ui/objects/ConfirmDelete.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)

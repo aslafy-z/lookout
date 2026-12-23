@@ -45,7 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Scope
@@ -82,8 +82,8 @@ import casa.nerds.lookout.ui.components.SheetTitle
 /**
  * The sheet of a delete of any kind: what goes with it ([scope], read when the sheet opens), the
  * server-side dry run and the exact request, then the screen lock, whose proof the data layer
- * demands. A Namespace or a CRD asks for its name to be typed, and so does an Argo CD
- * Application whose delete takes what it deployed, which the sheet says first, in red. A force delete of a pod warns that
+ * demands. A Namespace or a CRD asks for its name to be typed, and so does an object an
+ * integration says takes more with it, which the sheet says first, in red. A force delete of a pod warns that
  * its containers may still run, and names the [finalizers] it leaves in place. While the request
  * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
  * or null when cancelled.
@@ -120,8 +120,8 @@ fun ConfirmDelete(
   var error by remember { mutableStateOf<Notice?>(null) }
   // The last delete got no answer: the next check may find the object gone, deleted by it.
   var unconfirmed by remember { mutableStateOf(false) }
-  // The name of an Argo CD app, or of a set of them, is typed while its delete may take what was deployed: until the read says it does not.
-  val typing = Deletes.typed(action.kind, action.group) || Deletes.argoTyped(action.kind, action.group, goes)
+  // An integration may ask for the name too, until the read says that nothing more goes with the object.
+  val typing = Deletes.typed(action.kind, action.group) || (goes.let { if (it == null) IntegrationModules.deletes(action.kind, action.group) else it.module })?.typed == true
 
   LaunchedEffect(action, checks) {
     runCatching { send(action, true, null) }
@@ -156,7 +156,7 @@ fun ConfirmDelete(
           }
         }
         Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
-        if (goes?.let(Deletes::argoWarns) == true) Text(stringResource(if (goes?.argoApps == null) R.string.delete_argo_cascade else R.string.delete_argo_set_cascade), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -235,8 +235,7 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
     (scope?.uncounted ?: failed)?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
     if (scope != null) {
       Deletes.fates(action.kind, action.group, scope).forEach { (fate, rows) -> FateRows(stringResource(fate.title), rows) }
-      if (!scope.argoCascade && !scope.argoResources.isNullOrEmpty()) Text(stringResource(R.string.delete_argo_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (scope.argoKept.isNotEmpty()) Text(stringResource(R.string.delete_argo_set_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      scope.module?.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
       scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
     } else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -291,10 +290,8 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
     a.kind == "Pod" && builtIn -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
     a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
-    // A Snapshot's finalizer deletes the kopia snapshot with it, unless its deletionPolicy keeps it.
-    a.kind == "Snapshot" && a.group == KopiurPages.GROUP -> R.string.delete_effect_kopiur_snapshot
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
-    else -> R.string.delete_effect
+    else -> IntegrationModules.deletes(a.kind, a.group)?.effect ?: R.string.delete_effect
   }
 }
 

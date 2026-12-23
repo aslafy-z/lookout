@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.PodSummary
@@ -23,8 +24,8 @@ import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 /**
- * What one integration brings to Now, the widget, the snapshot and the pins, which ask
- * [IntegrationModules] and name none. It returns data, which the shared code draws. It is given
+ * What one integration brings to Now, the widget, the snapshot, the pins and the sheet of a
+ * delete, which ask [IntegrationModules] and name none. It returns data, which the shared code draws. It is given
  * a client by [casa.nerds.lookout.data.ClusterData] for its reads only: a write never goes
  * through here. [R] is what one read brings back.
  */
@@ -117,6 +118,12 @@ interface IntegrationModule<R> {
   /** What the objects of [read] that do not work say of it in a word, by name, for their rows in Search. */
   fun states(read: R): Map<String, Txt> = emptyMap()
 
+  /** What is said of the delete of a [kind] of [group] until [deleted] answers, or when it fails; null for a kind whose delete is like any other. A null group is one not known. */
+  fun deletes(kind: String, group: String?): ModuleDelete? = null
+
+  /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
+  suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
+
   /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. Null keeps each a card of its own. */
   @StringRes fun groupTitle(trouble: String): Int?
 }
@@ -196,6 +203,13 @@ object IntegrationModules {
   fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
+
+  /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
+  fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }
+
+  /** [IntegrationModule.deleted] of the same module. */
+  suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
+    all.firstOrNull { it.deletes(kind, group) != null }?.deleted(kube, kind, group, uid, path)
 
   /** What the modules [told], each trouble once, in the order of [all]: not in that of their answers. */
   fun items(told: Map<IntegrationKind, List<AttentionItem>>): List<AttentionItem> {

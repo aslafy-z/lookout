@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.QuietNow
@@ -232,6 +233,10 @@ object ArgoModule : IntegrationModule<ArgoLists> {
     ModuleTile(read?.apps?.let { apps -> raw("${apps.count { it.sync == "Synced" }}/${apps.size}") }, plural(R.plurals.now_tile_apps, read?.apps?.size ?: 0))
 
   override val screen = ArgoAppsKey
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? = ArgoDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

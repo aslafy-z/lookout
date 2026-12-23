@@ -1,10 +1,10 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
@@ -21,8 +21,8 @@ import kotlinx.serialization.json.contentOrNull
  * What a delete of the object [name] of [kind] ([uid], at [path]) takes with it, for its sheet:
  * what it owns, from the index Search follows `of:` through (read again first, it may be
  * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, and
- * for a claim the pods that mount it and its volume's reclaim policy, for an Argo CD Application
- * what it deployed and whether Argo CD deletes it too, for an ApplicationSet the same of each app it made. A part that cannot be read is left out.
+ * for a claim the pods that mount it and its volume's reclaim policy, and what an integration says
+ * goes with an object of its own. A part that cannot be read is left out.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
@@ -49,22 +49,11 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
         }
         .getOrNull()
     }
-  // An Argo CD Application read as it is now: its resources finalizer decides whether what it deployed goes with it.
-  val argo =
+  // Read as it is now. A read that fails leaves what the integration says of an object not read: its name stays to be typed.
+  val module =
     async {
-      if (!Deletes.argoApplication(kind, group)) return@async null
-      runCatching {
-          call(Priority.USER) { kube ->
-            kube.raw(path).takeIf { (it["apiVersion"] as? JsonPrimitive)?.contentOrNull?.startsWith(KnownVersions.ARGO + "/") == true }?.let(Deletes::argoScope)
-          }
-        }
-        .getOrNull()
-    }
-  // The Applications of an ApplicationSet, none of which the index has: what each deployed goes with it as its own finalizer says.
-  val argoSet =
-    async {
-      val apps = Deletes.argoSetApps(path).takeIf { Deletes.argoSet(kind, group) } ?: return@async null
-      runCatching { call(Priority.USER) { kube -> Deletes.argoSetScope(kube.raw(apps), uid) } }.getOrNull()
+      val unread = IntegrationModules.deletes(kind, group) ?: return@async null
+      runCatching { call(Priority.USER) { kube -> IntegrationModules.deleted(kube, kind, group, uid, path) } }.getOrDefault(unread)
     }
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
@@ -82,10 +71,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     mountedByRefused = read?.users?.refused,
     volume = read?.volume,
     reclaimPolicy = read?.policy,
-    argoResources = argo.await()?.second ?: argoSet.await()?.argoResources,
-    argoCascade = argo.await()?.first ?: argoSet.await()?.argoCascade ?: false,
-    argoApps = argoSet.await()?.argoApps,
-    argoKept = argoSet.await()?.argoKept.orEmpty(),
+    module = module.await(),
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
     unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
     uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,
