@@ -29,7 +29,10 @@ object StructuredLog {
    * at its start after the API's.
    */
   private val CONSOLE = Regex("""^(?:\d{4}-\d\d-\d\dT[^\t ]+\t)?(?i:(debug|info|warn|error|dpanic|panic|fatal))\t(.*)$""", RegexOption.DOT_MATCHES_ALL)
-  private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("(?:[^"\\]|\\.)*"|\S*)""")
+  private val PAIR = Regex("""([A-Za-z_@][\w.\-/@]*)=("[^"\\]*(?:\\.[^"\\]*)*"|\S*)""")
+
+  /** The longest line read as logfmt: the engine keeps a step for each escape of a value, and gives up past some 100,000. */
+  private const val LONGEST = 32_000
 
   fun parse(text: String): Structured? {
     val t = text.trim()
@@ -71,10 +74,27 @@ object StructuredLog {
     return Structured(level, message, obj.filterKeys { it !in SKIP }.map { (k, v) -> k to text(v) })
   }
 
+  /**
+   * The pairs [t] is made of, one character at most between two, or null when it holds anything
+   * else. Each is looked for where the one before ends, never further: a search along a long word
+   * would try it again from each of its characters.
+   */
+  private fun pairs(t: String): List<MatchResult>? {
+    val pairs = mutableListOf<MatchResult>()
+    var at = 0
+    while (at < t.length) {
+      val pair = PAIR.matchAt(t, at) ?: (if (pairs.isEmpty() || at + 1 >= t.length) null else PAIR.matchAt(t, at + 1)) ?: return null
+      pairs += pair
+      at = pair.range.last + 1
+    }
+    return pairs
+  }
+
   /** logfmt only when the whole line is pairs and names a level or a message. */
   private fun fromLogfmt(t: String): Structured? {
-    val pairs = PAIR.findAll(t).toList()
-    if (pairs.size < 2 || pairs.sumOf { it.value.length } + pairs.size - 1 < t.length) return null
+    if (t.length > LONGEST) return null
+    val pairs = pairs(t)
+    if (pairs == null || pairs.size < 2) return null
     val map = pairs.associate { it.groupValues[1] to it.groupValues[2].removeSurrounding("\"").replace("\\\"", "\"") }
     val level = LEVEL.firstNotNullOfOrNull { map[it] }?.let(::word)
     val message = MESSAGE.firstNotNullOfOrNull { map[it] }

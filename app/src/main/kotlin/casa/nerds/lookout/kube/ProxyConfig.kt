@@ -29,7 +29,7 @@ data class ProxyConfig(val scheme: ProxyScheme, val host: String, val port: Int,
   companion object {
     const val MASK = "•••"
 
-    /** Null for what is not an http, https or socks5 URL with a host. The path of the URL is not used. */
+    /** Null for what is not an http, https or socks5 URL with a host, and a port that exists when it names one. The path of the URL is not used. */
     fun parse(url: String): ProxyConfig? {
       val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
       val scheme =
@@ -41,6 +41,7 @@ data class ProxyConfig(val scheme: ProxyScheme, val host: String, val port: Int,
           else -> return null
         }
       val host = uri.host?.trim('[', ']')?.takeIf { it.isNotEmpty() } ?: return null
+      if (uri.port > 65535) return null
       val login = uri.rawUserInfo?.split(":", limit = 2)
       val user = login?.get(0)?.let(::decode)
       val password = login?.getOrNull(1)?.let(::decode)
