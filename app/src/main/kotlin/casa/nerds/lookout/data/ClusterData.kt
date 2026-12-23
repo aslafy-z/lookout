@@ -65,6 +65,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NodeMetricsList
@@ -1186,6 +1187,10 @@ class ClusterData(
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
+
+  /** Which of the [pins] are gone ([PinReads.gone]), read while Now shows them. */
+  fun gonePins(pins: Set<ObjectKey>): Resource<Set<ObjectKey>> =
+    read("pins-gone|" + pins.map { it.toString() }.sorted().joinToString("|"), WORKLOAD_POLL) { PinReads.gone(kube(), pins) { servedKinds.get() } }
 
   /** Names and labels of every object of a custom [kind], read while a search shows it. */
   fun objectsOf(kind: ApiKind): Resource<List<IndexedObject>> = read("objects|${kind.fullName}") { kube().let { kube -> kube.access.list(Listed(kind.type)) { kube.listMetadata(kind.type, it) } } }

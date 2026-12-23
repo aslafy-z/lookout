@@ -992,6 +992,16 @@
     <string name="logs_marker_replayed_described">The log was replayed after a reconnect at %1$s; lines after this may repeat some above</string>
     <string name="logs_marker_skipped">⋯ %1$s · lines skipped</string>
     <string name="logs_marker_skipped_described">Lines of %1$s before %2$s were skipped: more were written while the log was closed than it reads again</string>
+    <string name="logs_marker_skipped_gone">⋯ %1$s · lines skipped, no longer on the node</string>
+    <string name="logs_marker_skipped_gone_described">Lines of %1$s before %2$s were skipped, and the node no longer has them</string>
+    <string name="logs_marker_skipped_full">⋯ %1$s · lines skipped, limit reached</string>
+    <string name="logs_marker_skipped_full_described">Lines of %1$s before %2$s were skipped, and the log holds no more of them</string>
+    <string name="logs_marker_skipped_failed">⋯ %1$s · lines not read: %2$s</string>
+    <string name="logs_marker_skipped_failed_described">Skipped lines of %1$s before %2$s could not be read. %3$s</string>
+    <string name="logs_marker_skipped_reading_described">Reading the skipped lines of %1$s before %2$s</string>
+    <string name="logs_marker_reading_skipped">Reading…</string>
+    <string name="logs_marker_show_skipped">Show lines</string>
+    <string name="logs_marker_show_skipped_described">Read the skipped lines</string>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>

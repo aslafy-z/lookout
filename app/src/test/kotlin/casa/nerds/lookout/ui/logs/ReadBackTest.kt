@@ -302,6 +302,58 @@ class ReadBackTest {
   }
 
   @Test
+  fun aTapOnTheMarkerReadsTheHoleAndNothingOlder() = runBlocking {
+    val log = parsed(podLog(4_500))
+    val shown = holed(log.subList(1_000, 1_500), log.takeLast(500))
+    val asked = ArrayList<Int>()
+    val read = readBack(shown, emptyList(), listOf(holding({ log }, asked = asked)), emptySet(), want = ReadBack.MAX_LINES, holes = true)
+    assertEquals((1_000 until 4_500).toList(), numbers(read.lines))
+    assertEquals(Older.MORE, read.older)
+    assertEquals(emptySet<String>(), read.started)
+    assertEquals(1, asked.size)
+  }
+
+  @Test
+  fun aHoleReadAloneAmongOtherStreamsIsFilledByTime() = runBlocking {
+    val a = parsed(podLog(1_000), "web-1")
+    val b = parsed(podLog(1_000), "web-2")
+    val shown = LogLine.merge(listOf(holed(a.take(100), a.takeLast(100)), b))
+    val read = readBack(shown, emptyList(), listOf(holding({ a }, "web-1")), emptySet(), want = ReadBack.MAX_LINES, holes = true, interleaved = true)
+    assertEquals((0 until 1_000).flatMap { listOf(it, it) }, numbers(read.lines))
+  }
+
+  @Test
+  fun aHoleTheNodeCannotFillIsToldGoneAndAnotherStreamKeepsItsOlderLines() = runBlocking {
+    val log = parsed(podLog(4_000), "web-1")
+    val shown = holed(log.take(500), log.takeLast(500))
+    val state = LogsUiState(lines = shown, follow = true)
+    assertEquals(listOf<HoleLook>(HoleLook.Open), state.holes().values.toList())
+    val asked = state.fillingHole(shown[500].seq)
+    assertFalse(asked.follow)
+    assertEquals(HoleLook.Reading, asked.holes()[shown[500].seq])
+    val read = readBack(shown, emptyList(), listOf(holding({ log.drop(3_400) }, "web-1")), emptySet(), want = ReadBack.MAX_LINES, holes = true)
+    val filled = asked.filled(read, listOf("web-1/app", "web-2/app"))
+    assertEquals((0 until 500) + (3_400 until 4_000), numbers(filled.lines.filter { it.marker == null }))
+    assertEquals(listOf<HoleLook>(HoleLook.Gone), filled.holes().values.toList())
+    assertEquals(Older.MORE, filled.older)
+    assertEquals(Older.START, asked.filled(read, listOf("web-1/app")).older)
+  }
+
+  @Test
+  fun onlyTheLastHoleOfAStreamStillRunningCanBeRead() {
+    val at = t0.plusSeconds(100)
+    val first = LogMarker.line("web-1", LogMarker.Skipped, at, "app")
+    val last = LogMarker.line("web-1", LogMarker.Skipped, at.plusSeconds(1), "app")
+    val other = LogMarker.line("web-2", LogMarker.Skipped, at, "app")
+    assertEquals(setOf(last.seq, other.seq), LogsUiState(lines = listOf(first, other, last)).holes().keys)
+    // The kubelet gives the lines of the run after the restart, and none of a pod that is gone.
+    val restarted = LogMarker.line("web-1", LogMarker.Restarted(1), at.plusSeconds(2))
+    val deleted = LogMarker.line("web-2", LogMarker.Left(TailEnd.Deleted), at.plusSeconds(2))
+    assertEquals(emptySet<Long>(), LogsUiState(lines = listOf(first, other, last, restarted, deleted)).holes().keys)
+    assertEquals(HoleLook.Full, LogsUiState(lines = listOf(last), older = Older.CAP).holes()[last.seq])
+  }
+
+  @Test
   fun aLogOfAnotherRunAboveTheMarkerOfARestartIsNotLookedFor() = runBlocking {
     val old = parsed(podLog(300))
     val run = parsed(podLog(3_000, from = 1_000))

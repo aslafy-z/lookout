@@ -1590,6 +1590,13 @@ that container's previous run on a tap (its pod alone in a workload's
 log): one tap from the crash to the run that crashed. Only the newest restart of each container has it: the kubelet
 keeps one run before, the one that ended there. Its row is 48 dp high, a
 tap target, as other markers are not.
+The marker of skipped lines ("⋯ app · lines skipped") ends with "Show lines"
+in the accent, at the same height: a tap reads what is missing there, up to
+the 5,000 lines a log holds, in its place. A followed log pauses for it as a
+scroll pauses it. The marker says "Reading…" meanwhile, goes once nothing is
+missing, and else says why some still are: "no longer on the node", "limit
+reached", or the failure with Retry. Only the last hole of each container's
+current run has it, as the kubelet gives the newest lines of that run.
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and
@@ -2342,7 +2349,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
 | Who owns an object: the Argo CD app, the Flux object or the Helm release that applied it, the Crossplane composite that made it, the Deployment of a ReplicaSet | The owner banner at the top of the object's page, which opens the owner | No chip of the links row repeats it |
-| Pinned objects, each with its state: the red or amber glyph of the worst item Now lists about it (a namespace has those of what is in it, a machine the amber of its row in Machines), a gray dot when there is none, no mark for a kind Now does not watch (a Secret, a route, an Issuer) or could not read in this run (an integration off or refused) | Now (chips under the tiles, `ui/now/PinChips.kt`, `navigation/PinState.kt`: kind in short and name, two lines at most, then "+3" with the worst state of those left out, which opens Browse) and Browse (first on the line of recent objects) | The pin in the header of the object's page, and a long press on a namespace of Browse, whose chip then has the pin |
+| Pinned objects, each with its state: the red or amber glyph of the worst item Now lists about it (a namespace has those of what is in it, a machine the amber of its row in Machines), a gray dot when there is none, "Gone" after the name once the cluster no longer has it (`data/PinReads.kt`), no mark for a kind Now does not watch (a Secret, a route, an Issuer) or could not read in this run (an integration off or refused) | Now (chips under the tiles, `ui/now/PinChips.kt`, `navigation/PinState.kt`: kind in short and name, two lines at most, then "+3" with the worst state of those left out, which opens Browse) and Browse (first on the line of recent objects) | The pin in the header of the object's page, and a long press on a namespace of Browse, whose chip then has the pin |
 | What will need a person soon: a certificate within 30 days of its end, the kubeconfig's certificate within 30 days of its own, a claim's volume from 70 % full | The page of the certificate, of the cluster, of the claim | Now: a line of "Coming up" while nothing needs a person, which opens that page. The line leaves once the thing is an item |
 | When a CronJob runs next | The CronJob's page (its schedule, its runs) | Now: a line of "Coming up" while nothing needs a person, for a run within the hour, which opens the CronJob |
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |

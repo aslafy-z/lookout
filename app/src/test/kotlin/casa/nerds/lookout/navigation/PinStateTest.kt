@@ -57,6 +57,15 @@ class PinStateTest {
   }
 
   @Test
+  fun anObjectNoLongerInTheClusterIsGoneUnlessNowStillListsIt() {
+    fun gone(kind: String, namespace: String?, name: String, list: NowList? = now) = PinState.of(ObjectKey(kind, namespace, name), list, read = NowPart.entries.toSet(), gone = true)
+    assertEquals(PinState.GONE, gone("Deployment", "home", "immich"))
+    assertEquals("a kind Now does not watch", PinState.GONE, gone("Secret", "home", "token"))
+    assertEquals("before Now is read", PinState.GONE, gone("Secret", "home", "token", list = null))
+    assertEquals(PinState.FAIL, gone("Deployment", "media", "immich"))
+  }
+
+  @Test
   fun aNamespaceHasTheWorstOfWhatIsInIt() {
     assertEquals(PinState.FAIL, pin("Namespace", null, "media"))
     assertEquals(PinState.LOOK, pin("Namespace", null, "home"))
