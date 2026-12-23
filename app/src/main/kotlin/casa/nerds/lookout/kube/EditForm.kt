@@ -19,21 +19,56 @@ object EditForm {
   /** The form an object opens on: its own [fields], those of the items of its lists and maps ([added]), and the text each starts with. */
   class Start(val obj: JsonObject, val fields: List<Field>, val added: List<Field>, val typed: Map<String, String>) {
     internal val all = fields + added
+
+    /** The sections closed at first: with many fields, all but the one that holds an image, or the first. */
+    val folded: Set<String> by lazy {
+      val titles = added.mapNotNull { it.group?.title }.distinct()
+      if (all.size <= FEW) emptySet() else titles.toSet() - added.filter { it.path.last() == "image" }.mapNotNull { it.group?.title }.distinct().ifEmpty { titles.take(1) }.toSet()
+    }
+
+    /** Whether [other] has the same fields for the same items, whatever their values. */
+    fun fits(other: Start): Boolean = all.map { it.id } == other.all.map { it.id } && all.all { (!it.isKey && it.path.last() != "name") || typed[it.id] == other.typed[it.id] }
   }
 
   /** The form of [obj], without what the API server owns ([YamlEdit.clean]); null when it sets nothing a field can hold, or more than a form can show. */
   fun of(type: ResourceType, schema: KindSchema, obj: JsonObject): Start? {
-    val reader = Reader(schema, InlineCredentials.held(obj))
-    for ((key, value) in obj) {
+    val reader = Reader(type, schema, InlineCredentials.held(obj))
+    // What the object is comes before its labels.
+    for ((key, value) in obj.entries.sortedBy { it.key == "metadata" }) {
       if (key == "metadata") for (map in METADATA) ((value as? JsonObject)?.get(map) as? JsonObject)?.let { reader.texts(it, listOf(key, map)) }
       else if (key !in HEADER) reader.read(value, listOf(key), listOf(key), null)
     }
     if (reader.found.isEmpty() || reader.found.size > MOST) return null
     val (added, own) = reader.found.partition { it.group != null }
-    return Start(obj, own.map { FormCustoms.fit(type, it.copy(label = CreateForm.label(it, own))) }, added.map { FormCustoms.fit(type, it) }, reader.typed)
+    val titles = titles(added.mapNotNull { it.group?.id }.distinct(), reader.typed)
+    return Start(
+      obj,
+      own.map { FormCustoms.fit(type, it.copy(label = CreateForm.label(it, own))) },
+      added.map { f -> FormCustoms.fit(type, f.copy(group = f.group?.let { it.copy(title = titles.getValue(it.id)) })) },
+      reader.typed,
+    )
   }
 
-  private class Reader(val schema: KindSchema, val credentials: List<List<String>>) {
+  /**
+   * The title of the section each of the [groups] goes in: the shortest end of its path that no
+   * other list or map has (`metadata.labels`, `template.metadata.labels`), and the name of the
+   * item it is in when that one is not alone (`env · web`).
+   */
+  private fun titles(groups: List<String>, typed: Map<String, String>): Map<String, String> {
+    val keys = groups.associateWith { id -> id.split('.').filterNot { it.startsWith('[') || it.startsWith('{') } }
+    val paths = keys.values.distinct()
+    return groups.associateWith { id ->
+      val own = keys.getValue(id)
+      val title = (1..own.size).map { own.takeLast(it) }.first { end -> end == own || paths.none { it != own && it.takeLast(end.size) == end } }.joinToString(".")
+      val steps = id.split('.')
+      val holder = steps.dropLast(1).indexOfLast { it.startsWith('[') }.takeIf { it > 0 }
+      val list = holder?.let { steps.take(it).joinToString(".") }
+      val name = holder?.let { typed[(steps.take(it + 1) + "name").joinToString(".")] }
+      if (name != null && groups.count { it.startsWith("$list.[") && it.count { c -> c == '.' } == holder } > 1) "$title · $name" else title
+    }
+  }
+
+  private class Reader(val type: ResourceType, val schema: KindSchema, val credentials: List<List<String>>) {
     val found = mutableListOf<Field>()
     val typed = mutableMapOf<String, String>()
 
@@ -41,6 +76,7 @@ object EditForm {
     fun read(value: JsonElement, at: List<String>, raw: List<String>, group: Group?) {
       if (value is JsonNull) return
       val entry = KindSchemas.at(schema, at.filterNot { it.startsWith('[') })
+      if (at.joinToString(".") in SET_ONCE[type.kind to type.group].orEmpty() || entry?.rules.orEmpty().any { it.rule.replace(" ", "") == "self==oldSelf" }) return
       when {
         entry == null -> leaf(null, value, at, raw, group)
         value is JsonObject && entry.type.startsWith(MAP) ->
@@ -181,6 +217,19 @@ object EditForm {
   private val HEADER = setOf("apiVersion", "kind", "status")
   private val METADATA = listOf("labels", "annotations")
   private const val MAP = "map[string]"
+
+  /** What the API server refuses to change once the object is made, and whose schema does not say so. */
+  private val SET_ONCE =
+    mapOf(
+      ("Deployment" to "apps") to setOf("spec.selector"),
+      ("ReplicaSet" to "apps") to setOf("spec.selector"),
+      ("DaemonSet" to "apps") to setOf("spec.selector"),
+      ("StatefulSet" to "apps") to setOf("spec.selector", "spec.serviceName", "spec.podManagementPolicy", "spec.volumeClaimTemplates"),
+      ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
+    )
+
+  /** Up to this many fields every section is open. */
+  private const val FEW = 16
 
   /** More fields than this are easier to read as YAML. */
   private const val MOST = 400

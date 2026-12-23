@@ -1835,6 +1835,7 @@
     <string name="edit_changed">This value changed on the cluster since you opened it.</string>
     <string name="edit_keep">Keep my change</string>
     <string name="edit_back">Back to the list of edits</string>
+    <string name="edit_form">All its fields</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
     <string name="edit_yaml_long">Not here: a value is too long to edit on this device.</string>

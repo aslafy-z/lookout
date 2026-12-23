@@ -51,6 +51,18 @@ class EditFormTest {
   }
 
   @Test
+  fun sectionsOfOneNameAreToldApart() {
+    val titles = start.added.mapNotNull { it.group }.associate { it.id to it.title }
+    assertEquals("containers", titles["$containers.[0]"])
+    assertEquals("env · web", titles["$containers.[0].env.[1]"])
+    assertTrue(titles.getValue("metadata.labels.{0}") != titles.getValue("spec.template.metadata.labels.{0}"))
+    assertEquals("annotations", titles["metadata.annotations.{1}"])
+    // The selector of a Deployment is set once.
+    assertTrue(start.typed.keys.none { "selector" in it })
+    assertTrue("containers" !in start.folded && "annotations" in start.folded)
+  }
+
+  @Test
   fun aFormNobodyTouchedChangesNothing() {
     assertEquals(web, edited())
   }
