@@ -1968,7 +1968,7 @@
     <string name="create_status_unconfirmed">%1$d of %2$d created. Document %3$d got no answer: look at what the cluster holds before sending it again. Nothing after it was sent.</string>
     <string name="create_text_kept">The text is kept: Create from the same place opens on it. What was created is in it too.</string>
     <string name="create_status_sending">Creating, in order…</string>
-    <string name="create_back">Back to the text</string>
+    <string name="create_back">Back</string>
     <string name="create_open">Open</string>
     <string name="write_edit_image_title">Change this image?</string>
     <string name="write_edit_env_title">Set this variable?</string>

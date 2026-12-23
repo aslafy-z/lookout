@@ -193,7 +193,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           sections.forEach { (title, items) ->
             key(title) {
               val open = title !in folded
-              ListRow(onClick = { if (open) folded += title else folded -= title }, trailing = { FoldChevron(open) }) {
+              ListRow(onClick = { if (open) folded += title else folded -= title }, modifier = Modifier.bleed(), edge = BLEED, trailing = { FoldChevron(open) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
                   if (items.size > 1) Text("${items.size}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -209,7 +209,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           if (schema != null) {
             val shortcuts = remember(type, schema, fields, state.added) { FormFields.shortcuts(type, schema, fields + state.added) }
             SectionTitle(stringResource(R.string.create_form_add))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               shortcuts.forEach { s ->
                 AssistChip(onClick = { add(FormFields.add(type, schema, body, fields + state.added, s)) }, label = { Text(s.label, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
               }
@@ -233,7 +233,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
       }
       val under = picking
       if (under != null && schema != null) {
-        AddFieldSheet(schema, under, onPick = { entry ->
+        AddFieldSheet(schema, under, remember(under, fields, state.added) { FormFields.held(schema, body, fields + state.added, under.takeIf { it.isNotEmpty() }) }, onPick = { entry ->
           picking = null
           add(FormFields.add(schema, body, fields + state.added, entry, under.takeIf { it.isNotEmpty() }))
         }, onDismiss = { picking = null })
@@ -268,13 +268,13 @@ private fun FormGroup(group: CreateForm.Group, fields: List<CreateForm.Field>, s
   }
 }
 
-/** The fields of [schema] by name, those of the item at [under] when it is one; a tap adds the field to the form. */
+/** The fields of [schema] by name but those [held], those of the item at [under] when it is one; a tap adds the field to the form. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddFieldSheet(schema: KindSchema, under: List<String>, onPick: (SchemaEntry) -> Unit, onDismiss: () -> Unit) {
+private fun AddFieldSheet(schema: KindSchema, under: List<String>, held: Set<String>, onPick: (SchemaEntry) -> Unit, onDismiss: () -> Unit) {
   var query by rememberSaveable { mutableStateOf("") }
   val root = remember(under) { under.takeIf { it.isNotEmpty() }?.let(FormFields::schemaPath) }
-  val found by produceState<List<SchemaEntry>?>(null, schema, root, query) { value = withContext(Dispatchers.Default) { FormFields.search(schema, query, root) } }
+  val found by produceState<List<SchemaEntry>?>(null, schema, root, query) { value = withContext(Dispatchers.Default) { FormFields.search(schema, query, root, held) } }
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
       FilterField(query, stringResource(R.string.create_form_search)) { query = it }
@@ -282,7 +282,7 @@ private fun AddFieldSheet(schema: KindSchema, under: List<String>, onPick: (Sche
       if (found?.isEmpty() == true) EmptyNote(stringResource(R.string.create_form_none))
       LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         items(entries, key = { it.path }) { e ->
-          ListRow(onClick = { onPick(e) }) {
+          ListRow(onClick = { onPick(e) }, modifier = Modifier.bleed(), edge = BLEED) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
               Text(e.name, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
               Text(e.type, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

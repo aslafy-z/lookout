@@ -84,6 +84,18 @@ class FormFieldsTest {
   }
 
   @Test
+  fun whatTheFormHoldsAlreadyIsNotOfferedAgain() {
+    val d = deployment
+    d.tap("env")
+    fun offered(query: String) = FormFields.search(d.schema, query, held = FormFields.held(d.schema, d.body, d.fields), limit = 500).map { it.path }
+    assertTrue("spec.replicas" !in offered("replicas"))
+    assertTrue("spec.template" !in offered("template"))
+    assertTrue("spec.strategy" in offered("strategy"))
+    // A list takes more items.
+    assertTrue("spec.template.spec.containers[].env" in offered("env"))
+  }
+
+  @Test
   fun twoEntriesOfAMapCannotHaveOneKey() {
     val d = deployment
     val a = d.pick("spec.template.spec.nodeSelector")

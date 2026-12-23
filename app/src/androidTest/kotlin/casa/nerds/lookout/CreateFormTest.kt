@@ -5,15 +5,20 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import casa.nerds.lookout.kube.CreateForm
+import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 import casa.nerds.lookout.ui.objects.CreateFormState
 import casa.nerds.lookout.ui.objects.CreateFormWindow
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -61,5 +66,22 @@ class CreateFormTest {
     rule.onNode(hasContentDescription("Close the form")).performClick()
     rule.onNodeWithText("Discard what you typed?").assertExists()
     assertEquals(1, closed)
+  }
+
+  @Test
+  fun aFieldIsAddedByShortcutAndByNameThenRemoved() {
+    val text = """{"type":"object","properties":{"spec":{"type":"object","properties":{"image":{"type":"string"},"paused":{"type":"boolean"},"tier":{"type":"string"}}}}}"""
+    val schema = KindSchema(Json.parseToJsonElement(text).jsonObject)
+    val type = ResourceTypes.forKind("Service")!!
+    rule.setContent { LookoutTheme(dark = false) { CreateFormWindow(type, "shop", listOf(CreateForm.NAME, image), state, onYaml = {}, onReview = { reviews++ }, onClose = { closed++ }, schema = schema) } }
+    rule.onNodeWithText("tier").performScrollTo().performClick()
+    input("tier").assertIsFocused()
+    rule.onNodeWithText("Any field").performScrollTo().performClick()
+    rule.waitUntil(5_000) { rule.onAllNodesWithText("boolean").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithText("boolean").performClick()
+    rule.waitForIdle()
+    assertEquals(listOf("tier", "paused"), state.added.map { it.label })
+    rule.onNode(hasContentDescription("Remove tier")).performScrollTo().performClick()
+    assertEquals(listOf("paused"), state.added.map { it.label })
   }
 }

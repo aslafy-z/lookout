@@ -28,9 +28,9 @@ object FormFields {
    * The fields of [schema] whose path holds the words of [query] in order, those named so first,
    * then the nearest to the root; every field, nearest first, without a query. [under] keeps to
    * the fields of the object or list at that path. A field a form cannot hold (a map of objects,
-   * free JSON) is left out, and so are its fields.
+   * free JSON) is left out, and so are its fields; one [held] already stays out, not its fields.
    */
-  fun search(schema: KindSchema, query: String, under: String? = null, limit: Int = SHOWN): List<SchemaEntry> {
+  fun search(schema: KindSchema, query: String, under: String? = null, held: Set<String> = emptySet(), limit: Int = SHOWN): List<SchemaEntry> {
     val words = query.lowercase().split(' ', '.').filter { it.isNotEmpty() }
     val found = mutableListOf<SchemaEntry>()
     var level = if (under == null) KindSchemas.fields(schema).filter { it.name !in HEADER } else entryAt(schema, under)?.let { KindSchemas.children(schema, it) }.orEmpty()
@@ -38,11 +38,35 @@ object FormFields {
     var depth = 0
     while (level.isNotEmpty() && depth++ < DEPTH && seen < MOST_READ) {
       seen += level.size
-      found += level.filter { offered(it) && holds(it.path.substring(under?.length ?: 0).lowercase(), words) }
+      found += level.filter { it.path !in held && offered(it) && holds(it.path.substring(under?.length ?: 0).lowercase(), words) }
       level = level.filter { it.opens && ".*" !in it.steps }.flatMap { e -> KindSchemas.children(schema, e).filter { e.path != "metadata" || it.name in METADATA } }
     }
     val last = words.lastOrNull() ?: return found.take(limit)
-    return found.sortedBy { if (it.name.equals(last, ignoreCase = true)) 0 else if (it.name.startsWith(last, ignoreCase = true)) 1 else 2 }.take(limit)
+    return found.sortedBy { if (it.name.equals(last, ignoreCase = true)) 0 else if (it.name.startsWith(last, ignoreCase = true)) 1 else if (it.name.contains(last, ignoreCase = true)) 2 else 3 }.take(limit)
+  }
+
+  /**
+   * The paths of the schema [search] leaves out: the plain values among [shown], and the objects
+   * [body] holds already. A list or a map takes more, so it stays. With [root], the item being
+   * added to, only what that item holds counts.
+   */
+  fun held(schema: KindSchema, body: SchemaSkeleton.Node.Fields, shown: List<Field>, root: List<String>? = null): Set<String> {
+    val out = mutableSetOf<String>()
+    for (f in shown) {
+      if (root != null && f.path.take(root.size) != root) continue
+      if (!f.isKey && !f.path.last().startsWith('[') && !f.path.last().startsWith('{')) out += schemaPath(f.path)
+    }
+    fun walk(node: SchemaSkeleton.Node.Fields, prefix: String) {
+      for ((key, value) in node.fields) {
+        val path = prefix + key
+        if (value is SchemaSkeleton.Node.Fields && entryAt(schema, path)?.let { it.opens && it.steps.isEmpty() } == true) {
+          out += path
+          walk(value, "$path.")
+        }
+      }
+    }
+    walk(body, "")
+    return out
   }
 
   /** The [shortcuts] of [type]: those of a workload's container, else the first optional fields of its `spec`. */

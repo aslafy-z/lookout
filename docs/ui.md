@@ -2248,6 +2248,11 @@ What stays out of the bar:
   opens its description, over the box to type in or the chips of its few
   values. No sentence helps to fill it. What is wrong shows under the field,
   in red, once Review was tapped; a text that is no number says so at once.
+  What is added comes after the fields, under Add: chips for the few usual
+  ones, then Any field, a search over the whole schema. Fields that come
+  together (`name` and `value`) stand side by side on one outlined card, one
+  under the other above a font scale of 1.3; the cards of one kind sit under
+  a title that folds, with their count from two on.
   Edit as YAML and Review stay under the part that scrolls.
 
 ## Content
