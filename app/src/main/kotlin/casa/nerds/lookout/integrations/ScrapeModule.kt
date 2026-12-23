@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
@@ -15,6 +16,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.ScrapeReport
 import casa.nerds.lookout.kube.ScrapeTrouble
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -97,7 +99,26 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
       about = trouble.subjects,
     )
 
-  /** The rules and the servers of either operator; what a page of a scrape reads around it is the shared code's. */
+  /** A scrape with what it picks and its targets, a server with what it selects and its pods ([MonitoringAround]). */
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? {
+    if (of.group != Monitoring.PROMETHEUS && of.group != Monitoring.VM) return null
+    val obj = of.json()
+    val around = MonitoringAround.read(of, obj, kube, versionOf)
+    return MonitoringPages.of(of.group, of.kind, obj, around.context)?.copy(pods = around.pods?.pods, podsRefused = around.pods?.refused)
+  }
+
+  /** The scrapes that pick a Service or a Pod, where either operator runs. */
+  override suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = coroutineScope {
+    if (of.group.isNotEmpty() || (of.kind != "Service" && of.kind != "Pod") || of.found.none { !it.unread && it.kind in kinds }) return@coroutineScope null
+    val scrapes =
+      Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.filter { Monitoring.selects(it) == of.kind }.map { group to it } }
+        .map { (group, kind) -> async { runCatching { MonitoringReads.list(kube, versionOf, group, kind).map { kind to it } }.getOrDefault(emptyList()) } }
+        .awaitAll()
+        .flatten()
+    MonitoringPages.scrapedBy(of.json(), of.kind, scrapes).takeIf { it.isNotEmpty() }?.let { EntryList("scraped-by", txt(R.string.mon_scraped_by), it) }
+  }
+
+  /** The rules and the other servers of either operator. */
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
       group == Monitoring.VM && kind in SERVERS -> IntegrationPages.metricsComponent(obj, kind)

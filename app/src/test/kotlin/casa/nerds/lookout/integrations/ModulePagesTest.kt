@@ -4,11 +4,14 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.Vpas
+import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.net.URLDecoder
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -159,6 +162,37 @@ class ModulePagesTest {
     asked.clear()
     assertNull(page("", "ConfigMap", Json.parseToJsonElement("""{"metadata":{"name":"settings","namespace":"kube-system"}}""").jsonObject))
     assertTrue("any other ConfigMap asks nothing", asked.isEmpty())
+  }
+
+  @Test
+  fun aMonitorListsWhatItSelects() {
+    lists["/api/v1/namespaces/mon-demo/services"] = items("monitoring/services")
+    val page = page(Monitoring.PROMETHEUS, "ServiceMonitor", document("monitoring/servicemonitor-web"))!!.en()
+    assertEquals(listOf("cart", "shop"), page.sections.single { it.title == "Services it selects" }.entries.map { it.title }.sorted())
+  }
+
+  @Test
+  fun aPrometheusListsThePodsThatRunIt() {
+    val prometheus = document("monitoring/prometheus-main")
+    val pods = "/api/v1/namespaces/${prometheus.meta("namespace")}/pods"
+    lists[pods] = items("monitoring/pods").take(1)
+    assertEquals(1, page(Monitoring.PROMETHEUS, "Prometheus", prometheus)!!.pods?.size)
+    forbidden += pods
+    val refused = page(Monitoring.PROMETHEUS, "Prometheus", prometheus)!!
+    assertNull(refused.pods)
+    assertEquals(FailureKind.FORBIDDEN, refused.podsRefused?.kind)
+  }
+
+  @Test
+  fun aServiceSaysWhatScrapesItWhereAnOperatorRuns() {
+    lists["/apis/monitoring.coreos.com/v1/servicemonitors"] = listOf(document("monitoring/servicemonitor-web"))
+    val shop = named("monitoring/services", "shop")
+    fun about(found: List<Integration>) = runBlocking { withTimeout(10_000) { IntegrationModules.about(PageObject("", "Service", "mon-demo", "shop", found) { shop }, kube, versions) } }
+    assertTrue(about(emptyList()).isEmpty())
+    assertTrue("nothing is asked without an operator", asked.isEmpty())
+    val list = about(listOf(Integration(IntegrationKind.PROMETHEUS_OPERATOR, raw("")))).single()
+    assertEquals("Scraped by", list.title.en())
+    assertEquals(listOf(Ref("ServiceMonitor", "mon-demo", "web", Monitoring.PROMETHEUS)), list.entries.map { it.target })
   }
 
   @Test
