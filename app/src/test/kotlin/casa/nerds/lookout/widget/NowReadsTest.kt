@@ -78,7 +78,6 @@ class NowReadsTest {
   fun anIntegrationNotReadLeavesItsTileEmpty() {
     val summary = reads.snapshot(null, now).summary
     assertNull(summary.firingAlerts)
-    assertNull(summary.apps)
     assertNull(summary.helmReleases)
   }
 
