@@ -27,6 +27,12 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aPhaseThatFailedSaysTheMessageBesideIt() {
+    assertEquals(Triple("Failed", "driver: volume is still attached", PageHealth.FAIL), custom("""{"phase":"Failed","message":"driver: volume is still attached","reason":"VolumeFailedDelete"}"""))
+    assertEquals(Triple("Failed", "VolumeFailedDelete", PageHealth.FAIL), custom("""{"phase":"Failed","reason":"VolumeFailedDelete"}"""))
+  }
+
+  @Test
   fun notReadyWhileItsControllerWorksIsUnderWayAsInTheListOfItsKind() {
     val status = conditions(condition("Ready", "False", "Creating"), condition("Reconciling", "True"))
     assertEquals(Triple("Not ready", "Creating", PageHealth.PENDING), custom(status))

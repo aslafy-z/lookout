@@ -471,8 +471,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private var readAt = 0L
 
   /**
-   * The label selector of the workload shown, as the first read found it (it does not change):
-   * the reads after it ask for the workload's pods, ReplicaSets and revisions along with the object.
+   * The label selector of the workload shown, as the last read found it: the next one asks for
+   * the workload's pods, ReplicaSets and revisions along with the object, and again when the
+   * object came with another selector.
    */
   @Volatile private var knownSelector: Selector? = null
 
@@ -750,6 +751,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
+    argo.ended()
+    knownSelector = null
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
@@ -766,7 +769,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val pods = runCatching { data.pods.current(priority) }.getOrNull().orEmpty().map { it.asPod() }
       val workload = shown?.pod?.workload?.takeIf { it.kind != "Pod" } ?: GoneWays.workload(ns, key.name, pods)
       workload?.let { w ->
-        GoneWays.replacement(w, key.name, pods)?.let { links += Link(txt(R.string.link_replaced_by), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+        GoneWays.replacement(w, key.name, shown?.pod?.metadata?.creationTimestamp, pods)?.let { links += Link(txt(R.string.link_replaced_by), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
         if (shown == null) links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
       }
     } else if (ns != null && key.group.isNullOrEmpty() && shown == null) {
@@ -849,13 +852,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           key.builtIn !in SELECTED -> null
           known != null -> known.query
-          else -> LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) }
+          else -> LabelSelectors.query(objectRead.await().path("spec", "selector"))
         }
       }
-    val bySelector: suspend () -> String = { selector.await()?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
-    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selector.await()?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } else null }
-    val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector()) }.getOrNull() else null }
-    val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector()) }.getOrNull() else null }
+    val selectorNow = async { if (key.builtIn in SELECTED) LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) } else null }
+    suspend fun <T> selected(read: suspend (String?) -> T): T {
+      val asked = selector.await()
+      val answer = read(asked)
+      val now = selectorNow.await()
+      return if (now == asked) answer else read(now)
+    }
+    val bySelector: (String?) -> String = { s -> s?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
+    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selected { by -> by?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } } else null }
+    val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector(it)) } }.getOrNull() else null }
+    val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector(it)) } }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
@@ -976,7 +986,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         }
         val now = Instant.now()
-        headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else containersReady(p)
+        headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: containersReady(p)
         // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring.
         health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming }
         underWay = PageHealth.underWay(p, now)

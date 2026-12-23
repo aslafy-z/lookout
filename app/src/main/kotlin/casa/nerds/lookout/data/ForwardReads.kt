@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ResourceTypes
 import java.net.URLEncoder
@@ -17,7 +18,8 @@ object ForwardReads {
 
   /**
    * [target] with the pod its Service or its workload leads to now, the first ready one by name
-   * as when the forward started, and the port there. Null when no pod is ready, or when the
+   * as when the forward started, and the port there; of a workload, only a pod it owns, as the
+   * labels of another can match its selector. Null when no pod is ready, or when the
    * Service has lost the port.
    */
   suspend fun again(kube: KubeClient, target: ForwardTarget): ForwardTarget? {
@@ -31,7 +33,8 @@ object ForwardReads {
     val workload = target.workload?.takeIf { it.kind in FOLLOWED } ?: return null
     val type = ResourceTypes.forKind(workload.kind) ?: return null
     val selector = LabelSelectors.query((kube.raw(type.path(target.namespace, workload.name))["spec"] as? JsonObject)?.get("selector")) ?: return null
-    val pod = ForwardPorts.firstReady(pods(selector)) ?: return null
+    val own = pods(selector).filter { KubeClient.json.decodeFromJsonElement(KubePod.serializer(), it).belongsTo(workload) }
+    val pod = ForwardPorts.firstReady(own) ?: return null
     return (pod["metadata"] as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }?.let { target.copy(pod = it) }
   }
 }

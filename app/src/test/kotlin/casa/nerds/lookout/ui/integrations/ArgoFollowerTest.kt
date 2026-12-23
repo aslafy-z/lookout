@@ -34,13 +34,16 @@ class ArgoFollowerTest {
   /** The page: [cluster] gives the app at a second of the test, and each read of it is told to the follower. */
   private class Page(scope: TestScope, start: Instant, private val cluster: (second: Long) -> ArgoApp) {
     var reads = 0
+
+    /** Off once the app is gone: a read finds nothing to tell the follower. */
+    var answers = true
     private val now = { scope.testScheduler.currentTime / 1_000 }
     val follower: ArgoFollower =
       ArgoFollower(scope.backgroundScope, watch = { null }, path = { null }, reread = { read() }, gap = 1_000, clock = { start.plusMillis(scope.testScheduler.currentTime) })
 
     fun read() {
       reads++
-      follower.saw(cluster(now()))
+      if (answers) follower.saw(cluster(now()))
     }
 
     init {
@@ -66,6 +69,20 @@ class ArgoFollowerTest {
     advanceTimeBy(42_000)
     assertEquals(Instant.parse("2026-12-22T10:00:40Z"), page.follower.follow.value.followed)
     assertFalse("auto-sync started it", page.follower.follow.value.askedHere)
+  }
+
+  @Test
+  fun anAppDeletedDuringItsSyncIsNotReadForEver() = runTest {
+    val page = Page(this, t0) { app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T09:59:00Z") }
+    runCurrent()
+    advanceTimeBy(5_000)
+    val reads = page.reads
+    assertTrue("read while it runs: $reads", reads > 3)
+    page.answers = false
+    page.follower.ended()
+    advanceTimeBy(60_000)
+    assertTrue("read on: ${page.reads}", page.reads <= reads + 2)
+    assertNull(page.follower.follow.value.followed)
   }
 
   @Test

@@ -88,14 +88,14 @@ data class TalosLogState(
 /** Followed again: the lines that waited show after the others, at most [max], the newest; a read back past it goes. */
 internal fun TalosLogState.followed(max: Int): TalosLogState {
   val all = lines + held
-  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), older = older.kept(all.size > max), failure = null, dropped = 0)
+  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), older = older.kept(all.size > max || held.any { it.marker?.hole == true }), failure = null, dropped = 0)
 }
 
 /** A batch of new lines: in place while followed, else waiting. */
 internal fun TalosLogState.received(batch: List<LogLine>, max: Int): TalosLogState {
   if (!follow) return copy(held = (held + batch).takeLast(max), loading = false, dropped = dropped + maxOf(0, held.size + batch.size - max))
   val all = lines + batch
-  return copy(lines = all.takeLast(max), loading = false, older = if (all.size > max) older.kept(cut = true) else older)
+  return copy(lines = all.takeLast(max), loading = false, older = if (all.size > max || batch.any { it.marker?.hole == true }) older.kept(cut = true) else older)
 }
 
 /**
@@ -144,7 +144,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
 
   /** The log read back: a service's newest lines, as many as asked; the kernel's whole buffer, whatever is asked. */
   private val older =
-    OlderSource(SOURCE, mine = { it.marker == null }, drifting = key.service == null, whole = key.service == null) { count ->
+    OlderSource(SOURCE, mine = { it.marker == null }, drifting = key.service == null, whole = key.service == null, marks = { it.marker!!.hole }) { count ->
       val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
       withContext(Dispatchers.Default) {
         if (key.service == null) SourceRead(c.dmesg(key.node).map(parse)) else c.serviceTail(key.node, key.service, count).let { SourceRead(it.lines.map(parse), it.sent) }

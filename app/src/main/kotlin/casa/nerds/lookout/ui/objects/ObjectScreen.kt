@@ -288,7 +288,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val argoLive by viewModel.argo.live.collectAsStateWithLifecycle()
         val argoFollow by viewModel.argo.follow.collectAsStateWithLifecycle()
         val shownObject = argoLive?.designed ?: d.designed
-        val argoTold = (shownObject as? DesignedObject.Application)?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
+        val argoTold = (shownObject as? DesignedObject.Application)?.takeIf { gone == null }?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
         val argoLine = argoNotice(argoTold)
         // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
         val argoApp = shownObject as? DesignedObject.Application
@@ -412,12 +412,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
         // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
-        val left =
-          gone?.let {
-            val seen = clockOf(s.since ?: Instant.now(), Instant.now())
-            Notice(Cause.INFO, txt(if (it.deleted) R.string.delete_gone else R.string.object_gone_here), txt(if (it.deleted) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen), tone = Tone.CAUTION, freshness = Freshness.Last)
-          }
-        StaleStrip(left ?: s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
+        StaleStrip(gone?.let { leftNotice(it, s.since) } ?: s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
         PageBody(
           model,
           tab,
@@ -982,4 +977,11 @@ private fun TypedAndGone(id: DraftId) {
       }
     }
   }
+}
+
+/** What a page says over its last state once its object left the cluster ([gone]), dated by the read that showed it. */
+@Composable
+internal fun leftNotice(gone: ObjectUiState.Gone, since: Instant?): Notice {
+  val seen = clockOf(since ?: Instant.now(), Instant.now())
+  return Notice(Cause.INFO, txt(if (gone.deleted) R.string.delete_gone else R.string.object_gone_here), txt(if (gone.deleted) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen), tone = Tone.CAUTION, freshness = Freshness.Last)
 }

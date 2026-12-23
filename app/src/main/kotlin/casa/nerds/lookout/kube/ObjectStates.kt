@@ -26,7 +26,7 @@ object ObjectStates {
   /**
    * An object of a kind without a page of its own, as the list of its kind reads it
    * ([CustomKinds.instance]): headed by the condition or the phase that decides its health, with
-   * the words of that condition when it is not as expected. No headline when its status says nothing.
+   * the words of that condition, or the message beside that phase, when it is not as expected. No headline when its status says nothing.
    */
   fun custom(obj: JsonObject): ObjectState {
     val health = CustomKinds.instance(obj).health
@@ -36,7 +36,7 @@ object ObjectStates {
         ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
     // An object being deleted says so in its headline, which the page writes.
     if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
-    val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: obj.text("status", "health", "message")
+    val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
       InstanceHealth.PENDING -> ObjectState(headline, said?.let(::raw), PageHealth.PENDING)

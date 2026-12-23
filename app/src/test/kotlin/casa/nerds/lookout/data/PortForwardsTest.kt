@@ -347,6 +347,26 @@ class PortForwardsTest {
   }
 
   @Test
+  fun aForwardWithNoReadyPodFindsOneWithoutAConnection() {
+    val looking = PortForwards(lookMs = 50)
+    server.enqueue(missing)
+    var asked = 0
+    var pod: String? = null
+    val forward = cluster { t -> asked++; pod?.let { t.copy(pod = it) } }.startNow(looking, behind, localPort = 0)
+    try {
+      connect(forward).use { socket -> assertEquals(-1, socket.getInputStream().read()) }
+      eventually { looking.running.value.single().lost && asked >= 2 }
+      pod = "web-3"
+      eventually { looking.running.value.single().let { !it.lost && it.problem == null && it.target.pod == "web-3" } }
+      val then = asked
+      Thread.sleep(200)
+      assertEquals("found: it looks no more", then, asked)
+    } finally {
+      looking.stopAll()
+    }
+  }
+
+  @Test
   fun aForwardToAPodByNameSaysThePodIsGone() {
     server.enqueue(missing)
     val forward = cluster { throw AssertionError("another pod is not what was asked") }.startNow(forwards, target, localPort = 0)
