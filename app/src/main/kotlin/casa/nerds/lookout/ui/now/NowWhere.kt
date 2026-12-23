@@ -27,7 +27,9 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
-    is AttentionItem.OfModule -> listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR)
+    is AttentionItem.OfModule ->
+      if (item.title != null) null
+      else listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR)
     is AttentionItem.HelmRelease -> listOf(txt(R.string.now_where_helm), raw(item.namespace)).joined(SEPARATOR)
     is AttentionItem.GitOpsApp,
     is AttentionItem.ArgoUnderWay -> txt(R.string.now_argo_app)
@@ -41,7 +43,6 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.Etcd,
     is AttentionItem.Alert,
     is AttentionItem.AlertRules,
-    is AttentionItem.Storage,
     is AttentionItem.KubeconfigCertificate -> null
   }
 

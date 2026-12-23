@@ -5,12 +5,14 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.integrations.RookCephModule
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
+import casa.nerds.lookout.ui.integrations.cephRead
 import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -1434,7 +1436,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
         is DesignedObject.CephPool -> {
-          val cluster = data?.cephClusters?.state?.value?.value?.firstOrNull { it.metadata.namespace == d.row.namespace }
+          val cluster = data?.cephRead?.state?.value?.value?.of(RookCephModule)?.firstOrNull { it.metadata.namespace == d.row.namespace }
           links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
         }
         else -> Unit

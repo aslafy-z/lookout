@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -110,17 +111,13 @@ class AttentionGroupsTest {
     assertEquals(AttentionEntry.One(warn), entries[1])
   }
 
-  @Test
-  fun cephHealthIsNeverGrouped() {
-    val items = List(3) { AttentionItem.Storage("HEALTH_WARN", "1 osd down") }
-    assertEquals(items.map { AttentionEntry.One(it) }, AttentionGroups.entries(items))
-  }
+  private fun ceph(namespace: String, said: String, failing: Boolean) = AttentionItem.OfModule(IntegrationKind.ROOK_CEPH, "CephCluster", "ceph.rook.io", namespace, "main", raw(said), failing, "HEALTH")
 
   @Test
   fun nowListsOneItemPerId() {
-    val worst = AttentionItem.Storage("HEALTH_ERR", "1 pg down", "rook", "main")
-    val same = AttentionItem.Storage("HEALTH_WARN", "1 osd down", "rook", "main")
-    val other = AttentionItem.Storage("HEALTH_WARN", "1 osd down", "rook-2", "main")
+    val worst = ceph("rook", "1 pg down", failing = true)
+    val same = ceph("rook", "1 osd down", failing = false)
+    val other = ceph("rook-2", "1 osd down", failing = false)
     assertEquals(listOf(worst, other), Attention.listed(listOf(same), listOf(other, worst)))
   }
 }

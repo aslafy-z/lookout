@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.integrations
 
-import java.time.Instant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -10,8 +9,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.Ceph
-import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KubeNode
@@ -43,9 +40,6 @@ data class View(val title: Txt, val key: NavKey, val kind: IntegrationKind)
 
 /** Argo CD applications in a line: how many are synced, of how many. */
 data class AppsLine(val synced: Int, val total: Int)
-
-/** Ceph in a line: its health without the `HEALTH_` prefix, and how full it is in percent. */
-data class CephLine(val health: String, val fill: Int?, val warn: Boolean)
 
 object Views {
 
@@ -79,19 +73,6 @@ object Views {
   }
 
   fun apps(apps: List<ArgoApp>) = AppsLine(apps.count { it.sync == "Synced" }, apps.size)
-
-  /** The CephCluster that needs a look first, the one the Ceph screen opens on; null when none reports its health. */
-  fun ceph(clusters: List<CephCluster>, now: Instant = Instant.now()): CephLine? {
-    val first = Ceph.byTrouble(clusters, now).firstOrNull() ?: return null
-    val ceph = first.status.ceph
-    val health = ceph.health ?: return null
-    val capacity = ceph.capacity
-    val old = health == "HEALTH_OK" && Ceph.uncheckedSince(first, now) != null
-    return CephLine(if (old) OLD else health.removePrefix("HEALTH_"), if (capacity.bytesTotal > 0) (capacity.bytesUsed * 100 / capacity.bytesTotal).toInt() else null, old || health != "HEALTH_OK")
-  }
-
-  /** What the tile says of a health that was fine and that nobody checks any more. */
-  private const val OLD = "OLD"
 }
 
 /**

@@ -30,6 +30,9 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   private const val POOL = "NodePool"
   private const val CLAIM = "NodeClaim"
 
+  /** Every pool, in Search. */
+  private val ALL = ModuleObject(POOL, Karpenter.GROUP, "", "")
+
   override val kind = IntegrationKind.KARPENTER
 
   override val lists = setOf(Listed(Karpenter.GROUP, "nodepools", namespaced = false), Listed(Karpenter.GROUP, "nodeclaims", namespaced = false))
@@ -94,12 +97,12 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   /** The pools that can launch (Ready, under their limits) of all. */
   override fun tile(read: KarpenterLists?): ModuleTile {
     val pools = read?.pools
-    return ModuleTile(pools?.let { raw("${it.size - states(read).size}/${it.size}") }, plural(R.plurals.now_tile_node_pools, pools?.size ?: 0), ModuleObject(POOL, Karpenter.GROUP, "", ""))
+    return ModuleTile(pools?.let { raw("${it.size - states(read).size}/${it.size}") }, plural(R.plurals.now_tile_node_pools, pools?.size ?: 0), ALL)
   }
 
   /** The one pool [items] flag, a stuck claim flagging its own; else all of them. */
   override fun opens(tile: ModuleTile, items: List<AttentionItem.OfModule>): ModuleObject =
-    items.map { if (it.kind == POOL) it.name else it.place }.filter { it.isNotEmpty() }.distinct().singleOrNull()?.let { tile.opens.copy(name = it) } ?: tile.opens
+    items.map { if (it.kind == POOL) it.name else it.place }.filter { it.isNotEmpty() }.distinct().singleOrNull()?.let { ALL.copy(name = it) } ?: ALL
 
   /** Why each pool that cannot launch does not. */
   override fun states(read: KarpenterLists): Map<String, Txt> =

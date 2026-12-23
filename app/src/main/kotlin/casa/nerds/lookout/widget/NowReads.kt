@@ -2,8 +2,6 @@ package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.Ceph
-import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -53,7 +51,6 @@ data class NowReads(
   val replicas: List<ReplicaCount> = emptyList(),
   val alerts: List<AmAlert>? = null,
   val apps: List<ArgoApp>? = null,
-  val ceph: List<CephCluster>? = null,
   /** The tiles of the modules that were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   val helm: List<HelmRelease>? = null,
@@ -83,7 +80,6 @@ data class NowReads(
     var s = fresh
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
-    if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
     val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
@@ -119,7 +115,6 @@ data class NowReads(
     val core = core(previous, now)
     val argo = apps?.let { Views.apps(it) }
     val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
-    val cephLine = ceph?.let { Views.ceph(it) }
     val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
     val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
     val summary =
@@ -132,8 +127,6 @@ data class NowReads(
         appsSynced = argo?.synced,
         apps = argo?.total,
         appsWarn = argo != null && gitOps.isNotEmpty(),
-        cephHealth = cephLine?.health,
-        cephFill = cephLine?.fill,
         etcdMembers = previous?.summary?.etcdMembers,
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
@@ -146,7 +139,6 @@ data class NowReads(
     return NowSnapshot(
       core = core,
       gitOps = gitOps,
-      storage = ceph?.let { Ceph.attention(it) }.orEmpty(),
       firstFailureLog = null,
       summary = summary,
       savedAt = now.toEpochMilli(),

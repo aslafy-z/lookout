@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.AttentionGroups
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.KubePod
@@ -7,12 +8,14 @@ import casa.nerds.lookout.kube.PodCondition
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.text.en
-import casa.nerds.lookout.ui.integrations.CephLine
-import casa.nerds.lookout.ui.integrations.Views
+import casa.nerds.lookout.ui.now.whereOf
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -51,10 +54,14 @@ class CephTest {
   fun eachClusterInTroubleIsAnItemOfItsOwn() {
     fun cluster(namespace: String, health: String, details: Map<String, CephCheck> = emptyMap()) = CephCluster(ArgoMeta("main", namespace), CephClusterStatus(ceph = CephHealth(health = health, details = details)))
     val down = mapOf("OSD_DOWN" to warn("5 osds down"))
-    val one = Ceph.attention(listOf(cluster("rook", "HEALTH_WARN", down)))
-    assertEquals(listOf("5 osds down"), one.map { it.message })
-    val two = Ceph.attention(listOf(cluster("rook", "HEALTH_WARN", down), cluster("rook-2", "HEALTH_ERR"), cluster("rook-3", "HEALTH_OK")))
-    assertEquals(listOf("rook/main: 5 osds down", "rook-2/main"), two.map { it.message })
+    val one = RookCephModule.problems(listOf(cluster("rook", "HEALTH_WARN", down)), Instant.EPOCH)
+    assertEquals(listOf("5 osds down"), one.map { it.message.en() })
+    val two = RookCephModule.problems(listOf(cluster("rook", "HEALTH_WARN", down), cluster("rook-2", "HEALTH_ERR"), cluster("rook-3", "HEALTH_OK")), Instant.EPOCH)
+    assertEquals(listOf("rook/main: 5 osds down", "rook-2/main"), two.map { it.message.en() })
+    assertEquals(listOf(Severity.WARN, Severity.FAIL), two.map { it.severity })
+    assertEquals("cards of their own", 3, AttentionGroups.entries(List(3) { one.single() }).size)
+    assertEquals(CephKey, two[0].target(null))
+    assertNull("its title says what it is", whereOf(two[0]))
     assertEquals(listOf("CephCluster|rook|main|storage", "CephCluster|rook-2|main|storage"), two.map { it.id.key })
   }
 
@@ -69,18 +76,19 @@ class CephTest {
     val now = Instant.parse("2026-12-23T12:00:00Z")
     fun cluster(checked: String?, health: String = "HEALTH_OK", check: CephStatusCheck = CephStatusCheck()) =
       CephCluster(ArgoMeta("main", "rook"), CephClusterStatus(ceph = CephHealth(health, lastChecked = checked)), CephClusterSpec(CephHealthCheck(CephDaemonHealth(check))))
-    fun items(c: CephCluster) = Ceph.attention(listOf(c), now)
+    fun items(c: CephCluster) = RookCephModule.problems(listOf(c), now)
     val old = "2026-12-20T12:00:00Z"
     val item = items(cluster(old)).single()
-    assertEquals(old, item.uncheckedSince)
-    assertEquals("Ceph not checked", item.title.en())
-    assertEquals("Ceph HEALTH_WARN", items(cluster(old, "HEALTH_WARN")).single().title.en())
+    assertEquals("Last checked" to old, item.event?.let { it.said.en() to it.at })
+    assertEquals("The Rook operator may not run", item.message.en())
+    assertEquals("Ceph not checked", item.title?.en())
+    assertEquals("Ceph HEALTH_WARN", items(cluster(old, "HEALTH_WARN")).single().title?.en())
     assertEquals(emptyList<Any>(), items(cluster("2026-12-23T11:59:00Z")))
     assertEquals(emptyList<Any>(), items(cluster(null)))
     assertEquals("checks turned off", emptyList<Any>(), items(cluster(old, check = CephStatusCheck(disabled = true))))
     assertEquals("one check every ten minutes", emptyList<Any>(), items(cluster("2026-12-23T11:20:00Z", check = CephStatusCheck(interval = "10m"))))
     assertEquals(1, items(cluster("2026-12-23T11:20:00Z")).size)
-    assertEquals(CephLine("OLD", null, warn = true), Views.ceph(listOf(cluster(old)), now))
+    assertEquals("OLD" to "Ceph", tile(listOf(cluster(old)), now))
   }
 
   @Test
@@ -196,5 +204,17 @@ class CephTest {
     val osds = Ceph.osds(listOf(osdPod(2, deleting = true, suffix = "-old"), osdPod(2, suffix = "-new")), emptyList(), emptySet())
     assertEquals("rook-ceph-osd-2-new", osds.single().pod)
     assertNull(osds.single().why)
+  }
+
+  private fun tile(clusters: List<CephCluster>, now: Instant = Instant.EPOCH) = RookCephModule.tile(clusters, now).let { it.value?.en() to it.label.en() }
+
+  private fun health(health: String, used: Long = 0, total: Long = 0) = CephCluster(status = CephClusterStatus(ceph = CephHealth(health, capacity = CephCapacity(bytesUsed = used, bytesTotal = total))))
+
+  @Test
+  fun theTileReadsTheClusterThatNeedsALookFirst() {
+    assertEquals("OK" to "Ceph, 43% full", tile(listOf(health("HEALTH_OK", 43, 100))))
+    assertEquals("an unknown fill is left out", "WARN" to "Ceph", tile(listOf(health("HEALTH_WARN"))))
+    assertEquals("ERR" to "Ceph, 90% full", tile(listOf(health("HEALTH_OK", 10, 100), health("HEALTH_ERR", 90, 100))))
+    assertEquals(null to "Ceph", tile(emptyList()))
   }
 }

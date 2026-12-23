@@ -194,7 +194,7 @@ object NowRefresh {
           throw e
         } catch (e: Exception) {
           failed += kind
-          if (data.failure(e).kind == FailureKind.FORBIDDEN) refused += if (kind == IntegrationKind.ARGO_CD) NowTile.APPS else if (kind == IntegrationKind.ROOK_CEPH) NowTile.CEPH else NowTile.INTEGRATIONS
+          if (data.failure(e).kind == FailureKind.FORBIDDEN) refused += if (kind == IntegrationKind.ARGO_CD) NowTile.APPS else NowTile.INTEGRATIONS
           null
         }
     suspend fun <T> listed(kind: IntegrationKind, resource: Resource<T>): T? =
@@ -205,7 +205,6 @@ object NowRefresh {
       }
     val alerts = async { on(IntegrationKind.ALERTMANAGER)?.let { am -> part(IntegrationKind.ALERTMANAGER) { data.call(Priority.BACKGROUND) { Integrations.alerts(it, am) } } } }
     val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
-    val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
     // A module of several integrations is read once, under the first one found.
     val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
     val helm = async { listed(IntegrationKind.HELM, data.helmReleases)?.releases }
@@ -219,7 +218,7 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
-    listOf(alerts, apps, ceph, helm).awaitAll()
+    listOf(alerts, apps, helm).awaitAll()
     val told = modules.awaitAll().filterNotNull().toMap()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
@@ -232,7 +231,6 @@ object NowRefresh {
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
       alerts = alerts.await(),
       apps = apps.await(),
-      ceph = ceph.await(),
       helm = helm.await(),
       admission = admission.await(),
       modules = told.mapValues { it.value.trouble },

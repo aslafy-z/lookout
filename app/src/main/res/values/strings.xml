@@ -73,6 +73,8 @@
     <string name="now_tile_ceph">Ceph</string>
     <string name="now_ceph_title">Ceph %1$s</string>
     <string name="now_ceph_unchecked_title">Ceph not checked</string>
+    <string name="now_ceph_last_checked">Last checked</string>
+    <string name="now_ceph_operator">The Rook operator may not run</string>
     <!-- %1$s: "3d ago" -->
     <string name="now_ceph_unchecked">Last checked %1$s: the Rook operator may not run</string>
     <string name="now_unschedulable">Unschedulable</string>

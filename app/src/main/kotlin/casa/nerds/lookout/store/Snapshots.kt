@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** A part of Now whose list may be refused: a tile, or [INTEGRATIONS], the lists of the integrations in use. */
-enum class NowTile { NODES, PODS, WARNINGS, APPS, CEPH, INTEGRATIONS }
+enum class NowTile { NODES, PODS, WARNINGS, APPS, INTEGRATIONS }
 
 /** Counts of the Now tiles; each is null until its call answers, or while its list is [NowSummary.refused]. */
 @Serializable
@@ -44,9 +44,6 @@ data class NowSummary(
   val appsSynced: Int? = null,
   val apps: Int? = null,
   val appsWarn: Boolean = false,
-  /** Ceph's health without its `HEALTH_` prefix, and how full it is in percent; null until read. */
-  val cephHealth: String? = null,
-  val cephFill: Int? = null,
   /** etcd's members, or those that answer when etcd has no leader ([etcdNoLeader]); null until read. */
   val etcdMembers: Int? = null,
   val etcdNoLeader: Boolean = false,
@@ -82,7 +79,6 @@ data class NowSummary(
 data class NowSnapshot(
   val core: List<AttentionItem>?,
   val gitOps: List<AttentionItem>,
-  val storage: List<AttentionItem>,
   val firstFailureLog: String?,
   val summary: NowSummary,
   /** Epoch milliseconds of the poll it comes from. */

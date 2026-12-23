@@ -5,10 +5,6 @@ import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoHealth
 import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.integrations.ArgoSync
-import casa.nerds.lookout.integrations.CephCapacity
-import casa.nerds.lookout.integrations.CephCluster
-import casa.nerds.lookout.integrations.CephClusterStatus
-import casa.nerds.lookout.integrations.CephHealth
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.ServiceRef
@@ -27,7 +23,6 @@ import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ViewsTest {
@@ -84,26 +79,8 @@ class ViewsTest {
   }
 
   @Test
-  fun appsAndCephReadAsOneLineEach() {
+  fun appsReadAsOneLine() {
     assertEquals(AppsLine(synced = 2, total = 3), Views.apps(listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy"))))
-    val ceph = listOf(CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 43, bytesTotal = 100)))))
-    assertEquals(CephLine("OK", 43, warn = false), Views.ceph(ceph))
-  }
-
-  @Test
-  fun cephWarnsWhenNotHealthyAndSkipsAnUnknownFill() {
-    val line = Views.ceph(listOf(CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_WARN")))))!!
-    assertEquals("WARN", line.health)
-    assertNull(line.fill)
-    assertTrue(line.warn)
-    assertNull(Views.ceph(emptyList()))
-  }
-
-  @Test
-  fun cephReadsTheClusterThatNeedsALookFirst() {
-    val fine = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_OK", capacity = CephCapacity(bytesUsed = 10, bytesTotal = 100))))
-    val failing = CephCluster(status = CephClusterStatus(ceph = CephHealth("HEALTH_ERR", capacity = CephCapacity(bytesUsed = 90, bytesTotal = 100))))
-    assertEquals(CephLine("ERR", 90, warn = true), Views.ceph(listOf(fine, failing)))
   }
 
   @Test
