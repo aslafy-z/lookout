@@ -47,6 +47,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   Each sheet that changes a cluster names it ("On ● name", `OnCluster`) and
   passes it to `requireUnlock`, whose title names it: the cluster its write
   goes to, never another (`rememberSheetCluster`, `ui/components/ClusterMark.kt`).
+- A change to a Talos machine goes through `data/TalosTarget.kt`: the machine
+  that answers must be the one its page names. YAML is parsed in
+  `kube/YamlTree.kt` only.
 - Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:
   types marked sensitive, the `secrets` namespace, the machine
   configuration, the control plane's manifests and the machine token hold
@@ -87,7 +90,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   itself is a `TxtException`. Unit tests read a `Txt` in English with
   `en()` (`app/src/test/.../text/English.kt`). A `Txt` never goes into a
   string template, a `+`, `toString()` or the arguments of `stringResource`
-  and `format`, where it prints its data: `TxtGuardTest` scans the sources
+  and `format`, where it takes the language of that moment and stays in it:
+  `TxtGuardTest` scans the sources
   for it, and `StringsTest` fails on a string of `strings.xml` nothing names.
 - An object of an integration opens on the screen that knows it
   (`navigation/Routes.kt`); integration kinds without a screen get a page in
