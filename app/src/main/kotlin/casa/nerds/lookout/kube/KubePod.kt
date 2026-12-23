@@ -90,6 +90,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return WorkloadRef(owner.kind, ns, owner.name)
     }
 
+  /** Whether [ref] owns this pod: its [workload], or its controller itself (a ReplicaSet of a Deployment). The selectors of two workloads can overlap. */
+  fun belongsTo(ref: WorkloadRef): Boolean = workload == ref || metadata.ownerReferences.any { it.controller == true && it.kind == ref.kind && it.name == ref.name }
+
   /**
    * The statuses of the containers Kubernetes counts in the pod's readiness: its regular
    * containers, then its sidecars. A plain init container has ended before the pod can be ready.

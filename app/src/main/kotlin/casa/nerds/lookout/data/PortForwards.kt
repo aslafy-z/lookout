@@ -17,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +41,7 @@ data class ForwardTarget(val namespace: String, val pod: String, val port: Int, 
  * A forward that runs: a listener on [localPort] of the phone's loopback address, relayed to
  * [target] in the cluster stored under [clusterKey] and named [cluster]. [open] connections are
  * relayed now, of [served] since [startedAt]; [problem] is why the last one that failed did.
- * With [lost] there is no pod to lead to any more: every connection fails until one is there.
+ * With [lost] no pod was there to lead to when last looked for: every connection fails until one is.
  */
 data class PortForward(
   val id: Int,
@@ -93,8 +95,9 @@ class ClusterForwards(private val clusterKey: String, private val gate: WriteGat
  * whose local side is done sending stays open for the pod's answer, until the pod closes it or
  * sent nothing for [lingerMs]. A forward to a Service or a workload goes on with another ready
  * pod of it when its own is gone, as after a rollout: it is the same place the owner confirmed.
+ * With none ready it is told as lost, and looks for one every [lookMs] until it finds it.
  */
-class PortForwards(private val clock: () -> Long = System::currentTimeMillis, private val lingerMs: Long = LINGER_MS) {
+class PortForwards(private val clock: () -> Long = System::currentTimeMillis, private val lingerMs: Long = LINGER_MS, private val lookMs: Long = LOOK_MS) {
   private val _running = MutableStateFlow<List<PortForward>>(emptyList())
 
   /** The forwards that run, oldest first. */
@@ -165,6 +168,30 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
         }
       }
 
+    /** Whether a ready pod is being looked for. */
+    private val looking = AtomicBoolean()
+    private val ended = CountDownLatch(1)
+
+    /** The forward is lost: looks for a ready pod now and then until one is there, a connection finds one, or the forward stops. */
+    private fun lookAgain() {
+      if (!target.follows || !looking.compareAndSet(false, true)) return
+      threads.execute {
+        try {
+          while (!ended.await(lookMs, TimeUnit.MILLISECONDS)) {
+            if (_running.value.none { it.id == id && it.lost }) break
+            if (found() != null) {
+              change(id) { if (it.lost) it.copy(lost = false, problem = null) else it }
+              break
+            }
+          }
+        } finally {
+          looking.set(false)
+          // Lost again just as this look ended: that loss found one still running.
+          if (ended.count > 0 && _running.value.any { it.id == id && it.lost }) lookAgain()
+        }
+      }
+    }
+
     fun accept() {
       while (!server.isClosed) {
         val socket =
@@ -189,6 +216,7 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
     }
 
     fun close() {
+      ended.countDown()
       val _ = runCatching { server.close() }
       connections.forEach { it.drop() }
     }
@@ -247,7 +275,10 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
       }
 
       private fun refused(problem: String?, lost: Boolean = false): PortTunnel? {
-        if (lost) change(id) { it.copy(lost = true) }
+        if (lost) {
+          change(id) { it.copy(lost = true) }
+          lookAgain()
+        }
         closed(problem)
         return null
       }
@@ -334,5 +365,8 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
     /** How long a connection done sending waits on a silent pod before it is closed. */
     const val LINGER_MS = 30_000L
     private const val LINGER_STEP_MS = 20L
+
+    /** How often a forward with no ready pod looks for one. */
+    const val LOOK_MS = 30_000L
   }
 }

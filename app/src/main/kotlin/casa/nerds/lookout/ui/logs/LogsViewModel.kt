@@ -747,11 +747,8 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   private fun List<KubePod>.ofWorkload(): List<KubePod> {
     val ref = WorkloadRef(key.kind, key.namespace, key.name)
     // A Job's pods that ended are what it ran; a pod of another workload that ended is long gone.
-    return filter { (it.workload == ref || ownedBy(it, ref)) && (key.kind == "Job" || it.status.phase != "Succeeded") }
+    return filter { it.belongsTo(ref) && (key.kind == "Job" || it.status.phase != "Succeeded") }
   }
-
-  /** Whether [ref] is [pod]'s controller itself: a ReplicaSet of a Deployment, which [KubePod.workload] names instead. */
-  private fun ownedBy(pod: KubePod, ref: WorkloadRef): Boolean = pod.metadata.ownerReferences.any { it.controller == true && it.kind == ref.kind && it.name == ref.name }
 
   /** [choice] picked among the containers, null for All containers ([choose]). */
   fun showContainer(choice: String?) {
