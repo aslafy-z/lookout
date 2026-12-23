@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.FluxLists
 import casa.nerds.lookout.integrations.FluxModule
 import casa.nerds.lookout.text.raw
 import java.time.Instant
@@ -105,6 +106,54 @@ class AttentionFluxTest {
     val items = FluxModule.ofSources(sources, emptyList(), now)
     assertEquals(listOf(FluxModule.item("GitRepository", "flux-system", "homelab", raw("GitOperationFailed: authentication required"), failing = true)), items.map { it.en() })
     assertEquals("source.toolkit.fluxcd.io", IntegrationPages.fluxGroup(items.single().kind))
+  }
+
+  /** An object with [spec], whose Ready is False for [reason], or True without one. */
+  private fun made(name: String, spec: String, reason: String? = null) =
+    json("""{"metadata":{"namespace":"flux-system","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{$spec},"status":{"conditions":[{"type":"Ready","status":"${if (reason == null) "True" else "False"}","reason":"${reason ?: "Succeeded"}","message":"said","lastTransitionTime":"2026-12-04T14:00:00Z"}]}}""")
+
+  private fun counted(read: FluxLists) = FluxModule.problems(read, now).map { Triple(it.kind, it.name, it.holds) }
+
+  private val fromGit = """"sourceRef":{"kind":"GitRepository","name":"homelab"}"""
+
+  @Test
+  fun aKustomizationThatFailsCountsWhatWaitsForIt() {
+    val read =
+      FluxLists(
+        listOf(
+          made("infra", fromGit, "HealthCheckFailed"),
+          made("apps", "$fromGit,\"dependsOn\":[{\"name\":\"infra\"}]", "DependencyNotReady"),
+          made("shop", "$fromGit,\"dependsOn\":[{\"name\":\"apps\"}]", "DependencyNotReady"),
+          made("tools", "$fromGit,\"dependsOn\":[{\"name\":\"infra\"}]"),
+        ),
+        emptyList(),
+        listOf("GitRepository" to listOf(flux("homelab"))),
+      )
+    assertEquals(listOf(Triple("Kustomization", "infra", 2)), counted(read))
+  }
+
+  @Test
+  fun aSourceThatFailsStandsForWhatStoppedAtIt() {
+    val read =
+      FluxLists(
+        listOf(
+          made("infra", fromGit),
+          made("apps", fromGit, "ArtifactFailed"),
+          made("shop", "$fromGit,\"dependsOn\":[{\"name\":\"apps\"}]", "DependencyNotReady"),
+          made("paused", "$fromGit,\"suspend\":true"),
+          made("broken", fromGit, "BuildFailed"),
+        ),
+        listOf(made("web", "\"chartRef\":{\"kind\":\"HelmChart\",\"name\":\"web\"}", "SourceNotReady"), made("db", "\"chart\":{\"spec\":{$fromGit}}")),
+        listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed")), "HelmChart" to listOf(made("web", fromGit, "SourceNotReady"))),
+      )
+    assertEquals(listOf(Triple("GitRepository", "homelab", 5), Triple("Kustomization", "broken", 0)), counted(read))
+    assertEquals(setOf("apps", "web"), FluxModule.problems(read, now).first().standsFor.map { it.name }.toSet())
+  }
+
+  @Test
+  fun whatStoppedAtASourceThatIsNotListedKeepsItsItem() {
+    val read = FluxLists(listOf(made("apps", fromGit, "ArtifactFailed")), emptyList(), listOf("GitRepository" to emptyList()))
+    assertEquals(listOf(Triple("Kustomization", "apps", 0)), counted(read))
   }
 
   @Test

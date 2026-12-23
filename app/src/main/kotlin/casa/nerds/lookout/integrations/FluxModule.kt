@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -56,10 +57,50 @@ object FluxModule : IntegrationModule<FluxLists> {
 
   override fun problems(read: FluxLists, now: Instant): List<AttentionItem.OfModule> = problems(read, now, emptyList())
 
-  /** Failing first; of the same severity the sources, as one that fails holds back all it feeds. */
+  /**
+   * Failing first; of the same severity the sources, as one that fails holds back all it feeds.
+   * One item by cause: each says how many others it holds back ([byCause]).
+   */
   override fun problems(read: FluxLists, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> {
     val deployed = of(KUSTOMIZATION, read.kustomizations, now, before) + of(RELEASE, read.releases, now, before)
-    return (ofSources(read.sources, deployed, now, before) + deployed).sortedBy { it.severity }
+    return byCause(ofSources(read.sources, deployed, now, before) + deployed, read).sortedBy { it.severity }
+  }
+
+  private fun AttentionItem.OfModule.subject() = Subject(kind, namespace, name)
+
+  /**
+   * [items] without those that stopped at a source which is itself listed as failing, each of
+   * the rest with the count of what waits for it: through `dependsOn`, and for a source what is
+   * made from it, which gets no change. What is suspended waits for nothing, and what has an
+   * item of its own is not counted. The source stands for those left out.
+   */
+  private fun byCause(items: List<AttentionItem.OfModule>, read: FluxLists): List<AttentionItem.OfModule> {
+    if (items.isEmpty()) return items
+    fun byName(kind: String, objects: List<JsonObject>) = objects.associateBy { o -> Attention.named(o).let { (namespace, name) -> Subject(kind, namespace, name) } }
+    val charts = byName(HELM_CHART, read.sources.filter { it.first == HELM_CHART }.flatMap { it.second })
+    val deployed = byName(KUSTOMIZATION, read.kustomizations) + byName(RELEASE, read.releases)
+    // The chart a release names, and the source of that chart.
+    val sources =
+      deployed.mapValues { (_, o) ->
+        val from = IntegrationPages.fluxReads(o)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) } ?: return@mapValues emptyList<Subject>()
+        listOf(from) + listOfNotNull(charts[from]?.let(IntegrationPages::chartSource)?.let { (kind, name) -> Subject(kind, from.namespace, name) })
+      }
+    val failing = items.filter { it.failing && it.kind != KUSTOMIZATION && it.kind != RELEASE }.mapTo(HashSet()) { it.subject() }
+    val stopped = items.map { it.subject() }.filterTo(HashSet()) { s -> deployed[s]?.let(IntegrationPages::fluxLacksSource) == true && sources[s].orEmpty().any { it in failing } }
+    val kept = items.filter { it.subject() !in stopped }
+    val own = kept.mapTo(HashSet()) { it.subject() }
+    val waiting = HashMap<Subject, MutableList<Subject>>()
+    for ((s, o) in deployed) {
+      if (s in own || IntegrationPages.fluxSuspended(o)) continue
+      val on = if (IntegrationPages.fluxWaits(o)) IntegrationPages.fluxDependsOn(o).map { (namespace, name) -> Subject(s.kind, namespace, name) } else emptyList()
+      (on + sources[s].orEmpty()).forEach { waiting.getOrPut(it) { mutableListOf() } += s }
+    }
+    return kept.map { item ->
+      val held = LinkedHashSet<Subject>()
+      val next = ArrayDeque(listOf(item.subject()))
+      while (next.isNotEmpty()) waiting[next.removeFirst()].orEmpty().forEach { if (held.add(it)) next += it }
+      item.copy(holds = held.size, standsFor = held.filter { it in stopped })
+    }
   }
 
   internal fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean) =

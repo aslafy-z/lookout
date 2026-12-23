@@ -892,7 +892,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
-      SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      // Before the message, which may be long and is cut last.
+      val holds = item.holds.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_objects_wait, it, it) }
+      SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, holds, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())

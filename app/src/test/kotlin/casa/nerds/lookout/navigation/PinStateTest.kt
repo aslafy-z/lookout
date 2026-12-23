@@ -2,6 +2,7 @@ package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CloudNativePgModule
+import casa.nerds.lookout.integrations.FluxModule
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -102,6 +103,14 @@ class PinStateTest {
         AttentionItem.TalosStage("cp-1", "10.7.0.11", "upgrading", "2026-12-07T16:30:00Z"),
       )
     items.forEach { assertEquals("$it", PinState.LOOK, pin("Node", null, "cp-1", list = list(it))) }
+  }
+
+  @Test
+  fun whatStoppedAtAFluxSourceIsToldByItsSource() {
+    val source = FluxModule.item("GitRepository", "flux-system", "homelab", raw("authentication required"), failing = true).copy(holds = 2, standsFor = listOf(Subject("Kustomization", "flux-system", "apps")))
+    fun state(name: String) = pin("Kustomization", "flux-system", name, "kustomize.toolkit.fluxcd.io", list(source))
+    assertEquals(PinState.FAIL, state("apps"))
+    assertEquals("one that only gets no change", PinState.CALM, state("infra"))
   }
 
   @Test

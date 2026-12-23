@@ -4515,6 +4515,10 @@
         <item quantity="one">%1$d pod waits for a node</item>
         <item quantity="other">%1$d pods wait for a node</item>
     </plurals>
+    <plurals name="now_objects_wait">
+        <item quantity="one">%1$d object waits for it</item>
+        <item quantity="other">%1$d objects wait for it</item>
+    </plurals>
     <string name="now_lasting">%1$s for %2$s</string>
     <string name="now_node_claim_launch">Launch failing</string>
     <string name="now_node_claim_register">Node not joined</string>

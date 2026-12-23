@@ -650,7 +650,7 @@ object IntegrationPages {
    * Ready within [SETUP_GRACE] of its creation, is work under way.
    */
   fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
-    if (obj.at("spec", "suspend")?.text() == "true") {
+    if (fluxSuspended(obj)) {
       val since = ManagedFields.since(obj.at("metadata", "managedFields"), "spec", "suspend")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
       return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble(txt(R.string.intg_suspended_for, ObjectFacts.age(Duration.between(since, now))), failing = false) else null
     }
@@ -674,10 +674,25 @@ object IntegrationPages {
   fun fluxDependsOn(obj: JsonObject): List<Pair<String, String>> =
     obj.list("spec", "dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { (d.at("namespace")?.text() ?: obj.namespace().orEmpty()) to it } }
 
+  /** What a Flux object is made from: a source, or the HelmChart a release names. A release that describes its chart is told by where that chart comes from. */
+  fun fluxReads(obj: JsonObject): Ref? {
+    val spec = obj.at("spec")
+    return fluxSource(spec?.at("sourceRef") ?: spec?.at("chart", "spec", "sourceRef") ?: spec?.at("chartRef"), obj.namespace())
+  }
+
+  /** Whether a Flux object stopped at what it is made from: its controller could not get it, and did not try to apply anything. */
+  fun fluxLacksSource(obj: JsonObject): Boolean = obj.condition("Ready")?.let { it.at("status")?.text() == "False" && it.at("reason")?.text() in SOURCE_NOT_READY } == true
+
   private const val DEPENDENCY_NOT_READY = "DependencyNotReady"
 
+  /** What kustomize-controller and helm-controller say when the source has nothing to give. */
+  private val SOURCE_NOT_READY = setOf("ArtifactFailed", "SourceNotReady")
+
+  /** Whether a person paused a Flux object: its controller leaves it as it is. */
+  fun fluxSuspended(obj: JsonObject): Boolean = obj.at("spec", "suspend")?.text() == "true"
+
   /** Whether a Flux object is being reconciled: its controller sets Ready to Unknown at the start of every attempt, for as long as its health checks may take. */
-  fun fluxReconciling(obj: JsonObject): Boolean = obj.at("spec", "suspend")?.text() != "true" && obj.condition("Ready")?.at("status")?.text() == "Unknown"
+  fun fluxReconciling(obj: JsonObject): Boolean = !fluxSuspended(obj) && obj.condition("Ready")?.at("status")?.text() == "Unknown"
 
   /**
    * Said of a Flux object that reconciles after an attempt that failed: a Kustomization keeps how
@@ -703,7 +718,7 @@ object IntegrationPages {
   private fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
     val ready = obj.condition("Ready")
     return when {
-      obj.at("spec", "suspend")?.text() == "true" -> R.string.state_suspended to null
+      fluxSuspended(obj) -> R.string.state_suspended to null
       ready.isTrue() -> R.string.state_ready to null
       ready == null || ready.at("status")?.text() == "Unknown" -> fluxRetrying(obj)?.let { R.string.state_not_ready to it } ?: (R.string.state_reconciling to null)
       else -> R.string.state_not_ready to (why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason))
