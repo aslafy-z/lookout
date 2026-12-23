@@ -17,7 +17,10 @@ import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -82,7 +85,17 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   internal fun issuer(kind: String, namespace: String, name: String, message: Txt) =
     AttentionItem.OfModule(this.kind, kind, IntegrationPages.CERT_MANAGER, namespace, name, message, failing = true, Reason.ISSUER)
 
-  override fun endsAhead(read: CertManagerLists, now: Instant): List<ComingUp.Certificate> = QuietNow.certificates(read.certificates, now)
+  override fun endsAhead(read: CertManagerLists, now: Instant): List<ComingUp.Certificate> =
+    read.certificates
+      .mapNotNull { c ->
+        val ends = time(c, "notAfter") ?: return@mapNotNull null
+        if (Duration.between(now, ends) > QuietNow.CERTIFICATE_AHEAD || IntegrationPages.certificateTrouble(c, now) != null) return@mapNotNull null
+        val (namespace, name) = Attention.named(c)
+        ComingUp.Certificate(namespace, name, ends, time(c, "renewalTime")?.takeIf { it.isAfter(now) }, IntegrationPages.CERT_MANAGER)
+      }
+      .sortedWith(compareBy({ it.ends }, { it.namespace }, { it.name }))
+
+  private fun time(certificate: JsonObject, field: String): Instant? = certificate.at("status", field)?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.CERT_MANAGER && kind == CERTIFICATE) CertManagerWrites.actions(obj, path) else emptyList()
 

@@ -89,7 +89,14 @@ object HelmModule : IntegrationModule<HelmList> {
   override fun toldBy(item: AttentionItem.OfModule, others: List<AttentionItem>): Boolean =
     others.any { FluxModule.release(it) && it.id.namespace == item.namespace && it.id.name == item.name }
 
-  override fun changes(read: HelmList, now: Instant): List<Change> = QuietNow.helmRevisions(read.releases, now)
+  override fun changes(read: HelmList, now: Instant): List<Change> = revised(read.releases, now)
+
+  /** The releases whose latest revision is deployed and was written lately. */
+  internal fun revised(releases: List<HelmRelease>, now: Instant): List<Change> =
+    releases.mapNotNull { r ->
+      val at = r.latest.modifiedAt?.takeIf { r.latest.status == Helm.DEPLOYED && QuietNow.recent(it, now) } ?: return@mapNotNull null
+      Change(Helm.KIND, Helm.GROUP, r.namespace, r.name, txt(R.string.now_change_helm, r.namespace, r.latest.revision), at)
+    }
 
   /** How many releases are deployed, of how many. */
   override fun tile(read: HelmList?): ModuleTile =

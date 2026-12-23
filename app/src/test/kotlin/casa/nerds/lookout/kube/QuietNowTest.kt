@@ -3,12 +3,14 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoHistory
 import casa.nerds.lookout.integrations.ArgoMeta
+import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.integrations.ArgoSync
 import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.HelmStorage
@@ -76,7 +78,7 @@ class QuietNowTest {
 
   @Test
   fun comingUpListsWhatHasADateFirstAndCountsPastFive() {
-    val certificates = (1L..4L).map { ComingUp.Certificate("home", "c$it", inDays(it * 5), null) }
+    val certificates = (1L..4L).map { ComingUp.Certificate("home", "c$it", inDays(it * 5), null, "cert-manager.io") }
     val volumes = listOf(ComingUp.Volume("shop", "a", 80, 80, 100), ComingUp.Volume("shop", "b", 75, 75, 100))
     val all = QuietNow.comingUp(ComingUp.KubeconfigCertificate(inDays(17)), certificates, volumes)
     assertEquals(listOf("c1", "c2", "c3", "kubeconfig", "c4"), all.shown.map { (it as? ComingUp.Certificate)?.name ?: "kubeconfig" })
@@ -87,7 +89,7 @@ class QuietNowTest {
   @Test
   fun plannedRunsComeFirstAndLeaveOnceTheirTimeHasPassed() {
     val runs = listOf(ComingUp.Run("Schedule", "velero", "nightly", now.plusSeconds(1800), "velero.io"), ComingUp.Run("CronJob", "media", "backup", now.plusSeconds(600)), ComingUp.Run("CronJob", "media", "gone", now.minusSeconds(5)))
-    val all = QuietNow.comingUp(null, listOf(ComingUp.Certificate("home", "c", inDays(5), null)), listOf(ComingUp.Volume("shop", "a", 80, 80, 100)), runs, now)
+    val all = QuietNow.comingUp(null, listOf(ComingUp.Certificate("home", "c", inDays(5), null, "cert-manager.io")), listOf(ComingUp.Volume("shop", "a", 80, 80, 100)), runs, now)
     assertEquals(listOf("backup", "nightly", "c", "a"), all.shown.map { (it as? ComingUp.Run)?.name ?: (it as? ComingUp.Certificate)?.name ?: (it as ComingUp.Volume).name })
   }
 
@@ -98,7 +100,7 @@ class QuietNowTest {
   fun anAppIsToldForItsLastSyncOfTheWeek() {
     val commit = "3f9c2ab0d1e4f5a6b7c8d9e0f1a2b3c4d5e6f708"
     val syncs =
-      QuietNow.argoSyncs(
+      ArgoModule.synced(
         listOf(
           app("home", "2026-12-07T12:00:00Z", revision = commit),
           app("old", "2026-11-30T12:00:00Z"),
@@ -116,7 +118,7 @@ class QuietNowTest {
   @Test
   fun aReleaseIsToldForARevisionDeployedThisWeek() {
     val revisions =
-      QuietNow.helmRevisions(listOf(release("homepage", 4, Helm.DEPLOYED, inDays(-1)), release("old", 2, Helm.DEPLOYED, inDays(-8)), release("broken", 2, Helm.FAILED, inDays(-1)), release("undated", 1, Helm.DEPLOYED, null)), now)
+      HelmModule.revised(listOf(release("homepage", 4, Helm.DEPLOYED, inDays(-1)), release("old", 2, Helm.DEPLOYED, inDays(-8)), release("broken", 2, Helm.FAILED, inDays(-1)), release("undated", 1, Helm.DEPLOYED, null)), now)
     assertEquals(listOf("Release homepage: Helm release · home · revision 4 at ${inDays(-1)}"), revisions.map { "${it.kind} ${it.name}: ${it.said.en()} at ${it.at}" })
   }
 

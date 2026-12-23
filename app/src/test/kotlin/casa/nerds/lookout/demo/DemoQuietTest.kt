@@ -55,8 +55,8 @@ class DemoQuietTest {
     val releases = helm.releases
     assertEquals(3, releases.size)
     assertTrue(HelmModule.problems(helm, now).isEmpty())
-    assertEquals(3, QuietNow.helmRevisions(releases, now).size)
-    assertTrue(QuietNow.argoSyncs(apps, now).isNotEmpty())
+    assertEquals(3, HelmModule.revised(releases, now).size)
+    assertTrue(ArgoModule.synced(apps, now).isNotEmpty())
   }
 
   @Test
