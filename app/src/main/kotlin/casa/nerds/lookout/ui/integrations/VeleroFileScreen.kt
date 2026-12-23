@@ -67,7 +67,7 @@ fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
       // A cleared cache (another Act as) takes what was read before it.
       data.generation.collectLatest {
         value = emptyMap()
-        data.veleroFiles.collect { read -> value = VeleroFiles.onScreen(value, read, shown) }
+        data.velero.files.collect { read -> value = VeleroFiles.onScreen(value, read, shown) }
       }
     }
   val fetched = files[file]
