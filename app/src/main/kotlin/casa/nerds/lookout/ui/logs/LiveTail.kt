@@ -52,7 +52,7 @@ sealed interface TailState {
   data class Failed(val since: Instant, val failure: ReadFailure) : TailState
 }
 
-/** A reconnect that came through at [at], with the [away] lines written while the stream was down. */
+/** A reconnect that came through at [at], with the [away] lines written while the stream was down, 0 when some were skipped: their number is not known. */
 data class Reconnected(val at: Instant, val away: Int)
 
 /**
@@ -216,9 +216,10 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
  * [LogMarker.Replayed] line; [drifting] finds them by their text and a time within a second.
  * Lines sent together reach [deliver] together.
  *
- * A stream opened again may ask for the last [most] lines of those it missed only (0 for all of
- * them). When as many came at once and none is as old as the last line shown, the ones between
- * were left out: a [LogMarker.Skipped] line says so where they would be.
+ * A stream that carries times is read again from the second of its last line shown, so that line
+ * comes first. A first line later than it means the ones between were left out ([open] asks for a
+ * share of them only) or are gone (the node rotated the file): a [LogMarker.Skipped] line says so
+ * where they would be, unless the source [ranSince], whose restart has its own marker.
  */
 class LiveTail(
   private val scope: CoroutineScope,
@@ -232,7 +233,7 @@ class LiveTail(
   private val startOf: (source: String) -> Instant? = { null },
   private val replay: (suspend (source: String) -> List<LogLine>)? = null,
   private val drifting: Boolean = false,
-  private val most: () -> Int = { 0 },
+  private val ranSince: suspend (source: String, at: Instant) -> Boolean = { _, _ -> false },
 ) {
   /** Lines carry the time a stream is read again from: a pod's log, not a Talos log. */
   private val timed = replay == null
@@ -292,6 +293,9 @@ class LiveTail(
 
   /** Lines written while away, summed over the sources reopened since the last reconnect came through. */
   private var away = 0
+
+  /** Whether lines written while away were skipped, by a source reopened since then: [away] is not all of them. */
+  private var skipped = false
 
   /** Whether a source reopened since the last reconnect came through: one that ends or fails meanwhile is no reconnect. */
   private var back = false
@@ -356,6 +360,7 @@ class LiveTail(
     unopened.clear()
     stoppedAt = null
     away = 0
+    skipped = false
     back = false
     _states.value = emptyMap()
     _reconnected.value = null
@@ -421,9 +426,9 @@ class LiveTail(
           try {
             coroutineScope {
               var caughtUp = 0
-              // The first line of a pod's log read again, and how many came before the stream was healthy.
+              // The first line that carries a time tells whether lines are missing before it.
               var first: Instant? = null
-              var came = 0
+              var hole = false
               // A stream that says nothing for a while ends the log's wait for lines. A read on its way
               // is waited for longer: the skeleton stays until its lines are drawn.
               val quiet =
@@ -434,17 +439,11 @@ class LiveTail(
               // What came until now is what the stream missed: it is healthy from here.
               fun live() {
                 quiet.cancel()
-                val healthyBefore = healthy
                 healthy = true
                 _settled.value = true
                 attempt = 0
-                val oldest = first
-                val shownTo = resume.at
-                if (!healthyBefore && oldest != null && shownTo != null && oldest > shownTo && most() in 1..came) {
-                  incoming.trySend(Run(listOf(LogStream.of(source).let { LogMarker.line(it.pod, LogMarker.Skipped, oldest.minusNanos(1), it.container) }), whole = false))
-                }
                 // Opened again before any line was shown (the screen left during the first read): no reconnect to tell.
-                if (reopening && !resume.opening) cameBack(source, caughtUp) else {
+                if (reopening && !resume.opening) cameBack(source, caughtUp, hole) else {
                   set(source, TailState.Live)
                   settleReconnect()
                 }
@@ -463,9 +462,18 @@ class LiveTail(
                 open(source, since) { answered.complete(Unit) }.collect { line ->
                   answered.complete(Unit)
                   lastLine = clock()
-                  if (!healthy) {
-                    came++
-                    if (first == null) first = line.instant
+                  val at = line.instant
+                  val shownTo = resume.at
+                  if (first == null && at != null) {
+                    first = at
+                    if (shownTo != null && at > shownTo) {
+                      hole = true
+                      // Outlives this opening: the next one follows on from past the hole and would not see it.
+                      scope.launch {
+                        if (ranSince(source, shownTo)) hole = false
+                        else incoming.trySend(Run(listOf(LogStream.of(source).let { LogMarker.line(it.pod, LogMarker.Skipped, at.minusNanos(1), it.container) }), whole = false))
+                      }
+                    }
                   }
                   val shown = resume.take(line)
                   if (shown.isNotEmpty()) {
@@ -613,10 +621,11 @@ class LiveTail(
     incoming.send(Run(before + lines, whole))
   }
 
-  /** [source] is open again after [caughtUp] lines written while it was down. */
-  private fun cameBack(source: String, caughtUp: Int) {
+  /** [source] is open again after [caughtUp] lines written while it was down, and others skipped with [hole]. */
+  private fun cameBack(source: String, caughtUp: Int, hole: Boolean) {
     synchronized(this) {
       away += caughtUp
+      if (hole) skipped = true
       back = true
     }
     set(source, TailState.Live)
@@ -633,14 +642,16 @@ class LiveTail(
     if (states.none { it is TailState.Live }) {
       synchronized(this) {
         away = 0
+        skipped = false
         back = false
       }
       return
     }
     val (lines, came) =
       synchronized(this) {
-        (away to back).also {
+        ((if (skipped) 0 else away) to back).also {
           away = 0
+          skipped = false
           back = false
         }
       }

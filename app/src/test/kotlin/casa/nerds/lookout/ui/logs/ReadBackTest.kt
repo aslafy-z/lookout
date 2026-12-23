@@ -256,6 +256,86 @@ class ReadBackTest {
     assertEquals(1, reads)
   }
 
+  /** The lines [above] and [below] a hole of the container `app` of `web-1`, as a return after a long absence leaves them. */
+  private fun holed(above: List<LogLine>, below: List<LogLine>) = above + LogMarker.line("web-1", LogMarker.Skipped, below.first().instant!!.minusNanos(1), "app") + below
+
+  /** A source that holds [log], as [parsed], and answers its newest lines. */
+  private fun holding(log: () -> List<LogLine>, source: String? = null, asked: MutableList<Int> = ArrayList()) =
+    OlderSource("${source ?: "web-1"}/app", mine = { it.marker == null && it.source == source }, marks = { it.source == (source ?: "web-1") }) { count ->
+      asked += count
+      SourceRead(log().takeLast(count))
+    }
+
+  @Test
+  fun linesSkippedWhileAwayAreReadBackInTheirPlaceFirst() = runBlocking {
+    val log = parsed(podLog(4_500))
+    val shown = holed(log.subList(500, 1_000), log.takeLast(500))
+    val first = readBack(shown, emptyList(), listOf(holding({ log })), emptySet(), want = ReadBack.PAGE)
+    // The newest of them, right after the marker, which stays before them.
+    assertEquals((500 until 1_000) + (3_000 until 4_500), numbers(first.lines.filter { it.marker == null }))
+    assertEquals(LogMarker.Skipped, first.lines[500].marker)
+    assertEquals(Older.MORE, first.older)
+    // Then the rest, and the ones before the oldest line shown: the marker goes.
+    val whole = readBack(first.lines, emptyList(), listOf(holding({ log })), first.started, want = ReadBack.MAX_LINES)
+    assertEquals((0 until 4_500).toList(), numbers(whole.lines))
+    assertEquals(Older.START, whole.older)
+  }
+
+  @Test
+  fun aHoleTheNodeNoLongerHoldsKeepsItsMarkerAndTheLinesAbove() = runBlocking {
+    val log = parsed(podLog(4_000))
+    val shown = holed(log.take(500), log.takeLast(500))
+    val read = readBack(shown, emptyList(), listOf(holding({ log.drop(3_400) })), emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals((0 until 500) + (3_400 until 4_000), numbers(read.lines.filter { it.marker == null }))
+    assertEquals(LogMarker.Skipped, read.lines[500].marker)
+    assertEquals(Older.START, read.older)
+  }
+
+  @Test
+  fun aHoleAmongSeveralStreamsIsFilledByTime() = runBlocking {
+    val a = parsed(podLog(1_000), "web-1")
+    val b = parsed(podLog(1_000), "web-2")
+    val shown = LogLine.merge(listOf(holed(a.take(100), a.takeLast(100)), b.takeLast(200)))
+    val read = readBack(shown, emptyList(), listOf(holding({ a }, "web-1"), holding({ b }, "web-2")), emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals((0 until 1_000).flatMap { listOf(it, it) }, numbers(read.lines))
+    assertEquals(Older.START, read.older)
+  }
+
+  @Test
+  fun aLogOfAnotherRunAboveTheMarkerOfARestartIsNotLookedFor() = runBlocking {
+    val old = parsed(podLog(300))
+    val run = parsed(podLog(3_000, from = 1_000))
+    val shown = old + LogMarker.line("web-1", LogMarker.Restarted(1), run.first().instant!!) + run.takeLast(1_000)
+    val read = readBack(shown, emptyList(), listOf(holding({ run })), emptySet(), want = ReadBack.MAX_LINES)
+    assertEquals((0 until 300) + (1_000 until 4_000), numbers(read.lines.filter { it.marker == null }))
+    assertEquals(Older.START, read.older)
+  }
+
+  @Test
+  fun linesKnownPastTheReachOfAReadClaimNoStart() = runBlocking {
+    val log = parsed(podLog(60_000))
+    val asked = ArrayList<Int>()
+    // Paused, 100 lines wait past a hole no marker on screen tells.
+    val read = readBack(log.take(500), log.takeLast(100), listOf(holding({ log }, asked = asked)), emptySet(), want = ReadBack.PAGE)
+    assertEquals(Older.CAP, read.older)
+    assertEquals(log.take(500), read.lines)
+    assertTrue("$asked", asked.last() >= ReadBack.REACH && asked.size <= 5)
+    // Within reach, a second read finds them.
+    val near = readBack(log.subList(55_000, 55_500), log.takeLast(100), listOf(holding({ log })), emptySet(), want = ReadBack.PAGE)
+    assertEquals((54_000 until 55_500).toList(), numbers(near.lines))
+    assertEquals(Older.MORE, near.older)
+  }
+
+  @Test
+  fun aHoleOrAStreamReadInPartForgetsTheStart() {
+    val state = LogsUiState(lines = parsed(podLog(10)), follow = true, older = Older.START, started = setOf("web-1/app", "web-2/app"))
+    val hole = LogMarker.line("web-1", LogMarker.Skipped, t0.plusSeconds(20), "app")
+    assertEquals(Older.MORE, state.received(listOf(hole), LogOpening.MAX_LINES).older)
+    assertEquals(Older.START, state.paused().received(listOf(hole), LogOpening.MAX_LINES).older)
+    assertEquals(Older.MORE, state.paused().received(listOf(hole), LogOpening.MAX_LINES).followed(LogOpening.MAX_LINES).older)
+    assertEquals(setOf("web-1/app") to Older.MORE, state.unstarted(listOf("web-2/app")).let { it.started to it.older })
+  }
+
   @Test
   fun moreLinesDroppedWhileWaitingThanALogHoldsAreNotReadFor() = runBlocking {
     var reads = 0

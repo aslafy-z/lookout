@@ -1518,8 +1518,11 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   when it is back, from the last line shown, so no line is shown
   twice. A pod's log is read again from the time of its last line shown, at
   most as many lines of a stream as its first read takes, and
-  the lines already shown are left out by their time. Where more were
-  written meanwhile, a "⋯ app · lines skipped" marker stands in their place. A Talos log, the
+  the lines already shown are left out by their time. Where the last line
+  shown does not come again (more were written meanwhile, or the node
+  rotated the file), a "⋯ app · lines skipped" marker stands in their place
+  and the row gives no count. A read back fills that place first, and the
+  marker goes once nothing is missing. A Talos log, the
   kernel's or a service's, cannot be read from a time: each opening reads
   the whole kernel buffer, or a service's last 500 lines, again, and shows
   what follows the last place where the last 3 lines shown appear, in order: a
@@ -1707,8 +1710,9 @@ is drawn, with the lines around it, is worked out off the main thread,
   read back; when none gave a line, the row says "Older lines not read"
   with Retry. Lines that waited past the 2,000 kept while paused, and blank
   lines a Talos service wrote, are asked for besides, so the lines shown are
-  found and no start is claimed early; past 5,000 dropped, the lines shown
-  are out of reach and the row says the limit. A source that keeps writing
+  found and no start is claimed early; past 5,000 dropped, or
+  when a read of 20,000 does not reach them, the lines shown are out of
+  reach and the row says the limit. A source that keeps writing
   faster than it is read ends the read back where it is.
 - **A log read back holds 5,000 lines**, as a history does. The read stops
   there, keeps the newest 5,000 without a gap, and says "Limit reached:

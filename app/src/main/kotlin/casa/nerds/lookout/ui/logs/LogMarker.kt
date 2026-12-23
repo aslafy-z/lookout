@@ -17,8 +17,12 @@ sealed interface LogMarker {
   /** A Talos service's replay after a reconnect that did not hold the last lines shown: the lines after it may repeat some above. */
   data object Replayed : LogMarker
 
-  /** A pod's log opened again after more lines than it asks for: those between the last one shown and the ones after this were left out. */
+  /** A pod's log opened again past its last line shown: the lines between it and the ones after this were left out, or the node no longer has them. */
   data object Skipped : LogMarker
+
+  /** Whether lines of the source may be missing here, which a read back looks for. */
+  val hole: Boolean
+    get() = this == Skipped || this == Replayed
 
   companion object {
     /** [marker] of [pod] at [at], as a line of the log, so it takes its place among them; of its [container] when it is of one. */

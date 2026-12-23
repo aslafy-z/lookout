@@ -42,7 +42,7 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, most: Int = 0) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, ran: Boolean = false) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
@@ -65,15 +65,15 @@ class LiveTailTest {
           screen += it
         },
         clock = { start.plusMillis(scope.testScheduler.currentTime) },
-        most = { most },
+        ranSince = { _, _ -> ran },
       )
   }
 
-  /** The screen after a stream that showed `a` at 1 s came back with [missed], asking for the last three lines at most. */
-  private fun cameBackWith(vararg missed: LogLine): List<LogLine> {
+  /** The screen after a stream that showed `a` at 1 s came back with [missed], its container started again meanwhile when it [ran]. */
+  private fun cameBackWith(vararg missed: LogLine, ran: Boolean = false, away: Int = 0): List<LogLine> {
     var screen = emptyList<LogLine>()
     runTest {
-      val f = Fixture(this, t0, most = 3)
+      val f = Fixture(this, t0, ran = ran)
       f.tail.start(listOf("web/app"))
       runCurrent()
       f.opens[0].send(line(1, "a"))
@@ -84,6 +84,7 @@ class LiveTailTest {
       missed.forEach { f.opens[1].send(it) }
       advanceTimeBy(LiveTail.SETTLE_MS + 200)
       screen = LogLine.insertAll(emptyList(), f.screen)
+      assertEquals(away, f.tail.reconnected.value?.away)
     }
     return screen
   }
@@ -98,10 +99,16 @@ class LiveTailTest {
 
   @Test
   fun anAbsenceReadWholeSaysNothing() {
-    // Fewer lines than it asked for: they are all it missed.
-    assertEquals(listOf("a", "x", "y"), cameBackWith(line(7, "x"), line(8, "y")).map { it.text })
-    // The last line shown is among them: nothing is between.
-    assertEquals(listOf("a", "x", "y"), cameBackWith(line(1, "a"), line(7, "x"), line(8, "y")).map { it.text })
+    // The last line shown comes again first: nothing is between.
+    assertEquals(listOf("a", "x", "y"), cameBackWith(line(1, "a"), line(7, "x"), line(8, "y"), away = 2).map { it.text })
+    // Another run of the container: its restart has a marker of its own.
+    assertEquals(listOf("a", "x"), cameBackWith(line(7, "x"), ran = true, away = 1).map { it.text })
+  }
+
+  @Test
+  fun aFewLinesThatDoNotFollowTheLastOneShownSaySoToo() {
+    // The node rotated the file, or the answer is slow: however few came, the ones before are missing.
+    assertEquals(listOf("a", "", "x"), cameBackWith(line(7, "x")).map { it.text })
   }
 
   @Test
@@ -142,7 +149,7 @@ class LiveTailTest {
 
   @Test
   fun aStreamThatStopsKeepsTheTimeOfItsLastLine() = runTest {
-    val f = Fixture(this, t0)
+    val f = Fixture(this, t0, ran = true)
     f.tail.start(listOf("web"))
     runCurrent()
     assertNull(f.tail.stoppedAfter("web"))
