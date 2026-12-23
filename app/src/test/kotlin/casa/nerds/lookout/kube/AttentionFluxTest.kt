@@ -50,6 +50,20 @@ class AttentionFluxTest {
     assertEquals(Severity.WARN, items.single().severity)
   }
 
+  /** [name] waits for [on] since [since], as the kustomize-controller says it at each commit. */
+  private fun waiting(name: String, on: String, since: String) =
+    json("""{"metadata":{"namespace":"flux-system","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"dependsOn":[{"name":"$on"}]},"status":{"conditions":[{"type":"Ready","status":"False","reason":"DependencyNotReady","message":"dependency 'flux-system/$on' is not ready","lastTransitionTime":"$since"}]}}""")
+
+  @Test
+  fun whatWaitsForAnotherDidNotFail() {
+    val short = "2026-12-04T14:00:00Z"
+    val long = "2026-12-04T12:00:00Z"
+    fun listed(vararg items: JsonObject) = Attention.flux("Kustomization", items.toList(), now).map { it.id.name to it.failing }
+    assertEquals(emptyList<Any>(), listed(flux("infra", ready = "Unknown"), waiting("apps", "infra", short)))
+    assertEquals("for too long", listOf("apps" to false), listed(flux("infra", ready = "Unknown"), waiting("apps", "infra", long)))
+    assertEquals("the one it waits for says why, through others too", listOf("infra" to true), listed(flux("infra", ready = "False"), waiting("apps", "infra", long), waiting("shop", "apps", long)))
+  }
+
   @Test
   fun failingComesBeforeSuspendedAndTheyAreDifferentTroubles() {
     val items = Attention.flux("Kustomization", listOf(flux("b-paused", suspendedAt = "2026-12-01T09:00:00Z"), flux("a-broken", ready = "False")), now)

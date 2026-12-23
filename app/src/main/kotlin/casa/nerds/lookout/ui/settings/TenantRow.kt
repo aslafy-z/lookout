@@ -52,7 +52,13 @@ internal fun TenantRow(app: LookoutApplication, kind: IntegrationKind) {
     else Selectable(Modifier.weight(1f)) { Text(tenant, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     TextButton(onClick = { editing = true }) { Text(stringResource(R.string.mimir_tenant_change)) }
   }
-  if (editing) TenantSheet(loki, tenant, onSave = if (loki) app.integrations::setLokiTenant else app.integrations::setMimirTenant) { editing = false }
+  if (editing) TenantSheet(loki, tenant, onSave = { typed ->
+    if (loki) app.integrations.setLokiTenant(typed)
+    else {
+      app.integrations.setMimirTenant(typed)
+      if (app.integrations.storeUnasked()) app.discoverAgain()
+    }
+  }) { editing = false }
 }
 
 /** Asks for the tenant; nothing typed is Mimir's own default, or none for a [loki], and what they would refuse cannot be saved. */
