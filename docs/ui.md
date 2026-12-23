@@ -1596,7 +1596,11 @@ the 5,000 lines a log holds, in its place. A followed log pauses for it as a
 scroll pauses it. The marker says "Reading…" meanwhile, goes once nothing is
 missing, and else says why some still are: "no longer on the node", "limit
 reached", or the failure with Retry. Only the last hole of each container's
-current run has it, as the kubelet gives the newest lines of that run.
+current run has it, as the kubelet gives the newest lines of that run. Past
+what the node has, with a log store on, the marker ends with "Show from
+VictoriaLogs": the lines come in under "↓ app · 240 lines from VictoriaLogs",
+which stays, as it tells where they come from. A store with none of them is
+told too.
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and

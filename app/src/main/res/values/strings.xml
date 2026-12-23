@@ -1002,6 +1002,18 @@
     <string name="logs_marker_reading_skipped">Reading…</string>
     <string name="logs_marker_show_skipped">Show lines</string>
     <string name="logs_marker_show_skipped_described">Read the skipped lines</string>
+    <string name="logs_marker_skipped_unstored">⋯ %1$s · lines skipped, not on the node nor in %2$s</string>
+    <string name="logs_marker_skipped_unstored_described">Lines of %1$s before %2$s were skipped, and neither the node nor %3$s has them</string>
+    <string name="logs_marker_show_stored">Show from %1$s</string>
+    <string name="logs_marker_show_stored_described">Read the skipped lines from %1$s</string>
+    <plurals name="logs_marker_from_store">
+        <item quantity="one">↓ %1$s · %2$,d line from %3$s</item>
+        <item quantity="other">↓ %1$s · %2$,d lines from %3$s</item>
+    </plurals>
+    <plurals name="logs_marker_from_store_described">
+        <item quantity="one">%2$,d line of %1$s after %4$s comes from %3$s</item>
+        <item quantity="other">%2$,d lines of %1$s after %4$s come from %3$s</item>
+    </plurals>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>

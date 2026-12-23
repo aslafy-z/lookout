@@ -4,7 +4,7 @@ import java.time.Instant
 
 /**
  * An event in the flow of a log, not a line a source wrote: a pod that starts streaming, one that
- * stops (and why), a container that stops or restarts, a replay shown whole or lines left out after a reconnect. It sits
+ * stops (and why), a container that stops or restarts, a replay shown whole, lines left out after a reconnect, or read from a log store. It sits
  * among the lines at its time, in the pod's color, and is left out of what is copied or shared.
  */
 sealed interface LogMarker {
@@ -19,6 +19,9 @@ sealed interface LogMarker {
 
   /** A pod's log opened again past its last line shown: the lines between it and the ones after this were left out, or the node no longer has them. */
   data object Skipped : LogMarker
+
+  /** The [count] lines after it were skipped, and come from the log store [store]. */
+  data class FromStore(val store: String, val count: Int) : LogMarker
 
   /** Whether lines of the source may be missing here, which a read back looks for. */
   val hole: Boolean

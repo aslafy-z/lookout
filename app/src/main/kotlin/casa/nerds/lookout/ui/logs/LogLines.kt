@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -524,10 +525,13 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
       LogMarker.Skipped ->
         when (hole) {
           HoleLook.Gone -> stringResource(R.string.logs_marker_skipped_gone, name)
+          is HoleLook.Stored -> stringResource(R.string.logs_marker_skipped_gone, name)
+          is HoleLook.Unstored -> stringResource(R.string.logs_marker_skipped_unstored, name, hole.store)
           HoleLook.Full -> stringResource(R.string.logs_marker_skipped_full, name)
           is HoleLook.Failed -> stringResource(R.string.logs_marker_skipped_failed, name, hole.failure.toNotice(Scope.SECTION).title.text())
           HoleLook.Open, HoleLook.Reading, null -> stringResource(R.string.logs_marker_skipped, name)
         }
+      is LogMarker.FromStore -> pluralStringResource(R.plurals.logs_marker_from_store, marker.count, name, marker.count, marker.store)
     }
   val described =
     when (marker) {
@@ -542,20 +546,29 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
       LogMarker.Skipped ->
         when (hole) {
           HoleLook.Gone -> stringResource(R.string.logs_marker_skipped_gone_described, pod, line.time.orEmpty())
+          is HoleLook.Stored -> stringResource(R.string.logs_marker_skipped_gone_described, pod, line.time.orEmpty())
+          is HoleLook.Unstored -> stringResource(R.string.logs_marker_skipped_unstored_described, pod, line.time.orEmpty(), hole.store)
           HoleLook.Full -> stringResource(R.string.logs_marker_skipped_full_described, pod, line.time.orEmpty())
           HoleLook.Reading -> stringResource(R.string.logs_marker_skipped_reading_described, pod, line.time.orEmpty())
           is HoleLook.Failed -> stringResource(R.string.logs_marker_skipped_failed_described, pod, line.time.orEmpty(), hole.failure.told().text())
           HoleLook.Open, null -> stringResource(R.string.logs_marker_skipped_described, pod, line.time.orEmpty())
         }
+      is LogMarker.FromStore -> pluralStringResource(R.plurals.logs_marker_from_store_described, marker.count, pod, marker.count, marker.store, line.time.orEmpty())
     }
-  val fills = onFill.takeIf { hole == HoleLook.Open || hole is HoleLook.Failed }
+  val fills = onFill.takeIf { hole == HoleLook.Open || hole is HoleLook.Failed || hole is HoleLook.Stored }
   val onTap: (() -> Unit)? =
     if (marker is LogMarker.Restarted) onRestart?.let { open -> { open(line.source, line.container) } } else fills?.let { fill -> { fill(line) } }
-  val tapDescribed = stringResource(if (marker is LogMarker.Restarted) R.string.logs_marker_open_previous_described else R.string.logs_marker_show_skipped_described)
+  val tapDescribed =
+    when {
+      marker is LogMarker.Restarted -> stringResource(R.string.logs_marker_open_previous_described)
+      hole is HoleLook.Stored -> stringResource(R.string.logs_marker_show_stored_described, hole.store)
+      else -> stringResource(R.string.logs_marker_show_skipped_described)
+    }
   // What the marker's end says: what a tap does, or that it is being done.
   val end =
     when {
       onTap != null && marker is LogMarker.Restarted -> stringResource(R.string.logs_marker_open_previous)
+      onTap != null && hole is HoleLook.Stored -> stringResource(R.string.logs_marker_show_stored, hole.store)
       onTap != null -> stringResource(if (hole is HoleLook.Failed) R.string.read_retry else R.string.logs_marker_show_skipped)
       hole == HoleLook.Reading -> stringResource(R.string.logs_marker_reading_skipped)
       else -> null

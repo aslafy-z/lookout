@@ -195,7 +195,7 @@ internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources
 }
 
 /** [lines] with [mark] replaced by [stays], when it does, and [found] right after its place. */
-private fun placed(lines: List<LogLine>, mark: LogLine, stays: LogLine?, found: List<LogLine>): List<LogLine> {
+internal fun placed(lines: List<LogLine>, mark: LogLine, stays: LogLine?, found: List<LogLine>): List<LogLine> {
   val at = lines.indexOfFirst { it === mark }
   return lines.subList(0, at) + listOfNotNull(stays) + found + lines.subList(at + 1, lines.size)
 }
