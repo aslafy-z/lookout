@@ -58,8 +58,12 @@ data class SearchQuery(
     get() = text.isEmpty() && namespace == null && kind == null && labels.isEmpty() && node == null && !failing && talos == null && !kubernetes && owner == null && uses == null && pool == null
 }
 
-/** [via] is the address that matched, when the name did not. */
-data class SearchHit(val obj: IndexedObject, val score: Int, val matched: IntRange?, val via: String? = null)
+/**
+ * [matched] and [inNamespace] are the places of the name and of the namespace each word typed was
+ * found at. [via] is the address that matched, when the name did not. [close] is a name near what
+ * was typed, not one that holds it ([Typos]).
+ */
+data class SearchHit(val obj: IndexedObject, val score: Int, val matched: List<IntRange> = emptyList(), val via: String? = null, val close: Boolean = false, val inNamespace: List<IntRange> = emptyList())
 
 object Search {
 
@@ -319,7 +323,7 @@ object Search {
    */
   fun search(index: List<IndexedObject>, query: SearchQuery, users: Set<String>? = null): List<SearchHit> {
     val owned = query.owner?.let { descendants(index, owners(index, query)) }
-    val hits =
+    val asked =
       index
         .asSequence()
         .filter { it.kind != "ReplicaSet" || query.kind == "ReplicaSet" || query.owner != null || (query.failing && it.problem != null) }
@@ -331,12 +335,55 @@ object Search {
         .filter { query.node == null || it.node == query.node }
         .filter { query.pool == null || it.pool == query.pool }
         .filter { !query.failing || it.problem != null }
-        .mapNotNull { o -> listOfNotNull(score(o, query.text)?.let { (s, r) -> SearchHit(o, s, r) }, byAddress(o, query.text)).maxByOrNull { it.score } }
+    val found =
+      asked
+        .mapNotNull { o -> listOfNotNull(score(o, query.text), byAddress(o, query.text)).maxByOrNull { it.score } }
         .toList()
+    // A mistake is looked for only when nothing holds the text itself, so a search that finds something costs nothing more.
+    val hits = if (found.any { it.score >= SUBSTRING }) found else close(asked, query.text).let { near -> near + found.filter { f -> near.none { it.obj === f.obj } }.map { it.copy(matched = letters(it.obj.name, query.text)) } }
     // Letters-in-order matches only help when nothing contains the text itself.
     val kept = if (hits.any { it.score >= SUBSTRING }) hits.filter { it.score >= SUBSTRING } else hits
     if (query.text.isEmpty()) return kept.sortedWith(compareBy<SearchHit> { it.obj.namespace.orEmpty() }.thenBy { it.obj.kind }.thenBy { it.obj.name })
     return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name })
+  }
+
+  /** The objects of [asked] whose name, or namespace for a word among several, is near every word of [text]. */
+  private fun close(asked: Sequence<IndexedObject>, text: String): List<SearchHit> {
+    val words = text.split(' ').filter { it.isNotEmpty() }.map { it to Typos(it) }
+    if (words.none { it.second.allowed > 0 }) return emptyList()
+    return asked
+      .mapNotNull { o ->
+        val name = o.name.lowercase()
+        var edits = 0
+        val marks = mutableListOf<IntRange>()
+        val inNamespace = mutableListOf<IntRange>()
+        var whole = true
+        for ((word, typos) in words) {
+          val at = name.indexOf(word)
+          if (at >= 0) {
+            marks += at until at + word.length
+            continue
+          }
+          val namespace = if (words.size > 1) o.namespace?.lowercase().orEmpty() else ""
+          val within = namespace.indexOf(word)
+          if (within >= 0) {
+            inNamespace += within until within + word.length
+            continue
+          }
+          val near = typos.find(name)
+          if (near == null) {
+            val there = typos.find(namespace) ?: return@mapNotNull null
+            edits += there.edits
+            inNamespace += there.range
+            continue
+          }
+          edits += near.edits
+          whole = whole && near.whole
+          marks += near.range
+        }
+        SearchHit(o, (CLOSE - 20 * edits + (if (whole) 10 else 0)).coerceAtLeast(LETTERS + 1) + (KIND_WEIGHT[o.kind] ?: 0), marks, close = true, inNamespace = inNamespace)
+      }
+      .toList()
   }
 
   /** The objects `of:` names: in the namespace of `ns:` when the query has one, else in every namespace. */
@@ -374,50 +421,68 @@ object Search {
    * Several words: the name the words make with dashes (`rook ceph` is `rook-ceph`) ranks as one
    * word would; otherwise each word has to be in the name or the namespace, and the name counts more.
    */
-  private fun scoreWords(o: IndexedObject, words: List<String>): Pair<Int, IntRange?>? {
-    score(o, words.joinToString("-"))?.takeIf { it.first >= SUBSTRING }?.let { return it }
+  private fun scoreWords(o: IndexedObject, words: List<String>): SearchHit? {
+    score(o, words.joinToString("-"))?.takeIf { it.score >= SUBSTRING }?.let { return it }
     val namespace = o.namespace.orEmpty().lowercase()
     var total = 0
-    var range: IntRange? = null
+    val marks = mutableListOf<IntRange>()
+    val inNamespace = mutableListOf<IntRange>()
     for (w in words) {
-      val byName = score(o, w)?.takeIf { it.first >= SUBSTRING }
+      val byName = score(o, w)?.takeIf { it.score >= SUBSTRING }
       total +=
         when {
-          byName != null -> byName.first.also { if (range == null) range = byName.second }
-          w in namespace -> SUBSTRING / 2
+          byName != null -> byName.score.also { marks += byName.matched }
+          w in namespace -> (SUBSTRING / 2).also { inNamespace += namespace.indexOf(w).let { at -> at until at + w.length } }
           else -> return null
         }
     }
-    return (total / words.size).coerceAtMost(SUBSTRING + 299).coerceAtLeast(SUBSTRING) to range
+    return SearchHit(o, (total / words.size).coerceAtMost(SUBSTRING + 299).coerceAtLeast(SUBSTRING), marks, inNamespace = inNamespace)
   }
 
   /** Higher is better: exact, then prefix, then substring, then letters in order. */
-  private fun score(o: IndexedObject, text: String): Pair<Int, IntRange?>? {
-    if (text.isEmpty()) return 1 to null
+  private fun score(o: IndexedObject, text: String): SearchHit? {
+    if (text.isEmpty()) return SearchHit(o, 1)
     if (' ' in text) return scoreWords(o, text.split(' '))
     val name = o.name.lowercase()
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
-    if (name == text) return 1000 + kindBonus to name.indices
-    if (name.startsWith(text)) return 800 + kindBonus to (0 until text.length)
+    if (name == text) return SearchHit(o, 1000 + kindBonus, listOf(name.indices))
+    if (name.startsWith(text)) return SearchHit(o, 800 + kindBonus, listOf(0 until text.length))
     val at = name.indexOf(text)
-    if (at >= 0) return (600 + kindBonus - at).coerceAtLeast(SUBSTRING) to (at until at + text.length)
+    if (at >= 0) return SearchHit(o, (600 + kindBonus - at).coerceAtLeast(SUBSTRING), listOf(at until at + text.length))
     var j = 0
     for (c in name) if (j < text.length && c == text[j]) j++
-    return if (j == text.length) 200 + kindBonus to null else null
+    return if (j == text.length) SearchHit(o, LETTERS + kindBonus) else null
+  }
+
+  /** Where the letters of [text], one after the other, are in [name]: letters side by side are one place. */
+  private fun letters(name: String, text: String): List<IntRange> {
+    val places = mutableListOf<IntRange>()
+    var j = 0
+    for (i in name.indices) {
+      if (j == text.length) break
+      if (name[i].lowercaseChar() != text[j]) continue
+      j++
+      if (places.lastOrNull()?.last == i - 1) places[places.lastIndex] = places.last().first..i else places += i..i
+    }
+    return if (j == text.length) places else emptyList()
   }
 
   /** An exact address ranks with an exact name; the start of one with a name's prefix. */
   private fun byAddress(o: IndexedObject, text: String): SearchHit? {
     if (text.isEmpty()) return null
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
-    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, 1000 + kindBonus, null, it) }
-    return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, 800 + kindBonus, null, it) }
+    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, 1000 + kindBonus, via = it) }
+    return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, 800 + kindBonus, via = it) }
   }
 
   /** Workloads rank above the pods, services and configs that share their name. */
   private val KIND_WEIGHT = mapOf("Deployment" to 30, "StatefulSet" to 30, "DaemonSet" to 30, "Service" to 10, "Pod" to 5, "Node" to 25, "Namespace" to 20)
 
   private const val SUBSTRING = 300
+
+  /** A name near the text ranks under one that holds it, and over one that only has its letters in order. */
+  private const val CLOSE = 255
+  private const val LETTERS = 200
 
   /** Keeps the Talos resource types, or the objects of Kubernetes. */
   const val TALOS = "is:talos"

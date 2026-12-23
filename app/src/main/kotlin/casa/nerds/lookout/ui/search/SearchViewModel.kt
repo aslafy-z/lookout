@@ -32,6 +32,7 @@ import casa.nerds.lookout.kube.WorkloadWarning
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.SearchQuery
+import casa.nerds.lookout.kube.Typos
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.text.Txt
@@ -65,6 +66,8 @@ data class SearchUiState(
   val kindFilter: String? = null,
   val kindCounts: List<Pair<String, Int>> = emptyList(),
   val hits: List<SearchHit> = emptyList(),
+  /** The word nothing is named by, while [hits] are names near it; null when they hold what was typed. */
+  val closeTo: String? = null,
   /** Matches past [hits], shown on request. */
   val more: Int = 0,
   /** How [hits] are grouped under headers while browsing; null for a ranked list. */
@@ -355,6 +358,13 @@ private const val KIND_CHOICES = 100
 /** The kinds a pod reads, which `uses:` completes. */
 private val USED_KINDS = setOf("ConfigMap", "Secret", "PersistentVolumeClaim")
 
+/** The [names] that [typed] starts, or those near it when it starts none: a namespace typed with a mistake is still offered. */
+private fun started(names: List<String>, typed: String): List<String> {
+  val exact = names.filter { it.startsWith(typed, ignoreCase = true) }
+  val typos = Typos(typed.lowercase())
+  return exact.ifEmpty { names.filter { typos.find(it.lowercase()) != null } }.sorted().take(30)
+}
+
 /** Kind completions in the bar above the keyboard. */
 private const val BAR = 8
 
@@ -394,7 +404,7 @@ internal fun searchUiState(
           else if (cat != null && matching.isNotEmpty()) matching.take(BAR).map { prefix + cat.token(it) }
           else idx.orEmpty().map { Search.short(it.kind) }.distinct().filter { it.startsWith(typed, ignoreCase = true) }.sorted().map { prefix + it }
         "talos:" -> emptyList()
-        "pool:" -> idx.orEmpty().mapNotNull { it.pool }.distinct().filter { it.startsWith(typed) }.sorted().take(30).map { prefix + it }
+        "pool:" -> started(idx.orEmpty().mapNotNull { it.pool }.distinct(), typed).map { prefix + it }
         "of:", "uses:" -> {
           // `of:` offers what owns something; `uses:` what a pod can read.
           val owning = if (prefix == "of:") idx.orEmpty().flatMapTo(HashSet()) { it.owners } else emptySet()
@@ -409,7 +419,7 @@ internal fun searchUiState(
         }
         else -> {
           val target = if (prefix == "on:") "Node" else "Namespace"
-          idx.orEmpty().filter { it.kind == target && it.name.startsWith(typed, ignoreCase = true) }.map { prefix + it.name }.sorted().take(30)
+          started(idx.orEmpty().filter { it.kind == target }.map { it.name }, typed).map { prefix + it }
         }
       }
     }.orEmpty()
@@ -479,6 +489,7 @@ internal fun searchUiState(
     kindFilter = asked.kind.takeIf { byWords.isEmpty() },
     kindCounts = counted.groupingBy { it.obj.kind }.eachCount().toList().sortedByDescending { it.second },
     hits = all.take(limit),
+    closeTo = parsed.text.takeIf { all.firstOrNull()?.close == true },
     more = (all.size - limit).coerceAtLeast(0),
     groupBy =
       when {

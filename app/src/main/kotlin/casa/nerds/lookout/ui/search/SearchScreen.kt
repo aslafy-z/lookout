@@ -257,6 +257,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     StaleStrip(state.stale, clusterFixes(navigate, viewModel::retry))
     state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
+    state.closeTo?.let {
+      Text(stringResource(R.string.search_close, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    }
     if (state.notSearched.isNotEmpty()) {
       Text(stringResource(R.string.search_not_searched, state.notSearched.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
@@ -647,16 +650,14 @@ private fun NarrowButton(kind: String, name: String, selected: Boolean, onClick:
   }
 }
 
+/** [text] with [places] marked as the filter of a log marks its matches; underlined on a [selected] row, whose fill is the mark's. */
 @Composable
-private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
-  val r = hit?.matched
-  if (r == null || r.last >= name.length) {
-    append(name)
-    return@buildAnnotatedString
+private fun marked(text: String, places: List<IntRange>, selected: Boolean): AnnotatedString {
+  val style = if (selected) SpanStyle(textDecoration = TextDecoration.Underline) else SpanStyle(background = MaterialTheme.colorScheme.primaryContainer, color = MaterialTheme.colorScheme.onPrimaryContainer)
+  return buildAnnotatedString {
+    append(text)
+    for (place in places) if (place.last < text.length) addStyle(style, place.first, place.last + 1)
   }
-  append(name.substring(0, r.first))
-  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
-  append(name.substring(r.last + 1))
 }
 
 /**
@@ -691,7 +692,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
   ) {
     // A name told apart from a like one starts where they part, its match still marked, and its end
     // is what gives way; a screen reader reads it whole.
-    val full = highlighted(name, hit)
+    val full = marked(name, hit?.matched.orEmpty(), selected)
     val text = shown?.let { AnnotatedString("…") + full.subSequence(name.length - it.length + 1, name.length) } ?: full
     Text(
       text,
@@ -707,7 +708,7 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
     } else {
       val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
       val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
-      if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (where.isNotEmpty()) Text(marked(where, if (namespace != null) hit?.inNamespace.orEmpty() else emptyList(), selected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
   }
 }
