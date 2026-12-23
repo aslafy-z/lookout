@@ -1,9 +1,18 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosService
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import java.io.File
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttentionTalosTest {
@@ -29,8 +38,8 @@ class AttentionTalosTest {
 
   @Test
   fun oneItemPerMachineWithAnUnhealthyService() {
-    val items = Attention.talosServices(listOf(Triple("w2", "10.0.0.12", listOf("kubelet", "containerd")), Triple("cp0", "10.0.0.1", emptyList()), Triple("w1", null, listOf("kubelet"))))
-    assertEquals(listOf(AttentionItem.TalosServices("w1", null, listOf("kubelet")), AttentionItem.TalosServices("w2", "10.0.0.12", listOf("containerd", "kubelet"))), items)
+    val items = TalosItems.services(listOf(Triple("w2", "10.0.0.12", listOf("kubelet", "containerd")), Triple("cp0", "10.0.0.1", emptyList()), Triple("w1", null, listOf("kubelet"))))
+    assertEquals(listOf(TalosItem.Services("w1", null, listOf("kubelet")), TalosItem.Services("w2", "10.0.0.12", listOf("containerd", "kubelet"))), items)
     assertEquals(listOf("Machine||w1|talos-service", "Machine||w2|talos-service"), items.map { it.id.key })
     assertEquals(listOf("kubelet", "containerd+kubelet"), items.map { it.trouble })
     assertEquals(Severity.WARN, items.first().severity)
@@ -38,36 +47,82 @@ class AttentionTalosTest {
 
   @Test
   fun threeVotersHaveAMarginAndTwoHaveNone() {
-    assertEquals(emptyList<AttentionItem>(), Attention.etcd(members(3), emptyList(), 3, "10.0.0.1"))
-    assertEquals(emptyList<AttentionItem>(), Attention.etcd(members(5, learners = 1), emptyList(), 5, "10.0.0.1"))
-    val two = Attention.etcd(members(2), emptyList(), 3, "10.0.0.1")
-    assertEquals(listOf(AttentionItem.Etcd("10.0.0.1", emptyList(), 2, 3)), two)
+    assertEquals(emptyList<AttentionItem>(), TalosItems.etcd(members(3), emptyList(), 3, "10.0.0.1"))
+    assertEquals(emptyList<AttentionItem>(), TalosItems.etcd(members(5, learners = 1), emptyList(), 5, "10.0.0.1"))
+    val two = TalosItems.etcd(members(2), emptyList(), 3, "10.0.0.1")
+    assertEquals(listOf(TalosItem.Etcd("10.0.0.1", emptyList(), 2, 3)), two)
     assertEquals(Severity.WARN, two.single().severity)
     assertEquals(Reason.NO_MARGIN, two.single().trouble)
     // A learner does not vote: two voters and a learner are still without margin.
-    assertEquals(2, (Attention.etcd(members(2, learners = 1), emptyList(), 3, null).single() as AttentionItem.Etcd).voters)
+    assertEquals(2, (TalosItems.etcd(members(2, learners = 1), emptyList(), 3, null).single() as TalosItem.Etcd).voters)
   }
 
   @Test
   fun aSingleControlPlaneIsNotListedForItsMissingMargin() {
-    assertEquals(emptyList<AttentionItem>(), Attention.etcd(members(1), emptyList(), 1, null))
+    assertEquals(emptyList<AttentionItem>(), TalosItems.etcd(members(1), emptyList(), 1, null))
     // One member left where three machines could hold etcd is a loss.
-    assertEquals(listOf(AttentionItem.Etcd(null, emptyList(), 1, 3)), Attention.etcd(members(1), emptyList(), 3, null))
+    assertEquals(listOf(TalosItem.Etcd(null, emptyList(), 1, 3)), TalosItems.etcd(members(1), emptyList(), 3, null))
   }
 
   @Test
   fun anAlarmFailsWhateverTheMembers() {
-    val items = Attention.etcd(members(3), listOf("NOSPACE"), 3, "10.0.0.1")
-    assertEquals(listOf(AttentionItem.Etcd("10.0.0.1", listOf("NOSPACE"), 3, 3)), items)
+    val items = TalosItems.etcd(members(3), listOf("NOSPACE"), 3, "10.0.0.1")
+    assertEquals(listOf(TalosItem.Etcd("10.0.0.1", listOf("NOSPACE"), 3, 3)), items)
     assertEquals(Severity.FAIL, items.single().severity)
     assertEquals("NOSPACE", items.single().trouble)
     assertEquals("etcd||etcd|etcd", items.single().id.key)
-    assertEquals(Severity.FAIL, Attention.etcd(null, listOf("CORRUPT"), 1, null).single().severity)
+    assertEquals(Severity.FAIL, TalosItems.etcd(null, listOf("CORRUPT"), 1, null).single().severity)
   }
 
   @Test
   fun membersNotReadYetTellNothing() {
-    assertEquals(emptyList<AttentionItem>(), Attention.etcd(null, emptyList(), 3, null))
-    assertEquals(emptyList<AttentionItem>(), Attention.etcd(emptyList(), emptyList(), 3, null))
+    assertEquals(emptyList<AttentionItem>(), TalosItems.etcd(null, emptyList(), 3, null))
+    assertEquals(emptyList<AttentionItem>(), TalosItems.etcd(emptyList(), emptyList(), 3, null))
+  }
+
+  private val each =
+    listOf(
+      TalosItem.Services("w1", "10.0.0.11", listOf("containerd", "kubelet")),
+      TalosItem.Time("w1", "10.0.0.11", "2026-12-07T16:30:00Z"),
+      TalosItem.Stage("w1", "10.0.0.11", "upgrading", "2026-12-07T16:30:00Z"),
+      TalosItem.Drift(listOf("v1.14.6", "v1.14.5"), listOf(2, 1)),
+      TalosItem.Etcd("10.0.0.1", emptyList(), 2, 3),
+    )
+
+  @Test
+  fun eachItemSaysWhatIsWrongAndWhatItOpens() {
+    assertEquals(
+      listOf(
+        "Talos services not healthy: containerd, kubelet",
+        "Clock not in sync for 5 min: certificates and etcd need the right time",
+        "Talos stage upgrading for 5 min",
+        "v1.14.6 on 2 machines, v1.14.5 on 1 machine, and no upgrade under way",
+        "2 voting members: one failure stops every write to the cluster",
+      ),
+      each.map { it.message(raw("5 min")).en() },
+    )
+    assertEquals("Clock not in sync: certificates and etcd need the right time", TalosItem.Time("w1", null, null).message(null).en())
+    assertEquals("Alarm NOSPACE: writes are refused until it is resolved and disarmed", TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3).message(null).en())
+    val machine = MachineKey("10.0.0.11", "w1")
+    assertEquals(listOf(machine, machine, machine, TalosFleetKey(FleetHealth.VERSION), EtcdKey("10.0.0.1")), each.map { it.target() })
+    assertEquals(listOf("Talos versions differ"), each.mapNotNull { it.title?.en() })
+  }
+
+  /** A snooze is kept by these keys, and a snapshot by the serial form. */
+  @Test
+  fun eachItemKeepsItsKeyAndIsSaved() {
+    assertEquals(listOf("Machine||w1|talos-service", "Machine||w1|talos-time", "Machine||w1|talos-stage", "Talos||versions|talos-drift", "etcd||etcd|etcd"), each.map { it.id.key })
+    assertEquals(listOf("containerd+kubelet", "talos-time", "upgrading", "v1.14.5+v1.14.6", Reason.NO_MARGIN), each.map { it.trouble })
+    val items: List<AttentionItem> = each
+    assertEquals(items, Json.decodeFromString<List<AttentionItem>>(Json.encodeToString(items)))
+  }
+
+  /** Now, the widget and the snapshot ask the item: telling one apart there is how a part of it gets forgotten. */
+  @Test
+  fun sharedCodeTellsNoTalosItemApart() {
+    val root = File("src/main/kotlin/casa/nerds/lookout")
+    val shared = listOf("ui/now", "widget", "store", "navigation").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("kube/Attention.kt", "kube/AttentionGroups.kt").map { File(root, it) }
+    assertTrue("run from the app's folder", shared.size > 20)
+    assertEquals(emptyList<String>(), shared.filter { "TalosItem." in it.readText() }.map { it.name })
   }
 }

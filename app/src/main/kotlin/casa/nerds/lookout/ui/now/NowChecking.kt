@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.ui.integrations.Views
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -75,11 +76,7 @@ data class NowChecking(
         is AttentionItem.VolumeFilling -> NowPart.VOLUMES
         is AttentionItem.Alert -> NowPart.ALERTS
         is AttentionItem.AlertRules -> NowPart.ALERT_RULES
-        is AttentionItem.TalosServices -> NowPart.TALOS
-        is AttentionItem.TalosTime,
-        is AttentionItem.TalosStage,
-        is AttentionItem.TalosDrift -> NowPart.FLEET
-        is AttentionItem.Etcd -> NowPart.ETCD
+        is TalosItem -> NowPart.of(item.read)
         is AttentionItem.OfModule -> NowPart.of(item.integration)
         is AttentionItem.Webhook -> NowPart.WEBHOOKS
       }

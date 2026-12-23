@@ -29,11 +29,6 @@ object ReasonClass {
   const val SHORT = "short"
   const val CLAIM = "claim"
   const val VOLUME = "volume"
-  const val TALOS_SERVICE = "talos-service"
-  const val TALOS_TIME = "talos-time"
-  const val TALOS_STAGE = "talos-stage"
-  const val TALOS_DRIFT = "talos-drift"
-  const val ETCD = "etcd"
   const val ALERT = "alert"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
@@ -100,11 +95,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
-      is AttentionItem.TalosServices -> ItemId("Machine", "", machine, ReasonClass.TALOS_SERVICE)
-      is AttentionItem.TalosTime -> ItemId("Machine", "", machine, ReasonClass.TALOS_TIME)
-      is AttentionItem.TalosStage -> ItemId("Machine", "", machine, ReasonClass.TALOS_STAGE)
-      is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
-      is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
+      is TalosItem -> id
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, (it?.reasonClass(kind) ?: integration.name.lowercase()) + (if (underWay) UNDER_WAY else ""), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
@@ -138,14 +129,7 @@ val AttentionItem.trouble: String
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING
-      // Machines with the same services down go together, and one more service down is a change.
-      is AttentionItem.TalosServices -> services.joinToString("+")
-      is AttentionItem.TalosTime -> ReasonClass.TALOS_TIME
-      // Machines stuck in the same stage go together, and another stage is a change.
-      is AttentionItem.TalosStage -> stage
-      // Another set of versions is a change: an upgrade went on, or a machine came back on an old one.
-      is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
-      is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
+      is TalosItem -> trouble
       is AttentionItem.OfModule -> trouble
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING

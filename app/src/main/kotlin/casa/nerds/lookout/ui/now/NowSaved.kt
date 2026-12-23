@@ -3,14 +3,15 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.TalosRead
 
-/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it. */
-enum class NowPart(val module: IntegrationKind? = null) {
+/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it, [talos] the read of the Talos API. */
+enum class NowPart(val module: IntegrationKind? = null, val talos: TalosRead? = null) {
   CLAIMS,
-  TALOS,
-  ETCD,
+  TALOS(talos = TalosRead.SERVICES),
+  ETCD(talos = TalosRead.ETCD),
   ALERTS(IntegrationKind.ALERTMANAGER),
-  FLEET,
+  FLEET(talos = TalosRead.FLEET),
   WEBHOOKS,
   ARGO_CD(IntegrationKind.ARGO_CD),
   ROOK_CEPH(IntegrationKind.ROOK_CEPH),
@@ -34,6 +35,9 @@ enum class NowPart(val module: IntegrationKind? = null) {
 
     /** The part the module of [kind] tells; each module has one. */
     fun of(kind: IntegrationKind): NowPart = entries.first { it.module == kind }
+
+    /** The part [read] tells; each read has one. */
+    fun of(read: TalosRead): NowPart = entries.first { it.talos == read }
   }
 }
 

@@ -1,0 +1,208 @@
+package casa.nerds.lookout.kube
+
+import androidx.annotation.StringRes
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.EtcdKey
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.Serializable
+
+/** The read of the Talos API an item comes from. */
+enum class TalosRead {
+  SERVICES,
+  FLEET,
+  ETCD,
+}
+
+/**
+ * What the Talos API tells on Now: a trouble of one machine, of the machines together, or of
+ * etcd. Each says of itself what Now, the widget and the snapshot need, so the shared code tells
+ * none of them apart.
+ */
+@Serializable
+sealed interface TalosItem : AttentionItem {
+  override val severity: Severity
+    get() = Severity.WARN
+
+  /** The read that finds it. */
+  val read: TalosRead
+
+  val id: ItemId
+
+  /** As [AttentionItem.trouble]: items of one [ItemId.reasonClass] with the same are handled together. */
+  val trouble: String
+
+  /** The machine it is about; null for the machines together and for etcd. */
+  val machine: String?
+    get() = null
+
+  /** When it began, where it is told. */
+  val since: String?
+    get() = null
+
+  /** What it goes by where [id] has no name to show. */
+  val title: Txt?
+    get() = null
+
+  /** The title of a card of several with the same [trouble], given their count and that trouble; null for one that has no like. */
+  @get:StringRes
+  val groupTitle: Int?
+    get() = null
+
+  /** What is wrong; [lasted] is how long since [since], null when that is not known. */
+  fun message(lasted: Txt?): Txt
+
+  /** The page it opens. */
+  fun target(): NavKey
+
+  /** A machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Services(override val machine: String, val node: String?, val services: List<String>) : TalosItem {
+    override val read
+      get() = TalosRead.SERVICES
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-service")
+
+    /** Machines with the same services down go together, and one more service down is a change. */
+    override val trouble
+      get() = services.joinToString("+")
+
+    override val groupTitle
+      get() = R.string.now_group_talos_services
+
+    override fun message(lasted: Txt?) = plural(R.plurals.now_talos_services, services.size, services.joinToString())
+
+    override fun target() = MachineKey(node, machine)
+  }
+
+  /** A machine whose clock is not in sync, [since] when it tells; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Time(override val machine: String, val node: String?, override val since: String?) : TalosItem {
+    override val read
+      get() = TalosRead.FLEET
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-time")
+
+    override val trouble
+      get() = "talos-time"
+
+    override val groupTitle
+      get() = R.string.now_group_talos_time
+
+    override fun message(lasted: Txt?) = if (lasted != null) txt(R.string.now_talos_time_for, lasted) else txt(R.string.now_talos_time)
+
+    override fun target() = MachineKey(node, machine)
+  }
+
+  /** A machine out of the running stage [since] longer than a boot or an upgrade takes: [stage] is where it stands. */
+  @Serializable
+  data class Stage(override val machine: String, val node: String?, val stage: String, override val since: String) : TalosItem {
+    override val read
+      get() = TalosRead.FLEET
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-stage")
+
+    /** Machines stuck in the same stage go together, and another stage is a change. */
+    override val trouble
+      get() = stage
+
+    override val groupTitle
+      get() = R.string.now_group_talos_stage
+
+    override fun message(lasted: Txt?) = txt(R.string.now_talos_stage, stage, lasted ?: "")
+
+    override fun target() = MachineKey(node, machine)
+  }
+
+  /** Machines on different [versions] while nothing is being upgraded; [counts] are how many run each. */
+  @Serializable
+  data class Drift(val versions: List<String>, val counts: List<Int>) : TalosItem {
+    override val read
+      get() = TalosRead.FLEET
+
+    override val id
+      get() = ItemId("Talos", "", "versions", "talos-drift")
+
+    /** Another set of versions is a change: an upgrade went on, or a machine came back on an old one. */
+    override val trouble
+      get() = versions.sorted().joinToString("+")
+
+    override val title
+      get() = txt(R.string.now_talos_drift_title)
+
+    override fun message(lasted: Txt?) = txt(R.string.now_talos_drift, FleetHealth.versionCounts(versions.zip(counts)))
+
+    override fun target() = TalosFleetKey(FleetHealth.VERSION)
+  }
+
+  /**
+   * etcd raising [alarms], or with so few of its [voters] that one more failure stops writes
+   * where [controlPlanes] machines could hold more. [node] is the control plane it was asked of.
+   */
+  @Serializable
+  data class Etcd(val node: String?, val alarms: List<String>, val voters: Int, val controlPlanes: Int) : TalosItem {
+    override val severity: Severity
+      get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
+
+    override val read
+      get() = TalosRead.ETCD
+
+    override val id
+      get() = ItemId("etcd", "", "etcd", "etcd")
+
+    override val trouble
+      get() = if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
+
+    override fun message(lasted: Txt?) = if (alarms.isNotEmpty()) txt(R.string.now_etcd_alarm, alarms.joinToString()) else plural(R.plurals.now_etcd_no_margin, voters, voters)
+
+    override fun target() = EtcdKey(node)
+  }
+}
+
+private const val MACHINE = "Machine"
+
+/** The items of Now worked out from what the Talos API answered; those of the health of the fleet are in [FleetHealth.attention]. */
+object TalosItems {
+
+  /** The machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
+  fun services(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
+    machines.filter { it.third.isNotEmpty() }.sortedBy { it.first }.map { (name, node, services) -> TalosItem.Services(name, node, services.sorted()) }
+
+  /**
+   * etcd when it raises an alarm, or when the loss of one more voting member would stop writes:
+   * two voters, or one where the cluster has several control planes. A cluster built on a
+   * single control plane never had a margin and is not listed for it. Null [members] (not read
+   * yet) tell nothing about the margin.
+   */
+  fun etcd(members: List<TalosEtcdMember>?, alarms: List<String>, controlPlanes: Int, node: String?): List<AttentionItem> {
+    val voters = members?.count { !it.isLearner } ?: 0
+    val noMargin = voters > 0 && voters - (voters / 2 + 1) <= 0 && maxOf(voters, controlPlanes) > 1
+    return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(TalosItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
+  }
+
+  /**
+   * [items] with the unhealthy services of a machine whose node is not ready told on that
+   * node's item: one machine, one card.
+   */
+  fun fold(items: List<AttentionItem>): List<AttentionItem> {
+    val down = items.filterIsInstance<AttentionItem.NodeNotReady>().map { it.node.metadata.name }.toSet()
+    val services = items.filterIsInstance<TalosItem.Services>().filter { it.machine in down }.associate { it.machine to it.services }
+    if (services.isEmpty()) return items
+    return items.mapNotNull { item ->
+      when {
+        item is TalosItem.Services && item.machine in down -> null
+        item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it) } ?: item
+        else -> item
+      }
+    }
+  }
+}

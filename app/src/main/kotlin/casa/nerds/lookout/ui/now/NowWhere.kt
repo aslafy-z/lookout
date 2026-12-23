@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -31,11 +32,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.NodeNotReady,
     is AttentionItem.NodePressure,
     is AttentionItem.NodeCordoned,
-    is AttentionItem.TalosServices,
-    is AttentionItem.TalosTime,
-    is AttentionItem.TalosStage,
-    is AttentionItem.TalosDrift,
-    is AttentionItem.Etcd,
+    is TalosItem,
     is AttentionItem.Alert,
     is AttentionItem.AlertRules,
     is AttentionItem.KubeconfigCertificate -> null

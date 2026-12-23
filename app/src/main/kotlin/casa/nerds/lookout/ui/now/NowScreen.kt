@@ -4,9 +4,11 @@ import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.ListSkeleton
@@ -317,10 +319,12 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
 
 /** What an item goes by on its row and in the snooze sheet: its object's name, or the title a module gives it. */
 @Composable
-private fun itemName(item: AttentionItem): String = (item as? AttentionItem.OfModule)?.title?.text() ?: item.id.name
-
-/** etcd goes by its name on its row, as on its screen. */
-private const val ETCD = "etcd"
+private fun itemName(item: AttentionItem): String =
+  when (item) {
+    is AttentionItem.OfModule -> item.title
+    is TalosItem -> item.title
+    else -> null
+  }?.text() ?: item.id.name
 
 /** The node of an item's pods a node autoscaler is taking away, in a calm line: what fails there may be its drain. */
 @Composable
@@ -867,27 +871,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
-    is AttentionItem.TalosServices ->
-      SimpleRow(health, nested, where, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), note = note, onSnooze = onSnooze) {
-        open()
-      }
-    is AttentionItem.TalosTime -> {
-      val detail = instant(item.since)?.let { stringResource(R.string.now_talos_time_for, ago(it, now)) } ?: stringResource(R.string.now_talos_time)
-      SimpleRow(health, nested, where, item.machine, detail, note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.TalosStage ->
-      SimpleRow(health, nested, where, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) {
-        open()
-      }
-    is AttentionItem.TalosDrift ->
-      SimpleRow(health, nested, where, stringResource(R.string.now_talos_drift_title), stringResource(R.string.now_talos_drift, FleetHealth.versionCounts(item.versions.zip(item.counts)).text()), note = note, onSnooze = onSnooze) {
-        open()
-      }
-    is AttentionItem.Etcd -> {
-      val detail =
-        if (item.alarms.isNotEmpty()) stringResource(R.string.now_etcd_alarm, item.alarms.joinToString())
-        else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
-      SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
+    is TalosItem -> {
+      val lasted = instant(item.since)?.let { raw(ago(it, now)) }
+      SimpleRow(health, nested, where, itemName(item), item.message(lasted).text(), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
@@ -974,6 +960,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 private fun groupTitle(group: AttentionEntry.Group): String {
   val n = group.items.size
   (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { it.groupTitle(group.trouble) }?.let { return stringResource(it, n, group.trouble) }
+  (group.items.first() as? TalosItem)?.groupTitle?.let { return stringResource(it, n, group.trouble.replace("+", ", ")) }
   return when (group.reasonClass) {
     ReasonClass.FAILING ->
       when (group.trouble) {
@@ -994,9 +981,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
     ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
-    ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
-    ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
-    ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }

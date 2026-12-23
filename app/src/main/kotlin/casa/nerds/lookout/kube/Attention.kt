@@ -3,7 +3,6 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.RuleGroup
-import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.text.Txt
@@ -162,44 +161,6 @@ sealed interface AttentionItem {
 
     override val severity: Severity
       get() = if (blind) Severity.FAIL else Severity.WARN
-  }
-
-  /** A Talos machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
-  @Serializable
-  data class TalosServices(val machine: String, val node: String?, val services: List<String>) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /** A Talos machine whose clock is not in sync, [since] when it tells; [node] is where the Talos API reaches it. */
-  @Serializable
-  data class TalosTime(val machine: String, val node: String?, val since: String?) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /** A Talos machine out of the running stage [since] longer than a boot or an upgrade takes: [stage] is where it stands. */
-  @Serializable
-  data class TalosStage(val machine: String, val node: String?, val stage: String, val since: String) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /** Talos machines on different [versions] while nothing is being upgraded; [counts] are how many run each. */
-  @Serializable
-  data class TalosDrift(val versions: List<String>, val counts: List<Int>) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /**
-   * etcd raising [alarms], or with so few of its [voters] that one more failure stops writes
-   * where [controlPlanes] machines could hold more. [node] is the control plane it was asked of.
-   */
-  @Serializable
-  data class Etcd(val node: String?, val alarms: List<String>, val voters: Int, val controlPlanes: Int) : AttentionItem {
-    override val severity: Severity
-      get() = if (alarms.isNotEmpty()) Severity.FAIL else Severity.WARN
   }
 
   /**
@@ -585,9 +546,7 @@ object Attention {
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
-        is AttentionItem.TalosServices -> listOf(Subject("Node", "", machine))
-        is AttentionItem.TalosTime -> listOf(Subject("Node", "", machine))
-        is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
+        is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor
@@ -598,7 +557,7 @@ object Attention {
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
   /** The items of Now: [core] then [parts] in their order, Talos services told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(TalosItems.fold(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
 
   /**
    * [items] with each one that stands only while pods wait for a node counting them, and left out
@@ -608,39 +567,6 @@ object Attention {
     if (items.none { it is AttentionItem.OfModule && it.waits != null }) return items
     val waiting = items.filterIsInstance<AttentionItem.Unschedulable>().sumOf { it.pods.size }
     return items.mapNotNull { if (it is AttentionItem.OfModule && it.waits != null) it.takeIf { waiting > 0 }?.copy(waits = waiting) else it }
-  }
-
-  /**
-   * [items] with the unhealthy Talos services of a machine whose node is not ready told on that
-   * node's item: one machine, one card.
-   */
-  fun foldTalos(items: List<AttentionItem>): List<AttentionItem> {
-    val down = items.filterIsInstance<AttentionItem.NodeNotReady>().map { it.node.metadata.name }.toSet()
-    val services = items.filterIsInstance<AttentionItem.TalosServices>().filter { it.machine in down }.associate { it.machine to it.services }
-    if (services.isEmpty()) return items
-    return items.mapNotNull { item ->
-      when {
-        item is AttentionItem.TalosServices && item.machine in down -> null
-        item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it) } ?: item
-        else -> item
-      }
-    }
-  }
-
-  /** The Talos machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
-  fun talosServices(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
-    machines.filter { it.third.isNotEmpty() }.sortedBy { it.first }.map { (name, node, services) -> AttentionItem.TalosServices(name, node, services.sorted()) }
-
-  /**
-   * etcd when it raises an alarm, or when the loss of one more voting member would stop writes:
-   * two voters, or one where the cluster has several control planes. A cluster built on a
-   * single control plane never had a margin and is not listed for it. Null [members] (not read
-   * yet) tell nothing about the margin.
-   */
-  fun etcd(members: List<TalosEtcdMember>?, alarms: List<String>, controlPlanes: Int, node: String?): List<AttentionItem> {
-    val voters = members?.count { !it.isLearner } ?: 0
-    val noMargin = voters > 0 && voters - (voters / 2 + 1) <= 0 && maxOf(voters, controlPlanes) > 1
-    return if (alarms.isEmpty() && !noMargin) emptyList() else listOf(AttentionItem.Etcd(node, alarms.sorted(), voters, controlPlanes))
   }
 
   /**

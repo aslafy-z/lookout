@@ -98,7 +98,7 @@ class AttentionAlertsTest {
     val stuck = AttentionItem.StuckDeletion(WorkloadRef("StatefulSet", "media", "db"), listOf("db-0"), "2026-12-04T13:00:00Z")
     val cordoned = AttentionItem.NodeCordoned("n2", "2026-12-04T10:00:00Z")
     val claim = AttentionItem.PendingClaim("media", "data", "2026-12-04T13:00:00Z", "fast", false)
-    val machine = AttentionItem.TalosServices("n3", "10.0.0.3", listOf("kubelet"))
+    val machine = TalosItem.Services("n3", "10.0.0.3", listOf("kubelet"))
     val alerts =
       Attention.alerts(
         listOf(
