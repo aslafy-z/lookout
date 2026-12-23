@@ -1,14 +1,8 @@
-package casa.nerds.lookout.data
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.Integration
-import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.IntegrationReads
-import casa.nerds.lookout.integrations.Operated
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
-import casa.nerds.lookout.kube.Monitoring
-import casa.nerds.lookout.kube.ScrapeReport
-import casa.nerds.lookout.kube.Scraper
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async

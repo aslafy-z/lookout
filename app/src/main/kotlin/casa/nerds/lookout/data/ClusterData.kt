@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.integrations.HelmHistory
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead

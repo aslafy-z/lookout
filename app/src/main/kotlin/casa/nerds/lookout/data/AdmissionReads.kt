@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.MonitoringReads
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionBackend
 import casa.nerds.lookout.kube.AdmissionKind

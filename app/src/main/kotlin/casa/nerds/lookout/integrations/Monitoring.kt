@@ -1,6 +1,9 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.IntegrationPages
+import casa.nerds.lookout.kube.LabelSelectors
+import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
