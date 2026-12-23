@@ -45,6 +45,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.YamlCreate
 import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners
@@ -124,7 +125,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     val form = rememberSaveable(saver = CreateFormState.Saver) { CreateFormState() }
     var made by remember { mutableStateOf<List<NewObject>?>(null) }
     val skeleton = { SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } }
-    val written = { CreateForm.text(type, start.namespace, body, fields, form.typed) { it.resolve(resources) } }
+    val written = { CreateForm.text(type, start.namespace, body, fields + form.added, form.typed) { it.resolve(resources) } }
     // The text opens as typed in the form, over an empty skeleton: closing it asks first, and its hints are those left.
     val toYaml = {
       val opened = skeleton()
@@ -145,6 +146,8 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
         }
       },
       onClose = onDone,
+      body = body,
+      schema = rememberKindSchema(ExplainKey(type.kind, type.group.takeIf { it.isNotEmpty() }, type.version)),
     )
     made?.let { list ->
       ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { made = null }, onOpen = { key, _ ->

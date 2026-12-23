@@ -34,7 +34,7 @@ class CreateFormTest {
 
   @Test
   fun aDeploymentAsksForItsNameAndImageThenWhatIsOptional() {
-    assertEquals(listOf("name string", "image string", "replicas int? = 1", "containerPort int?"), drawn("Deployment"))
+    assertEquals(listOf("name string", "image string", "replicas int? = 1"), drawn("Deployment"))
   }
 
   @Test
@@ -58,12 +58,10 @@ class CreateFormTest {
       |      containers:
       |      - image: nginx:1.27
       |        name: web-v2
-      |        ports:
-      |        - containerPort: 8080
       |  replicas: 2
       |"""
         .trimMargin(),
-      text("Deployment", "name" to "web.v2", "image" to " nginx:1.27 ", "replicas" to "2", "containerPort" to "8080"),
+      text("Deployment", "name" to "web.v2", "image" to " nginx:1.27 ", "replicas" to "2"),
     )
   }
 
@@ -98,7 +96,7 @@ class CreateFormTest {
   fun aNamespaceIsAskedOnlyWhenTheScreenNamesNone() {
     val deployment = type("Deployment")
     val fields = CreateForm.of(deployment, body(deployment), asksNamespace = true)!!
-    assertEquals(listOf("name", "namespace", "image", "replicas", "containerPort"), fields.map { it.label })
+    assertEquals(listOf("name", "namespace", "image", "replicas"), fields.map { it.label })
     fun made(vararg typed: Pair<CreateForm.Field, String>) = CreateForm.text(deployment, null, body(deployment), fields, typed.associate { (f, v) -> f.id to v }, English::of).text
     assertTrue("\n  namespace: shop\n" in made(CreateForm.NAMESPACE to "shop"))
     assertTrue("namespace:" !in made(CreateForm.NAME to "web"))

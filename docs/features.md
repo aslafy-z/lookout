@@ -2915,9 +2915,16 @@ own tool does:
   Secret. A new object of one kind opens as a form (`kube/CreateForm.kt`): a
   field for each value its skeleton leaves to fill, under its name in the
   manifest (`image`, `backendRefs.port`), with its type and default
-  (`int = 1`), then a few optional ones (`replicas`, `containerPort`, the
-  `app` a Service selects, the storage class of a claim), and the
-  namespace when the screen names none. A tap on the name
+  (`int = 1`), then a few optional ones (`replicas`, the `app` a Service
+  selects, the storage class of a claim), and the namespace when the screen
+  names none. Any other field of the schema is added to it
+  (`kube/FormFields.kt`): by a shortcut (`env`, `ports`, `resources`, the
+  probes, a volume from a claim, a ConfigMap or a Secret and `args` on a
+  workload; the first optional fields of `spec` on any other kind), or by
+  its name under Any field. An item of a list comes with the fields it
+  requires and takes more of its own, an entry of a map with its key; several
+  of one kind fold under a title with their count. A map of objects and free
+  JSON stay for the YAML. A tap on the name
   opens what the schema says of it. The name typed is also the `app` label,
   the selector and the container's name of a workload. Review shows under
   each field what is missing or is no number, and puts the cursor on the

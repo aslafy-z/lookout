@@ -3,30 +3,51 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.kube.SchemaSkeleton.Node
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 import casa.nerds.lookout.text.Txt
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The form of a new object, drawn from its skeleton ([SchemaSkeleton]): one field for each value
- * left to fill, then the few of [OPTIONAL]. A value the object writes in several places (its
- * name, which is also the `app` label, the selector and the container's name) is one field.
+ * left to fill, then the few of [OPTIONAL], then those the person adds from the schema of the
+ * kind ([FormFields]). A value the object writes in several places (its name, which is also the
+ * `app` label, the selector and the container's name) is one field.
  */
 object CreateForm {
 
   /**
    * One value to type. [path] is where it goes, list items by their place (`[0]`); [label] is
    * the shortest end of it that no other field has (`image`, `backendRefs.port`). [default] is
-   * what the API server sets when an [optional] one is left empty.
+   * what the API server sets when an [optional] one is left empty. An entry of a map is two
+   * fields: its key, which ends with [KEY], and its value, on the same place (`{0}`). [group] is
+   * what was added with it and goes with it; [also] are places that hold the value too, written
+   * as a name.
    */
-  data class Field(val path: List<String>, val label: String, val type: ValueType, val choices: List<String> = emptyList(), val optional: Boolean = false, val default: String? = null) {
+  @Serializable
+  data class Field(
+    val path: List<String>,
+    val label: String,
+    val type: ValueType,
+    val choices: List<String> = emptyList(),
+    val optional: Boolean = false,
+    val default: String? = null,
+    val group: Group? = null,
+    val also: List<List<String>> = emptyList(),
+  ) {
     val id: String get() = path.joinToString(".")
+    val isKey: Boolean get() = path.last() == KEY
 
     /** The keys that lead to it in the schema of its kind. */
-    val keys: List<String> get() = path.filterNot(::isIndex)
+    val keys: List<String> get() = path.filterNot { isIndex(it) || it == KEY }
   }
+
+  /** Fields added together, under [title]; [root] is the object or the list item they are of, null when they are of several. */
+  @Serializable data class Group(val id: String, val title: String, val root: List<String>? = null)
 
   enum class Problem {
     EMPTY,
     NOT_A_NUMBER,
+    /** A key of a map that another of its entries has. */
+    TWICE,
   }
 
   /** The name of the object, always the first field. */
@@ -62,6 +83,26 @@ object CreateForm {
     }
   }
 
+  /** The same among all [fields] with what was [typed] in them: two entries of a map cannot have one key. */
+  fun problem(field: Field, fields: List<Field>, typed: Map<String, String>): Problem? {
+    val text = typed[field.id].orEmpty()
+    problem(field, text)?.let { return it }
+    val twin = field.isKey && fields.any { it.isKey && it.path != field.path && it.path.dropLast(2) == field.path.dropLast(2) && typed[it.id].orEmpty().trim() == text.trim() }
+    return Problem.TWICE.takeIf { twin }
+  }
+
+  /** The place of a new item in the list, or of a new entry in the map, at [path]: after those of [body] and of [fields]. */
+  fun next(body: Node.Fields, fields: List<Field>, path: List<String>): Int {
+    val held = (at(body, path) as? Node.Items)?.items?.size ?: 0
+    val taken = fields.flatMap { listOf(it.path) + it.also }.filter { it.size > path.size && it.subList(0, path.size) == path }.maxOfOrNull { placeOf(it[path.size]) + 1 } ?: 0
+    return maxOf(held, taken)
+  }
+
+  private fun at(node: Node?, path: List<String>): Node? =
+    path.fold(node) { n, step -> if (isIndex(step)) (n as? Node.Items)?.items?.getOrNull(placeOf(step)) else (n as? Node.Fields)?.fields?.firstOrNull { it.first == step }?.second }
+
+  private fun placeOf(step: String): Int = step.trim('[', ']', '{', '}').toIntOrNull() ?: -1
+
   /**
    * The YAML of a new [type] with [typed], the texts by [Field.id], written in its skeleton. A
    * field left empty, or that is no number where one goes, keeps its hint.
@@ -75,9 +116,26 @@ object CreateForm {
       walk(body, emptyList()) { path, value -> if (value.hint != null && followsName(path)) places += path }
       for (p in places) filled = put(filled, p, JsonPrimitive(if (p.last() == "name") containerName(name) else labelValue(name))) as Node.Fields
     }
+    // Items added then removed leave holes: each item gets the next free place as it is met.
+    val places = mutableMapOf<List<String>, Int>()
+    fun placed(path: List<String>): List<String>? {
+      val to = mutableListOf<String>()
+      for ((i, step) in path.withIndex()) {
+        val before = path.subList(0, i)
+        to +=
+          when {
+            step.startsWith('{') -> typed[(before + step + KEY).joinToString(".")]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            isIndex(step) && placeOf(step) >= ((at(body, before) as? Node.Items)?.items?.size ?: 0) -> "[${places.getOrPut(before + step) { (at(filled, to) as? Node.Items)?.items?.size ?: 0 }}]"
+            else -> step
+          }
+      }
+      return to
+    }
     for (f in fields) {
-      if (f == NAME || f == NAMESPACE) continue
-      of(f)?.let { filled = put(filled, f.path, primitive(f, it)) as Node.Fields }
+      if (f == NAME || f == NAMESPACE || f.isKey) continue
+      val value = of(f) ?: continue
+      placed(f.path)?.let { filled = put(filled, it, primitive(f, value)) as Node.Fields }
+      for (place in f.also) placed(place)?.let { filled = put(filled, it, JsonPrimitive(containerName(value))) as Node.Fields }
     }
     return SchemaSkeleton.text(type, namespace ?: fields.find { it == NAMESPACE }?.let(::of), filled, name, say)
   }
@@ -136,24 +194,22 @@ object CreateForm {
 
   private fun isIndex(step: String) = step.startsWith('[')
 
+  /** The last step of the field that holds the key of a map's entry. */
+  const val KEY = "{key}"
+
   /** Keys that say nothing without the one above. */
   private val VAGUE = setOf("name", "number", "port", "key", "value", "kind", "type")
 
   /** Kinds that are whole with a name alone. */
   private val NAME_ALONE = setOf("Namespace", "ServiceAccount")
 
-  private val POD = listOf("spec", "template", "spec")
   private val REPLICAS = Field(listOf("spec", "replicas"), "", ValueType.INTEGER, optional = true, default = "1")
-
-  private fun containerPort(pod: List<String>) = Field(pod + listOf("containers", "[0]", "ports", "[0]", "containerPort"), "", ValueType.INTEGER, optional = true)
 
   /** The fields worth a line though the schema does not ask for them, by `group/Kind`. */
   private val OPTIONAL: Map<String, List<Field>> =
     mapOf(
-      "apps/Deployment" to listOf(REPLICAS, containerPort(POD)),
-      "apps/StatefulSet" to listOf(REPLICAS, containerPort(POD)),
-      "apps/DaemonSet" to listOf(containerPort(POD)),
-      "/Pod" to listOf(containerPort(listOf("spec"))),
+      "apps/Deployment" to listOf(REPLICAS),
+      "apps/StatefulSet" to listOf(REPLICAS),
       // A Service without a selector sends to nothing.
       "/Service" to listOf(Field(listOf("spec", "selector", "app"), "", ValueType.TEXT, optional = true)),
       "/PersistentVolumeClaim" to listOf(Field(listOf("spec", "storageClassName"), "", ValueType.TEXT, optional = true)),
