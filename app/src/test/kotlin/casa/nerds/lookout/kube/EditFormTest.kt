@@ -1,0 +1,133 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
+import java.io.File
+import java.util.zip.GZIPInputStream
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Against the whole schema the demo cluster serves for a Deployment. */
+class EditFormTest {
+  private val type = ResourceTypes.forKind("Deployment")!!
+  private val schema by lazy {
+    val text = GZIPInputStream(File("src/main/assets/demo/schemas/openapi/apis__apps__v1.json.gz").inputStream()).bufferedReader().use { it.readText() }
+    KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, "apps", "v1", "Deployment")!!
+  }
+
+  private val web =
+    """{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"shop","labels":{"app":"web","tier":"front"},
+      "annotations":{"deployment.kubernetes.io/revision":"3","note":"kept"}},
+      "spec":{"replicas":2,"paused":false,"selector":{"matchLabels":{"app":"web"}},"template":{"metadata":{"labels":{"app":"web"}},
+      "spec":{"containers":[{"name":"web","image":"web:1","args":["--set=a,b","-v"],"command":["run","fast"],
+        "env":[{"name":"A","value":"1"},{"name":"B","value":"2"},{"name":"C","valueFrom":{"fieldRef":{"fieldPath":"status.podIP"}}}],
+        "resources":{"limits":{"memory":"256Mi"}}},{"name":"proxy","image":"proxy:1"}]}}}}"""
+      .let { Json.parseToJsonElement(it).jsonObject }
+
+  private val start by lazy { EditForm.of(type, schema, web)!! }
+
+  private fun id(path: String) = start.all.first { it.id == path }.id
+
+  private fun edited(vararg typed: Pair<String, String>, shown: List<CreateForm.Field> = start.all): JsonObject = EditForm.edited(start, shown, start.typed + typed)
+
+  /** What changes, as the operations the edit sends. */
+  private fun ops(to: JsonObject) = JsonPatch.body(JsonPatch.diff(web, to))
+
+  private val containers = "spec.template.spec.containers"
+
+  @Test
+  fun theFormHoldsWhatTheObjectSets() {
+    assertEquals("2", start.typed["spec.replicas"])
+    assertEquals("false", start.typed["spec.paused"])
+    assertEquals("web:1", start.typed["$containers.[0].image"])
+    assertEquals("proxy:1", start.typed["$containers.[1].image"])
+    assertEquals("status.podIP", start.typed["$containers.[0].env.[2].valueFrom.fieldRef.fieldPath"])
+    // What Kubernetes writes itself is not offered, nor what names the object.
+    assertTrue(start.typed.keys.none { it == "metadata.name" } && start.typed.values.none { "revision" in it })
+  }
+
+  @Test
+  fun aDefaultIsLeftOutAndCanBeSet() {
+    val more = Json.parseToJsonElement(web.toString().replace("\"paused\":false", "\"paused\":false,\"revisionHistoryLimit\":10,\"progressDeadlineSeconds\":30")).jsonObject
+    val form = EditForm.of(type, schema, more)!!
+    assertNull(form.typed["spec.revisionHistoryLimit"])
+    assertEquals("30", form.typed["spec.progressDeadlineSeconds"])
+    val limit = CreateForm.Field(listOf("spec", "revisionHistoryLimit"), "revisionHistoryLimit", ValueType.INTEGER)
+    val to = EditForm.edited(form, form.all + limit, form.typed + (limit.id to "3"))
+    assertEquals("3", to.getValue("spec").jsonObject["revisionHistoryLimit"].toString())
+    assertEquals(1, JsonPatch.diff(more, to).size)
+  }
+
+  @Test
+  fun anItemStartsWithItsNameAndLabelsComeLast() {
+    assertEquals(listOf("name", "image"), start.added.filter { it.group?.id == "$containers.[0]" }.map { it.label }.take(2))
+    val titles = start.added.mapNotNull { it.group?.title }.distinct()
+    assertTrue(titles.toString(), titles.indexOf("containers") < titles.indexOfFirst { it.endsWith("labels") })
+  }
+
+  @Test
+  fun sectionsOfOneNameAreToldApart() {
+    val titles = start.added.mapNotNull { it.group }.associate { it.id to it.title }
+    assertEquals("containers", titles["$containers.[0]"])
+    assertEquals("env · web", titles["$containers.[0].env.[1]"])
+    assertTrue(titles.getValue("metadata.labels.{0}") != titles.getValue("spec.template.metadata.labels.{0}"))
+    assertEquals("annotations", titles["metadata.annotations.{1}"])
+    // The selector of a Deployment is set once.
+    assertTrue(start.typed.keys.none { "selector" in it })
+    assertTrue("containers" !in start.folded && "annotations" in start.folded)
+  }
+
+  @Test
+  fun aFormNobodyTouchedChangesNothing() {
+    assertEquals(web, edited())
+  }
+
+  @Test
+  fun onlyTheFieldTypedInChanges() {
+    val to = edited(id("$containers.[0].image") to "web:2")
+    assertEquals(1, JsonPatch.diff(web, to).size)
+    assertTrue(ops(to), "web:2" in ops(to))
+    val fewer = edited(id("spec.replicas") to "")
+    assertNull(fewer.getValue("spec").jsonObject["replicas"])
+    assertEquals(web.getValue("spec").jsonObject - "replicas", fewer.getValue("spec").jsonObject.toMap())
+  }
+
+  @Test
+  fun aListWhoseTextsHoldACommaIsNotCutAtIt() {
+    val fields = start.all.associateBy { it.id }
+    assertEquals(ValueType.YAML, fields.getValue("$containers.[0].args").type)
+    assertEquals(ValueType.LIST, fields.getValue("$containers.[0].command").type)
+    val args = start.typed.getValue("$containers.[0].args")
+    val to = edited("$containers.[0].args" to "$args\n- --more")
+    assertTrue(to.toString(), "[\"--set=a,b\",\"-v\",\"--more\"]" in to.toString())
+  }
+
+  @Test
+  fun itemsAreRemovedAndAddedInTheirPlace() {
+    val env = "$containers.[0].env"
+    val group = CreateForm.Group("$env.[3]", "env")
+    val new = listOf("name", "value").map { CreateForm.Field("$env.[3].$it".split('.').fold(emptyList()) { all, s -> all + s }, it, ValueType.TEXT, group = group) }
+    val shown = start.all.filter { it.group?.id != "$env.[0]" } + new
+    val to = edited("$env.[1].value" to "3", "$env.[3].name" to "D", "$env.[3].value" to "4", shown = shown).toString()
+    assertTrue(to, """"env":[{"name":"B","value":"3"},{"name":"C","valueFrom":{"fieldRef":{"fieldPath":"status.podIP"}}},{"name":"D","value":"4"}]""" in to)
+  }
+
+  @Test
+  fun aContainerTakenOutGoesWithAllItHolds() {
+    val to = edited(shown = start.all.filter { it.group?.id != "$containers.[0]" }).toString()
+    assertTrue(to, """"containers":[{"name":"proxy","image":"proxy:1"}]""" in to)
+  }
+
+  @Test
+  fun keysOfAMapAreRenamedTogether() {
+    val to = edited("metadata.labels.{0}.{key}" to "tier", "metadata.labels.{1}.{key}" to "app")
+    assertEquals("""{"tier":"web","app":"front"}""", to.getValue("metadata").jsonObject.getValue("labels").toString())
+    val one = edited(shown = start.all.filter { it.group?.id != "metadata.labels.{1}" })
+    assertEquals("""{"app":"web"}""", one.getValue("metadata").jsonObject.getValue("labels").toString())
+    assertEquals(web.getValue("metadata").jsonObject["annotations"], one.getValue("metadata").jsonObject["annotations"])
+  }
+}

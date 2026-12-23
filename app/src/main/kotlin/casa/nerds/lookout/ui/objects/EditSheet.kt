@@ -70,7 +70,7 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /**
  * The edits of an object: first the ones its kind takes and the whole object as YAML ([onYaml];
- * [yaml] says whether this kind is opened as YAML), then the few fields of the one picked,
+ * [yaml] says whether this kind is opened as YAML) or, once its schema is read, in a form of all its fields ([onForm]), then the few fields of the one picked,
  * prefilled from the object. [schema] holds the plain fields of `spec` for the form that edits
  * one of them. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
  * out of what the system saves of the screen. An edit that would be refused says why under the field it is
@@ -80,7 +80,7 @@ import casa.nerds.lookout.ui.theme.Mono
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onCancel: () -> Unit, onYaml: () -> Unit, onReview: (ObjectEdit) -> Unit) {
+fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, onReview: (ObjectEdit) -> Unit) {
   var kind by rememberSaveable { mutableStateOf<ObjectEdits.Kind?>(null) }
   val containers = remember(source.obj) { ObjectEdits.containers(source.obj) }
   var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
@@ -186,6 +186,7 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
               kind = k
             }
           }
+          if (onForm != null) Choice(stringResource(R.string.edit_form), enabled = true, reason = null, onClick = onForm)
           val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(source.obj) }
           Choice(stringResource(R.string.edit_yaml), enabled = yaml && !yamlLong, reason = if (!yaml) stringResource(R.string.edit_yaml_secret) else if (yamlLong) stringResource(R.string.edit_yaml_long) else null, onClick = onYaml)
         }

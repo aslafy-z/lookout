@@ -271,7 +271,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
 
 /** The namespaces of the cluster by name, as the index of Search knows them; with credentials that may not list them, those of the objects it holds. */
 @Composable
-private fun namespacesOf(data: ClusterData): List<Offer> {
+internal fun namespacesOf(data: ClusterData): List<Offer> {
   val index by data.metadata.state.collectAsStateWithLifecycle()
   return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted().map { Offer(it) } }
 }
@@ -282,7 +282,7 @@ private fun namespacesOf(data: ClusterData): List<Offer> {
  * for a kind the cluster does not serve: the name is typed.
  */
 @Composable
-private fun namesOf(data: ClusterData, catalog: ApiCatalog?, named: List<Named>, namespace: String): List<Offer> =
+internal fun namesOf(data: ClusterData, catalog: ApiCatalog?, named: List<Named>, namespace: String): List<Offer> =
   named.flatMap { n ->
     key(n.group, n.kind) {
       val listed = remember(data, catalog) { if (n.kind in ResourceTypes.indexed) null else catalog?.find(n.kind, n.group)?.let(data::objectsOf) }

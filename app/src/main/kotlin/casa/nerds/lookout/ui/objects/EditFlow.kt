@@ -1,33 +1,56 @@
 package casa.nerds.lookout.ui.objects
 
 import androidx.annotation.VisibleForTesting
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import casa.nerds.lookout.kube.AdmissionView
-import casa.nerds.lookout.kube.InlineCredentials
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.kube.EditForm
+import casa.nerds.lookout.kube.FormNames
+import casa.nerds.lookout.kube.InlineCredentials
+import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
+import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.store.DraftId
+import casa.nerds.lookout.store.DraftStore
+import casa.nerds.lookout.store.KeptDraft
+import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.machines.rememberClusterData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import casa.nerds.lookout.data.Notice
-import casa.nerds.lookout.store.DraftId
-import casa.nerds.lookout.store.DraftStore
-import casa.nerds.lookout.store.KeptDraft
-import casa.nerds.lookout.store.StoredCluster
 
 /**
  * The YAML texts being written, by cluster and object. A page that reads its object again, or
@@ -110,7 +133,8 @@ sealed interface SchemaRead {
  * sending comes back to the form or the text as it was, and [refresh] reads the object again,
  * so an edit refused as stale starts from the object as it is. A form sends the version of the
  * latest read: it lets an edit through only while that read holds the value it was filled with,
- * or once the person kept theirs over it. [onDone] gets what was done to
+ * or once the person kept theirs over it. The form of all the fields ([EditForm]) sends its
+ * differences the way the YAML editor does. [onDone] gets what was done to
  * say on the page, or null when nothing was.
  */
 @Composable
@@ -155,8 +179,14 @@ fun EditFlow(
     review = null
     if (!yaml) onDone(null)
   }
+  val live = remember(source.obj) { YamlEdit.clean(source.obj) }
+  val asYaml = YamlEdit.editable(key.group.orEmpty(), key.kind)
+  val type = source.type?.takeIf { asYaml }
+  val whole = rememberKindSchema(remember(type) { type?.let { ExplainKey(it.kind, it.group.takeIf { g -> g.isNotEmpty() }, it.version) } })
+  val start by produceState<EditForm.Start?>(null, type, whole, live) { value = if (type != null && whole != null) withContext(Dispatchers.Default) { EditForm.of(type, whole, live) } else null }
+  var form by rememberSaveable { mutableStateOf(false) }
+  val opened = start
   if (yaml) {
-    val live = remember(source.obj) { YamlEdit.clean(source.obj) }
     val draft = remember(id) { YamlDrafts.of(id, live) }
     KeepTyped(id, draft)
     YamlEditor(
@@ -171,8 +201,23 @@ fun EditFlow(
     ) { edited ->
       review = WriteAction.EditYaml(source.path, namespace, key.name, draft.base, edited)
     }
+  } else if (form && opened != null && type != null && whole != null) {
+    EditFormWindow(
+      type,
+      listOf(namespace, key.name).filter { it.isNotEmpty() }.joinToString("/"),
+      namespace,
+      opened,
+      whole,
+      onYaml = { base, edited ->
+        val _ = YamlDrafts.start(id) { YamlDraft(base, typed = YamlEdit.write(edited)) }
+        yaml = true
+      },
+      onClose = { onDone(null) },
+    ) { base, edited ->
+      review = WriteAction.EditYaml(source.path, namespace, key.name, base, edited)
+    }
   } else {
-    EditSheet(source, yaml = YamlEdit.editable(key.group.orEmpty(), key.kind), schema = schema, onCancel = { onDone(null) }, onYaml = { yaml = true }) { edit ->
+    EditSheet(source, yaml = asYaml, schema = schema, onCancel = { onDone(null) }, onYaml = { yaml = true }, onForm = { form = true }.takeIf { opened != null }) { edit ->
       review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
     }
   }
@@ -187,4 +232,53 @@ fun EditFlow(
       }
     }
   }
+}
+
+/**
+ * All the fields [live] sets, in the form of a new object: what is typed stays while the page
+ * goes on reading the object, and a change of the cluster to a field being edited is told over
+ * the buttons. [onReview] and [onYaml] get the object it was typed over and that object edited.
+ */
+@Composable
+private fun EditFormWindow(
+  type: ResourceType,
+  name: String,
+  namespace: String,
+  live: EditForm.Start,
+  schema: KindSchema,
+  onYaml: (base: JsonObject, edited: JsonObject) -> Unit,
+  onClose: () -> Unit,
+  onReview: (base: JsonObject, edited: JsonObject) -> Unit,
+) {
+  val state = rememberSaveable(saver = remember { CreateFormState.saver(live) }) { CreateFormState.of(live) }
+  LaunchedEffect(live) { state.follow(live) }
+  val from = state.from ?: live
+  val data = rememberClusterData()
+  val catalog = data?.catalog?.state?.collectAsStateWithLifecycle()?.value?.value
+  val edited = { EditForm.edited(from, from.fields + state.added, state.typed) }
+  CreateFormWindow(
+    type,
+    name,
+    from.fields,
+    state,
+    onYaml = { onYaml(from.obj, edited()) },
+    onReview = { onReview(from.obj, edited()) },
+    onClose = onClose,
+    body = remember(from) { SchemaSkeleton.nodeOf(from.obj) as SchemaSkeleton.Node.Fields },
+    schema = schema,
+    offers = { f -> if (data == null) emptyList() else namesOf(data, catalog, FormNames.of(type, f), namespace) },
+    notice =
+      if (from.obj == live.obj) null
+      else {
+        {
+          Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+            Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              TextButton(onClick = { state.restart(live) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
+              if (from.fits(live)) TextButton(onClick = { state.keep(live) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.edit_keep)) }
+            }
+          }
+        }
+      },
+  )
 }
