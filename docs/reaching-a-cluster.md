@@ -21,7 +21,7 @@ and how to move the config onto it.
 | `proxy-url` | Used: `http://`, `https://` and `socks5://`, with a user and a password in the URL, see [A proxy](#3-a-proxy-or-a-bastion) |
 | `client-certificate-data` with `client-key-data` | Used |
 | `token` | Used |
-| `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features.md) |
+| `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features/settings.md#oidc-sign-in) |
 | `namespace` of the context | Used for credentials bound to a namespace |
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
 | Any other `exec` | Refused, the cluster says why: a device cannot run the program. For a program not named kubelogin, it links to [An identity for the device](#an-identity-for-the-device) |
@@ -310,7 +310,7 @@ reads none.
 EKS, GKE, AKS, DigitalOcean and Rancher write kubeconfigs that run a
 program of theirs to get a token. A device cannot run it, so Lookout does
 what the program does, with credentials given once on the device and kept
-there encrypted (see [Cloud sign-in](features.md)):
+there encrypted (see [Cloud sign-in](features/settings.md#cloud-sign-in)):
 
 | Cloud | Give the device | Notes |
 |---|---|---|
