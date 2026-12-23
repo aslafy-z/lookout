@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -16,8 +17,29 @@ import kotlinx.serialization.json.JsonObject
  * version [KnownVersions] knows.
  */
 sealed interface DesignedObject {
+  /** The headline of its page, for one the page's own reading cannot word. */
+  val headline: Txt?
+    get() = null
+
+  /** The state that goes with [headline]. */
+  val health: PageHealth?
+    get() = null
+
+  /** Whether its Overview tells its conditions and what is wrong itself, each cause in a row: the page has no card for them. */
+  val tellsCauses: Boolean
+    get() = false
+
   /** An Argo CD Application: its two states, its sources, what its last sync did, its resources and history. */
-  data class Application(val app: ArgoApp, val view: ArgoAppView) : DesignedObject
+  data class Application(val app: ArgoApp, val view: ArgoAppView) : DesignedObject {
+    override val headline
+      get() = DesignedObjects.argoHeadline(app)
+
+    override val health
+      get() = Argo.pageHealth(app)
+
+    override val tellsCauses
+      get() = true
+  }
 
   /** A CephCluster: its health checks, capacity, placement groups, OSDs and pools. */
   data class CephClusterObject(val cluster: CephCluster) : DesignedObject

@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.ui.integrations.CommandSheet
+import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
@@ -126,7 +127,6 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.ui.integrations.argoProjectSections
-import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.integrations.shownCritical
@@ -141,20 +141,10 @@ import java.time.Instant
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.VolumeUse
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.produceState
-import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.ManagedFilter
-import casa.nerds.lookout.integrations.ArgoManaged
-import casa.nerds.lookout.ui.integrations.rememberArgoOrphans
 import androidx.compose.material3.ExperimentalMaterial3Api
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.integrations.ArgoProgress
-import casa.nerds.lookout.integrations.ArgoRefreshState
-import casa.nerds.lookout.integrations.DesignedObject
-import casa.nerds.lookout.ui.integrations.argoNotice
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
@@ -167,7 +157,6 @@ import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
-import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.kube.ModuleWrite
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
@@ -275,28 +264,19 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
-        // An Argo CD app being refreshed or synced is told by its watch; without one, by the last read of the page.
-        val argoLive by viewModel.argo.live.collectAsStateWithLifecycle()
-        val argoFollow by viewModel.argo.follow.collectAsStateWithLifecycle()
-        val shownObject = argoLive?.designed ?: d.designed
-        val argoTold = (shownObject as? DesignedObject.Application)?.takeIf { gone == null }?.let { ArgoProgress.told(it.app, argoFollow, Instant.now()) }
-        val argoLine = argoNotice(argoTold)
-        // What an Argo CD app manages, merged with its last sync, for its Resources tab: worked out off the main thread.
-        val argoApp = shownObject as? DesignedObject.Application
-        val argoOrphans = rememberArgoOrphans(argoApp?.app)
-        val argoManaged by produceState<Managed?>(null, argoApp, argoOrphans) { value = argoApp?.let { a -> withContext(Dispatchers.Default) { ArgoManaged.of(a.app, a.view, argoOrphans) } } }
         val resourcesFilter = rememberResourcesFilter()
         val openResources = { filter: ManagedFilter ->
           resourcesFilter.filter = filter
           resourcesFilter.kind = null
           tab = PageTab.RESOURCES
         }
-        val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
+        // What the integration of the object draws of it, and what is under way on it.
+        val part = viewModel.integrationPage.part(d.designed, PageAround(readOnly, gone != null, navigate, openResources) { pending = it })
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
-        val owned = if (argoApp == null && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
+        val owned = if (part.owns && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
         // An object of an integration may name what it is made of: its module reads each part.
         val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned) } ?: owned
-        val resources = argoManaged?.takeIf { designed != null } ?: madeOf
+        val resources = part.resources ?: madeOf
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -304,9 +284,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           @Composable { action: WriteAction, primary: Boolean ->
             // What an action only fetches is offered on a read-only cluster too: there the page gives a command instead of a request.
             val fetch = (action as? ModuleWrite)?.fetch
-            // A refresh asked here turns its button until Argo CD has done it.
-            val busy = action is ArgoWrites.Refresh && argoTold?.refresh == ArgoRefreshState.Waiting
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = part.busy(action)) {
               if (fetch != null && off == ActionsOff.READ_ONLY) {
                 command = fetch.command
                 return@PageAction
@@ -326,7 +304,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
         // On a page without logs, what it is opened for comes first.
         val integration =
-          (argoLive?.actions ?: d.actions).map {
+          (part.actions ?: d.actions).map {
             ask(it, logPod == null && it is ModuleWrite && it.leads)
           }
         val general =
@@ -388,8 +366,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
-        // runs on an Argo CD app is brought into view, and so are the alerts, read after the object.
-        val block = rollout != null || argoTold != null
+        // is under way on the object is brought into view, and so are the alerts, read after the object.
+        val block = rollout != null || part.moving
         LaunchedEffect(block, alerts.isNotEmpty()) { if ((block || alerts.isNotEmpty()) && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
@@ -455,7 +433,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             ) { container ->
               shell = ShellAsk(shellPods, container)
             }
-            designed?.items?.invoke(this)
+            part.overview?.items?.invoke(this)
             madeOf?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
           objects = instances,
@@ -478,10 +456,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             },
         ) {
-          // What runs on an Argo CD app is told over an older notice; once it ended, a newer notice wins.
-          val argoShown = argoLine?.takeIf { it.inFlight || notice == null }
-          ActionBar(actions, reason = dimmed, notice = argoShown?.notice ?: notice)
-          designed?.sheets?.invoke()
+          // What is under way on the object is told over an older notice; once it ended, a newer notice wins.
+          val line = part.line?.takeIf { it.inFlight || notice == null }
+          ActionBar(actions, reason = dimmed, notice = line?.notice ?: notice)
+          part.overview?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
               shell = null
@@ -539,15 +517,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                     else -> null
                   }
                 done(created?.let { app.getString(it.said, it.key.name) } ?: message)
-                // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
-                val followed =
-                  when (action) {
-                    is ArgoWrites.Refresh -> true.also { viewModel.argo.refreshAsked(action.hard) }
-                    is ArgoWrites.Sync,
-                    is ArgoWrites.Rollback -> true.also { viewModel.argo.syncAsked() }
-                    else -> false
-                  }
-                if (followed) tell(null)
+                // A change that is followed from here is told by its line, not by the notice.
+                if (viewModel.integrationPage.sent(action)) tell(null)
                 viewModel.refresh()
               }
             }

@@ -50,8 +50,7 @@ fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
         PageSection.Facts(txt(R.string.object_details), facts, urls),
-        // An Argo CD app's conditions have no status: its designed Overview reads them itself.
-        PageSection.Conditions(txt(R.string.object_conditions), if (designed is DesignedObject.Application) emptyList() else conditions, toldConditions),
+        PageSection.Conditions(txt(R.string.object_conditions), if (designed?.tellsCauses == true) emptyList() else conditions, toldConditions),
         PageSection.Values(txt(R.string.object_labels), labels.map { (k, v) -> KeyValue(k, v) }),
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
       ),
@@ -89,10 +88,10 @@ private val ObjectDetail.trouble: Txt?
 /**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
  * and what to read first, the last [log] line of what crashed or what the kubelet said. The
- * state of an Argo CD app stays a headline: its designed Overview tells each cause in a row.
+ * state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
  */
 fun ObjectDetail.card(log: String? = null): Notice? {
-  if (designed is DesignedObject.Application && problem == null) return null
+  if (designed?.tellsCauses == true && problem == null) return null
   val since = ConditionReadings.of(conditions).firstOrNull { it.type in toldConditions && it.verdict <= Verdict.LOOK }?.since
   val failing = failingPod
   if (failing == null) {

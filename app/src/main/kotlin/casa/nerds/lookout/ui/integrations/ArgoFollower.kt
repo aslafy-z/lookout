@@ -151,6 +151,16 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     _follow.value = ArgoFollow()
   }
 
+  /** [action] was sent from the page: whether it is one to follow. */
+  fun sent(action: WriteAction): Boolean {
+    when (action) {
+      is ArgoWrites.Refresh -> refreshAsked(action.hard)
+      is ArgoWrites.Sync, is ArgoWrites.Rollback -> syncAsked()
+      else -> return false
+    }
+    return true
+  }
+
   /** A refresh, [hard] or not, was sent from the page: it is followed from the app as last read, and told over an operation that ended before it. */
   fun refreshAsked(hard: Boolean) {
     val app = latest ?: return
