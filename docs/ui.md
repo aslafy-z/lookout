@@ -2465,6 +2465,34 @@ turns selection on; there is no app-wide selection.
 - **The terminal** has its own selection, from its emulator: a long press
   on the grid selects, and nothing in its header or its keys row does.
 
+### Scan, not read
+
+The people who open Lookout know the cluster's words and look for one of
+them. An eye finds a name in a column or a chip sooner than in a sentence.
+This is a leaning, not a ban: between a row nobody can decode and a few
+clear words, the words win.
+
+- **What a person looks for or compares stands on its own first**: a name,
+  a kind, a value, a count, a state is a field (a label and its value), a
+  chip that opens what it names, or a row, in the API's words
+  (`reclaimPolicy: Delete`, `replicas` `integer`), in Mono.
+- **Several of a thing are rows**, each with its own state, not a list
+  between commas.
+- **A short sentence says why, what follows, or what to do.** It may name
+  one thing: "Deleting `web` stops 3 pods" is right.
+- **To rework**: a line that packs several values, a name in the middle of
+  a paragraph, a sentence that only repeats a field.
+- **No riddle.** A bare `selfHeal` keeps its few words, "live edits get
+  reverted".
+
+The first run, the help to sign in, the warning before a dangerous change
+and the sentence of a failed read (see "Color", rule 6) stay in words: a
+wrong guess there costs more than a line to read. TalkBack hears a whole
+phrase for each row or field, the label with its value.
+
+A new screen follows this from its first version. An existing one is
+brought to it as a whole when it is reworked, never one text at a time.
+
 ### Words
 
 Every word a person reads comes from `res/values/strings.xml`, so a text
