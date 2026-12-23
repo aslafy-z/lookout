@@ -124,6 +124,12 @@ class KindPagesTest {
     assertEquals("15.6 GiB", KindPages.bytes("16323848Ki"))
     assertEquals("2 KiB", KindPages.bytes("2048"))
     assertEquals("500m", KindPages.bytes("500m"))
+    assertEquals("0 B", KindPages.bytes("0"))
+    // Decimal units, and the thousandths of a byte the API server writes.
+    assertEquals("14.9 GiB", KindPages.bytes("16G"))
+    assertEquals("477 MiB", KindPages.bytes("500M"))
+    assertEquals("123 MiB", KindPages.bytes("128974848000m"))
+    assertEquals("a lot", KindPages.bytes("a lot"))
     assertEquals("12 cores", KindPages.cores("11950m").en())
     assertEquals("0.5 cores", KindPages.cores("500m").en())
     assertEquals("4 cores", KindPages.cores("4").en())
