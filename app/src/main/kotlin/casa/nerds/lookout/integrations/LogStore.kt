@@ -44,8 +44,26 @@ object LogQueries {
   private val POD = listOf("kubernetes.pod_name", "k8s.pod.name", "pod")
   private val CONTAINER = listOf("kubernetes.container_name", "k8s.container.name", "container")
 
-  /** What a collector adds to a line about where it read it, which is no part of the line. */
+  /** What a collector adds to a line about where it read it, which is no part of the line, when it names nothing under `kubernetes.` or `k8s.`. */
   private val COLLECTOR = setOf("namespace", "pod", "container", "node", "stream", "output_stream", "file", "filename", "source_type", "job", "service_name", "detected_level")
+
+  /** The prefixes a collector keeps the pod of a line under. */
+  private val PREFIXES = listOf("kubernetes.", "k8s.")
+
+  /**
+   * Whether the field [key] is of the collector, in a line whose pod is [prefixed] ([PREFIXES]) or not.
+   * Where it is, the plain names are the application's own, but for those Vector and Fluent Bit
+   * write beside the prefixed ones: the stream, the file of the kubelet and the kind of source.
+   */
+  private fun collected(key: String, value: String, prefixed: Boolean): Boolean =
+    if (!prefixed) key in COLLECTOR
+    else
+      when (key) {
+        "stream", "output_stream" -> value == "stdout" || value == "stderr"
+        "file", "filename" -> value.startsWith("/var/log/")
+        "source_type" -> value == "kubernetes_logs"
+        else -> false
+      }
 
   /** The characters Kubernetes draws the generated end of a name from. */
   private const val RAND = "[bcdfghjklmnpqrstvwxz2456789]"
@@ -145,7 +163,12 @@ object LogQueries {
         val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return@mapNotNull null
         fun text(key: String) = (obj[key] as? JsonPrimitive)?.contentOrNull
         val time = text("_time")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@mapNotNull null
-        val fields = obj.entries.filter { (k, _) -> !k.startsWith("_") && !k.startsWith("kubernetes.") && !k.startsWith("k8s.") && k !in COLLECTOR }.map { (k, v) -> k to ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()) }
+        val prefixed = obj.keys.any { k -> PREFIXES.any(k::startsWith) }
+        val fields =
+          obj.entries
+            .filter { (k, _) -> !k.startsWith("_") && PREFIXES.none(k::startsWith) }
+            .map { (k, v) -> k to ((v as? JsonPrimitive)?.contentOrNull ?: v.toString()) }
+            .filterNot { (k, v) -> collected(k, v, prefixed) }
         StoredLine(time, text("_msg").orEmpty(), POD.firstNotNullOfOrNull(::text), CONTAINER.firstNotNullOfOrNull(::text), fields)
       }
       .sortedByDescending { it.time }

@@ -148,6 +148,11 @@ not json
     assertEquals("c", plain.container)
     assertEquals(emptyList<Pair<String, String>>(), plain.fields)
     assertNull(LogQueries.parseVictoria("""{"_time":"2026-12-06T01:00:00Z","_msg":"x"}""").single().pod)
+    // Beside the fields of a collector that names the pod under a prefix, the plain names are the application's own.
+    fun fields(rest: String) = LogQueries.parseVictoria("""{"_time":"2026-12-06T01:00:00Z","_msg":"x",$rest}""").single().fields
+    assertEquals(listOf("job" to "node-exporter", "node" to "a", "file" to "main.go"), fields(""""kubernetes.pod_name":"b","job":"node-exporter","node":"a","file":"main.go""""))
+    assertEquals(emptyList<Pair<String, String>>(), fields(""""kubernetes.pod_name":"b","stream":"stdout","file":"/var/log/pods/x/0.log","source_type":"kubernetes_logs""""))
+    assertEquals(emptyList<Pair<String, String>>(), fields(""""pod":"b","job":"media/web","node":"a""""))
   }
 
   @Test

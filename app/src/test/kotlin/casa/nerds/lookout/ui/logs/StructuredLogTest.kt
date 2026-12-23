@@ -22,6 +22,33 @@ class StructuredLogTest {
   }
 
   @Test
+  fun aNameTakenOnceLeavesTheOthersAsFields() {
+    fun json(text: String) = StructuredLog.parse(text)!!.render()
+    assertEquals("INFO  webhook received  event=push", json("""{"level":"info","msg":"webhook received","event":"push"}"""))
+    assertEquals("failed  message=disk full", json("""{"msg":"failed","message":"disk full"}"""))
+    assertEquals("WARN  slow  severity=3", json("""{"level":"warn","severity":"3","msg":"slow"}"""))
+    assertEquals("push", json("""{"event":"push"}"""))
+    assertEquals("INFO  done  event=sync", StructuredLog.parse("level=info msg=done event=sync")!!.render())
+    assertEquals("as a log store reads it apart", listOf("event" to "push"), StructuredLog.ofFields("webhook received", listOf("level" to "info", "ts" to "2026-12-04T10:00:05Z", "event" to "push")).fields)
+  }
+
+  @Test
+  fun onlyTheTimeOfTheLineIsLeftOut() {
+    fun fields(text: String) = StructuredLog.parse(text)!!.fields.map { it.first }
+    assertEquals(listOf("date"), fields("""{"msg":"import done","date":"2026-12-01"}"""))
+    assertEquals(listOf("date"), fields("""{"ts":1.7664e+09,"msg":"import done","date":"2026-12-01 10:00:05"}"""))
+    for (time in listOf("\"2026-12-01T10:00:05.123Z\"", "\"10:00:05\"", "1766400000", "1766400000.123", "1766400000000")) assertEquals(time, emptyList<String>(), fields("""{"time":$time,"msg":"x"}"""))
+    assertEquals(listOf("t"), fields("""{"msg":"x","t":12}"""))
+  }
+
+  @Test
+  fun aLineWithNothingToReadStaysAsWritten() {
+    for (text in listOf("{}", """{"level":"info","ts":1766400000}""", """{"msg":null}""", """{"msg":""}""", "level=info msg=")) assertNull(text, StructuredLog.parse(text))
+    val s = StructuredLog.parse("""{"msg":null,"message":"disk full","err":null}""")!!
+    assertEquals("disk full  err=null", s.render())
+  }
+
+  @Test
   fun leavesPlainTextAlone() {
     assertNull(StructuredLog.parse("CUDA error: no kernel image is available"))
     assertNull(StructuredLog.parse("set a=1 and b=2 in the config"))

@@ -21,8 +21,11 @@ object StructuredLog {
   private val LEVEL = listOf("level", "lvl", "severity", "levelname", "log.level", "loglevel")
   private val MESSAGE = listOf("msg", "message", "MESSAGE", "log", "event")
   // The time column already shows when the line was written.
-  private val TIME = setOf("ts", "time", "timestamp", "@timestamp", "t", "date")
-  private val SKIP = LEVEL.toSet() + MESSAGE + TIME
+  private val TIME = listOf("ts", "time", "timestamp", "@timestamp", "t", "date")
+
+  /** A value that tells a time of day: a clock, or the seconds or more since 1970. A date alone is something the line says. */
+  private val CLOCK = Regex("""\d:\d\d|^\d{9,}(\.\d+)?$|^\d\.\d+[eE]\+?\d+$""")
+
   /**
    * A line of zap's console encoder, the time it starts with already in the time column: its
    * level, then the logger, the caller and the message, a tab between each. Its own time stays
@@ -40,8 +43,25 @@ object StructuredLog {
   }
 
   /** A line whose collector already read it apart: [message], and its level among [fields]. */
-  fun ofFields(message: String, fields: List<Pair<String, String>>): Structured =
-    Structured(LEVEL.firstNotNullOfOrNull { key -> fields.firstOrNull { it.first == key }?.second }?.let(::word), message, fields.filter { it.first !in SKIP })
+  fun ofFields(message: String, fields: List<Pair<String, String>>): Structured = read(fields, message)
+
+  /**
+   * [pairs] with one taken as the level, one as the message unless [said] is it, and one as the
+   * time, which the time column tells: the first of their names that holds something. The others
+   * stay as fields, whatever their names.
+   */
+  private fun read(pairs: List<Pair<String, String?>>, said: String? = null): Structured {
+    fun first(names: List<String>, takes: (String) -> Boolean = { it.isNotEmpty() }) = names.firstNotNullOfOrNull { name -> pairs.firstOrNull { it.first == name && it.second?.let(takes) == true } }
+    val level = first(LEVEL)
+    val message = if (said == null) first(MESSAGE) else null
+    val taken = listOfNotNull(level, message, first(TIME, CLOCK::containsMatchIn))
+    // A level or a message that holds nothing says nothing.
+    val fields = pairs.filter { p -> taken.none { it === p } && !(p.second.isNullOrEmpty() && (p.first in LEVEL || p.first in MESSAGE)) }
+    return Structured(level?.second?.let(::word), said ?: message?.second, fields.map { (k, v) -> k to (v ?: "null") })
+  }
+
+  /** Null for a line with nothing but its level and its time: it is shown as written. */
+  private fun Structured.orNull(): Structured? = takeIf { !message.isNullOrEmpty() || fields.isNotEmpty() }
 
   /**
    * [line] read apart when it is structured: message as text, level and fields beside it. The
@@ -68,10 +88,7 @@ object StructuredLog {
 
   private fun fromJson(t: String): Structured? {
     val obj = runCatching { json.parseToJsonElement(t) as? JsonObject }.getOrNull() ?: return null
-    fun text(v: kotlinx.serialization.json.JsonElement) = (v as? JsonPrimitive)?.contentOrNull ?: v.toString()
-    val level = LEVEL.firstNotNullOfOrNull { obj[it] }?.let(::text)?.let(::word)
-    val message = MESSAGE.firstNotNullOfOrNull { obj[it] }?.let(::text)
-    return Structured(level, message, obj.filterKeys { it !in SKIP }.map { (k, v) -> k to text(v) })
+    return read(obj.map { (k, v) -> k to if (v is JsonPrimitive) v.contentOrNull else v.toString() }).orNull()
   }
 
   /**
@@ -96,9 +113,7 @@ object StructuredLog {
     val pairs = pairs(t)
     if (pairs == null || pairs.size < 2) return null
     val map = pairs.associate { it.groupValues[1] to it.groupValues[2].removeSurrounding("\"").replace("\\\"", "\"") }
-    val level = LEVEL.firstNotNullOfOrNull { map[it] }?.let(::word)
-    val message = MESSAGE.firstNotNullOfOrNull { map[it] }
-    if (level == null && message == null) return null
-    return Structured(level, message, pairs.map { it.groupValues[1] to map.getValue(it.groupValues[1]) }.filter { it.first !in SKIP }.distinctBy { it.first })
+    if (LEVEL.none(map::containsKey) && MESSAGE.none(map::containsKey)) return null
+    return read(map.toList()).orNull()
   }
 }
