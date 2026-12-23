@@ -357,7 +357,8 @@ class NodeDrainTest {
           }
         },
         { proof, operation -> gate.confirmed(proof) { operation(it) } },
-        {},
+        patience = 0,
+        pause = {},
       )
     d.plan()
     assertTrue(runCatching { d.run(withBare = false, freshProof()) }.exceptionOrNull() is ReadOnlyException)
