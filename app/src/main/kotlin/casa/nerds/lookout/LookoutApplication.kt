@@ -484,9 +484,13 @@ class LookoutApplication : Application() {
     return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
   }
 
-  /** Stores a kubeconfig and returns its contexts. A file imported again brings new credentials, so every cluster connects anew. */
-  suspend fun importKubeconfig(text: String): List<String> =
-    clusters.import(text).also { names ->
+  /**
+   * Stores a kubeconfig and returns its contexts. A file imported again brings new credentials,
+   * so every cluster connects anew; one whose `as` fields changed starts over as [setActAs] does.
+   */
+  suspend fun importKubeconfig(text: String): List<String> {
+    val acted = clusters.clusters.value.associate { it.key to clusters.actAsOf(it) }
+    return clusters.import(text).also { names ->
       clusterData.values.forEach {
         it.reconnect()
         it.retryRefused()
@@ -494,7 +498,9 @@ class LookoutApplication : Application() {
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
       cloudToAsk.value = (cloudToAsk.value + ask).distinct()
+      clusters.clusters.value.filter { clusterData.containsKey(it.key) && acted[it.key].let { was -> was != null && was != clusters.actAsOf(it) } }.forEach { startOver(it) }
     }
+  }
 
   /** Stores a talosconfig, pairs its current context with [cluster] when given, and reads again what the Talos API refused; returns its contexts. */
   suspend fun importTalosconfig(text: String, cluster: String?): List<String> = talos.import(text, cluster).also { clusterData.values.forEach { it.retryRefused() } }
@@ -534,6 +540,11 @@ class LookoutApplication : Application() {
    */
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
     clusters.setActAs(cluster.key, impersonation)
+    startOver(cluster)
+  }
+
+  /** Forgets what was read as the identity [cluster] had, and closes the shells and port-forwards that hold it. */
+  private suspend fun startOver(cluster: StoredCluster) {
     clearCache(cluster)
     forwards.stopClusters(listOf(cluster.key))
     if (shell.open.value?.cluster == cluster.key) shell.close()

@@ -4,6 +4,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.awaitCancellation
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.OnceBody
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtIOException
 import casa.nerds.lookout.text.raw
@@ -44,9 +45,9 @@ import okio.BufferedSource
  */
 class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
 
-  /** One request, one answer. With [deadlineMs] the whole call, connecting included, is given up after that long. */
-  suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap(), deadlineMs: Long? = null): ByteArray =
-    call(method, request, headers, deadlineMs).firstOrNull() ?: throw GrpcException(-1, txt(R.string.grpc_no_message, method))
+  /** One request, one answer. With [deadlineMs] the whole call, connecting included, is given up after that long. With [once] it is a change, never sent again ([OnceBody]). */
+  suspend fun unary(method: String, request: ByteArray, headers: Map<String, String> = emptyMap(), deadlineMs: Long? = null, once: Boolean = false): ByteArray =
+    call(method, request, headers, deadlineMs, once).firstOrNull() ?: throw GrpcException(-1, txt(R.string.grpc_no_message, method))
 
   /** A server-streaming call read to its end: every message the server sent. */
   suspend fun serverStream(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): List<ByteArray> =
@@ -97,13 +98,14 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
    */
   internal val streamHttp by lazy { http.newBuilder().connectionPool(ConnectionPool()).readTimeout(0, TimeUnit.SECONDS).pingInterval(STREAM_PING_SECONDS, TimeUnit.SECONDS).build() }
 
-  private fun request(method: String, request: ByteArray, headers: Map<String, String>) = builder(method, headers).post(frame(request).toRequestBody(GRPC)).build()
+  private fun request(method: String, request: ByteArray, headers: Map<String, String>, once: Boolean = false) =
+    builder(method, headers).post(frame(request).let { if (once) OnceBody(it, GRPC) else it.toRequestBody(GRPC) }).build()
 
   private fun builder(method: String, headers: Map<String, String>) =
     Request.Builder().url("$baseUrl/$method").header("te", "trailers").apply { headers.forEach { (k, v) -> header(k, v) } }
 
-  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>, deadlineMs: Long? = null): List<ByteArray> {
-    val call = http.newCall(request(method, request, headers))
+  private suspend fun call(method: String, request: ByteArray, headers: Map<String, String>, deadlineMs: Long? = null, once: Boolean = false): List<ByteArray> {
+    val call = http.newCall(request(method, request, headers, once))
     if (deadlineMs != null) call.timeout().timeout(deadlineMs, TimeUnit.MILLISECONDS)
     return cancelling(call) {
       withContext(blocking) {
