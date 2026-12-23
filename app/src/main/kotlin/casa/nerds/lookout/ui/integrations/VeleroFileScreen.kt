@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.VeleroFetched
+import casa.nerds.lookout.integrations.VeleroFile
+import casa.nerds.lookout.integrations.VeleroFiles
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,9 +35,6 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.LocalDock
-import casa.nerds.lookout.kube.VeleroFetched
-import casa.nerds.lookout.kube.VeleroFile
-import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.navigation.VeleroFileKey
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.InsetField

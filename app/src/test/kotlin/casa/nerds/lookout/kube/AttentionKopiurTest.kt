@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.KopiurLists
 import casa.nerds.lookout.integrations.KopiurModule
+import casa.nerds.lookout.integrations.KopiurTrouble
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json

@@ -1,6 +1,5 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WriteAction

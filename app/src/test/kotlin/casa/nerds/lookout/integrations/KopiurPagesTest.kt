@@ -1,5 +1,9 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KindPageEn
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant

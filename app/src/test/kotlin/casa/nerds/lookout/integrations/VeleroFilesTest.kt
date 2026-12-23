@@ -1,6 +1,6 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.VeleroWrites
+import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.text.en
 import java.io.ByteArrayOutputStream
 import java.time.Instant

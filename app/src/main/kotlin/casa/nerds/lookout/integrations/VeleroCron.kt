@@ -1,6 +1,8 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.CronSchedule
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.time.Duration

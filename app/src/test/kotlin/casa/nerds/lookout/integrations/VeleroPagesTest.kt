@@ -1,5 +1,10 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json

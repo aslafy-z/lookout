@@ -137,9 +137,9 @@ class IntegrationReadsTest {
 
   @Test
   fun aKopiurClusterRepositoryListRefusedCountsAsReadInPart() = runTest {
-    refused += "/apis/${casa.nerds.lookout.kube.KopiurPages.GROUP}/v1alpha1/clusterrepositories"
+    refused += "/apis/${KopiurPages.GROUP}/v1alpha1/clusterrepositories"
     val kube = kube()
-    val served = versions(*KopiurModule.watched.getValue(casa.nerds.lookout.kube.KopiurPages.GROUP).map { "${casa.nerds.lookout.kube.KopiurPages.GROUP}/$it" to "v1alpha1" }.toTypedArray(), "${casa.nerds.lookout.kube.KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
+    val served = versions(*KopiurModule.watched.getValue(KopiurPages.GROUP).map { "${KopiurPages.GROUP}/$it" to "v1alpha1" }.toTypedArray(), "${KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
     KopiurModule.read(kube, served)
     assertTrue(NowRefusals.partly(kube.access.view(), setOf(IntegrationKind.KOPIUR)))
   }
