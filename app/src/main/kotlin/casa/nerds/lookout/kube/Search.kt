@@ -161,8 +161,9 @@ object Search {
     var pool: String? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
-    val tokens = input.trim().split(WHITESPACE).filter { it.isNotEmpty() }.dropWhile { it == "$" }
-    val pasted = pasted(tokens)
+    val typedTokens = input.trim().split(WHITESPACE).filter { it.isNotEmpty() }.dropWhile { it == "$" }
+    val pasted = pasted(typedTokens)
+    val tokens = if (pasted) command(typedTokens) else typedTokens
     // A kind given as such: a bare word is then one of the text.
     val given = tokens.any { it.startsWith("kind:") || ('/' in it && kindOf(it.substringBefore('/')) != null) }
     var next = if (pasted) Next.VERB else Next.WORD
@@ -174,8 +175,11 @@ object Search {
         t == "--" && pasted -> i = tokens.size
         t == "-n" || t == "--namespace" -> namespace = tokens.getOrNull(++i)
         t.startsWith("--namespace=") || t.startsWith("-n=") -> namespace = t.substringAfter('=')
+        // A value may be glued to its flag: `-nshop`.
+        t.startsWith("-n") && t.length > 2 -> namespace = t.drop(2)
         t == "-l" || t == "--selector" -> labels += selector(tokens.getOrNull(++i).orEmpty())
         t.startsWith("--selector=") || t.startsWith("-l=") -> labels += selector(t.substringAfter('='))
+        t.startsWith("-l") && '=' in t -> labels += selector(t.drop(2))
         t in VALUE_FLAGS -> i++
         t.startsWith("-") -> Unit
         t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
@@ -238,14 +242,32 @@ object Search {
 
   /**
    * Whether [tokens] are a kubectl line: they start with `kubectl`, or `k` before a verb, or a verb
-   * with a flag or a `kind/name` after it. A verb among other words is a word (`edit`, `logs`).
+   * with a flag or a `kind/name` after it, or flags before a verb that something follows
+   * (`-n media logs pod/x`). A verb among other words is a word (`edit`, `logs`).
    */
   private fun pasted(tokens: List<String>): Boolean {
-    val first = tokens.firstOrNull() ?: return false
-    val rest = tokens.drop(1)
+    var start = 0
+    while (tokens.getOrNull(start)?.startsWith("-") == true) start += if (tokens[start] in NEXT_FLAGS || tokens[start] in VALUE_FLAGS) 2 else 1
+    val first = tokens.getOrNull(start) ?: return false
+    val rest = tokens.drop(start + 1)
+    if (start > 0 && rest.isNotEmpty() && (first in VERBS || first == "rollout")) return true
     return first == "kubectl" ||
       (first == "k" && rest.firstOrNull()?.let { it in VERBS || it == "rollout" || it.startsWith("-") } == true) ||
       ((first in VERBS || first == "rollout") && rest.any { it.startsWith("-") || ('/' in it && kindOf(it.substringBefore('/')) != null) })
+  }
+
+  /**
+   * The kubectl command that starts the pasted line [tokens], without what the shell does next
+   * (a pipe, another command, a file). A `grep` over a list of names keeps its pattern, as text.
+   */
+  private fun command(tokens: List<String>): List<String> {
+    val end = tokens.indices.firstOrNull { i -> tokens[i] == "--" || SHELL.any { tokens[i].startsWith(it) } || tokens[i].endsWith(";") } ?: return tokens
+    val command = tokens.take(end) + listOfNotNull(tokens[end].takeIf { it != ";" && it.endsWith(";") }?.trimEnd(';'))
+    val lists = command.firstOrNull { it in VERBS } == "get" && command.none { it.startsWith("-o") || it.startsWith("--output") }
+    if (!lists || tokens[end] != "|" || tokens.getOrNull(end + 1) != "grep") return command
+    val after = tokens.drop(end + 2)
+    val pattern = after.firstOrNull { !it.startsWith("-") }?.trim('\'', '"')?.takeIf { p -> after.none { it.startsWith("-") && 'v' in it } && NAME.matches(p) }
+    return command + listOfNotNull(pattern)
   }
 
   /** The labels a selector asks a value of (`app=web,tier==front`); a requirement of another form narrows nothing. */
@@ -517,6 +539,15 @@ object Search {
     setOf("get", "describe", "edit", "delete", "top", "scale", "patch", "label", "annotate", "explain", "expose", "autoscale", "restart", "status", "history", "undo", "pause", "resume")
 
   private val VERBS = KIND_VERBS + setOf("logs", "exec", "port-forward", "attach", "debug", "cordon", "uncordon", "drain")
+
+  /** The flags read from a line, with their value in the next word. */
+  private val NEXT_FLAGS = setOf("-n", "--namespace", "-l", "--selector")
+
+  /** Where a shell ends one command, at the start of a word. */
+  private val SHELL = listOf("|", "&", ";", ">", "2>", "<")
+
+  /** A piece of a name, and no regular expression. */
+  private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9-]*")
 
   /** The flags of kubectl whose value is the next word, but for the namespace and the selector. */
   private val VALUE_FLAGS =
