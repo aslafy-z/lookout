@@ -19,8 +19,21 @@ import kotlinx.coroutines.flow.Flow
  */
 class DesignedOverview(val items: LazyListScope.() -> Unit, val sheets: @Composable () -> Unit = {})
 
-/** What a designed Overview needs of the page it is on. A change it offers goes to [onWrite], which confirms it as every write of the page. */
-class PageAround(val readOnly: Boolean, val gone: Boolean, val navigate: (NavKey) -> Unit, val openResources: (ManagedFilter) -> Unit, val onWrite: (WriteAction) -> Unit)
+/**
+ * What a designed Overview needs of the page it is on: the lists [unfolded] in place, by key, and
+ * [onUnfold] that folds or unfolds one; [browse] opens an address outside the app. A change it
+ * offers goes to [onWrite], which confirms it as every write of the page.
+ */
+class PageAround(
+  val readOnly: Boolean,
+  val gone: Boolean,
+  val unfolded: List<String>,
+  val onUnfold: (String) -> Unit,
+  val navigate: (NavKey) -> Unit,
+  val browse: (String) -> Unit,
+  val openResources: (ManagedFilter) -> Unit,
+  val onWrite: (WriteAction) -> Unit,
+)
 
 /** The line above the action bar: what is under way on the object ([inFlight]), or how it ended. */
 class ProgressLine(val notice: Notice, val inFlight: Boolean)
@@ -62,6 +75,7 @@ class DesignedPage(scope: CoroutineScope, watch: () -> Flow<WorkloadLive>?, rere
     when (designed) {
       null -> DesignedPart()
       is DesignedObject.Application -> argoAppPart(designed, argo, page)
+      is DesignedObject.Project -> argoProjectPart(designed, page)
       is DesignedObject.CephClusterObject -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterOverview(designed.cluster, page.navigate) else null)
       is DesignedObject.CephPool -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephPoolOverview(designed, page.navigate) else null)
     }

@@ -125,12 +125,9 @@ import casa.nerds.lookout.ui.forward.forwardInMenu
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.page.PageHealth
-import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.integrations.shownCritical
-import casa.nerds.lookout.ui.integrations.rememberProjectApps
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -263,7 +260,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
-        val projectApps = d.argoProject?.scope?.let { rememberProjectApps(it) }
+        // A published host opens in the browser; without one, the action bar says so.
+        val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
+        val onUnfold = { list: String -> unfolded = if (list in unfolded) unfolded - list else unfolded + list }
         val resourcesFilter = rememberResourcesFilter()
         val openResources = { filter: ManagedFilter ->
           resourcesFilter.filter = filter
@@ -271,7 +270,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           tab = PageTab.RESOURCES
         }
         // What the integration of the object draws of it, and what is under way on it.
-        val part = viewModel.integrationPage.part(d.designed, PageAround(readOnly, gone != null, navigate, openResources) { pending = it })
+        val part = viewModel.integrationPage.part(d.designed, PageAround(readOnly, gone != null, unfolded, onUnfold, navigate, browse, openResources) { pending = it })
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
         val owned = if (part.owns && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
         // An object of an integration may name what it is made of: its module reads each part.
@@ -369,8 +368,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // is under way on the object is brought into view, and so are the alerts, read after the object.
         val block = rollout != null || part.moving
         LaunchedEffect(block, alerts.isNotEmpty()) { if ((block || alerts.isNotEmpty()) && list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0) }
-        // A published host opens in the browser; without one, the action bar says so.
-        val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         // The object as last read stays, dated, while a read fails. Its actions stay too, most held to the live object when sent
         // (a scale to the live count, a delete to the uid, an edit to the version); docs/ui.md lists the two that are not.
         StaleStrip(gone?.let { leftNotice(it, s.since) } ?: s.problem?.toNotice()?.stale(s.since ?: Instant.now()), clusterFixes(navigate, viewModel::pull))
@@ -425,10 +422,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               logsOn,
               browse,
               unfolded = unfolded,
-              onUnfold = { list -> unfolded = if (list in unfolded) unfolded - list else unfolded + list },
+              onUnfold = onUnfold,
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
-              projectApps = projectApps,
               onRetry = viewModel::pull,
             ) { container ->
               shell = ShellAsk(shellPods, container)
@@ -608,8 +604,8 @@ private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit)
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the tiles, the rows and list of its kind, the apps and roles of an
- * AppProject ([projectApps] once read), its containers, its pods, the endpoints of a Service.
+ * has: a rollout that runs, the tiles, the rows and list of its kind, its
+ * containers, its pods, the endpoints of a Service.
  * [onRetry] reads the page again, for a list whose read failed.
  */
 private fun LazyListScope.kindOverview(
@@ -623,7 +619,6 @@ private fun LazyListScope.kindOverview(
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
-  projectApps: List<ArgoApp>?,
   onRetry: () -> Unit,
   onShell: (container: String) -> Unit,
 ) {
@@ -690,7 +685,6 @@ private fun LazyListScope.kindOverview(
     }
   }
   if (d.page == null) resources(d, navigate)
-  d.argoProject?.let { argoProjectSections(it, projectApps, unfolded, onUnfold, navigate, browse) }
   if (d.containers.isNotEmpty()) {
     item(key = "containers") { SectionTitle(stringResource(R.string.list_containers)) }
     // The shell sheet opens in the containers and sidecars that run, and a debug container goes next to one; a plain init container offers neither.

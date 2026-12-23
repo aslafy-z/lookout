@@ -34,8 +34,6 @@ import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.MonitoringReads
-import casa.nerds.lookout.integrations.ArgoProjectView
-import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -276,9 +274,7 @@ data class ObjectDetail(
   val versionNote: Txt? = null,
   /** The ServiceMonitors, PodMonitors and VM scrapes that pick a Service or a Pod. */
   val scrapedBy: List<Entry> = emptyList(),
-  /** The roles of an Argo CD AppProject, and which apps are in it. */
-  val argoProject: ArgoProjectView? = null,
-  /** An object of an integration whose Overview Lookout designed (an Argo CD app, a CephCluster, a Ceph pool), as read. */
+  /** An object of an integration whose Overview Lookout designed ([DesignedObject]), as read. */
   val designed: DesignedObject? = null,
   /** The network policies that pick a Pod; null where none could be read. */
   val policies: PodPolicies? = null,
@@ -1000,7 +996,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       uid = uid,
       deleting = deleting,
       policies = family.policies,
-      argoProject = family.argoProject,
       designed = family.designedObject,
       guards = family.guards,
       autoscaler = family.autoscaler,
@@ -1043,7 +1038,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var policies: PodPolicies? = null
     var failing: List<KubePod> = emptyList()
     var quotas: List<QuotaUse> = emptyList()
-    var argoProject: ArgoProjectView? = null
     var designedObject: DesignedObject? = null
 
     /** The labels the Services in front of the pods are found by, and where among [links] those go. */
@@ -1357,7 +1351,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         facts = facts + it.details
         links += it.links.map(::linkOf)
       }
-      if (designed && type.group == ArgoProjects.GROUP && key.kind == ArgoProjects.KIND) argoProject = ArgoProjects.view(raw, withApps = app.integrations.active(IntegrationKind.ARGO_CD) != null)
       designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
       designedObject?.headline?.let {
         headline = it

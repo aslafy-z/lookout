@@ -41,6 +41,9 @@ sealed interface DesignedObject {
       get() = true
   }
 
+  /** An AppProject of Argo CD: the apps in it and its roles. The rows above them are of its module's page. */
+  data class Project(val view: ArgoProjectView) : DesignedObject
+
   /** A CephCluster: its health checks, capacity, placement groups, OSDs and pools. */
   data class CephClusterObject(val cluster: CephCluster) : DesignedObject
 
@@ -55,6 +58,7 @@ object DesignedObjects {
     try {
       when {
         group == KnownVersions.ARGO && kind == "Application" -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj).let { DesignedObject.Application(it, Argo.view(it)) }
+        group == ArgoProjects.GROUP && kind == ArgoProjects.KIND -> ArgoProjects.view(obj)?.let { DesignedObject.Project(it) }
         group == KnownVersions.CEPH && kind == "CephCluster" -> DesignedObject.CephClusterObject(KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), obj))
         group == KnownVersions.CEPH -> CephPoolKind.of(kind)?.let { DesignedObject.CephPool(it, obj, CephPools.row(it, obj)) }
         else -> null

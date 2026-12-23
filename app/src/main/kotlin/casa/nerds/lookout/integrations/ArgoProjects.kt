@@ -25,7 +25,7 @@ import kotlinx.serialization.json.contentOrNull
 /** Which apps belong to a project: those naming it, in its own namespace or one of [sourceNamespaces] (patterns). */
 data class ArgoProjectScope(val name: String, val namespace: String, val sourceNamespaces: List<String>)
 
-/** What the page of an AppProject draws below its rows: its roles, and the apps in it when the Argo CD integration is on. */
+/** What the page of an AppProject draws below its rows: its roles, and what tells the apps in it. */
 data class ArgoProjectView(val roles: List<Entry>, val scope: ArgoProjectScope?)
 
 /** The orphan ignore list of an app's project, and whether the project was [read]: when not, the list is empty. */
@@ -140,8 +140,8 @@ object ArgoProjects {
     )
   }
 
-  /** The roles of an AppProject and, with [withApps], what tells its apps; null at a version this page does not know. */
-  fun view(obj: JsonObject, withApps: Boolean): ArgoProjectView? {
+  /** The roles of an AppProject and what tells its apps; null at a version this page does not know. */
+  fun view(obj: JsonObject): ArgoProjectView? {
     if (!knows(obj)) return null
     val spec = obj.at("spec") as? JsonObject
     val roles =
@@ -162,7 +162,7 @@ object ArgoProjects {
       }
     val name = obj.at("metadata", "name")?.text()
     val namespace = obj.at("metadata", "namespace")?.text()
-    val scope = if (withApps && name != null && namespace != null) ArgoProjectScope(name, namespace, spec?.texts("sourceNamespaces").orEmpty()) else null
+    val scope = if (name != null && namespace != null) ArgoProjectScope(name, namespace, spec?.texts("sourceNamespaces").orEmpty()) else null
     return ArgoProjectView(roles, scope)
   }
 

@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.integrations.ArgoModule
+import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.RowScope
@@ -31,9 +33,16 @@ import casa.nerds.lookout.ui.objects.rowList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** What the page of an AppProject shows of it. With the Argo CD integration turned off, its roles alone. */
+@Composable
+internal fun argoProjectPart(project: DesignedObject.Project, page: PageAround): DesignedPart {
+  val apps = project.view.scope?.takeIf { integrationOn(IntegrationKind.ARGO_CD) }?.let { rememberProjectApps(it) }
+  return DesignedPart(DesignedOverview({ argoProjectSections(project.view, apps, page.unfolded, page.onUnfold, page.navigate, page.browse) }))
+}
+
 /** The apps of the project of [scope], from the cluster's shared list of apps, read while the page shows them; null until it is read. */
 @Composable
-fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
+private fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val all = app.data(cluster).argoRead.collectOnPage().value.value?.of(ArgoModule)?.apps
@@ -46,7 +55,7 @@ fun rememberProjectApps(scope: ArgoProjectScope): List<ArgoApp>? {
  * [ObjectLists.CAP] until the rest is unfolded (Search cannot name the apps of a project), and its
  * roles. [apps] is null while the apps are read.
  */
-internal fun LazyListScope.argoProjectSections(view: ArgoProjectView, apps: List<ArgoApp>?, unfolded: List<String>, onUnfold: (String) -> Unit, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
+private fun LazyListScope.argoProjectSections(view: ArgoProjectView, apps: List<ArgoApp>?, unfolded: List<String>, onUnfold: (String) -> Unit, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
   if (view.scope != null && apps != null) {
     val open = "project-apps" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (apps.size > ObjectLists.CAP) ({ SeeAll(apps.size, null, open, counted = true, { onUnfold("project-apps") }, navigate) }) else null
