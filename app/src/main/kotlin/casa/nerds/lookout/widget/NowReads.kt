@@ -1,7 +1,6 @@
 package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -22,7 +21,6 @@ import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.NowTile
-import casa.nerds.lookout.ui.integrations.Views
 import java.time.Duration
 import java.time.Instant
 
@@ -50,7 +48,6 @@ data class NowReads(
   val claims: List<AttentionItem>,
   val replicas: List<ReplicaCount> = emptyList(),
   val alerts: List<AmAlert>? = null,
-  val apps: List<ArgoApp>? = null,
   /** The tiles of the modules that were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   val helm: List<HelmRelease>? = null,
@@ -79,7 +76,6 @@ data class NowReads(
     val was = previous.summary
     var s = fresh
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
-    if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
@@ -113,8 +109,6 @@ data class NowReads(
 
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
     val core = core(previous, now)
-    val argo = apps?.let { Views.apps(it) }
-    val gitOps = apps?.let { Attention.argo(it, now) }.orEmpty()
     val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
     val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
     val summary =
@@ -124,9 +118,6 @@ data class NowReads(
         warningsLastHour = if (CoreList.WARNINGS in unread) previous?.summary?.warningsLastHour else EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size.takeUnless { NowTile.WARNINGS in refused },
         firingAlerts = alerts?.count { it.counted },
         criticalAlerts = alerts.orEmpty().count { it.critical },
-        appsSynced = argo?.synced,
-        apps = argo?.total,
-        appsWarn = argo != null && gitOps.isNotEmpty(),
         etcdMembers = previous?.summary?.etcdMembers,
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
@@ -138,7 +129,6 @@ data class NowReads(
         .withPods(pods, jobs.over)
     return NowSnapshot(
       core = core,
-      gitOps = gitOps,
       firstFailureLog = null,
       summary = summary,
       savedAt = now.toEpochMilli(),

@@ -2,11 +2,6 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.integrations.Argo
-import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.ArgoAppState
-import casa.nerds.lookout.integrations.ArgoOpStage
-import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
@@ -214,12 +209,12 @@ sealed interface AttentionItem {
    * about them is folded into. [place] is what it belongs to when it has no [namespace]. [title]
    * is what it goes by where its name says less. With [waits] it stands only while pods wait for
    * a node, and that is how many do. [trouble] is the module's own word: items in the same one
-   * share a card, and a snooze ends when it changes.
+   * share a card, and a snooze ends when it changes. One [underWay] needs no person yet.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val title: Txt? = null) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null, val title: Txt? = null, val underWay: Boolean = false) : AttentionItem {
     override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
+      get() = if (underWay) Severity.UNDER_WAY else if (failing) Severity.FAIL else Severity.WARN
   }
 
   /**
@@ -232,52 +227,6 @@ sealed interface AttentionItem {
       get() = if (since == null) Severity.FAIL else Severity.WARN
   }
 
-  /**
-   * An Argo CD application that is degraded, missing or out of sync, whose health Argo CD cannot
-   * tell, or that it reports an error on: [condition] is the type of its first error condition
-   * (ComparisonError, SyncError, InvalidSpecError...) and [message] what that one says.
-   * [progressingSince] is set for an app Progressing longer than [Attention.PROGRESSING_GRACE],
-   * [syncingSince] for one whose sync has run longer than that.
-   */
-  @Serializable
-  data class GitOpsApp(
-    val name: String,
-    val namespace: String,
-    val sync: String,
-    val health: String,
-    val condition: String? = null,
-    val message: String? = null,
-    val progressingSince: String? = null,
-    val syncingSince: String? = null,
-  ) : AttentionItem {
-    /** It does not run as its source says. */
-    val failing: Boolean
-      get() = health == "Degraded" || health == "Missing"
-
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
-  }
-
-  /**
-   * An Argo CD application with something under way that needs no person yet: an operation
-   * asked, running or terminating ([stage]), how far it is ([synced] of [total], the hooks of
-   * [step] or the [wave]), or, with no [stage], the app Progressing once its sync is done.
-   * [since] is when it started, null when the app does not say.
-   */
-  @Serializable
-  data class ArgoUnderWay(
-    val name: String,
-    val namespace: String,
-    val stage: ArgoOpStage? = null,
-    val synced: Int = 0,
-    val total: Int = 0,
-    val step: String? = null,
-    val wave: Long? = null,
-    val since: String? = null,
-  ) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.UNDER_WAY
-  }
 
   /**
    * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
@@ -372,7 +321,7 @@ object Attention {
   /** A rollout or a sync that waits on its resources ends within this, or something holds it. */
   val PROGRESSING_GRACE: Duration = Duration.ofMinutes(30)
 
-  /** Argo CD assesses a new app within this: until then its health is not known yet. */
+  /** A new app is assessed within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
   /** The alert labels that name an object an item can be about, with its kind. */
@@ -753,56 +702,6 @@ object Attention {
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
     (pod.status.containerStatuses + pod.status.initContainerStatuses).mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
-
-  /**
-   * The Argo CD applications that need a person, the degraded and missing first, then by name:
-   * the ones that do not run as their source says, the ones out of sync, and the ones Argo CD
-   * reports an error on, which may be neither (an app it cannot compare keeps its last health).
-   * So are the ones whose health Argo CD cannot tell, past [NEW_APP_GRACE] of their creation
-   * when they date it, and the ones Progressing for over [PROGRESSING_GRACE]; an app that does
-   * not say since when it is Progressing is not listed for it. So are the ones whose sync has run
-   * for over [PROGRESSING_GRACE], whatever their health: the sync waits on something that does
-   * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
-   * that time, an app out of sync or missing what the sync has not created yet is as expected:
-   * [argoUnderWay] tells it.
-   */
-  fun argo(apps: List<ArgoApp>, now: Instant): List<AttentionItem.GitOpsApp> =
-    apps
-      .mapNotNull { app ->
-        val states = Argo.states(app)
-        val created = app.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        val unknown = ArgoAppState.UNKNOWN in states && (created == null || Duration.between(created, now) > NEW_APP_GRACE)
-        val stuck = Argo.progressingSince(app)?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
-        val running = ArgoProgress.runningSince(app)
-        val syncing = running?.takeIf { Duration.between(it, now) > PROGRESSING_GRACE }
-        val underWay = running != null && syncing == null
-        val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
-        val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
-        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
-        val error = app.status.conditions.firstOrNull(Argo::isError)
-        AttentionItem.GitOpsApp(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString())
-      }
-      .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
-
-  /**
-   * The Argo CD applications with something under way that [argo] does not list: an operation
-   * asked, running or terminating, then the apps Progressing, each the longest under way first.
-   * Only a busy app's operation is worked out, so a large list costs little.
-   */
-  fun argoUnderWay(apps: List<ArgoApp>, now: Instant): List<AttentionItem.ArgoUnderWay> {
-    val listed = argo(apps, now).mapTo(mutableSetOf()) { it.namespace to it.name }
-    return apps
-      .filter { (it.metadata.namespace to it.metadata.name) !in listed }
-      .mapNotNull { app ->
-        val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
-        when {
-          sync != null -> AttentionItem.ArgoUnderWay(app.metadata.name, app.metadata.namespace, sync.stage, sync.synced, sync.total, sync.step, sync.wave, sync.startedAt?.toString())
-          app.health == "Progressing" -> AttentionItem.ArgoUnderWay(app.metadata.name, app.metadata.namespace, since = Argo.progressingSince(app)?.toString())
-          else -> null
-        }
-      }
-      .sortedWith(compareBy<AttentionItem.ArgoUnderWay>({ it.stage == null }, { it.since == null }, { it.since?.let(Instant::parse) }, { it.name }, { it.namespace }))
-  }
 
   /** The kubeconfig's client certificate [end] as an item at [now] (seconds) when it is in its last days or over; none otherwise. */
   fun kubeconfigCertificate(end: CertificateEnd?, now: Long): List<AttentionItem> =

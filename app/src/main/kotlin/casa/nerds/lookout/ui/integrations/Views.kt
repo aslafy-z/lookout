@@ -8,7 +8,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KubeNode
@@ -37,9 +36,6 @@ import kotlinx.coroutines.flow.map
 
 /** A screen to open from a list of views: its name and where it leads. [kind] is the integration that adds it. */
 data class View(val title: Txt, val key: NavKey, val kind: IntegrationKind)
-
-/** Argo CD applications in a line: how many are synced, of how many. */
-data class AppsLine(val synced: Int, val total: Int)
 
 object Views {
 
@@ -71,8 +67,6 @@ object Views {
       if (etcd != null) add(View(raw("etcd"), etcd, IntegrationKind.TALOS))
     }
   }
-
-  fun apps(apps: List<ArgoApp>) = AppsLine(apps.count { it.sync == "Synced" }, apps.size)
 }
 
 /**

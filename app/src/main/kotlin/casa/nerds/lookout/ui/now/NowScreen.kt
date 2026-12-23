@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
@@ -115,7 +116,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.ArgoConditions
 import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -133,16 +133,11 @@ import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.ui.integrations.argoClock
-import casa.nerds.lookout.ui.integrations.argoHealthLabel
-import casa.nerds.lookout.ui.integrations.argoUnderWayLine
-import casa.nerds.lookout.ui.integrations.argoSyncLabel
-import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.ui.objects.ownerLink
@@ -463,7 +458,6 @@ private fun NowContent(
       val t = s.withSavedTiles()
       val integrationTiles =
         buildList<@Composable RowScope.() -> Unit> {
-          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn, refused = NowTile.APPS in m.refused, checking = checking.of(NowPart.GIT_OPS)) { navigate(ArgoAppsKey) } }
           for (module in IntegrationModules.all) t.tiles[module.kind]?.let { tile -> add { TileOfModule(module, tile, s.items.orEmpty(), Modifier.weight(1f), navigate) } }
           t.etcd?.let { key ->
             add {
@@ -621,7 +615,7 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
   }
 }
 
-/** What Argo CD and Helm changed lately, the newest first: each line opens the app or the release. */
+/** What the integrations and Helm changed lately, the newest first: each line opens the object or the release. */
 @Composable
 private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
   QuietSection(stringResource(R.string.now_lately), lines.more) {
@@ -629,8 +623,7 @@ private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey)
       if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
       val ago = agoPhrase(line.at, now)
       when (line) {
-        is Change.ArgoSync ->
-          QuietRow(line.name, line.revision?.let { stringResource(R.string.now_change_argo_revision, it, ago) } ?: stringResource(R.string.now_change_argo, ago)) { navigate(ObjectKey("Application", line.namespace, line.name, KnownVersions.ARGO)) }
+        is Change.OfModule -> QuietRow(line.name, "${line.said.text()} · $ago") { navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) }
         is Change.HelmRevision -> QuietRow(line.name, stringResource(R.string.now_change_helm, line.namespace, line.revision, ago)) { navigate(HelmReleaseKey(line.namespace, line.name)) }
       }
     }
@@ -901,7 +894,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OfModule -> {
+    is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -911,8 +904,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.revision)
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, open)
-    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, where, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
@@ -949,21 +940,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   }
 }
 
-/**
- * What is wrong with an Argo CD app: each of its health and sync that is not the good one (for
- * how long when it stays Progressing), a sync that has run for long, and under them the error Argo
- * CD reports, with its message.
- */
-@Composable
-private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
-  // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
-  val syncing = instant(item.syncingSince)?.let { stringResource(R.string.now_argo_syncing, ago(it, now)) }
-  val health = instant(item.progressingSince)?.takeIf { syncing == null }?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
-  val states = listOfNotNull(syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
-  val error = item.condition?.let { type -> listOfNotNull(type, item.message?.let(ArgoConditions::cause)).joinToString(": ") }
-  return listOfNotNull(states, error).joinToString("\n")
-}
-
 /** The glyph of an item or a group: red for what fails, amber for a look, the blue ring for what is under way. */
 private fun healthOf(severity: Severity): Health =
   when (severity) {
@@ -973,14 +949,14 @@ private fun healthOf(severity: Severity): Health =
   }
 
 /**
- * An Argo CD app with something under way: its name, and how far its sync is or for how long it
- * is Progressing, the time moving each second. Gray, with no snooze: it asks nothing yet. A tap
- * opens the app, whose page tells the sync in full.
+ * An object with something under way: its name, what it does and for how long, the time moving
+ * each second. Gray, with no snooze: it asks nothing yet. A tap opens its page, which tells it
+ * in full.
  */
 @Composable
-private fun UnderWayRow(item: AttentionItem.ArgoUnderWay, nested: Boolean, open: () -> Unit) {
+private fun UnderWayRow(item: AttentionItem.OfModule, nested: Boolean, open: () -> Unit) {
   val now = argoClock(running = true)
-  val line = argoUnderWayLine(item.stage, item.synced, item.total, item.step, item.wave, instant(item.since), now)
+  val line = listOfNotNull(item.message.text(), instant(item.event?.at)?.let { ArgoProgress.elapsed(Duration.between(it, now)) }).joinToString(" · ")
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
     CompactRow(Health.PENDING, nested, item.name, line, open)
@@ -1030,15 +1006,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
-    ReasonClass.GITOPS ->
-      when {
-        group.trouble == Reason.HEALTH_UNKNOWN -> stringResource(R.string.now_group_apps_unknown, n)
-        group.trouble == Reason.PROGRESSING -> stringResource(R.string.now_group_apps_progressing, n)
-        group.trouble == Reason.SYNC_RUNNING -> stringResource(R.string.now_group_apps_syncing, n)
-        group.items.all { it is AttentionItem.GitOpsApp && it.condition == group.trouble } -> stringResource(R.string.now_group_apps_error, n, group.trouble)
-        else -> stringResource(R.string.now_group_apps, n, group.trouble)
-      }
-    ReasonClass.ARGO_UNDER_WAY -> stringResource(if (group.trouble == Reason.SYNC_RUNNING) R.string.now_group_argo_syncing else R.string.now_group_argo_progressing, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
@@ -1304,7 +1271,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
 private fun NowUiState.Ready.ownerOf(item: AttentionItem): Owner? = (item as? AttentionItem.FailingWorkload)?.let { owners[it.workload] }?.takeIf { it.target != null }
 
 /**
- * The owner of a failing workload on its item ("Argo CD app shop"), in [color], a chevron at
+ * The owner of a failing workload on its item (its kind and its name), in [color], a chevron at
  * its end: a tap opens the owner straight from Now. Its own 48 dp target, apart from the tap
  * that opens the workload.
  */

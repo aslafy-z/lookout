@@ -1,0 +1,218 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ListPoll
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.argoLive
+import casa.nerds.lookout.data.followObject
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleEvent
+import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.QuietNow
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.Owner
+import casa.nerds.lookout.navigation.Owners
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
+
+/** The Argo CD Applications that need a person, those under way, what they synced lately and the workloads they manage. */
+object ArgoModule : IntegrationModule<List<ArgoApp>> {
+  private const val APP = "Application"
+
+  /** The troubles of an app under way, apart from those of one that has been so for long. */
+  private const val SYNCING = "syncing"
+  private const val PROGRESSING = "progressing-now"
+
+  override val kind = IntegrationKind.ARGO_CD
+
+  override val lists = setOf(Listed(KnownVersions.ARGO, "applications"))
+
+  override val watched = mapOf(KnownVersions.ARGO to setOf(APP))
+
+  /** Its screen shows the same read. */
+  override val pace = ReadPace.PODS
+
+  /** An app is read whole, with the state of every resource it manages. */
+  override fun every(read: List<ArgoApp>): Long = ListPoll.of(read.size, ListPoll.APPS)
+
+  override val reasonClass = "gitops"
+
+  override val placed = false
+
+  override fun named(kind: String): Txt = txt(R.string.now_argo_app)
+
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<ArgoApp> {
+    val version = versionOf(KnownVersions.ARGO, APP) ?: return emptyList()
+    return kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) }
+  }
+
+  /** Each app under way (a sync asked or running, an app Progressing) follows a watch of its own ([argoLive]): a sync shows as it goes, at the cost of one watch per such app. */
+  override fun live(read: Flow<Loaded<List<ArgoApp>>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<List<ArgoApp>>> =
+    argoLive(read, { watched(it, objects) }, { ArgoProgress.followed(it, Instant.now()) }, stale, System::currentTimeMillis)
+
+  /** The app [app] as its watch tells it ([followObject]), while it is under way; a null when it is gone or cannot be watched. */
+  private fun watched(app: ArgoApp, objects: LiveObjects): Flow<ArgoApp?> = flow {
+    val version = objects.versionOf(KnownVersions.ARGO, APP) ?: return@flow emit(null)
+    val type = ResourceType(APP, KnownVersions.ARGO, version, "applications", true)
+    val decode = { obj: JsonObject -> runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() }
+    emitAll(followObject({ objects.watch(type, app.metadata.namespace, app.metadata.name) }, decode, { ArgoProgress.followed(it, Instant.now()) }))
+  }
+
+  /**
+   * The Argo CD applications that need a person, the degraded and missing first, then by name:
+   * the ones that do not run as their source says, the ones out of sync, and the ones Argo CD
+   * reports an error on, which may be neither (an app it cannot compare keeps its last health).
+   * So are the ones whose health Argo CD cannot tell, past [Attention.NEW_APP_GRACE] of their creation
+   * when they date it, and the ones Progressing for over [Attention.PROGRESSING_GRACE]; an app that does
+   * not say since when it is Progressing is not listed for it. So are the ones whose sync has run
+   * for over [Attention.PROGRESSING_GRACE], whatever their health: the sync waits on something that does
+   * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
+   * that time, an app out of sync or missing what the sync has not created yet is as expected:
+   * [underWay] tells it.
+   */
+  override fun problems(read: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> =
+    read
+      .mapNotNull { app ->
+        val states = Argo.states(app)
+        val created = app.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        val unknown = ArgoAppState.UNKNOWN in states && (created == null || Duration.between(created, now) > Attention.NEW_APP_GRACE)
+        val stuck = Argo.progressingSince(app)?.takeIf { Duration.between(it, now) > Attention.PROGRESSING_GRACE }
+        val running = ArgoProgress.runningSince(app)
+        val syncing = running?.takeIf { Duration.between(it, now) > Attention.PROGRESSING_GRACE }
+        val underWay = running != null && syncing == null
+        val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
+        val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
+        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
+        val error = app.status.conditions.firstOrNull(Argo::isError)
+        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString())
+      }
+      .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
+
+  /**
+   * An app that is degraded, missing or out of sync, whose health Argo CD cannot tell, or that it
+   * reports an error on: [condition] is the type of its first error condition (ComparisonError,
+   * SyncError, InvalidSpecError...) and [message] what that one says. [progressingSince] is set
+   * for an app Progressing for long, [syncingSince] for one whose sync has run for long.
+   */
+  internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null): AttentionItem.OfModule {
+    val failing = health == "Degraded" || health == "Missing"
+    // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
+    val event = syncingSince?.let { ModuleEvent(txt(R.string.now_argo_syncing), it, lasting = true) } ?: progressingSince?.let { ModuleEvent(raw("Progressing"), it, lasting = true) }
+    val states = listOfNotNull(healthLabel(health).takeIf { syncingSince != null || progressingSince == null }, syncLabel(sync))
+    val error = condition?.let { type -> raw(listOfNotNull(type, message?.let(ArgoConditions::cause)).joinToString(": ")) }
+    val lines = listOfNotNull(states.takeIf { it.isNotEmpty() }?.joined(" · "), error)
+    return AttentionItem.OfModule(
+      kind,
+      APP,
+      KnownVersions.ARGO,
+      namespace,
+      name,
+      message = if (lines.isEmpty()) raw("") else lines.joined("\n"),
+      failing = failing,
+      // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
+      // reports (apps with a ComparisonError go together, apart from those with a SyncError).
+      trouble =
+        when {
+          failing -> health
+          sync == "OutOfSync" -> sync
+          condition != null -> condition
+          health == "Unknown" -> Reason.HEALTH_UNKNOWN
+          syncingSince != null -> Reason.SYNC_RUNNING
+          progressingSince != null -> Reason.PROGRESSING
+          else -> sync
+        },
+      event = event,
+    )
+  }
+
+  /** The [health] of an app in words when it is not the good one: Argo CD's own, and "Health Unknown" for Unknown. */
+  private fun healthLabel(health: String): Txt? =
+    when (health) {
+      "Healthy" -> null
+      "Unknown" -> txt(R.string.argo_health_unknown)
+      else -> raw(health)
+    }
+
+  /** The same for its [sync]. */
+  private fun syncLabel(sync: String): Txt? =
+    when (sync) {
+      "Synced" -> null
+      "Unknown" -> txt(R.string.argo_sync_unknown)
+      else -> raw(sync)
+    }
+
+  /**
+   * The Argo CD applications with something under way that [problems] does not list: an operation
+   * asked, running or terminating, then the apps Progressing, each the longest under way first.
+   * Only a busy app's operation is worked out, so a large list costs little.
+   */
+  override fun underWay(read: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> {
+    val listed = problems(read, now).mapTo(mutableSetOf()) { it.namespace to it.name }
+    return read
+      .filter { (it.metadata.namespace to it.metadata.name) !in listed }
+      .mapNotNull { app ->
+        val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
+        when {
+          sync != null -> moving(app, syncLine(sync), sync.startedAt?.toString(), SYNCING)
+          app.health == "Progressing" -> moving(app, raw("Progressing"), Argo.progressingSince(app)?.toString(), PROGRESSING)
+          else -> null
+        }
+      }
+      .sortedWith(compareBy<AttentionItem.OfModule>({ it.trouble != SYNCING }, { it.event == null }, { it.event?.at?.let(Instant::parse) }, { it.name }, { it.namespace }))
+  }
+
+  private fun moving(app: ArgoApp, said: Txt, since: String?, trouble: String) =
+    AttentionItem.OfModule(kind, APP, KnownVersions.ARGO, app.metadata.namespace, app.metadata.name, message = said, failing = false, trouble = trouble, event = since?.let { ModuleEvent(said, it, lasting = true) }, underWay = true)
+
+  /** The stage of an operation, then how far it is: the hooks it runs, what it synced of all, the wave. */
+  private fun syncLine(sync: ArgoSyncProgress): Txt =
+    listOfNotNull(
+        when (sync.stage) {
+          ArgoOpStage.ASKED -> txt(R.string.argo_progress_asked)
+          ArgoOpStage.TERMINATING -> txt(R.string.argo_progress_terminating)
+          else -> txt(R.string.argo_progress_syncing)
+        },
+        sync.step?.let { txt(R.string.argo_progress_step, it) },
+        if (sync.stage != ArgoOpStage.ASKED && sync.total > 0) txt(R.string.now_argo_count, sync.synced, sync.total) else null,
+        sync.wave?.let { txt(R.string.argo_progress_wave, it) },
+      )
+      .joined(" · ")
+
+  override fun changes(read: List<ArgoApp>, now: Instant): List<Change.OfModule> = QuietNow.argoSyncs(read, now)
+
+  override fun owners(read: List<ArgoApp>): Map<WorkloadRef, Owner> = Owners.argoWorkloads(read)
+
+  /** How many apps are synced, of how many. */
+  override fun tile(read: List<ArgoApp>?): ModuleTile =
+    ModuleTile(read?.let { apps -> raw("${apps.count { it.sync == "Synced" }}/${apps.size}") }, plural(R.plurals.now_tile_apps, read?.size ?: 0))
+
+  override val screen = ArgoAppsKey
+
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      SYNCING -> R.string.now_group_argo_syncing
+      PROGRESSING -> R.string.now_group_argo_progressing
+      Reason.HEALTH_UNKNOWN -> R.string.now_group_apps_unknown
+      Reason.PROGRESSING -> R.string.now_group_apps_progressing
+      Reason.SYNC_RUNNING -> R.string.now_group_apps_syncing
+      else -> if (trouble.endsWith("Error")) R.string.now_group_apps_error else R.string.now_group_apps
+    }
+}

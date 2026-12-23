@@ -36,13 +36,11 @@ object ReasonClass {
   const val TALOS_DRIFT = "talos-drift"
   const val ETCD = "etcd"
   const val ALERT = "alert"
-  const val GITOPS = "gitops"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val WEBHOOK = "webhook"
-  const val ARGO_UNDER_WAY = "argo-under-way"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -106,14 +104,15 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosStage -> ItemId("Machine", "", machine, ReasonClass.TALOS_STAGE)
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
-      is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass(kind) ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
+      is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, (it?.reasonClass(kind) ?: integration.name.lowercase()) + (if (underWay) UNDER_WAY else ""), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
-      is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
-      is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
+
+/** What the reason class of an item under way ends with: it is another card than the trouble of the same kind. */
+private const val UNDER_WAY = "-under-way"
 
 /**
  * Why the item is listed, without what moves from poll to poll (a restart count, the time left):
@@ -150,18 +149,6 @@ val AttentionItem.trouble: String
       is AttentionItem.OfModule -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
-      // The worst thing about the app: its health, then its sync, then the type of the error Argo CD
-      // reports (apps with a ComparisonError go together, apart from those with a SyncError).
-      is AttentionItem.GitOpsApp ->
-        when {
-          failing -> health
-          sync == "OutOfSync" -> sync
-          condition != null -> condition
-          health == "Unknown" -> Reason.HEALTH_UNKNOWN
-          syncingSince != null -> Reason.SYNC_RUNNING
-          progressingSince != null -> Reason.PROGRESSING
-          else -> sync
-        }
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
@@ -172,8 +159,6 @@ val AttentionItem.trouble: String
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
-      // Apps that sync go together, apart from the ones Progressing once their sync is done.
-      is AttentionItem.ArgoUnderWay -> if (stage != null) Reason.SYNC_RUNNING else Reason.PROGRESSING
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

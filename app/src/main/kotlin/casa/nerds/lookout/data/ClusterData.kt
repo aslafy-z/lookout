@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.ReadPace
@@ -16,7 +17,6 @@ import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
-import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.GivenCheck
 import casa.nerds.lookout.integrations.GivenService
 import casa.nerds.lookout.integrations.HelmList
@@ -63,7 +63,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import casa.nerds.lookout.integrations.ArgoProgress
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -743,33 +742,6 @@ class ClusterData(
 
   private fun podsPoll(): Long = ListPoll.of(pods.last.value.value?.size, ListPoll.PODS)
 
-  /** The Argo CD Applications, read less often when there are hundreds ([ListPoll]); none where the cluster serves them at no version Lookout knows. */
-  val argoApps: Resource<List<ArgoApp>> =
-    Resource(scope, queue, pollOf = { appsPoll() }) {
-      val version = versionOf(KnownVersions.ARGO, "Application") ?: return@Resource emptyList()
-      kube().let { kube -> kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) } }
-    }
-
-  private fun appsPoll(): Long = ListPoll.of(argoApps.last.value.value?.size, ListPoll.APPS)
-
-  /**
-   * [argoApps], with each app under way (a sync asked or running, an app Progressing) kept
-   * current by a watch of its own while a screen collects this: Now and the list of apps follow
-   * a sync as it goes, at the cost of one watch per app under way ([argoLive]).
-   */
-  val argoAppsLive: StateFlow<Loaded<List<ArgoApp>>> =
-    argoLive(argoApps.state, ::argoWatch, { ArgoProgress.followed(it, Instant.now()) }, { argoApps.stale() }, System::currentTimeMillis)
-      .flowOn(Dispatchers.Default)
-      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
-
-  /** The app [app] as its watch tells it ([followObject]), while it is under way; a null when it is gone or cannot be watched. */
-  private fun argoWatch(app: ArgoApp): Flow<ArgoApp?> = flow {
-    val version = versionOf(KnownVersions.ARGO, "Application") ?: return@flow emit(null)
-    val type = ResourceType("Application", KnownVersions.ARGO, version, "applications", true)
-    val read = { obj: JsonObject -> runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() }
-    emitAll(followObject({ workloadWatch(type, app.metadata.namespace, app.metadata.name) }, read, { ArgoProgress.followed(it, Instant.now()) }))
-  }
-
   /** What each integration module tells. A module may make a list of each kind it finds, so most are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
@@ -794,11 +766,48 @@ class ClusterData(
 
   private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
     val told = AtomicReference(emptyList<AttentionItem.OfModule>())
-    return Resource(scope, queue, poll = pollOf(module.pace)) {
-      val read = module.read(kube(), ::versionOf, held)
-      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(read, module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at), module.tile(read), module.states(read)) { now -> module.runsAhead(read, now) } } }
-    }
+    val pace = pollOf(module.pace)
+    lateinit var resource: Resource<ModuleRead>
+    resource =
+      Resource(scope, queue, pollOf = { resource.last.value.value?.let { module.every(it.of(module)) } ?: pace }) {
+        val read = module.read(kube(), ::versionOf, held)
+        withContext(Dispatchers.Default) { ModuleRead.of(module, read, Instant.now(), told.get()).also { told.set(it.trouble) } }
+      }
+    return resource
   }
+
+  private val watching =
+    object : LiveObjects {
+      override suspend fun versionOf(group: String, kind: String) = this@ClusterData.versionOf(group, kind)
+
+      override fun watch(type: ResourceType, namespace: String, name: String) = workloadWatch(type, namespace, name)
+    }
+
+  /** The same, with what a module follows live ([IntegrationModule.live]) kept current while a screen collects it. */
+  val moduleLive: Map<IntegrationKind, StateFlow<Loaded<ModuleRead>>> = IntegrationModules.all.associate { it.kind to liveOf(it) }
+
+  private fun <R> liveOf(module: IntegrationModule<R>): StateFlow<Loaded<ModuleRead>> {
+    val resource = moduleTrouble.getValue(module.kind)
+    val live = module.live(resource.state.map { l -> l.holding(l.value?.of(module)) }, watching) { resource.stale() } ?: return resource.state
+    return flow {
+        var of: R? = null
+        var told: ModuleRead? = null
+        // Worked out again only when what it is worked out from changed: a read that starts or fails tells nothing new.
+        live.collect { l ->
+          val read = l.value
+          if (read !== of) {
+            of = read
+            told = read?.let { ModuleRead.of(module, it, Instant.now()) }
+          }
+          emit(l.holding(told))
+        }
+      }
+      .flowOn(Dispatchers.Default)
+      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
+  }
+
+  /** How this read went, with [value] for what it read. */
+  private fun <T> Loaded<*>.holding(value: T?): Loaded<T> = Loaded(value, fetchedAt, error, refreshing, live, held)
 
   /**
    * The admission webhooks and policies of the cluster and how the Services of the webhooks
@@ -819,7 +828,6 @@ class ClusterData(
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
     mapOf(
       IntegrationKind.ALERTMANAGER to alerts,
-      IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.HELM to helmReleases,
     ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
   }
@@ -1271,8 +1279,8 @@ class ClusterData(
   /**
    * The workload [name] of [type] as it changes, with its ReplicaSets for a Deployment: what a
    * page shows of a rollout while one runs. Read in its turn, then watched; see [watchWorkload].
-   * Any other object of [type] is watched alone: an Argo CD app while a refresh or a sync of it
-   * is in flight.
+   * Any other object of [type] is watched alone: an app of a deploy tool while a refresh or a sync
+   * of it is in flight.
    */
   fun workloadWatch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive> =
     watchWorkload(::kube, { call(Priority.VISIBLE, it) }, type, namespace, name, WATCH_BATCH).flowOn(Dispatchers.Default)

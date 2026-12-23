@@ -78,7 +78,6 @@ class NowReadsTest {
   fun anIntegrationNotReadLeavesItsTileEmpty() {
     val summary = reads.snapshot(null, now).summary
     assertNull(summary.firingAlerts)
-    assertNull(summary.apps)
     assertNull(summary.helmReleases)
   }
 
@@ -105,7 +104,7 @@ class NowReadsTest {
   @Test
   fun anIntegrationThatFailedKeepsWhatItLastSaid() {
     val down = listOf(AttentionItem.Alert("Down", emptyList()))
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), firstFailureLog = null, summary = NowSummary(firingAlerts = 4), savedAt = 1, alerts = down)
+    val previous = NowSnapshot(core = emptyList(), firstFailureLog = null, summary = NowSummary(firingAlerts = 4), savedAt = 1, alerts = down)
     val snapshot = reads.copy(failed = setOf(IntegrationKind.ALERTMANAGER)).snapshot(previous, now)
     assertEquals(down, snapshot.alerts)
     assertEquals(4, snapshot.summary.firingAlerts)
@@ -116,7 +115,7 @@ class NowReadsTest {
   @Test
   fun aModuleKeepsWhatItLastSaidOnlyWhenItsReadFailed() {
     val told = mapOf(IntegrationKind.CROSSPLANE to listOf(AttentionItem.OfModule(IntegrationKind.CROSSPLANE, "Website", "platform.example.com", "web", "blog", raw("not ready"), failing = true, "failing")))
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 1, modules = told)
+    val previous = NowSnapshot(core = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 1, modules = told)
     assertEquals(told, reads.copy(failed = setOf(IntegrationKind.CROSSPLANE)).snapshot(previous, now).modules)
     assertEquals("not in use any more", emptyMap<IntegrationKind, List<AttentionItem>>(), reads.snapshot(previous, now).modules)
     val tiles = mapOf(IntegrationKind.KARPENTER to ModuleTile(raw("1/2"), raw("node pools"), ModuleObject("NodePool", "karpenter.sh", "", "")))
@@ -134,7 +133,7 @@ class NowReadsTest {
     val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))
     val webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true))
     val since = mapOf("ValidatingWebhookConfiguration|volume-guard" to 1L)
-    val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules, webhooks = webhooks, webhooksSince = since, webhooksAt = 1)
+    val previous = NowSnapshot(core = emptyList(), firstFailureLog = "panic", summary = NowSummary(etcdMembers = 3), savedAt = 1, talos = talos, etcd = etcd, volumes = volumes, alertRules = rules, webhooks = webhooks, webhooksSince = since, webhooksAt = 1)
     val snapshot = reads.snapshot(previous, now)
     // The admission read failed: the webhooks stay as the last snapshot said; read, none is down.
     assertEquals(webhooks, snapshot.webhooks)
@@ -156,7 +155,7 @@ class NowReadsTest {
   private fun short(name: String) = AttentionItem.ShortWorkload(WorkloadRef("StatefulSet", "shop", name), 1, 3, "exceeded quota", "2026-12-07T10:00:00Z")
 
   private fun before(core: List<AttentionItem> = emptyList(), claims: List<AttentionItem> = emptyList()) =
-    NowSnapshot(core = core, gitOps = emptyList(), firstFailureLog = null, summary = NowSummary(warningsLastHour = 7), savedAt = 1, claims = claims)
+    NowSnapshot(core = core, firstFailureLog = null, summary = NowSummary(warningsLastHour = 7), savedAt = 1, claims = claims)
 
   @Test
   fun aCoreListThatFailedKeepsWhatItLastSaid() {

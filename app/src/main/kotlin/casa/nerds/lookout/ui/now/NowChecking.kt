@@ -83,8 +83,6 @@ data class NowChecking(
         is AttentionItem.Etcd -> NowPart.ETCD
         is AttentionItem.OfModule -> NowPart.of(item.integration)
         is AttentionItem.HelmRelease -> NowPart.HELM
-        is AttentionItem.GitOpsApp,
-        is AttentionItem.ArgoUnderWay -> NowPart.GIT_OPS
         is AttentionItem.Webhook -> NowPart.WEBHOOKS
       }
   }
@@ -142,7 +140,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
     val PARTS =
       mapOf(
         IntegrationKind.ALERTMANAGER to NowPart.ALERTS,
-        IntegrationKind.ARGO_CD to NowPart.GIT_OPS,
         IntegrationKind.HELM to NowPart.HELM,
       ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }
   }

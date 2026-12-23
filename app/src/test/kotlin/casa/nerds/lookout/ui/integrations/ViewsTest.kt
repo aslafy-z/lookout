@@ -1,10 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.navigation.HelmReleasesKey
-import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.ArgoHealth
-import casa.nerds.lookout.integrations.ArgoStatus
-import casa.nerds.lookout.integrations.ArgoSync
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.ServiceRef
@@ -38,8 +34,6 @@ class ViewsTest {
       NodeSpec(),
       NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)), nodeInfo = NodeSystemInfo(osImage = os)),
     )
-
-  private fun app(sync: String, health: String) = ArgoApp(status = ArgoStatus(ArgoSync(sync), ArgoHealth(health)))
 
   @Test
   fun listsOneViewPerIntegrationInUseInAFixedOrder() {
@@ -76,11 +70,6 @@ class ViewsTest {
     val nodes = listOf(node("other", "10.0.0.1", cp = true, os = "Debian GNU/Linux 13"), node("talos", "10.0.0.2", cp = true, os = "Talos (v1.14.6)"))
     assertEquals(EtcdKey("10.0.0.2"), Views.etcdKey(true, nodes))
     assertEquals(EtcdKey("10.0.0.1"), Views.etcdKey(true, nodes.take(1)))
-  }
-
-  @Test
-  fun appsReadAsOneLine() {
-    assertEquals(AppsLine(synced = 2, total = 3), Views.apps(listOf(app("Synced", "Healthy"), app("Synced", "Healthy"), app("OutOfSync", "Healthy"))))
   }
 
   @Test
