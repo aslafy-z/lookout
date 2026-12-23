@@ -237,6 +237,7 @@ object EditForm {
       ("ReplicaSet" to "apps") to setOf("spec.selector"),
       ("DaemonSet" to "apps") to setOf("spec.selector"),
       ("StatefulSet" to "apps") to setOf("spec.selector", "spec.serviceName", "spec.podManagementPolicy", "spec.volumeClaimTemplates"),
+      ("Secret" to "") to setOf("type"),
       ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
     )
 

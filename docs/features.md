@@ -2832,7 +2832,7 @@ own tool does:
   error colors and added ones in the OK colors, with a copy button.
   `generation` and `resourceVersion`, which every write moves, are left out
   of it, and a Secret's values stay hidden.
-- Any object but a Secret: All its fields, once the schema of its kind is
+- Any object: All its fields, once the schema of its kind is
   read: the form of a new object (`kube/EditForm.kt`), filled with what the
   object sets; a field that holds its default is not shown, and Any field
   adds it. Each item of a list and each entry of a map is a card that
@@ -2843,10 +2843,15 @@ own tool does:
   elsewhere; a change of a field being edited holds Review back until Start
   over or Keep my change. Left out: `status`, the name and namespace, the
   labels and annotations Kubernetes writes, credentials, and the fields set
-  once (the `selector` of a workload). A list whose texts hold a comma, and
+  once (the `selector` of a workload, the `type` of a Secret). A list whose texts hold a comma, and
   what no control takes, are edited as YAML in their field. An object that
   sets more than 400 values has Edit YAML only.
-- Any object but a Secret: Edit YAML, the whole object in an editor over the
+- A Secret: All its fields and Edit YAML open after the device unlock
+  (fingerprint, face or screen lock), each time. Its values show as text, under
+  `stringData`, and go back to `data`; what is not text stays in base64. The
+  window takes no screenshot, copies are flagged sensitive, what is typed is
+  never kept on the device, and the request and the change hide the values.
+- Any object: Edit YAML, the whole object in an editor over the
   full screen, custom resources included. The text is the object as read
   without what the API server owns: `status`, and in `metadata`
   `managedFields`, `resourceVersion`, `uid`, `generation`,

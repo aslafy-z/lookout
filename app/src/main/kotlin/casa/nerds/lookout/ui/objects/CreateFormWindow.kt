@@ -102,6 +102,7 @@ import casa.nerds.lookout.ui.components.OutlinedButton
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SecureWindow
+import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.TextButton
@@ -279,56 +280,58 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
   UnderLock {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
       SecureWindow(CreateForm.secret(type))
-      EditorFrame(half, onOutside = close) {
-        Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-          IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.create_form_close)) }
-          Column(Modifier.weight(1f)) {
-            Text(type.kind, style = MaterialTheme.typography.titleMedium)
-            val api = listOf(type.group, type.version).filter { it.isNotEmpty() }.joinToString("/")
-            Selectable { Text("$api · $place", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      SensitiveCopies(CreateForm.secret(type)) {
+        EditorFrame(half, onOutside = close) {
+          Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = close) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.create_form_close)) }
+            Column(Modifier.weight(1f)) {
+              Text(type.kind, style = MaterialTheme.typography.titleMedium)
+              val api = listOf(type.group, type.version).filter { it.isNotEmpty() }.joinToString("/")
+              Selectable { Text("$api · $place", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
           }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
-          order.first.forEach { draw(it, true) }
-          if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-          order.rest.forEach { draw(it, false) }
-          sections.forEach { (title, items) ->
-            key(title) {
-              val open = title !in folded
-              ListRow(onClick = { if (open) folded += title else folded -= title }, modifier = Modifier.bleed(), edge = BLEED, trailing = { FoldChevron(open) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
-                  if (items.size > 1) Text("${items.size}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
+            order.first.forEach { draw(it, true) }
+            if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            order.rest.forEach { draw(it, false) }
+            sections.forEach { (title, items) ->
+              key(title) {
+                val open = title !in folded
+                ListRow(onClick = { if (open) folded += title else folded -= title }, modifier = Modifier.bleed(), edge = BLEED, trailing = { FoldChevron(open) }) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, fontFamily = Mono, style = MaterialTheme.typography.titleSmall)
+                    if (items.size > 1) Text("${items.size}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                }
+                if (open) {
+                  items.forEach { (group, held) ->
+                    key(group.id) { form.FormGroup(group, held, onMore = group.root?.takeIf { schema != null }?.let { { picking = it } }) }
+                  }
                 }
               }
-              if (open) {
-                items.forEach { (group, held) ->
-                  key(group.id) { form.FormGroup(group, held, onMore = group.root?.takeIf { schema != null }?.let { { picking = it } }) }
+            }
+            if (schema != null) {
+              val shortcuts = remember(draft) { draft?.let(FormFields::shortcuts).orEmpty() }
+              SectionTitle(stringResource(R.string.create_form_add))
+              FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shortcuts.forEach { s ->
+                  AssistChip(onClick = { draft?.let { add(s.add(it).map { f -> FormCustoms.fit(type, f) }) } }, label = { Text(s.label, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
                 }
               }
-            }
-          }
-          if (schema != null) {
-            val shortcuts = remember(draft) { draft?.let(FormFields::shortcuts).orEmpty() }
-            SectionTitle(stringResource(R.string.create_form_add))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              shortcuts.forEach { s ->
-                AssistChip(onClick = { draft?.let { add(s.add(it).map { f -> FormCustoms.fit(type, f) }) } }, label = { Text(s.label, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
+              OutlinedButton(onClick = { picking = emptyList() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                Text(stringResource(R.string.create_form_any))
               }
             }
-            OutlinedButton(onClick = { picking = emptyList() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-              Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
-              Text(stringResource(R.string.create_form_any))
-            }
           }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        notice?.invoke()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-          OutlinedButton(onClick = onYaml, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_yaml)) }
-          Button(onClick = review, enabled = notice == null && (state.from == null || !state.untouched), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          notice?.invoke()
+          Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            OutlinedButton(onClick = onYaml, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_yaml)) }
+            Button(onClick = review, enabled = notice == null && (state.from == null || !state.untouched), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          }
         }
       }
       LaunchedEffect(Unit) { if (state.from == null && state.untouched) { val _ = runCatching { form.spot(shown.first()).focus.requestFocus() } } }

@@ -311,15 +311,6 @@ class YamlEditTest {
   }
 
   @Test
-  fun aSecretIsNeverOpenedAsYaml() {
-    assertFalse(YamlEdit.editable("", "Secret"))
-    assertTrue(YamlEdit.editable("", "ConfigMap"))
-    assertTrue(YamlEdit.editable("external-secrets.io", "Secret"))
-    val secret = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","resourceVersion":"1"},"data":{"k":"dg=="}}""")
-    assertThrows(IllegalStateException::class.java) { YamlEdit.patch(secret, YamlEdit.clean(secret), YamlEdit.clean(secret)) }
-  }
-
-  @Test
   fun theDiffShowsOnlyChangedLinesUnderWhereTheyAre() {
     val after = JsonObject(configMap + ("data" to obj("""{"greeting":"bonjour","nginx.conf":"server {\n  listen 8080;\n}\n"}""")) + ("status" to obj("""{"observed":9}""")))
     val diff = YamlEdit.diff(configMap, after)

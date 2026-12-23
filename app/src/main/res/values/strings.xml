@@ -1840,7 +1840,6 @@
     <string name="edit_back">Back to the list of edits</string>
     <string name="edit_form">All its fields</string>
     <string name="edit_yaml">Edit YAML</string>
-    <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
     <string name="edit_yaml_long">Not here: a value is too long to edit on this device.</string>
     <string name="find_placeholder">Find in YAML</string>
     <string name="find_position">%1$d of %2$d</string>
@@ -3604,7 +3603,6 @@
     <string name="grpc_compressed">Compressed gRPC messages are not supported</string>
     <string name="grpc_truncated">Truncated gRPC message</string>
     <string name="yaml_object_changed">The object changed on the cluster since it was opened: nothing was sent.</string>
-    <string name="yaml_no_secret">A Secret is not edited as YAML</string>
     <string name="yaml_no_resource_version">The object has no resourceVersion to hold the change to</string>
     <string name="search_on_node">on %1$s</string>
     <string name="rollout_new_ready">%1$d of %2$d new pods ready</string>

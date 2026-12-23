@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -344,7 +345,7 @@ private sealed interface SkeletonRead {
 fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
   when {
     key.kind == "Namespace" && key.group.isNullOrEmpty() -> CreateStart("in ${key.name}", key.name)
-    obj != null && YamlEdit.editable(key.group.orEmpty(), key.kind) -> CreateStart("copy $key", key.namespace, from = obj)
+    obj != null && !ObjectEdits.secret(obj) -> CreateStart("copy $key", key.namespace, from = obj)
     else -> null
   }
 
