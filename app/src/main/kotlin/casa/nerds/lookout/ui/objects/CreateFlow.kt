@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,10 +69,11 @@ import kotlinx.serialization.json.JsonObject
  * Where a creation starts: [namespace], the one the screen is in, for documents that name none;
  * [kind] (with its [group]) for a skeleton of that kind, or [from], an object to copy. With
  * neither, the kind is asked first ([CreateKinds]), those [near] named before the others, in any
- * word the cluster knows them by. [id] keeps
+ * word the cluster knows them by. [again] is for an object that is gone,
+ * made under its own name. [id] keeps
  * the text apart from the other creations of the cluster while it is written.
  */
-data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null, val near: List<String> = emptyList()) {
+data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null, val near: List<String> = emptyList(), val again: Boolean = false) {
   companion object {
     /** Keeps a start that copies no object across a screen built again (a configuration change), as an edit's text is kept. */
     val Saver: Saver<CreateStart?, Any> =
@@ -205,7 +207,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   val draft =
     remember(id) {
       YamlDrafts.start(id) {
-        val copy = start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write)
+        val copy = start.from?.let { YamlCreate.duplicate(it, start.again) }?.let(YamlEdit::write)
         val skeleton = if (copy == null && type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else null
         YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
       }
@@ -364,6 +366,13 @@ fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
     obj != null && !ObjectEdits.secret(obj) -> CreateStart("copy $key", key.namespace, from = obj)
     else -> null
   }
+
+/**
+ * What the page of [key], whose object is gone, offers to create: that object again, as last read
+ * in [obj]. Not a Secret, and not an object a controller made, which only that controller makes again.
+ */
+fun createAgain(key: ObjectKey, obj: JsonObject?): CreateStart? =
+  obj?.takeIf { !ObjectEdits.secret(it) && ObjectFacts.controller(it) == null }?.let { CreateStart("again $key", key.namespace, from = it, again = true) }
 
 /** The kind a word names (`Deployment`, `deploy`, `certificates.cert-manager.io`), in [group] when given: Lookout's own first, then the cluster's. */
 private fun typeOf(word: String, group: String?, catalog: ApiCatalog?): ResourceType? =

@@ -1910,6 +1910,7 @@
     <string name="create_form_leave">Discard what you typed?</string>
     <string name="create_here">Create in this namespace</string>
     <string name="create_duplicate">Duplicate</string>
+    <string name="create_again">Create again</string>
     <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
     <string name="create_reading">Reading the kinds this cluster serves…</string>
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>

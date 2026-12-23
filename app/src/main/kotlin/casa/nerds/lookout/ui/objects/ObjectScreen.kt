@@ -207,6 +207,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var forwarding by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
+  var recreating by rememberSaveable { mutableStateOf(false) }
   var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
@@ -268,6 +269,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
         val off = rememberActionsOff()
         val readOnly = off != null || gone != null
+        val again = if (gone != null) createAgain(key, d.edits?.obj) else null
         // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
         val logsOff = rememberLogsOff()
         val logsOn = { logs: NavKey -> logsOff(logs) == null && (gone == null || gone.logs != null) }
@@ -375,7 +377,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
-            createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
+            if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = off == null) { recreating = true }
+            else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
             if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
@@ -513,6 +516,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           if (forwarding && ns != null) ForwardSheet(key.builtIn.orEmpty(), ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
+          if (recreating) {
+            // The object made is the one of this page: it is read again in place.
+            val open = { to: NavKey -> if (to is ObjectKey && to.kind == key.kind && to.namespace == key.namespace && to.name == key.name) Unit else navigate(to) }
+            createAgain(key, d.edits?.obj)?.let {
+              CreateFlow(it, open) {
+                recreating = false
+                viewModel.refresh()
+              }
+            }
+          }
           d.edits?.takeIf { editing }?.let { source ->
             EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null) { message ->
               editing = false

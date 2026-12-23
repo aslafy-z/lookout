@@ -263,6 +263,20 @@ class YamlCreateTest {
   }
 
   @Test
+  fun anObjectMadeAgainKeepsItsNameAndNothingOfItsDeletion() {
+    val pod =
+      obj(
+        """
+        {"apiVersion":"v1","kind":"Pod","metadata":{"name":"web-x2","generateName":"web-","namespace":"shop","uid":"u","deletionTimestamp":"2026-12-23T10:00:00Z","deletionGracePeriodSeconds":30,
+         "finalizers":["foregroundDeletion","example.com/hold"]},"spec":{"nodeName":"n1"}}
+        """
+      )
+    assertEquals(obj("""{"name":"web-x2","namespace":"shop","finalizers":["example.com/hold"]}"""), YamlCreate.duplicate(pod, again = true)["metadata"])
+    val claim = obj("""{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"c","finalizers":["foregroundDeletion"]},"spec":{"volumeName":"pv-1"}}""")
+    assertEquals(obj("""{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"c"},"spec":{}}"""), YamlCreate.duplicate(claim, again = true))
+  }
+
+  @Test
   fun aDuplicateReadsBackAsOneObjectToCreate() {
     val deployment = obj("""{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"shop","uid":"u"},"spec":{"replicas":2}}""")
     val made = ok(YamlEdit.write(YamlCreate.duplicate(deployment))).single()

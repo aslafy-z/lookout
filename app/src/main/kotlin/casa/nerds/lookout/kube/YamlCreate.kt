@@ -154,27 +154,30 @@ object YamlCreate {
    * `<name>-copy`, so a dry run in the same namespace passes; a name made from `generateName`
    * is left for the API server to make again. The credentials it holds in clear
    * ([InlineCredentials.held]) are left out, for the person to set.
+   *
+   * [again] is for an object that left the cluster: it takes back its own name, a generated one too.
    */
-  fun duplicate(obj: JsonObject): JsonObject {
+  fun duplicate(obj: JsonObject, again: Boolean = false): JsonObject {
     val clean = YamlEdit.clean(obj)
     val kind = clean.text("kind")
     val core = clean.text("apiVersion") == "v1"
     val job = clean.text("apiVersion") == "batch/v1" && kind == "Job"
     val metadata = clean["metadata"] as? JsonObject ?: JsonObject(emptyMap())
-    val generated = metadata.text("generateName") != null
+    val generated = !again && metadata.text("generateName") != null
     val dropLabels = (if (job) JOB_LABELS else emptySet()) + (if (core && kind == "Pod") POD_LABELS else emptySet())
     val meta =
       metadata
-        .filterKeys { it != "ownerReferences" && !(generated && it == "name") }
+        .filterKeys { it != "ownerReferences" && !(generated && it == "name") && !(again && it == "generateName") }
         .mapValues { (key, value) ->
           when (key) {
-            "name" -> JsonPrimitive("${metadata.text("name")}-copy")
+            "name" -> if (again) value else JsonPrimitive("${metadata.text("name")}-copy")
+            "finalizers" -> (value as? JsonArray)?.filter { (it as? JsonPrimitive)?.contentOrNull !in DELETE_FINALIZERS }?.let(::JsonArray) ?: value
             "annotations" -> (value as? JsonObject)?.filterKeys { a -> COPIED_ANNOTATIONS.none { a == it || a.startsWith(it) } }?.let(::JsonObject) ?: value
             "labels" -> (value as? JsonObject)?.filterKeys { it !in dropLabels }?.let(::JsonObject) ?: value
             else -> value
           }
         }
-        .filterValues { it !is JsonObject || it.isNotEmpty() }
+        .filterValues { (it !is JsonObject || it.isNotEmpty()) && (it !is JsonArray || it.isNotEmpty()) }
     val spec = (clean["spec"] as? JsonObject)?.let { spec ->
       when {
         core && kind == "Service" ->
@@ -233,6 +236,9 @@ object YamlCreate {
 
   /** The labels the Job controller puts on a Job and its pods, from the Job's UID. */
   private val JOB_LABELS = setOf("controller-uid", "job-name", "batch.kubernetes.io/controller-uid", "batch.kubernetes.io/job-name")
+
+  /** The finalizers the API server adds for the time of a delete. */
+  private val DELETE_FINALIZERS = setOf("foregroundDeletion", "orphan")
 
   /** The labels a workload's controller puts on its pods, which its selector would find on a copy. */
   private val POD_LABELS = setOf("pod-template-hash", "controller-revision-hash", "statefulset.kubernetes.io/pod-name", "apps.kubernetes.io/pod-index")
