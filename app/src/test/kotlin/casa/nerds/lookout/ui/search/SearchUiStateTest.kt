@@ -87,6 +87,14 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun aRowDoesNotSayTheNamespaceTheQueryNames() {
+    assertTrue(state("ns:monitoring").inNamespace)
+    assertTrue(state("ns:monitoring al").inNamespace)
+    assertFalse(state("kind:cm").inNamespace)
+    assertEquals("one kind, by namespace", listOf("ConfigMap"), state("kind:cm ").hits.map { it.obj.kind }.distinct())
+  }
+
+  @Test
   fun withoutAKindNothingIsSelected() {
     val s = state("ns:monitoring")
     assertEquals(null, s.kindFilter)

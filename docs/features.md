@@ -462,8 +462,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
   under the name. The header of the namespaces and of the recent objects
-  offers "See all (N)" and "Show fewer"; a kind alone lists its objects by
-  namespace. Over the matches, one chip per kind with its count: a tap
+  offers "See all (N)" and "Show fewer"; a list of one
+  kind says the namespace at the end of each line, or under a name too long
+  for it, and one of a namespace leaves it out. Over the matches, one chip per kind with its count: a tap
   writes `kind:` into the query (or replaces it), "All" takes it out. The
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):

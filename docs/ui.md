@@ -884,7 +884,11 @@ about 20 letters), and the names of a list start in one column. Its width
 follows the size of its text, not a width in sp: Android scales a large
 size less than a small one. A screen reader reads the whole kind.
 A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
-column out: its title or its query names the kind. Talos resource types
+column out: its title or its query names the kind. In Search its rows then
+say the namespace at the end of the name's line, so a row is one line, and
+under the name where the two do not fit or the row has a machine or a
+problem to tell. No header parts the namespaces or the kinds: most hold two
+or three rows. With `ns:` the namespace is said by the query alone. Talos resource types
 take the column too, with "Talos" in it.
 
 A machine or a namespace found by Search ends its row with an arrow to the
