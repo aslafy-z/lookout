@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.text.MainSources
 import java.lang.reflect.Method
@@ -30,6 +31,7 @@ class WriteDoorsTest {
       // The check reads the name of the machine an address leads to.
       TalosWrites::class.java to mapOf("send" to Kind.PROOF, "check" to Kind.NO_CHANGE),
       ClusterForwards::class.java to mapOf("start" to Kind.PROOF),
+      VeleroDownloads::class.java to mapOf("download" to Kind.PROOF, "getFiles" to Kind.NO_CHANGE, "holds" to Kind.NO_CHANGE),
       TalosDebugShells::class.java to mapOf("pull" to Kind.PROOF, "terminal" to Kind.WINDOW),
       ExecSessions::class.java to mapOf("open" to Kind.WINDOW, "terminal" to Kind.WINDOW),
       ExecSession::class.java to mapOf("run" to Kind.WINDOW),
@@ -80,8 +82,8 @@ class WriteDoorsTest {
    */
   private val senders: Map<Regex, Set<String>> =
     mapOf(
-      Regex("""\.writes\b""") to setOf("data/ClusterData.kt"),
-      Regex("""\.portForward\b""") to setOf("data/ClusterData.kt"),
+      Regex("""\.writes\b""") to setOf("data/ClusterData.kt", "integrations/VeleroDownloads.kt"),
+      Regex("""\.portForward\b""") to setOf("data/ClusterData.kt", "integrations/VeleroDownloads.kt"),
       // Listing the node shell pods is a read, open to any screen.
       Regex("""\.nodeShell\b(?!\.list\()""") to setOf("data/ClusterData.kt"),
       Regex("""\.exec\b(?!\(|\.mayExec\()""") to setOf("data/ClusterData.kt"),

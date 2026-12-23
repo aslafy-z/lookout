@@ -194,7 +194,7 @@ package `casa.nerds.lookout`).
   under one proof that creates the request, waits for Velero's link, reads
   the file (from the device, through the service proxy, or over a
   port-forward to the store's pod) and deletes the request; what it read
-  stays in `ClusterData.veleroFiles` for the screen that shows it
+  stays in `VeleroDownloads.files` for the screen that shows it
   (`ui/integrations/VeleroFileScreen.kt`).
 - Nothing reads a cluster in the background, with one exception the owner
   chose: the home-screen widget. Placing a widget is the opt-in; its setup
