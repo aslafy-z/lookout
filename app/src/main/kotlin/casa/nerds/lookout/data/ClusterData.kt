@@ -1,13 +1,14 @@
 package casa.nerds.lookout.data
 
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.integrations.HelmHistory
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.ReadPace
 import casa.nerds.lookout.integrations.SharedLists
+import casa.nerds.lookout.integrations.AlertSilences
+import casa.nerds.lookout.integrations.HelmPayloads
 import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -18,11 +19,6 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.TxtException
-import casa.nerds.lookout.integrations.AlertWrite
-import casa.nerds.lookout.integrations.AmSilence
-import casa.nerds.lookout.integrations.HelmPayload
-import casa.nerds.lookout.integrations.HelmReads
-import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
@@ -36,7 +32,6 @@ import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
-import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AccessView
@@ -151,7 +146,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
@@ -493,7 +487,7 @@ class ClusterData(
   suspend fun clearCache() {
     reconnect()
     events.clear()
-    helmHistory.clear()
+    helm.history.clear()
     schemas.clear()
     skeletons.clear()
     openApi.clear()
@@ -682,22 +676,8 @@ class ClusterData(
     return combine(followed.map { (kind, read) -> read.last.map { kind.takeIf { _ -> it.refused } } }) { it.filterNotNull() }
   }
 
-  /**
-   * What [revision] of a release stores beyond its labels (chart, notes, objects, values), read
-   * when a page asks for it and kept in memory only, like any keyed read: values may hold
-   * credentials. Its chart goes to [helmHistory]. Every read of a release payload goes through
-   * here or through [helmHistory].
-   */
-  fun helmPayload(revision: HelmRevision): Resource<HelmPayload> =
-    read("helm|${revision.storage}|${revision.namespace}|${revision.name}|${revision.revision}", SLOW_POLL) { HelmReads.payload(kube(), revision).also { helmHistory.learned(revision, it) } }
-
-  /**
-   * The chart of every revision of the releases, for their histories: the older revisions of a
-   * release are read once, behind every other read, and only their chart is kept, in memory and
-   * in the cluster's Helm snapshot.
-   */
-  val helmHistory =
-    HelmHistory(queue, load = { helmSnapshots.read(key)?.charts }, save = { helmSnapshots.write(key, HelmSnapshot(it)) }, read = { HelmReads.payload(kube(), it) })
+  /** What the Helm releases store; a payload is dropped once no page shows it. */
+  val helm = HelmPayloads(key, queue, helmSnapshots, { kube() }) { payload, fetch -> read(UNKEPT + payload, SLOW_POLL) { fetch() } }
 
   private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
@@ -782,32 +762,14 @@ class ClusterData(
     return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
   }
 
-  /** Every silence the Alertmanager in use keeps, expired ones included until it forgets them. */
-  val silences: Resource<List<AmSilence>> =
-    Resource(scope, queue) {
-      val kube = kube()
-      Integrations.silences(kube, alertmanager(kube))
-    }
-
-  private suspend fun alertmanager(kube: KubeClient): Integration = integrations.of(key, kube).active(IntegrationKind.ALERTMANAGER) ?: refuse(txt(R.string.error_no_alertmanager))
+  /** The silences of the alerts, and their writes. */
+  val silences = AlertSilences(scope, queue, gate, { kube() }) { integrations.of(key, it) }
 
   /** Looks for the integrations of this cluster again; fails unless it is the one in use. */
   suspend fun discover(priority: Priority): List<Integration> = call(priority) { integrations.discover(key, it) }
 
   /** What is wrong with the answer of a [service] a person names, before it is kept; null when it answers as its kind does. */
   suspend fun check(service: GivenService): Txt? = call(Priority.USER) { GivenCheck.of(it, integrations.asked(service), Instant.now()) }
-
-  /**
-   * The request [write] is to the Alertmanager in use, sent when [send] with [proof]:
-   * Alertmanager has no dry run, so the other case only builds it to be shown. Passes the same
-   * gate as [write]: refused, shown or sent, on a read-only cluster.
-   */
-  suspend fun alertWrite(write: AlertWrite, send: Boolean, proof: Proof?): Sent =
-    gate.write(dryRun = !send, proof = proof) {
-      val kube = kube()
-      val request = Silences.request(alertmanager(kube), write)
-      if (send) kube.writes.toService(request) else request
-    }
 
   /** The log store in use, VictoriaLogs before Loki; null when none is found or all are turned off. */
   suspend fun logStore(): Integration? =
@@ -1250,8 +1212,7 @@ class ClusterData(
    */
   suspend fun talosReveal(node: String?, path: String): TalosPath = talosCall { talos().open(node, path, unlocked = true) }
 
-  /** A Helm release's payload holds its values, secrets often: it is not kept once dropped. */
-  private val reads = KeyedReads(holds = { !it.startsWith("helm|") })
+  private val reads = KeyedReads(holds = { !it.startsWith(UNKEPT) })
 
   /**
    * The last read of each page that reads outside a [Resource] (an object's, by its key), for
@@ -1341,6 +1302,9 @@ class ClusterData(
 
     /** For numbers that move while they are watched. */
     const val LIVE_POLL = 10_000L
+
+    /** Starts the key of a read that may hold secrets: its value is not kept once dropped. */
+    private const val UNKEPT = "unkept|"
 
     /** For lists that rarely change or cost a call per machine. */
     const val SLOW_POLL = 5 * 60_000L

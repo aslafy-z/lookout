@@ -88,7 +88,7 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     ScreenHeader(stringResource(R.string.silences_title), loadedAlerts.value?.of(AlertmanagerModule)?.first?.service?.toString() ?: stringResource(R.string.silences_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
-      LoadContent(data.silences, navigate) { silences ->
+      LoadContent(data.silences.all, navigate) { silences ->
         val now = Instant.now()
         val all = remember(silences) { SilenceState.entries.associateWith { Silences.listed(silences, it, now, recent = null) } }
         val recent = remember(silences) { Silences.listed(silences, SilenceState.EXPIRED, now) }
@@ -190,7 +190,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val loadedAlerts by data.alertsRead.collectOnPage()
   val alerts = loadedAlerts.value?.of(AlertmanagerModule)?.second
   val alertmanager = loadedAlerts.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
-  val loaded by data.silences.collectOnPage()
+  val loaded by data.silences.all.collectOnPage()
   val silence = loaded.value?.firstOrNull { it.id == key.id }
   val now = Instant.now()
   val state = silence?.let { Silences.stateOf(it, now) }
@@ -203,7 +203,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.silences, navigate) {
+          LoadContent(data.silences.all, navigate) {
             if (silence == null || state == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.silence_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -225,11 +225,11 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
   if (expiring && silence != null) {
     // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-    ExpireSilenceSheet(silence, alertmanager, data::alertWrite) { message ->
+    ExpireSilenceSheet(silence, alertmanager, data.silences::write) { message ->
       expiring = false
       if (message != null) {
         notice = message
-        scope.launch { data.refresh(data.alertsRead, data.silences) }
+        scope.launch { data.refresh(data.alertsRead, data.silences.all) }
       }
     }
   }

@@ -81,7 +81,7 @@ import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.ui.components.SheetTitle
 
-/** How the sheets reach the Alertmanager: [casa.nerds.lookout.data.ClusterData.alertWrite]. */
+/** How the sheets reach the Alertmanager: [casa.nerds.lookout.integrations.AlertSilences.write]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
 
 private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.string.silence_4h to Duration.ofHours(4), R.string.silence_24h to Duration.ofHours(24))

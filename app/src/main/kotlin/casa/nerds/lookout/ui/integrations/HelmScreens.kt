@@ -125,7 +125,7 @@ fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       Box(Modifier.weight(1f)) {
         LoadContent(data.helmRead, navigate) { read ->
           val list = read.of(HelmModule)
-          LaunchedEffect(data, list) { data.helmHistory.keep(list.releases) }
+          LaunchedEffect(data, list) { data.helm.history.keep(list.releases) }
           val view by
             produceState<HelmListView?>(null, list, text) {
               value =
@@ -194,7 +194,7 @@ fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey
     WhenOn(IntegrationKind.HELM) {
       LoadContent(data.helmRead, navigate) { read ->
         val list = read.of(HelmModule)
-        LaunchedEffect(data, list) { data.helmHistory.keep(list.releases) }
+        LaunchedEffect(data, list) { data.helm.history.keep(list.releases) }
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }
         if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, navigate)
       }
@@ -214,18 +214,18 @@ private fun Gone(key: HelmReleaseKey, list: HelmList) {
 @Composable
 private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String, onTab: (String) -> Unit, navigate: (NavKey) -> Unit) {
   val latest = release.latest
-  val payloadRead = remember(data, latest) { data.helmPayload(latest) }
+  val payloadRead = remember(data, latest) { data.helm.of(latest) }
   val read = loaded(payloadRead)
   val payload = read.value
   val catalog = loaded(data.catalog).value
   val now = Instant.now()
   val stuck = Helm.stuckSince(release, now)
-  val charts by data.helmHistory.state.collectAsStateWithLifecycle()
+  val charts by data.helm.history.state.collectAsStateWithLifecycle()
   val known = payload?.summary ?: Helm.summaryKey(latest)?.let { charts.summaries[it] }
-  LaunchedEffect(data) { data.helmHistory.restore() }
+  LaunchedEffect(data) { data.helm.history.restore() }
   // The older revisions wait for the page's own read to end, well or not.
   val settled = payload != null || read.error != null
-  LaunchedEffect(data, release.history, settled) { if (settled) data.helmHistory.fill(release) }
+  LaunchedEffect(data, release.history, settled) { if (settled) data.helm.history.fill(release) }
   // A failed revision says why in Helm's words; a pending one that stopped says for how long.
   val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
   val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }

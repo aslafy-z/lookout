@@ -142,7 +142,7 @@ package `casa.nerds.lookout`).
   `requireUnlock` (`ui/components/Unlock.kt`, the only maker, held by
   `UnlockSourceTest`) hands over an `Unlocked` proof, and every door that
   changes a cluster or runs something in it takes one (`ClusterData.write`,
-  `alertWrite`, `confirmed`, `unlockShell`, `drain(..).run`,
+  `silences.write`, `confirmed`, `unlockShell`, `drain(..).run`,
   `nodeShells.create`, `debug.add`, `forwards.start`, `talosDebug.pull`,
   `talosWrites.send`). `WriteGate.confirmed` checks the read-only switch,
   then takes the proof once, within 60 s of the prompt, and runs one
@@ -172,7 +172,7 @@ package `casa.nerds.lookout`).
   only, whose every request is a dry run until the proof is taken.
   A change
   to an Alertmanager (a silence, its expiry) goes through
-  `ClusterData.alertWrite`, behind the same gate and the same proof;
+  `ClusterData.silences.write`, behind the same gate and the same proof;
   Alertmanager has no dry run, so its request is only built to be shown.
   A debug shell on a Talos machine (`ClusterData.talosDebug`, an image pull
   and a container run through the Talos API) passes the same gate and the

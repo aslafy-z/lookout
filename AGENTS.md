@@ -42,7 +42,7 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 - Every write goes through `ClusterData.write` and `ui/objects/ConfirmWrite.kt`:
   a server-side dry run, the exact request shown, then the device unlock. The
   per-cluster read-only gate refuses writes and shells. Alertmanager silences
-  go through `ClusterData.alertWrite` and `ui/integrations/SilenceSheet.kt`,
+  go through `ClusterData.silences.write` and `ui/integrations/SilenceSheet.kt`,
   behind the same gate and unlock, without a dry run: Alertmanager has none.
   Each sheet that changes a cluster names it ("On ● name", `OnCluster`) and
   passes it to `requireUnlock`, whose title names it: the cluster its write

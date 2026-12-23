@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.AlertSilences
 import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.text.MainSources
@@ -31,6 +32,7 @@ class WriteDoorsTest {
       // The check reads the name of the machine an address leads to.
       TalosWrites::class.java to mapOf("send" to Kind.PROOF, "check" to Kind.NO_CHANGE),
       ClusterForwards::class.java to mapOf("start" to Kind.PROOF),
+      AlertSilences::class.java to mapOf("write" to Kind.PROOF, "getAll" to Kind.NO_CHANGE),
       VeleroDownloads::class.java to mapOf("download" to Kind.PROOF, "getFiles" to Kind.NO_CHANGE, "holds" to Kind.NO_CHANGE, "clear" to Kind.NO_CHANGE),
       TalosDebugShells::class.java to mapOf("pull" to Kind.PROOF, "terminal" to Kind.WINDOW),
       ExecSessions::class.java to mapOf("open" to Kind.WINDOW, "terminal" to Kind.WINDOW),
@@ -45,7 +47,7 @@ class WriteDoorsTest {
     )
 
   /** The doors of [ClusterData] itself; its other public methods read. */
-  private val clusterDoors = mapOf("write" to Kind.PROOF, "alertWrite" to Kind.PROOF, "confirmed" to Kind.PROOF, "unlockShell" to Kind.PROOF, "exec" to Kind.WINDOW, "terminal" to Kind.WINDOW)
+  private val clusterDoors = mapOf("write" to Kind.PROOF, "confirmed" to Kind.PROOF, "unlockShell" to Kind.PROOF, "exec" to Kind.WINDOW, "terminal" to Kind.WINDOW)
 
   private fun Class<*>.publicMethods(): List<Method> = declaredMethods.filter { Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) && !it.isSynthetic && !it.isBridge && '$' !in it.name }
 
@@ -71,7 +73,7 @@ class WriteDoorsTest {
     // A request built or sent comes back as Sent: no method gives one without taking a proof.
     // A suspend function gives its result to the Continuation it takes last.
     val sending = methods.filter { m -> (listOf(m.genericReturnType) + m.genericParameterTypes).any { it.typeName.contains(Sent::class.java.name) } }
-    assertEquals(setOf("write", "alertWrite"), sending.map { it.name }.toSet())
+    assertEquals(setOf("write"), sending.map { it.name }.toSet())
     assertTrue(sending.all { it.takesProof() })
   }
 
@@ -82,7 +84,7 @@ class WriteDoorsTest {
    */
   private val senders: Map<Regex, Set<String>> =
     mapOf(
-      Regex("""\.writes\b""") to setOf("data/ClusterData.kt", "integrations/VeleroDownloads.kt"),
+      Regex("""\.writes\b""") to setOf("data/ClusterData.kt", "integrations/AlertSilences.kt", "integrations/VeleroDownloads.kt"),
       Regex("""\.portForward\b""") to setOf("data/ClusterData.kt", "integrations/VeleroDownloads.kt"),
       // Listing the node shell pods is a read, open to any screen.
       Regex("""\.nodeShell\b(?!\.list\()""") to setOf("data/ClusterData.kt"),

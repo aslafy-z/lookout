@@ -214,10 +214,9 @@ class IntegrationModulesTest {
     val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "kube/KnownVersions.kt", "kube/ObjectRef.kt", "kube/ScaleUpEvents.kt", "kube/NodePools.kt", "kube/QuietNow.kt", "kube/FormCustoms.kt", "kube/InlineCredentials.kt", "kube/KindPages.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "LookoutApp.kt", "navigation/Destinations.kt", "navigation/LargeScreen.kt", "navigation/LargeScreenScene.kt", "navigation/LastView.kt", "navigation/Panes.kt", "navigation/Routes.kt", "ui/orbit/FleetViewModel.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // Beside the module: the files of a Velero backup are fetched by a write, the payload of a Helm
-    // release when its page asks for it, and the charts of its revisions are kept in a file of their
-    // own; the silences of the Alertmanager in use are read and written there too.
-    val beside = mapOf(VeleroModule to setOf("ClusterData.kt"), HelmModule to setOf("ClusterData.kt", "Snapshots.kt"), AlertmanagerModule to setOf("ClusterData.kt"))
-    for (module in beside.keys - AlertmanagerModule) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
+    // release when its page asks for it, and the charts of its revisions are kept in a file of their own.
+    val beside = mapOf(VeleroModule to setOf("ClusterData.kt"), HelmModule to setOf("ClusterData.kt", "Snapshots.kt"))
+    for (module in beside.keys) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
     for (module in IntegrationModules.all) {
       val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - beside[module].orEmpty()
       assertEquals("${module.kind} is named in shared code", emptyMap<String, Int>(), named)
