@@ -195,7 +195,8 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   /**
    * Validates and stores [text]; returns the contexts found. Selects one if none or the demo is in use. A
    * context stored already for the same server takes its new credentials where it is, whatever
-   * else either file holds ([KubeImport]), so what is kept per cluster stays.
+   * else either file holds ([KubeImport]), so what is kept per cluster stays. One stored for
+   * another server under the name of a read-only cluster starts read-only: it may be that cluster, moved.
    */
   suspend fun import(text: String): List<String> =
     withContext(Dispatchers.IO) {
@@ -203,10 +204,14 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
       if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
       val plan = KubeImport.plan(_clusters.value, config.servers)
       // Every text is made before any is written: a file that cannot be read again leaves all as they are.
+      val own = UUID.randomUUID().toString()
       val written =
         plan.taken.mapValues { (id, names) -> Kubeconfig.taking(open(id), text, if (id == plan.home) names + plan.added else names) } +
-          (if (plan.added.isNotEmpty() && plan.home == null) mapOf(UUID.randomUUID().toString() to Kubeconfig.keeping(text, plan.added)) else emptyMap())
+          (if (plan.added.isNotEmpty() && plan.home == null) mapOf(own to Kubeconfig.keeping(text, plan.added)) else emptyMap())
       written.forEach { (id, kept) -> File(dir, "$id.enc").writeWhole(box.seal(kept.toByteArray())) }
+      // Before the list has them, so none is writable for a moment.
+      val guarded = plan.namesakes.filterValues { same -> same.any { it.key in _readOnly.value } }.keys
+      if (guarded.isNotEmpty()) keepReadOnly(_readOnly.value + guarded.map { "${plan.home ?: own}/$it" })
       refresh()
       // An imported cluster takes over from the demo in use.
       if (_selected.value?.demo != false) {

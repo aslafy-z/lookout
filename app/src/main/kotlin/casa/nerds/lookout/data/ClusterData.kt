@@ -613,6 +613,30 @@ class ClusterData(
   /** The credentials of the cluster or of its Talos API are new: what the old ones failed is read again, not at its next poll. */
   fun retryRefused() = scope.coroutineContext[ResourceRegistry]?.retryRefused()
 
+  /**
+   * The kubeconfig was imported again: connects anew, and reads again what the old credentials
+   * failed and what they may have read in part, each list narrowed by [access].
+   */
+  suspend fun credentialsChanged() {
+    reconnect()
+    retryRefused()
+    listOf(access, pods, metadata, jobRuns, pendingClaims, shortWorkloads, volumeUse).forEach { it.stale() }
+  }
+
+  /**
+   * The talosconfig or the pairing changed: reads again what the one before failed. When the
+   * machines read so far are of another Talos cluster, told by its CA, what they said is forgotten.
+   */
+  suspend fun talosChanged() {
+    val read = connecting.withLock { talosClient?.first }
+    if (read != null && read.caPem != runCatching { talosContext() }.getOrNull()?.caPem) {
+      talosRoster.clear()
+      talosCatalog.clear()
+      reads.forget { it.startsWith("talos|") || it == "etcd" }
+    }
+    retryRefused()
+  }
+
   /** Forgets everything read for this cluster, in memory: every read, the events, the connection. Screens read again. */
   suspend fun clearCache() {
     reconnect()

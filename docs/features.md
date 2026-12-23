@@ -2105,7 +2105,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   codes). A context stored already under the same name for the same server
   takes the credentials of an imported file and keeps its settings (name,
   color, read-only switch, pins, Talos pairing), whatever else either file
-  holds; the others are added, and the sheet says which is which. Each context,
+  holds; the others are added, and the sheet says which is which. A context
+  whose name is stored for another server is added as a second cluster: the
+  sheet names that server, and it starts read-only when the stored one is. Each context,
   on the sheet and in the first run, says in amber when the certificate of its
   server or of its OpenID Connect issuer is not checked, then the proxy it goes
   through and who it acts as. One stored already also names what is not as

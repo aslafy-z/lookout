@@ -12,15 +12,19 @@ enum class PastedConfig {
 
   companion object {
     private val kubeconfig = Regex("""^(kind:\s*Config\b|clusters:)""", RegexOption.MULTILINE)
+    private val clustersKey = Regex(""""clusters"\s*:""")
     private val talosconfig = Regex("""^contexts:""", RegexOption.MULTILINE)
     private val endpoints = Regex("""^\s+endpoints:""", RegexOption.MULTILINE)
 
     fun of(text: String): PastedConfig =
       when {
-        kubeconfig.containsMatchIn(text) -> KUBECONFIG
+        kubeconfig.containsMatchIn(text) || isJsonKubeconfig(text) -> KUBECONFIG
         talosconfig.containsMatchIn(text) && endpoints.containsMatchIn(text) -> TALOSCONFIG
         AwsConfig.looksLike(text) -> AWS
         else -> UNKNOWN
       }
+
+    /** What `kubectl config view -o json` prints. */
+    private fun isJsonKubeconfig(text: String): Boolean = text.trimStart().startsWith("{") && clustersKey.containsMatchIn(text)
   }
 }

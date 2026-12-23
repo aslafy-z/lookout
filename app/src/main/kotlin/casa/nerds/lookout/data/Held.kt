@@ -24,5 +24,8 @@ class Held<K : Any, V : Any>(private val max: Int) {
   /** Forgets what is held under [key], and gives it. */
   fun take(key: K): Value<V>? = synchronized(values) { values.remove(key) }
 
+  /** Forgets what is held under the keys [matches] accepts. */
+  fun forget(matches: (K) -> Boolean) = synchronized(values) { val _ = values.keys.removeAll(matches) }
+
   fun clear() = synchronized(values) { values.clear() }
 }

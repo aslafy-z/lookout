@@ -110,9 +110,11 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
         return RefreshReply.Unreachable(e.message ?: e::class.simpleName.orEmpty())
       }
     tokens(body)?.let { return RefreshReply.Refreshed(it) }
-    // Only the token endpoint's own error is a verdict on the refresh token, which a refusal deletes: not a server
-    // error, a rate limit, nor the page of a proxy in front of an issuer that restarts.
-    if (status !in 200..299 && (status in PASSING || decode(TokenAnswer.serializer(), body)?.error.let { it == null || it in PASSING_ERRORS })) return RefreshReply.Unreachable("HTTP $status")
+    // A refusal deletes the refresh token, so only the token endpoint's own words are one: an error that names the
+    // token or the client, or tokens without an ID token. A page, or JSON of what stands in front of it, is not.
+    val answer = decode(TokenAnswer.serializer(), body)
+    val refused = if (answer?.error != null) answer.error in REFUSALS else status in 200..299 && answer?.accessToken != null
+    if (status in PASSING || !refused) return RefreshReply.Unreachable("HTTP $status")
     return RefreshReply.Refused(failure(body, status, txt(R.string.oidc_what_renewal)).message.orEmpty())
   }
 
@@ -171,6 +173,7 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
 
   @Serializable
   private data class TokenAnswer(
+    @SerialName("access_token") val accessToken: String? = null,
     @SerialName("id_token") val idToken: String? = null,
     @SerialName("refresh_token") val refreshToken: String? = null,
     val error: String? = null,
@@ -186,7 +189,8 @@ class OidcIssuer(private val config: OidcConfig, private val http: OkHttpClient)
     /** The statuses that pass by themselves: a request timeout, a rate limit, a server error. */
     val PASSING = setOf(408, 429) + (500..599)
 
-    /** The OAuth errors that say the issuer cannot answer now. */
-    val PASSING_ERRORS = setOf("temporarily_unavailable", "server_error", "slow_down")
+    /** The OAuth and OpenID Connect errors after which the same refresh token gives nothing more. */
+    val REFUSALS =
+      setOf("invalid_grant", "invalid_client", "unauthorized_client", "invalid_request", "invalid_scope", "unsupported_grant_type", "interaction_required", "login_required", "consent_required")
   }
 }

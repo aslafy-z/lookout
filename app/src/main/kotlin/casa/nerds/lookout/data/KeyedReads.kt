@@ -38,6 +38,12 @@ internal class KeyedReads(private val idleMs: Long = IDLE, private val clock: ()
   /** The reads kept under a key [matches] accepts. */
   fun matching(matches: (String) -> Boolean): List<Resource<*>> = synchronized(entries) { entries.filterKeys(matches).values.map { it.resource } }
 
+  /** Forgets the values of the reads kept or dropped under a key [matches] accepts; one a screen shows is read again. */
+  fun forget(matches: (String) -> Boolean) {
+    kept.forget(matches)
+    matching(matches).forEach { it.clear() }
+  }
+
   /** Forgets the last values of the reads dropped: a cleared cache opens nothing on them. */
   fun forgetHeld() = kept.clear()
 

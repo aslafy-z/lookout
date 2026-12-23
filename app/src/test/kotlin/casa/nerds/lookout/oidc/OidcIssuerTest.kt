@@ -178,6 +178,8 @@ class OidcIssuerTest {
     server.enqueue(MockResponse(code = 400, body = """{"error":"invalid_grant","error_description":"Refresh token expired"}"""))
     val refused = issuer.refresh("r2") as RefreshReply.Refused
     assertTrue("Refresh token expired" in refused.reason)
+    server.enqueue(MockResponse(body = """{"access_token":"a1"}"""))
+    assertTrue(issuer.refresh("r2") is RefreshReply.Refused)
     // What says nothing of the refresh token: a server error, a rate limit, the page of a proxy, an issuer that asks to wait.
     val passing =
       listOf(
@@ -185,6 +187,9 @@ class OidcIssuerTest {
         MockResponse(code = 429, body = """{"error":"invalid_grant"}"""),
         MockResponse(code = 404, body = "<html>default backend</html>"),
         MockResponse(code = 400, body = """{"error":"temporarily_unavailable"}"""),
+        MockResponse(code = 404, body = """{"error":"not found"}"""),
+        MockResponse(body = "<html>Back soon</html>"),
+        MockResponse(body = """{"status":"maintenance"}"""),
       )
     for (answer in passing) {
       server.enqueue(answer)

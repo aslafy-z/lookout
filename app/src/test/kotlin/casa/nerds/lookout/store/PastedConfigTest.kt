@@ -11,4 +11,10 @@ class PastedConfigTest {
     assertEquals(PastedConfig.TALOSCONFIG, PastedConfig.of("context: lab\ncontexts:\n  lab:\n    endpoints:\n      - 10.0.0.2\n    ca: x\n"))
     assertEquals(PastedConfig.UNKNOWN, PastedConfig.of("hello world"))
   }
+
+  @Test
+  fun aKubeconfigInJsonIsOne() {
+    assertEquals(PastedConfig.KUBECONFIG, PastedConfig.of("{\n    \"kind\": \"Config\",\n    \"clusters\": []\n}\n"))
+    assertEquals(PastedConfig.UNKNOWN, PastedConfig.of("{\"kind\": \"Pod\"}"))
+  }
 }
