@@ -94,11 +94,34 @@ class DemoWalkTest {
     rule.onNode(hasSetTextAction() and hasText("kind:node worker")).assertExists()
   }
 
+  /** One page of each integration the demo holds, by what only its own code writes there. */
   @Test
   fun thePagesOfIntegrationsScroll() {
-    for ((link, shows) in listOf("alerts" to "KubePodCrashLooping", "object/Application.argoproj.io/argocd/media" to "media", "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0")) {
+    val pages =
+      listOf(
+        "alerts" to "KubePodCrashLooping",
+        "object/Application.argoproj.io/argocd/media" to "media",
+        "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0",
+        "object/Certificate.cert-manager.io/gateway/lab-wildcard" to "letsencrypt",
+        "object/Cluster.postgresql.cnpg.io/databases/pg-main" to "pg-main-1",
+        "object/HTTPRoute.gateway.networking.k8s.io/home/homepage" to "dash.lab.example.com",
+        "object/PublishedApp.platform.example.com/media/radarr" to "publishedapp",
+        "object/Release.helm.sh/home/homepage" to "Rollback to 2",
+        "object/Schedule.velero.io/velero/nightly" to "databases",
+        "object/VMRule.operator.victoriametrics.com/monitoring/kubernetes-apps" to "KubePodCrashLooping",
+        "object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server" to "750m",
+      )
+    for ((link, shows) in pages) {
       app.links.send("lookout://$link")
       scrolls(shows)
     }
+  }
+
+  @Test
+  fun theAlertsLeadToTheSilences() {
+    app.links.send("lookout://alerts")
+    waitFor("KubePodCrashLooping")
+    open(app.getString(R.string.silences_title))
+    waitFor(app.getString(R.string.silences_none_active))
   }
 }
