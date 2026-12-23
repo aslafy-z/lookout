@@ -48,8 +48,10 @@ class ClusterFound(val found: List<Integration>, private val disabled: Set<Strin
   /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
   fun metricsStore(): Integration? = MetricsStores.store(found, disabled)
 
-  /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
-  fun ruleEngine(): Integration? = MetricsStores.pick(found, disabled, MetricsStores.RULE_ENGINES)
+  /** What reports on the alerting rules, by [MetricsStores.ruleEngines]. */
+  fun ruleEngines(): List<Integration> = MetricsStores.ruleEngines(found, disabled)
+
+  fun isEnabled(integration: Integration): Boolean = integration.id !in disabled
 
   /** The first enabled integration of these kinds: one a person named, else in the order of [kinds]. */
   fun active(vararg kinds: IntegrationKind): Integration? {
@@ -325,7 +327,8 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     seenPrefs.edit().putString(target, Json.encodeToString(Seen.serializer(), seen)).apply()
     val all = integrationsOf(seen, given)
-    if (_disabled.value.isEmpty()) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
+    // Switches are kept from the first one set, so a Prometheus a person turned on again stays on.
+    if (!prefs.contains(target)) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
     publish()
     metricsStore()?.let { store ->

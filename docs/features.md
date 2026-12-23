@@ -143,7 +143,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   kube-prometheus-stack always fires, by design, and its InfoInhibitor
   serves inhibit rules. An alert another cluster sends to the same
   Alertmanager counts for nothing here (see Alerts).
-  With vmalert (else the ruler of Mimir, else Prometheus) found, its `/api/v1/rules` says whether the
+  With vmalert, the ruler of Mimir or a Prometheus found, the `/api/v1/rules` of each (of a
+  Prometheus that is off next to a store too, when it answers) says whether the
   alerting rules evaluate: rules that fail, or a rule engine that does not
   answer, make one item "Alerts not evaluated" with the first error, so a
   count of zero alerts is not read as all clear.
@@ -668,7 +669,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
   GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
   gateway said, accepted and backends resolved in plain words, each rule to
-  its backends with their weights, a gRPC rule by service and method; a
+  its backends with their weights, a gRPC rule by service and method, a rule
+  with no backend by where it redirects or what it answers; a parent that
+  never answered is named, "publlic has not answered"; a
   backend in another namespace that no ReferenceGrant there allows is
   amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
   of home", with RefNotPermitted when the gateway said it); ReferenceGrants
@@ -1228,7 +1231,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   of 24 pods, failing and newest first, 30 containers at most"). The pods of a
   workload are listed once and then watched for the ones that join, leave or
   restart; where the credentials may list pods and not watch them, they are
-  listed again every 5 s, 15 s past 50 pods, 30 s past 200. Previous reads the run before of every container read that
+  listed again every 5 s, 15 s past 50 pods, 30 s past 200. In a rollout the
+  new pods take the slots of the old ones as these go, failing and newest
+  first, and the count of pods is of the ones that stream. A container the
+  release adds is offered, and read with All containers; one it renames gives
+  way, once in no pod, to what the log would open on. Previous reads the run before of every container read that
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.
@@ -1764,6 +1771,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   its Events and YAML tabs. With several, a chip per cluster under the
   header (its namespace, a glyph when it is not healthy) chooses, and the
   one that needs a look first shows: errors, warnings, then the healthy.
+  A health the operator has not checked for 10 minutes (and five of its own
+  intervals) is not taken for the health of now: Now says "Ceph not checked"
+  with when it last was, and so does the page.
   Now's tile reads that same cluster. A cluster shows its namespace and
   version, its health only when that is not `HEALTH_OK`, its phase and
   message while Rook is not done with it, and its health checks by what
@@ -3344,9 +3354,11 @@ browser, at `http://127.0.0.1:<port>`.
 A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
 or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
 connection goes to the pod that is ready there now, with nothing to do and
-nothing lost of what the browser sent. With no ready pod, or for a forward
-to a pod by its name once that pod is gone, the list, the notification and
-the row on Now say that it leads nowhere, until a connection opens again.
+nothing lost of what the browser sent. For a workload, that is a pod it owns:
+the labels of another can match its selector. With no ready pod, or for a
+forward to a pod by its name once that pod is gone, the list, the notification
+and the row on Now say that it leads nowhere. The first one looks for a ready
+pod every 30 s and says so no more once one is there, or once a connection opens.
 
 A forward passes the same gate as a shell: a read-only cluster refuses it,
 and the screen lock is asked each time one starts. It then stays open when

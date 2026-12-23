@@ -31,9 +31,9 @@ class ForwardReadsTest {
 
   private fun kube() = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()) { emptyList() }
 
-  private fun pods(vararg ready: Pair<String, Boolean>) =
+  private fun pods(vararg ready: Pair<String, Boolean>, of: String = "web") =
     ready.joinToString(",", """{"items":[""", "]}") { (name, ok) ->
-      """{"metadata":{"name":"$name"},"spec":{"containers":[{"ports":[{"name":"web","containerPort":8080}]}]},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"${if (ok) "True" else "False"}"}]}}"""
+      """{"metadata":{"name":"$name","namespace":"media","labels":{"pod-template-hash":"5d8"},"ownerReferences":[{"kind":"ReplicaSet","name":"$of-5d8","uid":"u1","controller":true}]},"spec":{"containers":[{"ports":[{"name":"web","containerPort":8080}]}]},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"${if (ok) "True" else "False"}"}]}}"""
     }
 
   @Test
@@ -53,6 +53,8 @@ class ForwardReadsTest {
     assertEquals(target.copy(pod = "web-2"), ForwardReads.again(kube(), target))
     answers["/api/v1/namespaces/media/pods?labelSelector=app%3Dweb"] = pods("web-1" to false)
     assertNull(ForwardReads.again(kube(), target))
+    answers["/api/v1/namespaces/media/pods?labelSelector=app%3Dweb"] = pods("web-canary-1" to true, of = "web-canary")
+    assertNull("the pod of another workload whose labels overlap", ForwardReads.again(kube(), target))
     assertNull("a pod asked by its name is that pod", ForwardReads.again(kube(), target.copy(workload = null)))
   }
 }

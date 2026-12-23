@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.ui.theme.NO_LIGATURES
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -232,7 +233,7 @@ fun FollowButton(held: Int, onClick: () -> Unit) {
     Icon(painterResource(R.drawable.ic_follow), contentDescription = null)
     Spacer(Modifier.width(8.dp))
     // Figures of one width: the button does not move a little at each count.
-    Text(words, maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"), modifier = Modifier.clearAndSetSemantics {})
+    Text(words, maxLines = 1, softWrap = false, style = LocalTextStyle.current.copy(fontFeatureSettings = "'tnum', $NO_LIGATURES"), modifier = Modifier.clearAndSetSemantics {})
   }
 }
 

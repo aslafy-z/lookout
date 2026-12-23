@@ -181,7 +181,9 @@ private fun ContainerLabel(c: LogContainer) {
 @Composable
 private fun PodsChip(s: LogPicks, open: () -> Unit) {
   val worst = remember(s.states, s.shown) { s.shown.mapNotNull { podState(s.states, it) }.firstOrNull { it is TailState.Failed || it is TailState.Ended && !endedWell(it.end) } }
-  val count = if (s.shown.size < s.all.size && !s.history) stringResource(R.string.logs_pods_followed, s.shown.size, s.all.size) else pluralStringResource(R.plurals.logs_pods_count, s.shown.size, s.shown.size)
+  // A pod deleted keeps its row and its color, and is not counted.
+  val followed = if (s.history) s.shown.size else s.shown.count { it in s.all }
+  val count = if (followed < s.all.size && !s.history) stringResource(R.string.logs_pods_followed, followed, s.all.size) else pluralStringResource(R.plurals.logs_pods_count, followed, followed)
   BarChip(
     selected = s.only != null,
     onClick = open,

@@ -9,12 +9,17 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * A Deployment, StatefulSet, DaemonSet or ReplicaSet of its own by how many pods it wants
- * ([desired]) and how many it has available, as the API's Table view prints them. [conditions] are those of its status, read
- * whole only for a Deployment short of pods: its ReplicaSet's failure to create them shows there.
+ * ([desired]) and how many it has available, as the API's Table view prints them, with how many
+ * are of its last template ([updated], a Deployment's only). [conditions] are those of its status, read
+ * whole only for a Deployment that [wants] pods: its ReplicaSet's failure to create them shows there.
  */
-data class ReplicaCount(val workload: WorkloadRef, val desired: Int, val available: Int, val conditions: List<WorkloadCondition> = emptyList()) {
+data class ReplicaCount(val workload: WorkloadRef, val desired: Int, val available: Int, val conditions: List<WorkloadCondition> = emptyList(), val updated: Int? = null) {
   val short: Boolean
     get() = available < desired
+
+  /** Short of pods, or with fewer of its last template than it wants: a rollout under way, or one that cannot make them while the old pods serve. */
+  val wants: Boolean
+    get() = short || (updated != null && updated < desired)
 }
 
 @Serializable
@@ -55,7 +60,7 @@ object Replicas {
           "ReplicaSet" -> cell("Ready").number()
           else -> cell("Available").number()
         } ?: 0
-      ReplicaCount(WorkloadRef(kind, row.source?.metadata?.namespace.orEmpty(), name), desired, available)
+      ReplicaCount(WorkloadRef(kind, row.source?.metadata?.namespace.orEmpty(), name), desired, available, updated = if (kind == "Deployment") cell("Up-to-date").number() else null)
     }
   }
 

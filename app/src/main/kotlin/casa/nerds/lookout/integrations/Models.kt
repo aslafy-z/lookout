@@ -275,7 +275,16 @@ data class ArgoSyncResource(
 
 @Serializable data class CephClusterList(val items: List<CephCluster> = emptyList())
 
-@Serializable data class CephCluster(val metadata: ArgoMeta = ArgoMeta(), val status: CephClusterStatus = CephClusterStatus())
+@Serializable data class CephCluster(val metadata: ArgoMeta = ArgoMeta(), val status: CephClusterStatus = CephClusterStatus(), val spec: CephClusterSpec = CephClusterSpec())
+
+/** The part of a CephCluster's spec that says how often the operator checks its health. */
+@Serializable data class CephClusterSpec(val healthCheck: CephHealthCheck = CephHealthCheck())
+
+@Serializable data class CephHealthCheck(val daemonHealth: CephDaemonHealth = CephDaemonHealth())
+
+@Serializable data class CephDaemonHealth(val status: CephStatusCheck = CephStatusCheck())
+
+@Serializable data class CephStatusCheck(val disabled: Boolean = false, val interval: String? = null)
 
 @Serializable
 data class CephClusterStatus(val phase: String? = null, val message: String? = null, val ceph: CephHealth = CephHealth(), val version: CephVersion? = null)
@@ -285,6 +294,7 @@ data class CephHealth(
   val health: String? = null,
   val details: Map<String, CephCheck> = emptyMap(),
   val capacity: CephCapacity = CephCapacity(),
+  val lastChecked: String? = null,
 )
 
 @Serializable data class CephCheck(val message: String = "", val severity: String = "")

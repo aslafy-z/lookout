@@ -230,19 +230,24 @@ object GatewayPages {
    * each gateway said of it, and each rule to its backends with their weights. A backend in
    * another namespace that no grant of [grants] lets in is refused, and its row says so. A
    * hostname of an HTTPRoute opens in a browser on the scheme and port of the listener it
-   * attaches to, read from [gateways], the Gateways it names as parents that could be read.
+   * attaches to, read from [gateways], the Gateways it names as parents that could be read. A
+   * rule without backends is a row too, with what it does instead. A parent that never answered
+   * is named, next to the ones that did.
    */
   fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap()): KindPage {
     val ns = obj.namespace()
     val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
     val asked = obj.list("spec", "parentRefs")
-    val parents = obj.list("status", "parents").map { parent(it) }
+    val answers = answers(asked, obj.list("status", "parents"), ns)
+    val parents = answers.mapNotNull { it.second }
+    val silent = if (parents.isEmpty()) emptyList() else answers.filter { it.second == null }.map { parentName(it.first) }
     val saidRefused = obj.list("status", "parents").any { p -> p.list("conditions").any { it.at("type")?.text() == "ResolvedRefs" && !it.isTrue() && it.at("reason")?.text() == REF_NOT_PERMITTED } }
     val crossing = crossRefs(kind, obj)
     val entries =
       obj.list("spec", "rules").flatMap { rule ->
         val match = match(kind, rule)
         val backends = rule.list("backendRefs")
+        if (backends.isEmpty() && match != null) return@flatMap listOf(withoutBackend(kind, match, rule))
         backends.mapNotNull { b ->
           val name = b.at("name")?.text() ?: return@mapNotNull null
           val namespace = b.at("namespace")?.text() ?: ns
@@ -257,11 +262,17 @@ object GatewayPages {
           Entry(match ?: shown, detail, target = Ref(b.at("kind")?.text() ?: "Service", namespace, name, b.at("group")?.text()?.ifEmpty { null }), look = refused)
         }
       }
+    val backends = entries.count { it.target != null }
+    val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
     val refusedParent = parents.firstOrNull { !it.ok }
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
-      listOf(stat("${entries.size}", R.string.stat_backends), stat("${parents.count { it.ok }}/${parents.size.coerceAtLeast(asked.size)}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size)),
-      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) },
+      listOfNotNull(
+        stat("$backends", R.string.stat_backends).takeIf { backends > 0 || redirects == 0 },
+        stat("$redirects", R.string.stat_redirects).takeIf { redirects > 0 },
+        stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size),
+      ),
+      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
       txt(R.string.list_rules),
       entries,
       headline =
@@ -269,6 +280,7 @@ object GatewayPages {
           when {
             refusedParent != null -> if (refusedParent.accepted) R.string.state_backends_not_resolved else R.string.state_not_accepted
             parents.isEmpty() -> R.string.state_no_gateway
+            silent.isNotEmpty() -> R.string.state_accepted_in_part
             else -> R.string.state_accepted
           }
         ),
@@ -276,6 +288,7 @@ object GatewayPages {
         when {
           refusedParent != null -> raw("${refusedParent.name}: ") + refusedParent.said
           parents.isEmpty() && asked.isNotEmpty() -> txt(R.string.intg_route_no_gateway)
+          silent.isNotEmpty() -> txt(R.string.intg_parent_no_answer, silent.joinToString())
           else -> null
         },
       links =
@@ -308,9 +321,56 @@ object GatewayPages {
       else -> null
     }
 
+  /** The filter of [rule] that redirects, null without one. */
+  private fun redirect(rule: JsonElement): JsonElement? = rule.list("filters").firstOrNull { it.at("type")?.text() == "RequestRedirect" }
+
+  /** The row of a rule of a [kind] of route that names no backend: where it redirects, the filter that answers in its place, or the error a gateway must answer with. */
+  private fun withoutBackend(kind: String, match: String, rule: JsonElement): Entry {
+    redirect(rule)?.let { filter ->
+      val to = filter.at("requestRedirect")
+      val scheme = to?.at("scheme")?.text()
+      val host = to?.at("hostname")?.text()
+      val port = to?.at("port")?.text()?.let { ":$it" }
+      val path = to?.at("path")?.let { it.at("replaceFullPath")?.text() ?: it.at("replacePrefixMatch")?.text()?.let { p -> "$p…" } }
+      val where = if (host != null) scheme?.let { "$it://" }.orEmpty() + host + port.orEmpty() + path.orEmpty() else listOfNotNull(scheme, port, path).joinToString(" ")
+      // The Gateway API's own default is a 302.
+      val code = to?.at("statusCode")?.text() ?: "302"
+      return Entry(match, if (where.isEmpty()) txt(R.string.intg_redirect, code) else txt(R.string.intg_redirect_to, where, code))
+    }
+    // A filter of the implementation may answer by itself: what it does is not known here.
+    val own = rule.list("filters").firstOrNull { it.at("type")?.text() == "ExtensionRef" }?.at("extensionRef")
+    if (own != null) return Entry(match, txt(R.string.intg_rule_filter, "${own.at("kind")?.text().orEmpty()}/${own.at("name")?.text().orEmpty()}"))
+    return Entry(match, txt(R.string.intg_rule_no_backend, if (kind == "GRPCRoute") "UNAVAILABLE" else "500"), look = true)
+  }
+
+  /** What a parent reference goes by: its name, and the listener it names. */
+  private fun parentName(ref: JsonElement?): String = listOfNotNull(ref?.at("name")?.text(), ref?.at("sectionName")?.text()).joinToString("/")
+
+  /**
+   * Each of the parents [asked] by a route of [namespace] with the worst of what [said] tells of
+   * it (several controllers can report on one), null when none does. An entry for a parent the
+   * route names no more is left out. One that leaves out the listener or the port the route
+   * names, or adds one, answers for it when none matches in full.
+   */
+  private fun answers(asked: List<JsonElement>, said: List<JsonElement>, namespace: String?): List<Pair<JsonElement, Parent?>> {
+    fun parentOf(r: JsonElement?) = listOf(r?.at("group")?.text() ?: GROUP, r?.at("kind")?.text() ?: "Gateway", r?.at("namespace")?.text() ?: namespace, r?.at("name")?.text())
+    fun place(r: JsonElement?) = listOf(r?.at("sectionName")?.text(), r?.at("port")?.text())
+    fun full(r: JsonElement?) = parentOf(r) + place(r)
+    val named = asked.map(::full).toSet()
+    return asked.map { ref ->
+      val near = said.filter { parentOf(it.at("parentRef")) == parentOf(ref) }
+      val of =
+        near.filter { full(it.at("parentRef")) == full(ref) }.ifEmpty {
+          near.filter { s -> full(s.at("parentRef")) !in named && place(s.at("parentRef")).zip(place(ref)).all { (a, b) -> a == null || b == null || a == b } }
+        }
+      val told = of.map(::parent)
+      ref to (told.firstOrNull { !it.accepted } ?: told.firstOrNull { !it.ok } ?: told.firstOrNull())
+    }
+  }
+
   /** What a gateway said of a route, from its entry of `status.parents`. */
   private fun parent(p: JsonElement): Parent {
-    val name = listOfNotNull(p.at("parentRef", "name")?.text(), p.at("parentRef", "sectionName")?.text()).joinToString("/")
+    val name = parentName(p.at("parentRef"))
     val accepted = p.list("conditions").firstOrNull { it.at("type")?.text() == "Accepted" }
     val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == "ResolvedRefs" }
     return when {
