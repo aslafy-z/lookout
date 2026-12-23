@@ -21,8 +21,10 @@ import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.PoolLabel
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
@@ -193,6 +195,17 @@ interface IntegrationModule<R> {
   /** Whether [read] holds what a link to check ([ModuleLink.check]) opens at [target]; null when it could not be read. */
   fun holds(target: NavKey, read: R?): Boolean = true
 
+  /** What its event [reason] with [message] on a pod that waits for a node says, for a node autoscaler; null for any other event. */
+  fun scaleUp(reason: String, message: String): ScaleUpWord? = null
+
+  /** The taint it puts on a node before it takes it away, for a node autoscaler. */
+  val removalTaint: String?
+    get() = null
+
+  /** The labels it puts on a node to name its pool, in the order they are tried. */
+  val poolLabels: List<PoolLabel>
+    get() = emptyList()
+
   /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
 
@@ -299,6 +312,16 @@ object IntegrationModules {
   /** The kinds of every module that Search finds the objects of ([IntegrationModule.searched]). */
   val searched: List<ResourceType>
     get() = all.flatMap { it.searched }
+
+  /** What a node autoscaler says of a pod by its event [reason] with [message] ([IntegrationModule.scaleUp]). */
+  fun scaleUp(reason: String, message: String): ScaleUpWord? = all.firstNotNullOfOrNull { it.scaleUp(reason, message) }
+
+  /** The node autoscaler that takes a node with [taints] away ([IntegrationModule.removalTaint]). */
+  fun removing(taints: Collection<String>): IntegrationKind? = all.firstOrNull { it.removalTaint in taints }?.kind
+
+  /** The labels that name the pool of a node, of every module ([IntegrationModule.poolLabels]). */
+  val poolLabels: List<PoolLabel>
+    get() = all.flatMap { it.poolLabels }
 
   /** The short names of the kinds of every module ([IntegrationModule.words]). */
   val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }

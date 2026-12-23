@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -55,6 +56,10 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
   override val reasonClass = "autoscaler"
 
   override fun reasonClass(kind: String): String = if (kind == GROUP) "node-group" else reasonClass
+
+  override val removalTaint = "ToBeDeletedByClusterAutoscaler"
+
+  override fun scaleUp(reason: String, message: String): ScaleUpWord? = ClusterAutoscalerEvents.said(reason, message)
 
   override fun named(kind: String): Txt = if (kind == GROUP) txt(R.string.now_where_node_group) else raw("")
 
