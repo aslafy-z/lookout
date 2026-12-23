@@ -43,7 +43,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.Etcd -> EtcdKey(node)
     is AttentionItem.Flux -> ObjectKey(kind, namespace, name, IntegrationPages.fluxGroup(kind))
     is AttentionItem.Velero -> ObjectKey(kind, namespace, name, VeleroPages.GROUP)
-    is AttentionItem.Crossplane -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)
+    is AttentionItem.OfModule -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.Kopiur -> ObjectKey(kind, namespace.ifEmpty { null }, name, KopiurPages.GROUP)
     is AttentionItem.HelmRelease -> HelmReleaseKey(namespace, name)
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)

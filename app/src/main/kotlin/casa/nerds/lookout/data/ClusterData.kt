@@ -1,5 +1,7 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.IntegrationModule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
@@ -812,11 +814,13 @@ class ClusterData(
       withContext(Dispatchers.Default) { KopiurRead(Attention.kopiur(read.schedules, read.snapshots, read.repositories, read.restores, read.maintenances, Instant.now()), read.schedules) }
     }
 
-  /** The Crossplane composites and packages that need a person. Each kind of composite is a list of its own, so they are read seldom. */
-  val crossplaneTrouble: Resource<List<AttentionItem>> =
+  /** What of each integration module needs a person. A module may make a list of each kind it finds, so they are read seldom. */
+  val moduleTrouble: Map<IntegrationKind, Resource<List<AttentionItem>>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
+
+  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = SLOW_POLL) {
-      val read = IntegrationReads.crossplane(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { Attention.crossplane(read, Instant.now()) }
+      val read = module.read(kube(), ::versionOf)
+      withContext(Dispatchers.Default) { module.problems(read, Instant.now()) }
     }
 
   /**
@@ -959,14 +963,13 @@ class ClusterData(
       IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.VELERO to velero,
       IntegrationKind.KOPIUR to kopiur,
-      IntegrationKind.CROSSPLANE to crossplaneTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.
       IntegrationKind.PROMETHEUS_OPERATOR to scrapeTrouble,
       IntegrationKind.VM_OPERATOR to scrapeTrouble,
       IntegrationKind.HELM to helmReleases,
-    )
+    ) + moduleTrouble
   }
 
   /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */

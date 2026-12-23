@@ -1,5 +1,6 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.integrations.IntegrationKind
 import android.content.Context
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Saved
@@ -103,7 +104,8 @@ data class NowSnapshot(
   val helm: List<AttentionItem> = emptyList(),
   val velero: List<AttentionItem> = emptyList(),
   val kopiur: List<AttentionItem> = emptyList(),
-  val crossplane: List<AttentionItem> = emptyList(),
+  /** What each integration module told. */
+  val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
   val vpas: List<AttentionItem> = emptyList(),

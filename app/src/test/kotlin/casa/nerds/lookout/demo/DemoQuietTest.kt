@@ -1,10 +1,10 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.ApiCatalog
@@ -57,9 +57,9 @@ class DemoQuietTest {
   @Test
   fun whatCrossplaneMakesIsReady() = runBlocking {
     val catalog = ApiCatalog(kube.discoverKinds())
-    val read = IntegrationReads.crossplane(kube) { group, kind -> catalog.version(group, kind) }
+    val read = CrossplaneModule.read(kube) { group, kind -> catalog.version(group, kind) }
     assertEquals(3, read.composites.single().second.size)
-    assertTrue(Attention.crossplane(read, now).isEmpty())
+    assertTrue(CrossplaneModule.problems(read, now).isEmpty())
   }
 
   @Test

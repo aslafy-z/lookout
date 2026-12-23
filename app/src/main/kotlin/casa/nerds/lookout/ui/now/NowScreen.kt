@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.navigation.builtIn
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
@@ -947,7 +948,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, item.name, stringResource(R.string.now_kopiur_detail, item.kind, item.namespace.ifEmpty { stringResource(R.string.now_kopiur_cluster) }, item.message.text()), note = note, onSnooze = onSnooze) {
         open()
       }
-    is AttentionItem.Crossplane ->
+    is AttentionItem.OfModule ->
       SimpleRow(health, nested, item.name, listOf(item.kind, item.namespace, item.message.text()).filter { it.isNotEmpty() }.joinToString(" · "), note = note, onSnooze = onSnooze) {
         open()
       }
@@ -1070,6 +1071,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 @Composable
 private fun groupTitle(group: AttentionEntry.Group): String {
   val n = group.items.size
+  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { return stringResource(it.groupTitle(group.trouble), n) }
   return when (group.reasonClass) {
     ReasonClass.FAILING ->
       when (group.trouble) {
@@ -1094,15 +1096,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
     ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
-    ReasonClass.CROSSPLANE ->
-      stringResource(
-        when (group.trouble) {
-          Reason.PACKAGE -> R.string.now_group_crossplane_packages
-          Reason.FAILING -> R.string.now_group_crossplane_failing
-          else -> R.string.now_group_crossplane_look
-        },
-        n,
-      )
     ReasonClass.VELERO ->
       stringResource(
         when (group.trouble) {

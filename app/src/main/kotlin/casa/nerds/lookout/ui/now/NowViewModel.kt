@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.Loaded
@@ -145,8 +146,8 @@ sealed interface NowUiState {
     val velero: List<AttentionItem> = emptyList(),
     /** Kopiur's schedules, snapshots, repositories, restores and maintenances that need a person. */
     val kopiur: List<AttentionItem> = emptyList(),
-    /** Crossplane's composites and packages that need a person. */
-    val crossplane: List<AttentionItem> = emptyList(),
+    /** What each integration module tells that needs a person. */
+    val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
     /** Karpenter's NodePools that launch nothing and NodeClaims stuck before they are ready, and Cluster Autoscaler's trouble. */
     val karpenter: List<AttentionItem> = emptyList(),
     val autoscaler: List<AttentionItem> = emptyList(),
@@ -215,7 +216,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, kubeconfigCertificate, velero, kopiur, crossplane) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, databases, gitOps, flux, Helm.withoutFluxTwins(helm, flux), certificates, claims, volumes, vpas, scrapes, webhooks, kubeconfigCertificate, velero, kopiur, modules.values.flatten()) }
   }
 }
 
@@ -286,7 +287,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, crossplane = it.crossplane, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, certificates = it.certificates, databases = it.databases, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, flux = it.flux, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, velero = it.velero, kopiur = it.kopiur, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -307,7 +308,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, velero = fresh.velero, kopiur = fresh.kopiur, crossplane = fresh.crossplane, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.certificates, fresh.databases, fresh.claims, fresh.flux, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, velero = fresh.velero, kopiur = fresh.kopiur, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -514,7 +515,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators, Velero, Kopiur and Crossplane while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Flux, Karpenter, Cluster Autoscaler, Helm, the monitoring operators, Velero, Kopiur and the integration modules while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -537,7 +538,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val flux = IntegrationKind.FLUX in inUse
           val velero = IntegrationKind.VELERO in inUse
           val kopiur = IntegrationKind.KOPIUR in inUse
-          val crossplane = IntegrationKind.CROSSPLANE in inUse
+          val modules = IntegrationModules.all.filter { it.kind in inUse }
           val karpenter = IntegrationKind.KARPENTER in inUse
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
@@ -576,10 +577,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                     NowPart.FLUX.takeUnless { flux },
                     NowPart.VELERO.takeUnless { velero },
                     NowPart.KOPIUR.takeUnless { kopiur },
-                    NowPart.CROSSPLANE.takeUnless { crossplane },
                     NowPart.KARPENTER.takeUnless { karpenter },
                     NowPart.SCRAPES.takeUnless { scrapes },
-                  ),
+                  ) - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
               certificates = if (certificates) it.certificates else emptyList(),
@@ -593,7 +593,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               flux = if (flux) it.flux else emptyList(),
               velero = if (velero) it.velero else emptyList(),
               kopiur = if (kopiur) it.kopiur else emptyList(),
-              crossplane = if (crossplane) it.crossplane else emptyList(),
+              modules = it.modules.filterKeys { k -> k in inUse },
               runsAhead = (if (velero) it.runsAhead else it.runsAhead - VELERO_RUNS).let { r -> if (kopiur) r else r - KOPIUR_RUNS },
               karpenter = if (karpenter) it.karpenter else emptyList(),
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
@@ -629,7 +629,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             if (flux) launch { data.fluxTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(flux = items).read(NowPart.FLUX) } } }
             if (velero) launch { followVelero(data, update) }
             if (kopiur) launch { followKopiur(data, update) }
-            if (crossplane) launch { data.crossplaneTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(crossplane = items).read(NowPart.CROSSPLANE) } } }
+            for (module in modules) {
+              val trouble = data.moduleTrouble.getValue(module.kind)
+              launch { trouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(modules = it.modules + (module.kind to items)).read(NowPart.of(module)) } } }
+            }
             if (karpenter)
               launch {
                 data.karpenterTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->

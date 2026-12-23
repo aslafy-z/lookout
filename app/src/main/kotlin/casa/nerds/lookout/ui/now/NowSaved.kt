@@ -1,9 +1,11 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
 
-/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own. */
-enum class NowPart {
+/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it. */
+enum class NowPart(val module: IntegrationKind? = null) {
   GIT_OPS,
   STORAGE,
   CERTIFICATES,
@@ -22,9 +24,17 @@ enum class NowPart {
   WEBHOOKS,
   VELERO,
   KOPIUR,
-  CROSSPLANE,
+  CROSSPLANE(IntegrationKind.CROSSPLANE),
   VOLUMES,
-  ALERT_RULES,
+  ALERT_RULES;
+
+  companion object {
+    /** The part [module] tells. */
+    fun of(module: IntegrationModule<*>): NowPart = of(module.kind)
+
+    /** The part the module of [kind] tells; each module has one. */
+    fun of(kind: IntegrationKind): NowPart = entries.first { it.module == kind }
+  }
 }
 
 /** This state with [part] told by a read of this run, no longer as the snapshot saved it. */
@@ -64,7 +74,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.VELERO -> s.copy(velero = emptyList())
       NowPart.KOPIUR -> s.copy(kopiur = emptyList())
-      NowPart.CROSSPLANE -> s.copy(crossplane = emptyList())
+      NowPart.CROSSPLANE -> s.copy(modules = s.modules - setOfNotNull(part.module))
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }
