@@ -2,7 +2,6 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
@@ -51,92 +50,6 @@ sealed interface WriteAction {
 
   /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. Sent only with a fresh unlock. */
   data class DeleteNodeShell(override val namespace: String, override val name: String) : WriteAction
-
-  /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
-  data class ArgoRefresh(override val namespace: String, override val name: String, val hard: Boolean) : WriteAction
-
-  /**
-   * An Argo CD sync to [revision] (the app's target revision; null leaves it to Argo CD), with
-   * [appOptions], the sync options of the app's own policy. [preview] is Argo CD's dry run: it
-   * works out the sync without applying anything.
-   */
-  data class ArgoSync(
-    override val namespace: String,
-    override val name: String,
-    val revision: String?,
-    val appOptions: List<String> = emptyList(),
-    val prune: Boolean = false,
-    val preview: Boolean = false,
-    val outOfSyncOnly: Boolean = false,
-    val force: Boolean = false,
-  ) : WriteAction
-
-  /**
-   * An Argo CD rollback to the entry [id] of the app's history, which deployed [revision] (what
-   * the sheet shows; the request takes the entry as the app holds it when it is sent).
-   * [preview] is Argo CD's dry run.
-   */
-  data class ArgoRollback(
-    override val namespace: String,
-    override val name: String,
-    val id: Long,
-    val revision: String,
-    val prune: Boolean = false,
-    val preview: Boolean = false,
-  ) : WriteAction
-
-  /** Stops the operation running on an Argo CD application. */
-  data class ArgoTerminate(override val namespace: String, override val name: String) : WriteAction
-
-  /** Asks Flux to reconcile the object at [path] now; [force] makes a HelmRelease ([helm]) upgrade even when nothing changed. */
-  data class FluxReconcile(val path: String, override val namespace: String, override val name: String, val helm: Boolean, val force: Boolean = false) : WriteAction
-
-  /** Tells Crossplane to leave the composite or managed resource at [path] alone, or to act on it again. [namespace] is empty for one of the whole cluster. */
-  data class CrossplanePause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
-
-  /** Suspends the Flux object at [path], or resumes it. */
-  data class FluxSuspend(val path: String, override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
-
-  /** Has cert-manager issue the Certificate at [path] again. */
-  data class RenewCertificate(val path: String, override val namespace: String, override val name: String) : WriteAction
-
-  /** A rolling restart of the CloudNativePG cluster at [path]. */
-  data class DatabaseRestart(val path: String, override val namespace: String, override val name: String) : WriteAction
-
-  /** A switchover of the CloudNativePG cluster at [path] from [primary] to [instance], one of [candidates]. */
-  data class DatabasePromote(val path: String, override val namespace: String, override val name: String, val primary: String, val candidates: List<String>, val instance: String) : WriteAction
-
-  /** Makes the Backup [backup] now from the Velero Schedule [name]'s template; the name is set when the person asks, see [VeleroWrites.timestamped]. */
-  data class VeleroBackupNow(override val namespace: String, override val name: String, val backup: String) : WriteAction
-
-  /** Pauses the Velero Schedule at [path], or unpauses it. */
-  data class VeleroPause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
-
-  /** Restores the whole Velero Backup [name] into the namespaces it was taken from, as the Restore [restore], named when the person asks. */
-  data class VeleroRestore(override val namespace: String, override val name: String, val restore: String) : WriteAction
-
-  /** Asks Velero to delete the Backup [name], [uid], with its files and snapshots, through a DeleteBackupRequest. */
-  data class VeleroDeleteBackup(override val namespace: String, override val name: String, val uid: String) : WriteAction
-
-  /**
-   * Asks Velero for the files [targets] (a log, a resource list, results) of the backup or
-   * restore [name], of kind [ownerKind], through DownloadRequests, the first named [request] when
-   * the person asks ([VeleroFiles.requestName]). What is sent is the first request; the data
-   * layer then waits for its link, reads the file and deletes the requests it made.
-   */
-  data class VeleroDownload(override val namespace: String, override val name: String, val ownerKind: String, val targets: List<String>, val request: String) : WriteAction
-
-  /** Makes the Snapshot [snapshot] now from the Kopiur SnapshotPolicy [name]; the name is set when the person asks, see [KopiurWrites.manualName]. */
-  data class KopiurBackupNow(override val namespace: String, override val name: String, val snapshot: String) : WriteAction
-
-  /** Suspends the Kopiur object of [kind] at [path], or resumes it. */
-  data class KopiurSuspend(val path: String, override val namespace: String, override val name: String, val kind: String, val suspend: Boolean) : WriteAction
-
-  /** Asks the Kopiur Maintenance or replication of [kind] at [path] to run now, stamped [at] when the person asks; [full] picks the full pass of a Maintenance. */
-  data class KopiurRun(val path: String, override val namespace: String, override val name: String, val kind: String, val full: Boolean, val at: String) : WriteAction
-
-  /** Restores the Kopiur Snapshot [name], taken from the claim [claim], into the new claim [target], as the Restore [restore]; both named when the person asks. */
-  data class KopiurRestore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String) : WriteAction
 
   /** Marks the node [name] unschedulable, or schedulable again. Pods already on it stay. */
   data class Cordon(override val name: String, val cordon: Boolean) : WriteAction {
@@ -253,61 +166,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         // The dry run is asked for in the options too; the request shown is the one that deletes.
         send("DELETE", path, KubeNodeShell.deleteOptions(pod, dryRun), JSON, dryRun).copy(body = KubeNodeShell.deleteOptions(pod))
       }
-      is WriteAction.ArgoRefresh -> send("PATCH", IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name), IntegrationWrites.argoRefresh(action.hard), MERGE, dryRun)
-      is WriteAction.ArgoSync -> {
-        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
-        val app = get(path)
-        val body = IntegrationWrites.argoSync(action, app)
-        val caution = argoWindow(app, action.namespace, versionOf)
-        send("PATCH", path, body, MERGE, dryRun).copy(caution = caution)
-      }
-      is WriteAction.ArgoRollback -> {
-        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
-        val app = get(path)
-        val body = IntegrationWrites.argoRollback(action, app)
-        val caution = argoWindow(app, action.namespace, versionOf)
-        send("PATCH", path, body, MERGE, dryRun).copy(caution = caution)
-      }
-      is WriteAction.ArgoTerminate -> {
-        val path = IntegrationWrites.argoPath(argoVersion(versionOf), action.namespace, action.name)
-        send("PATCH", path, IntegrationWrites.argoTerminate(get(path)), MERGE, dryRun)
-      }
-      is WriteAction.FluxReconcile -> send("PATCH", action.path, IntegrationWrites.fluxReconcile(action.force, Instant.now()), MERGE, dryRun)
-      is WriteAction.CrossplanePause -> send("PATCH", action.path, IntegrationWrites.crossplanePause(action.pause), MERGE, dryRun)
-      is WriteAction.FluxSuspend -> send("PATCH", action.path, IntegrationWrites.fluxSuspend(action.suspend), MERGE, dryRun)
-      is WriteAction.DatabaseRestart -> send("PATCH", action.path, IntegrationWrites.databaseRestart(Instant.now()), MERGE, dryRun)
-      // cert-manager and CloudNativePG keep their status behind the status subresource.
-      is WriteAction.RenewCertificate -> send("PATCH", action.path + "/status", IntegrationWrites.renewCertificate(get(action.path), Instant.now()), MERGE, dryRun)
-      is WriteAction.DatabasePromote -> send("PATCH", action.path + "/status", IntegrationWrites.databasePromote(get(action.path), action.instance, Instant.now()), MERGE, dryRun)
-      is WriteAction.VeleroBackupNow -> {
-        val schedule = get(VeleroWrites.collection(veleroVersion(versionOf, "Schedule"), "schedules", action.namespace) + "/" + action.name)
-        val version = veleroVersion(versionOf, "Backup")
-        send("POST", VeleroWrites.collection(version, "backups", action.namespace), VeleroWrites.backupFromSchedule(schedule, action.backup, version), JSON, dryRun)
-      }
-      is WriteAction.VeleroPause -> send("PATCH", action.path, VeleroWrites.pause(action.pause), MERGE, dryRun)
-      is WriteAction.VeleroRestore -> {
-        val version = veleroVersion(versionOf, "Restore")
-        send("POST", VeleroWrites.collection(version, "restores", action.namespace), VeleroWrites.restore(action.namespace, action.name, action.restore, version), JSON, dryRun)
-      }
-      is WriteAction.VeleroDeleteBackup -> {
-        val version = veleroVersion(versionOf, "DeleteBackupRequest")
-        send("POST", VeleroWrites.collection(version, "deletebackuprequests", action.namespace), VeleroWrites.deleteRequest(action.namespace, action.name, action.uid, version), JSON, dryRun)
-      }
-      is WriteAction.VeleroDownload -> {
-        val version = veleroVersion(versionOf, "DownloadRequest")
-        send("POST", VeleroWrites.collection(version, "downloadrequests", action.namespace), VeleroFiles.request(action.namespace, action.request, action.targets.first(), action.name, version), JSON, dryRun)
-      }
-      is WriteAction.KopiurBackupNow -> {
-        val version = kopiurVersion(versionOf, "Snapshot")
-        send("POST", KopiurWrites.collection(version, "snapshots", action.namespace), KopiurWrites.backupNow(action.namespace, action.name, action.snapshot, version), JSON, dryRun)
-      }
-      is WriteAction.KopiurSuspend -> send("PATCH", action.path, KopiurWrites.suspend(action.kind, action.suspend), MERGE, dryRun)
-      is WriteAction.KopiurRun -> send("PATCH", action.path, KopiurWrites.run(action.kind, action.at, action.full), MERGE, dryRun)
-      is WriteAction.KopiurRestore -> {
-        val claim = get(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(action.namespace, action.claim))
-        val version = kopiurVersion(versionOf, "Restore")
-        send("POST", KopiurWrites.collection(version, "restores", action.namespace), KopiurWrites.restore(action.namespace, action.name, action.restore, action.target, claim, version), JSON, dryRun)
-      }
+      is ModuleWrite -> action.send(Calls(dryRun, versionOf))
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
       // The dry run is asked for in the delete options too; the request shown is the one that evicts.
       is WriteAction.Evict ->
@@ -415,34 +274,13 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     }
 
-  private suspend fun kopiurVersion(versionOf: VersionOf, kind: String): String = KnownVersions.needed(kind, versionOf(KopiurPages.GROUP, kind))
+  /** What the change of an integration is read and sent with. */
+  private inner class Calls(private val dryRun: Boolean, override val versionOf: VersionOf) : WriteApi {
+    override suspend fun get(path: String): JsonObject = this@KubeWrites.get(path)
 
-  private suspend fun veleroVersion(versionOf: VersionOf, kind: String): String = KnownVersions.needed(kind, versionOf(VeleroPages.GROUP, kind))
+    override suspend fun patch(path: String, body: String): Sent = send("PATCH", path, body, MERGE, dryRun)
 
-  private suspend fun argoVersion(versionOf: VersionOf): String = KnownVersions.needed("Application", versionOf(KnownVersions.ARGO, "Application"))
-
-  /**
-   * Refuses an operation on [app] while its project's sync windows hold manual syncs ([IntegrationWrites.argoWindow]).
-   * Gives what to say when these credentials cannot read the project: whether a window holds the operation is then unknown.
-   */
-  private suspend fun argoWindow(app: JsonObject, namespace: String, versionOf: VersionOf): Txt? {
-    val unknown = txt(R.string.write_argo_window_unknown)
-    val version = versionOf(KnownVersions.ARGO, ArgoProjects.KIND) ?: return unknown
-    val name = IntegrationWrites.argoProject(app)
-    val project =
-      try {
-        // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
-        ArgoProjects.pick(get(ArgoProjects.namedPath(version, name)), name, namespace)
-      } catch (e: KubeApiException) {
-        // Credentials for one namespace may still read it there.
-        try {
-          get(ArgoProjects.path(version, namespace, name))
-        } catch (e: KubeApiException) {
-          return unknown
-        }
-      } ?: return null
-    IntegrationWrites.argoWindow(app, project, Instant.now())
-    return null
+    override suspend fun create(path: String, body: String): Sent = send("POST", path, body, JSON, dryRun)
   }
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */

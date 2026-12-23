@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.VersionOf
@@ -41,6 +42,8 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, IntegrationPages.CNPG, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.CNPG && kind == "Cluster") CloudNativePgWrites.actions(obj, path) else emptyList()
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded
 }

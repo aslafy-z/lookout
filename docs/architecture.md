@@ -164,6 +164,11 @@ package `casa.nerds.lookout`).
   read by a `test` operation. A key of the data of a ConfigMap or a Secret
   and a plain field of `spec` (`kube/SchemaFields.kt`, from the schema read
   by `ClusterData.schemaFields`) are `Edit`s sent as that same JSON Patch.
+  What an integration can do is a `ModuleWrite` (`kube/ModuleWrite.kt`),
+  one more `WriteAction` on that path, written beside its module
+  (`integrations/*Writes.kt`): it brings its words, its switches and its
+  request, and sends with the `WriteApi` it is handed by `KubeWrites.apply`
+  only, whose every request is a dry run until the proof is taken.
   A change
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.alertWrite`, behind the same gate and the same proof;
@@ -183,7 +188,7 @@ package `casa.nerds.lookout`).
   forwards at once. One that follows a Service or a workload finds another
   ready pod of it (`data/ForwardReads.kt`) under the same proof: it is the
   place the owner confirmed. Reading a file of Velero (a log, a resource list,
-  results) is a `WriteAction.VeleroDownload`: its dry run is the
+  results) is a `VeleroWrites.Download`: its dry run is the
   DownloadRequest's, and its send, in `ClusterData.write`, is one operation
   under one proof that creates the request, waits for Velero's link, reads
   the file (from the device, through the service proxy, or over a

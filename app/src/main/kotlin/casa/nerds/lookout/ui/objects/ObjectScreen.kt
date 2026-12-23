@@ -98,9 +98,6 @@ import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.VeleroPages
-import casa.nerds.lookout.kube.KopiurPages
-import casa.nerds.lookout.kube.KopiurWrites
-import casa.nerds.lookout.kube.VeleroWrites
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.navigation.VeleroFileKey
@@ -176,6 +173,9 @@ import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.integrations.ArgoWrites
+import casa.nerds.lookout.integrations.VeleroWrites
+import casa.nerds.lookout.kube.ModuleWrite
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -313,9 +313,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           @Composable { action: WriteAction, primary: Boolean ->
             // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
             // A refresh asked here turns its button until Argo CD has done it.
-            val busy = action is WriteAction.ArgoRefresh && argoTold?.refresh == ArgoRefreshState.Waiting
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && action is WriteAction.VeleroDownload && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
-              if (action is WriteAction.VeleroDownload) {
+            val busy = action is ArgoWrites.Refresh && argoTold?.refresh == ArgoRefreshState.Waiting
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && action is VeleroWrites.Download && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
+              if (action is VeleroWrites.Download) {
                 val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
                 when {
                   off == ActionsOff.READ_ONLY -> veleroCommand = file
@@ -328,22 +328,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               pending =
                 when (action) {
                   is WriteAction.RunCronJob -> action.copy(job = WorkloadWrites.jobName(action.name, Instant.now().epochSecond))
-                  // Velero's backup and restore are named after the second they were asked for, as velero names them.
-                  is WriteAction.VeleroBackupNow -> action.copy(backup = VeleroWrites.timestamped(action.name, Instant.now()))
-                  is WriteAction.VeleroRestore -> action.copy(restore = VeleroWrites.timestamped(action.name, Instant.now()))
-                  // Kopiur's snapshot, restore and new claim are named after the second they were asked for, as its plugin names them.
-                  is WriteAction.KopiurBackupNow -> action.copy(snapshot = KopiurWrites.manualName(action.name, Instant.now()))
-                  is WriteAction.KopiurRestore -> Instant.now().let { at -> action.copy(restore = KopiurWrites.restoreName(action.name, at), target = KopiurWrites.restoredClaim(action.claim, at)) }
-                  is WriteAction.KopiurRun -> action.copy(at = KopiurWrites.runAt(Instant.now()))
+                  is ModuleWrite -> action.askedAt(Instant.now())
                   else -> action
                 }
             }
           }
-        // On a page without logs, bringing a Flux object up to date or syncing an Argo CD app is what it is opened for.
-        // A backup or a restore is opened to know how it went: its log comes first.
+        // On a page without logs, what it is opened for comes first.
         val integration =
           (argoLive?.actions ?: d.actions).map {
-            ask(it, logPod == null && (it is WriteAction.FluxReconcile || it is WriteAction.ArgoSync || it is WriteAction.ArgoTerminate || (it is WriteAction.VeleroDownload && it.targets.first() in VeleroFiles.LOGS)))
+            ask(it, logPod == null && it is ModuleWrite && it.leads)
           }
         val general =
           listOfNotNull(
@@ -544,25 +537,22 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           pending?.let { action ->
             ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
               pending = null
-              if (message != null && action is WriteAction.VeleroDownload) {
+              if (message != null && action is VeleroWrites.Download) {
                 navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
               } else if (message != null) {
                 createdJob =
                   when (action) {
                     is WriteAction.RunCronJob -> ObjectKey("Job", action.namespace, action.job)
-                    is WriteAction.VeleroBackupNow -> ObjectKey("Backup", action.namespace, action.backup, VeleroPages.GROUP)
-                    is WriteAction.VeleroRestore -> ObjectKey("Restore", action.namespace, action.restore, VeleroPages.GROUP)
-                    is WriteAction.KopiurBackupNow -> ObjectKey("Snapshot", action.namespace, action.snapshot, KopiurPages.GROUP)
-                    is WriteAction.KopiurRestore -> ObjectKey("Restore", action.namespace, action.restore, KopiurPages.GROUP)
+                    is ModuleWrite -> action.made
                     else -> null
                   }
                 done(createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message)
                 // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
                 val followed =
                   when (action) {
-                    is WriteAction.ArgoRefresh -> true.also { viewModel.argo.refreshAsked(action.hard) }
-                    is WriteAction.ArgoSync,
-                    is WriteAction.ArgoRollback -> true.also { viewModel.argo.syncAsked() }
+                    is ArgoWrites.Refresh -> true.also { viewModel.argo.refreshAsked(action.hard) }
+                    is ArgoWrites.Sync,
+                    is ArgoWrites.Rollback -> true.also { viewModel.argo.syncAsked() }
                     else -> false
                   }
                 if (followed) tell(null)
@@ -904,9 +894,7 @@ internal fun heldInGit(action: WriteAction): Boolean =
     action is WriteAction.CronSuspend ||
     action is WriteAction.RolloutPause ||
     action is WriteAction.Rollback ||
-    action is WriteAction.FluxSuspend ||
-    action is WriteAction.VeleroPause ||
-    action is WriteAction.KopiurSuspend
+    (action is ModuleWrite && action.heldInGit)
 
 /**
  * What the sheet of a change on an object its owner keeps as Git has it tells: the same fact as

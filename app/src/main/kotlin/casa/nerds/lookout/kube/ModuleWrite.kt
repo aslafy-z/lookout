@@ -1,0 +1,109 @@
+package casa.nerds.lookout.kube
+
+import androidx.annotation.StringRes
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.Txt
+import java.time.Instant
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/**
+ * A change of an integration, written beside its module. It brings its own words, what its sheet
+ * lets the person choose ([parts]) and the request it makes ([send]): the shared code draws it,
+ * checks it, asks for the unlock and sends it, and names none.
+ */
+interface ModuleWrite : WriteAction {
+  /** The word on the button that starts it. */
+  @get:StringRes val label: Int
+
+  @get:StringRes val title: Int
+
+  /** What it does, in a line. */
+  @get:StringRes val effect: Int
+
+  /** What its sheet keeps folded under that line, when there is more to say. */
+  @get:StringRes
+  val detail: Int?
+    get() = null
+
+  val parts: List<WritePart>
+    get() = emptyList()
+
+  val destructive: Boolean
+    get() = false
+
+  /** Whether it is seldom needed on its page. */
+  val seldom: Boolean
+    get() = false
+
+  /** Whether it is what its page is opened for. */
+  val leads: Boolean
+    get() = false
+
+  /** Whether it changes what Git holds of the object, which its owner then puts back. */
+  val heldInGit: Boolean
+    get() = false
+
+  /** The write it makes on the page's object; null when it writes another one. */
+  val admission: AdmissionOp?
+    get() = null
+
+  /** The field of the spec it changes, which a form need not offer again. */
+  val specField: String?
+    get() = null
+
+  /** The object it creates. */
+  val made: ObjectKey?
+    get() = null
+
+  /** The same with the names it takes from [now], when the person asks for it: the dry run and the request then name the same. */
+  fun askedAt(now: Instant): ModuleWrite = this
+
+  suspend fun send(api: WriteApi): Sent
+}
+
+/** What the sheet of a [ModuleWrite] shows of it, over its request. */
+sealed interface WritePart {
+  /** Switches, side by side. */
+  data class Options(val options: List<Option>) : WritePart
+
+  /** A switch that is [on] or not, and the change it makes when tapped, [toggled]. */
+  data class Option(@StringRes val label: Int, val on: Boolean, val toggled: ModuleWrite)
+
+  /** The names it writes. */
+  data class Names(val line: Txt) : WritePart
+
+  /** What may be lost. */
+  data class Risk(@StringRes val line: Int) : WritePart
+
+  /** One of [choices], under [title]; [pick] gives the change with another one. */
+  data class Pick(val title: Txt, val choices: List<String>, val picked: String, val pick: (String) -> ModuleWrite) : WritePart
+}
+
+/** What a [ModuleWrite] reads and sends its request with. While the change is only checked, what it sends is a server-side dry run. */
+interface WriteApi {
+  val versionOf: VersionOf
+
+  suspend fun get(path: String): JsonObject
+
+  /** Sends [body], a JSON merge patch. */
+  suspend fun patch(path: String, body: String): Sent
+
+  /** Creates [body] in the collection at [path]. */
+  suspend fun create(path: String, body: String): Sent
+}
+
+/** The version this cluster serves [kind] of [group] at; refused when it serves none Lookout knows. */
+suspend fun WriteApi.version(group: String, kind: String): String = KnownVersions.needed(kind, versionOf(group, kind))
+
+/** A merge patch that sets annotations. */
+internal fun annotationsPatch(vararg pairs: Pair<String, String>): String =
+  buildJsonObject { putJsonObject("metadata") { putJsonObject("annotations") { pairs.forEach { (k, v) -> put(k, v) } } } }.toString()
+
+/** Makes the patch apply only to the version of the object it was built from. */
+internal fun JsonObjectBuilder.lock(current: JsonObject) {
+  current.text("metadata", "resourceVersion")?.let { version -> putJsonObject("metadata") { put("resourceVersion", version) } }
+}

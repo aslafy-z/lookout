@@ -33,6 +33,7 @@ import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.Silences
+import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
@@ -55,7 +56,6 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFetched
 import casa.nerds.lookout.kube.VeleroFiles
-import casa.nerds.lookout.kube.VeleroWrites
 import casa.nerds.lookout.kube.VeleroPages
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -262,7 +262,7 @@ class ClusterData(
    */
   suspend fun write(action: WriteAction, dryRun: Boolean, proof: Proof?): Sent =
     try {
-      if (action is WriteAction.VeleroDownload && !dryRun) gate.confirmed(proof) { veleroDownload(action, it) }
+      if (action is VeleroWrites.Download && !dryRun) gate.confirmed(proof) { veleroDownload(action, it) }
       else gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }.also { if (!dryRun) wrote(action) }
     } catch (e: CancellationException) {
       throw e
@@ -290,7 +290,7 @@ class ClusterData(
     }
   }
 
-  /** The last [VeleroFiles.KEPT] files of Velero read, by file: what [write] of a [WriteAction.VeleroDownload] read, for the screen that shows them. */
+  /** The last [VeleroFiles.KEPT] files of Velero read, by file: what [write] of a [VeleroWrites.Download] read, for the screen that shows them. */
   val veleroFiles = MutableStateFlow<Map<VeleroFile, VeleroFetched>>(emptyMap())
 
   /**
@@ -301,7 +301,7 @@ class ClusterData(
    * delete it once its link expired, ten minutes later. A file read stays in [veleroFiles]. The
    * first file failing fails the whole; a later one (the volumes of an old backup) is left out.
    */
-  private suspend fun veleroDownload(action: WriteAction.VeleroDownload, confirmed: Confirmed): Sent {
+  private suspend fun veleroDownload(action: VeleroWrites.Download, confirmed: Confirmed): Sent {
     val kube = kube()
     val version = KnownVersions.needed("DownloadRequest", versionOf(VeleroPages.GROUP, "DownloadRequest"))
     val collection = VeleroWrites.collection(version, "downloadrequests", action.namespace)

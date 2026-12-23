@@ -91,7 +91,6 @@ import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ScaleUpEvents
-import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
@@ -539,7 +538,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val namespace = key.namespace
         if (data == null || type == null || namespace == null) null else data.workloadWatch(type, namespace, key.name)
       },
-      path = { servedType?.path(key.namespace, key.name) },
       reread = { soon -> if (!soon) refresh().join() else if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() },
       gap = LIVE_GAP,
     )
@@ -970,7 +968,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       Helm.storedRevision(raw, key.kind, type.group)?.let { r -> links += Link(txt(R.string.link_helm), Helm.storedName(r), HelmReleaseKey(r.namespace, r.name)) }
     }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationWrites.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {

@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.VeleroTrouble
@@ -85,6 +86,8 @@ object VeleroModule : IntegrationModule<VeleroLists> {
   override fun timing(trouble: String): Boolean = trouble == VeleroTrouble.SCHEDULE_LATE || trouble == VeleroTrouble.SCHEDULE_INVALID
 
   override fun runsAhead(read: VeleroLists, now: Instant): List<ComingUp.Run> = VeleroPages.runsAhead(read.schedules, now)
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == VeleroPages.GROUP) VeleroWrites.actions(kind, obj, path) else emptyList()
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

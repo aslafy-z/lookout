@@ -1,5 +1,7 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.VersionOf
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -40,18 +42,18 @@ class VeleroWritesTest {
   fun actionsFollowTheState() {
     val daily = named("schedules", "daily")
     assertEquals(
-      listOf(WriteAction.VeleroBackupNow("velero", "daily", ""), WriteAction.VeleroPause("/p", "velero", "daily", pause = true)),
+      listOf(VeleroWrites.BackupNow("velero", "daily", ""), VeleroWrites.Pause("/p", "velero", "daily", pause = true)),
       VeleroWrites.actions("Schedule", daily, "/p"),
     )
     // A paused schedule unpauses; one Velero cannot read has no backup to make.
-    assertEquals(listOf(WriteAction.VeleroBackupNow("velero", "weekly-offsite", ""), WriteAction.VeleroPause("/p", "velero", "weekly-offsite", pause = false)), VeleroWrites.actions("Schedule", named("schedules", "weekly-offsite"), "/p"))
-    assertEquals(listOf(WriteAction.VeleroPause("/p", "velero", "broken", pause = true)), VeleroWrites.actions("Schedule", named("schedules", "broken"), "/p"))
+    assertEquals(listOf(VeleroWrites.BackupNow("velero", "weekly-offsite", ""), VeleroWrites.Pause("/p", "velero", "weekly-offsite", pause = false)), VeleroWrites.actions("Schedule", named("schedules", "weekly-offsite"), "/p"))
+    assertEquals(listOf(VeleroWrites.Pause("/p", "velero", "broken", pause = true)), VeleroWrites.actions("Schedule", named("schedules", "broken"), "/p"))
     val done = named("backups", "media-fs2")
     val uid = ((done["metadata"] as JsonObject)["uid"] as JsonPrimitive).content
-    assertEquals(listOf(WriteAction.VeleroRestore("velero", "media-fs2", ""), WriteAction.VeleroDeleteBackup("velero", "media-fs2", uid)), VeleroWrites.actions("Backup", done, "/p").filter { it !is WriteAction.VeleroDownload })
+    assertEquals(listOf(VeleroWrites.Restore("velero", "media-fs2", ""), VeleroWrites.DeleteBackup("velero", "media-fs2", uid)), VeleroWrites.actions("Backup", done, "/p").filter { it !is VeleroWrites.Download })
     // Velero restores only a backup whose files were written.
-    assertEquals(listOf("VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "offsite-try"), "/p").filter { it !is WriteAction.VeleroDownload }.map { it::class.simpleName })
-    assertEquals(listOf("VeleroRestore", "VeleroDeleteBackup"), VeleroWrites.actions("Backup", named("backups", "daily-20261208050023"), "/p").filter { it !is WriteAction.VeleroDownload }.map { it::class.simpleName })
+    assertEquals(listOf("DeleteBackup"), VeleroWrites.actions("Backup", named("backups", "offsite-try"), "/p").filter { it !is VeleroWrites.Download }.map { it::class.simpleName })
+    assertEquals(listOf("Restore", "DeleteBackup"), VeleroWrites.actions("Backup", named("backups", "daily-20261208050023"), "/p").filter { it !is VeleroWrites.Download }.map { it::class.simpleName })
   }
 
   @Test
@@ -93,7 +95,7 @@ class VeleroWritesTest {
   fun backUpNowReadsTheScheduleThenPostsTheBackup() = runTest {
     server.enqueue(MockResponse(body = named("schedules", "daily").toString()))
     server.enqueue(MockResponse(body = "{}"))
-    val sent = writes().apply(WriteAction.VeleroBackupNow("velero", "daily", "daily-20261208050023"), dryRun = true, versionOf = versions)
+    val sent = writes().apply(VeleroWrites.BackupNow("velero", "daily", "daily-20261208050023"), dryRun = true, versionOf = versions)
     assertEquals("/apis/velero.io/v1/namespaces/velero/schedules/daily", server.takeRequest().target)
     val post = server.takeRequest()
     assertEquals("POST", post.method)
@@ -104,7 +106,7 @@ class VeleroWritesTest {
   @Test
   fun pauseIsAMergePatchOfTheSpec() = runTest {
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.VeleroPause("/apis/velero.io/v1/namespaces/velero/schedules/daily", "velero", "daily", pause = true), dryRun = false, versionOf = versions)
+    writes().apply(VeleroWrites.Pause("/apis/velero.io/v1/namespaces/velero/schedules/daily", "velero", "daily", pause = true), dryRun = false, versionOf = versions)
     val r = server.takeRequest()
     assertEquals("PATCH", r.method)
     assertEquals("application/merge-patch+json; charset=utf-8", r.headers["Content-Type"])
@@ -114,7 +116,7 @@ class VeleroWritesTest {
   @Test
   fun aRestoreTakesTheWholeBackup() = runTest {
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.VeleroRestore("velero", "media-fs2", "media-fs2-20261208060055"), dryRun = true, versionOf = versions)
+    writes().apply(VeleroWrites.Restore("velero", "media-fs2", "media-fs2-20261208060055"), dryRun = true, versionOf = versions)
     val r = server.takeRequest()
     assertEquals("/apis/velero.io/v1/namespaces/velero/restores?fieldManager=lookout&dryRun=All", r.target)
     assertEquals(
@@ -130,7 +132,7 @@ class VeleroWritesTest {
   @Test
   fun aBackupIsDeletedThroughADeleteBackupRequest() = runTest {
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.VeleroDeleteBackup("velero", "media-fs2", "u-42"), dryRun = false, versionOf = versions)
+    writes().apply(VeleroWrites.DeleteBackup("velero", "media-fs2", "u-42"), dryRun = false, versionOf = versions)
     val r = server.takeRequest()
     assertEquals("POST", r.method)
     assertEquals("/apis/velero.io/v1/namespaces/velero/deletebackuprequests?fieldManager=lookout", r.target)
@@ -145,7 +147,7 @@ class VeleroWritesTest {
 
   @Test
   fun aClusterThatServesNoKnownVersionIsRefusedBeforeAnyRequest() = runTest {
-    val error = runCatching { writes().apply(WriteAction.VeleroRestore("velero", "b", "b-1"), dryRun = true, versionOf = { _, _ -> null }) }.exceptionOrNull()
+    val error = runCatching { writes().apply(VeleroWrites.Restore("velero", "b", "b-1"), dryRun = true, versionOf = { _, _ -> null }) }.exceptionOrNull()
     assertEquals(true, error is casa.nerds.lookout.text.TxtException)
     assertEquals(0, server.requestCount)
   }

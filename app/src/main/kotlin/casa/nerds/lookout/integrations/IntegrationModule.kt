@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
@@ -23,12 +24,14 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonObject
 
 /**
  * What one integration brings to Now, the widget, the snapshot, the pins, the owner of an
- * object and the sheet of a delete, which ask [IntegrationModules] and name none. It returns data, which the shared code draws. It is given
- * a client by [casa.nerds.lookout.data.ClusterData] for its reads only: a write never goes
- * through here. [R] is what one read brings back.
+ * object, what can be done to it and the sheet of a delete, which ask [IntegrationModules] and
+ * name none. It returns data, which the shared code draws. It is given a client by
+ * [casa.nerds.lookout.data.ClusterData] for its reads only: a change it only describes
+ * ([actions]), and ClusterData sends it. [R] is what one read brings back.
  */
 interface IntegrationModule<R> {
   val kind: IntegrationKind
@@ -132,6 +135,9 @@ interface IntegrationModule<R> {
   /** The object at [key] as an owner, for one kept from an earlier run; null for a kind that owns nothing. */
   fun ownerAt(key: ObjectKey): Owner? = null
 
+  /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
+  fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
+
   /** What is said of the delete of a [kind] of [group] until [deleted] answers, or when it fails; null for a kind whose delete is like any other. A null group is one not known. */
   fun deletes(kind: String, group: String?): ModuleDelete? = null
 
@@ -228,6 +234,9 @@ object IntegrationModules {
 
   /** The object at [key] as an owner. */
   fun ownerAt(key: ObjectKey): Owner? = all.firstNotNullOfOrNull { it.ownerAt(key) }
+
+  /** What a person can do to [obj]: the changes of the first module that has some for it. */
+  fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = all.firstNotNullOfOrNull { it.actions(group, kind, obj, path).ifEmpty { null } }.orEmpty()
 
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }

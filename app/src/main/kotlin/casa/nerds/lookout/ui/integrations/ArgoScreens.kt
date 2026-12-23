@@ -58,7 +58,6 @@ import casa.nerds.lookout.integrations.ArgoAppState
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.kube.IntegrationWrites
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey

@@ -39,7 +39,7 @@ class ArgoFollowerTest {
     var answers = true
     private val now = { scope.testScheduler.currentTime / 1_000 }
     val follower: ArgoFollower =
-      ArgoFollower(scope.backgroundScope, watch = { null }, path = { null }, reread = { read() }, gap = 1_000, clock = { start.plusMillis(scope.testScheduler.currentTime) })
+      ArgoFollower(scope.backgroundScope, watch = { null }, reread = { read() }, gap = 1_000, clock = { start.plusMillis(scope.testScheduler.currentTime) })
 
     fun read() {
       reads++

@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -245,6 +246,8 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   override fun deletes(kind: String, group: String?): ModuleDelete? = ArgoDeletes.unread(kind, group)
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == KnownVersions.ARGO && kind == "Application") ArgoWrites.actions(obj) else emptyList()
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

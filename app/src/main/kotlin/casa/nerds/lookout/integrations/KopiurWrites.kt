@@ -1,6 +1,18 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteApi
+import casa.nerds.lookout.kube.WritePart
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.kube.version
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -24,6 +36,110 @@ import kotlinx.serialization.json.putJsonObject
  * read and tested.
  */
 object KopiurWrites {
+
+  /** Makes the Snapshot [snapshot] now from the SnapshotPolicy [name]; the name is set when the person asks, see [manualName]. */
+  data class BackupNow(override val namespace: String, override val name: String, val snapshot: String) : ModuleWrite {
+    override val label
+      get() = R.string.write_velero_backup_now
+
+    override val title
+      get() = R.string.write_velero_backup_now_title
+
+    override val effect
+      get() = R.string.write_kopiur_backup_now_effect
+
+    override val parts
+      get() = listOf(WritePart.Names(txt(R.string.write_kopiur_snapshot_name, snapshot)))
+
+    override val made
+      get() = ObjectKey("Snapshot", namespace, snapshot, KopiurPages.GROUP)
+
+    override fun askedAt(now: Instant) = copy(snapshot = manualName(name, now))
+
+    override suspend fun send(api: WriteApi): Sent {
+      val version = api.version(KopiurPages.GROUP, "Snapshot")
+      return api.create(collection(version, "snapshots", namespace), backupNow(namespace, name, snapshot, version))
+    }
+  }
+
+  /** Suspends the object of [kind] at [path], or resumes it. */
+  data class Suspend(val path: String, override val namespace: String, override val name: String, val kind: String, val suspend: Boolean) : ModuleWrite {
+    override val label
+      get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+
+    override val title
+      get() = if (suspend) R.string.write_kopiur_suspend_title else R.string.write_kopiur_resume_title
+
+    /** As the plugin tells it. */
+    override val effect
+      get() =
+        when (kind) {
+          "SnapshotSchedule" -> if (suspend) R.string.write_kopiur_suspend_schedule_effect else R.string.write_kopiur_resume_schedule_effect
+          "SnapshotPolicy" -> if (suspend) R.string.write_kopiur_suspend_policy_effect else R.string.write_kopiur_resume_policy_effect
+          "Repository", "ClusterRepository" -> if (suspend) R.string.write_kopiur_suspend_repository_effect else R.string.write_kopiur_resume_repository_effect
+          else -> if (suspend) R.string.write_kopiur_suspend_replication_effect else R.string.write_kopiur_resume_replication_effect
+        }
+
+    override val heldInGit
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, KopiurWrites.suspend(kind, suspend))
+  }
+
+  /** Asks the Maintenance or replication of [kind] at [path] to run now, stamped [at] when the person asks; [full] picks the full pass of a Maintenance. */
+  data class Run(val path: String, override val namespace: String, override val name: String, val kind: String, val full: Boolean, val at: String) : ModuleWrite {
+    override val label
+      get() = R.string.write_run_now
+
+    override val title
+      get() = if (kind == "Maintenance") R.string.write_kopiur_maintenance_title else R.string.write_kopiur_replication_title
+
+    override val effect
+      get() = if (kind != "Maintenance") R.string.write_kopiur_replication_effect else if (full) R.string.write_kopiur_full_effect else R.string.write_kopiur_quick_effect
+
+    override val parts
+      get() = if (kind == "Maintenance") listOf(WritePart.Options(listOf(WritePart.Option(R.string.write_kopiur_full, full, copy(full = !full))))) else emptyList()
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override fun askedAt(now: Instant) = copy(at = runAt(now))
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, KopiurWrites.run(kind, at, full))
+  }
+
+  /** Restores the Snapshot [name], taken from the claim [claim], into the new claim [target], as the Restore [restore]; both named when the person asks. */
+  data class Restore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String) : ModuleWrite {
+    override val label
+      get() = R.string.write_velero_restore
+
+    override val title
+      get() = R.string.write_kopiur_restore_title
+
+    override val effect
+      get() = R.string.write_kopiur_restore_effect
+
+    override val detail
+      get() = R.string.write_kopiur_restore_detail
+
+    override val parts
+      get() = listOf(WritePart.Names(txt(R.string.write_kopiur_restore_names, restore, target)))
+
+    override val made
+      get() = ObjectKey("Restore", namespace, restore, KopiurPages.GROUP)
+
+    override fun askedAt(now: Instant) = copy(restore = restoreName(name, now), target = restoredClaim(claim, now))
+
+    override suspend fun send(api: WriteApi): Sent {
+      val source = api.get(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(namespace, claim))
+      val version = api.version(KopiurPages.GROUP, "Restore")
+      return api.create(collection(version, "restores", namespace), KopiurWrites.restore(namespace, name, restore, target, source, version))
+    }
+  }
+
   const val RUN_REQUESTED = "${KopiurPages.GROUP}/run-requested"
   const val RUN_MODE = "${KopiurPages.GROUP}/run-mode"
 
@@ -31,18 +147,18 @@ object KopiurWrites {
   private val SUSPENDABLE = setOf("SnapshotSchedule", "SnapshotPolicy", "Repository", "ClusterRepository", "RepositoryReplication", "SnapshotReplication")
 
   /** What a person can do to the Kopiur object of [kind] served at [path], given its state. */
-  fun actions(kind: String, obj: JsonObject, path: String): List<WriteAction> {
+  fun actions(kind: String, obj: JsonObject, path: String): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace").orEmpty()
     val name = obj.text("metadata", "name") ?: return emptyList()
     val suspended = (if (kind == "SnapshotSchedule") obj.text("spec", "schedule", "suspend") else obj.text("spec", "suspend")) == "true"
-    val suspend = if (kind in SUSPENDABLE) WriteAction.KopiurSuspend(path, namespace, name, kind, suspend = !suspended) else null
+    val suspend = if (kind in SUSPENDABLE) Suspend(path, namespace, name, kind, suspend = !suspended) else null
     return when (kind) {
       // A schedule that picks its policies by labels runs several: the plugin runs one policy.
-      "SnapshotSchedule" -> listOfNotNull(obj.text("spec", "policyRef", "name")?.let { WriteAction.KopiurBackupNow(namespace, it, snapshot = "") }, suspend)
-      "SnapshotPolicy" -> listOfNotNull(WriteAction.KopiurBackupNow(namespace, name, snapshot = ""), suspend)
-      "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> WriteAction.KopiurRestore(namespace, name, restore = "", claim = claim, target = "") })
-      "Maintenance" -> if (obj.text("status", "manualRun", "phase") == "Running") emptyList() else listOf(WriteAction.KopiurRun(path, namespace, name, kind, full = false, at = ""))
-      "RepositoryReplication", "SnapshotReplication" -> listOfNotNull(WriteAction.KopiurRun(path, namespace, name, kind, full = false, at = "").takeIf { obj.text("status", "manualRun", "phase") != "Running" }, suspend)
+      "SnapshotSchedule" -> listOfNotNull(obj.text("spec", "policyRef", "name")?.let { BackupNow(namespace, it, snapshot = "") }, suspend)
+      "SnapshotPolicy" -> listOfNotNull(BackupNow(namespace, name, snapshot = ""), suspend)
+      "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> Restore(namespace, name, restore = "", claim = claim, target = "") })
+      "Maintenance" -> if (obj.text("status", "manualRun", "phase") == "Running") emptyList() else listOf(Run(path, namespace, name, kind, full = false, at = ""))
+      "RepositoryReplication", "SnapshotReplication" -> listOfNotNull(Run(path, namespace, name, kind, full = false, at = "").takeIf { obj.text("status", "manualRun", "phase") != "Running" }, suspend)
       "Repository", "ClusterRepository" -> listOfNotNull(suspend)
       else -> emptyList()
     }

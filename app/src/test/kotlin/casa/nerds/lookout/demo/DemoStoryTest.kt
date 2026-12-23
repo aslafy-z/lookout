@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
+import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -85,7 +86,7 @@ class DemoStoryTest {
     val story = story(DemoStory.Road.ROLLBACK)
     val kube = cluster(story)
     val entry = Argo.history(media(kube)).first { it.id == 86L }
-    val rollback = WriteAction.ArgoRollback(DemoStory.APP_NAMESPACE, DemoStory.APP, entry.id, entry.revision.orEmpty())
+    val rollback = ArgoWrites.Rollback(DemoStory.APP_NAMESPACE, DemoStory.APP, entry.id, entry.revision.orEmpty())
     // The dry run is answered and changes nothing.
     assertTrue(kube.writes.apply(rollback, dryRun = true).body.orEmpty().contains(entry.revision.orEmpty()))
     assertNull(story.playedAt)
@@ -144,11 +145,11 @@ class DemoStoryTest {
     val kube = cluster(story)
     // With auto-sync on the rollback is not the road: it is refused as Argo CD refuses it, and nothing is played.
     val entry = Argo.history(media(kube)).first { it.id == 86L }
-    assertNotNull(runCatching { kube.writes.apply(WriteAction.ArgoRollback(DemoStory.APP_NAMESPACE, DemoStory.APP, entry.id, entry.revision.orEmpty()), dryRun = true) }.exceptionOrNull())
-    kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = true)
+    assertNotNull(runCatching { kube.writes.apply(ArgoWrites.Rollback(DemoStory.APP_NAMESPACE, DemoStory.APP, entry.id, entry.revision.orEmpty()), dryRun = true) }.exceptionOrNull())
+    kube.writes.apply(ArgoWrites.Refresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = true)
     assertNull(story.playedAt)
     val ask = ArgoProgress.ask(media(kube), hard = false, now)
-    kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false)
+    kube.writes.apply(ArgoWrites.Refresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false)
     // The refresh is asked: its annotation is on the app until the controller has compared it.
     assertEquals(ArgoRefreshState.Waiting, ArgoProgress.refresh(media(kube), ask, now))
     assertFalse(media(kube).busy)
@@ -189,7 +190,7 @@ class DemoStoryTest {
     delay(500)
     for (step in listOf(Duration.ZERO, DemoStory.REFRESHING, DemoStory.COMPARED, DemoStory.APPLYING, DemoStory.WAITING)) {
       val before = told.size
-      if (step.isZero) kube.writes.apply(WriteAction.ArgoRefresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false) else after(step)
+      if (step.isZero) kube.writes.apply(ArgoWrites.Refresh(DemoStory.APP_NAMESPACE, DemoStory.APP, hard = false), dryRun = false) else after(step)
       withTimeout(5_000) { while (told.size == before) delay(50) }
     }
     watching.cancelAndJoin()

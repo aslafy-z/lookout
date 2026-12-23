@@ -55,7 +55,6 @@ import casa.nerds.lookout.kube.ObjectChangedException
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
@@ -86,6 +85,8 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
@@ -95,7 +96,7 @@ import casa.nerds.lookout.ui.components.text
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
  * run that also gives the exact request to show, then asks for the screen lock before sending
- * it. [managed] is the caution of an object Argo CD or Flux keeps as Git has it, if it is one:
+ * it. [managed] is the caution of an object its owner keeps as Git has it, if it is one:
  * what becomes of the change. A check or a send that does not go through is a notice of its kind
  * ([operationNotice]); when the next step is to read the live state again, the sheet's button
  * does it ("Check again"). [admission] is what the page's object goes through, which the sheet
@@ -179,40 +180,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
             Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), stringResource(R.string.write_range_max_lower), stringResource(R.string.write_range_max_raise), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
           }
-          is WriteAction.ArgoSync ->
-            Options(
-              !busy,
-              Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
-              Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
-              Triple(R.string.write_option_out_of_sync, a.outOfSyncOnly) { action = a.copy(outOfSyncOnly = !a.outOfSyncOnly) },
-              Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) },
-            )
-          is WriteAction.ArgoRollback -> {
-            Text(stringResource(R.string.write_argo_rollback_to, a.id, a.revision), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-            Options(
-              !busy,
-              Triple(R.string.write_option_prune, a.prune) { action = a.copy(prune = !a.prune) },
-              Triple(R.string.write_option_preview, a.preview) { action = a.copy(preview = !a.preview) },
-            )
-          }
-          is WriteAction.FluxReconcile -> if (a.helm) Options(!busy, Triple(R.string.write_option_force, a.force) { action = a.copy(force = !a.force) })
-          is WriteAction.DatabasePromote -> {
-            Text(stringResource(R.string.write_promote_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            Text(stringResource(R.string.write_promote_pick, a.primary), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              a.candidates.forEach { instance ->
-                FilterChip(selected = a.instance == instance, enabled = !busy, onClick = { action = a.copy(instance = instance) }, label = { Text(instance, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp))
-              }
-            }
-          }
+          is ModuleWrite -> a.parts.forEach { part -> ModulePart(part, enabled = !busy) { action = it } }
           is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.VeleroBackupNow -> Text(stringResource(R.string.write_velero_backup_name, a.backup), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.VeleroRestore -> Text(stringResource(R.string.write_velero_restore_name, a.restore), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.VeleroDownload -> Text(stringResource(R.string.write_velero_download_name, a.request), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.VeleroDeleteBackup -> Text(stringResource(R.string.write_velero_delete_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-          is WriteAction.KopiurBackupNow -> Text(stringResource(R.string.write_kopiur_snapshot_name, a.snapshot), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.KopiurRestore -> Text(stringResource(R.string.write_kopiur_restore_names, a.restore, a.target), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          is WriteAction.KopiurRun -> if (a.kind == "Maintenance") Options(!busy, Triple(R.string.write_kopiur_full, a.full) { action = a.copy(full = !a.full) })
           is WriteAction.Rollback -> {
             Text(stringResource(R.string.write_rollback_revisions, a.from, a.revision), style = MaterialTheme.typography.titleMedium)
             Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -395,83 +364,61 @@ private fun DiffBlock(lines: List<DiffLine>) {
   }
 }
 
-/** The choices of a change, as chips: each a label, whether it is on, and what a tap does. */
+/** What an integration's change shows of itself; [pick] gets the change with another choice. */
+@Composable
+private fun ModulePart(part: WritePart, enabled: Boolean, pick: (ModuleWrite) -> Unit) {
+  when (part) {
+    is WritePart.Options ->
+      Chips { part.options.forEach { o -> FilterChip(selected = o.on, enabled = enabled, onClick = { pick(o.toggled) }, label = { Text(stringResource(o.label)) }, modifier = Modifier.heightIn(min = 48.dp)) } }
+    is WritePart.Names -> Text(part.line.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+    is WritePart.Risk -> Text(stringResource(part.line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    is WritePart.Pick -> {
+      Text(part.title.text(), style = MaterialTheme.typography.labelLarge)
+      Chips { part.choices.forEach { c -> FilterChip(selected = part.picked == c, enabled = enabled, onClick = { pick(part.pick(c)) }, label = { Text(c, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp)) } }
+    }
+  }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Options(enabled: Boolean, vararg options: Triple<Int, Boolean, () -> Unit>) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    options.forEach { (label, on, toggle) -> FilterChip(selected = on, enabled = enabled, onClick = toggle, label = { Text(stringResource(label)) }, modifier = Modifier.heightIn(min = 48.dp)) }
-  }
+private fun Chips(chips: @Composable () -> Unit) {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
 }
 
 /** The word on the button that starts [a]. */
 @StringRes
 fun labelOf(a: WriteAction): Int =
   when (a) {
-    is WriteAction.Restart, is WriteAction.DatabaseRestart -> R.string.write_restart
+    is ModuleWrite -> a.label
+    is WriteAction.Restart -> R.string.write_restart
     is WriteAction.Scale -> R.string.write_scale
     is WriteAction.AutoscalerRange -> R.string.write_range
     is WriteAction.Delete -> if (a.force) R.string.delete_force else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod else R.string.delete
     is WriteAction.DeleteNodeShell -> R.string.write_delete_pod
-    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
-    is WriteAction.ArgoSync -> R.string.write_argo_sync
-    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate
-    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile
-    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause else R.string.write_crossplane_resume
-    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
-    is WriteAction.RenewCertificate -> R.string.write_renew
-    is WriteAction.DatabasePromote -> R.string.write_promote
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon else R.string.write_uncordon
     is WriteAction.Evict -> R.string.write_evict
     is WriteAction.RunCronJob -> R.string.write_run_now
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
-    is WriteAction.Rollback, is WriteAction.ArgoRollback -> R.string.write_rollback
+    is WriteAction.Rollback -> R.string.write_rollback
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause else R.string.write_rollout_resume
     is WriteAction.Edit, is WriteAction.EditYaml -> R.string.edit
     is WriteAction.Create -> R.string.create_yaml
-    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now
-    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause else R.string.write_velero_unpause
-    is WriteAction.VeleroRestore -> R.string.write_velero_restore
-    is WriteAction.VeleroDeleteBackup -> R.string.delete
-    is WriteAction.VeleroDownload -> veleroLabel(a)
-    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now
-    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_flux_suspend else R.string.write_flux_resume
-    is WriteAction.KopiurRun -> R.string.write_run_now
-    is WriteAction.KopiurRestore -> R.string.write_velero_restore
-  }
-
-/** The word on the button that reads a file of Velero, by the file. */
-@StringRes
-fun veleroLabel(a: WriteAction.VeleroDownload): Int =
-  when (a.targets.first()) {
-    VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.now_logs
-    VeleroFiles.BACKUP_RESOURCE_LIST -> R.string.write_velero_contents
-    else -> R.string.write_velero_results
   }
 
 /** Whether [a] is seldom needed on its page: the first to go in the menu of a short action bar ([PageAction.menu]). */
-fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || a is WriteAction.VeleroDeleteBackup
+fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || (a is ModuleWrite && a.seldom)
 
 /** Where the button that starts [a] sits among a page's actions. */
-fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell || a is WriteAction.VeleroDeleteBackup) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
+fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell || (a is ModuleWrite && a.destructive)) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
 internal fun titleOf(a: WriteAction) =
   when (a) {
+    is ModuleWrite -> a.title
     is WriteAction.Restart -> R.string.write_restart_title
     is WriteAction.Scale -> R.string.write_scale_title
     is WriteAction.AutoscalerRange -> R.string.write_range_title
     is WriteAction.Delete -> deleteTitle(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
-    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
-    is WriteAction.ArgoSync -> R.string.write_argo_sync_title
-    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_title
-    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_title
-    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_title
-    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_title else R.string.write_crossplane_resume_title
-    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
-    is WriteAction.RenewCertificate -> R.string.write_renew_title
-    is WriteAction.DatabaseRestart -> R.string.write_database_restart_title
-    is WriteAction.DatabasePromote -> R.string.write_promote_title
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
     is WriteAction.Evict -> R.string.write_evict_title
     is WriteAction.RunCronJob -> R.string.write_run_now_title
@@ -480,20 +427,6 @@ internal fun titleOf(a: WriteAction) =
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
     is WriteAction.EditYaml -> R.string.write_yaml_title
     is WriteAction.Create -> R.string.create_title
-    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now_title
-    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_title else R.string.write_velero_unpause_title
-    is WriteAction.VeleroRestore -> R.string.write_velero_restore_title
-    is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_title
-    is WriteAction.KopiurBackupNow -> R.string.write_velero_backup_now_title
-    is WriteAction.KopiurSuspend -> if (a.suspend) R.string.write_kopiur_suspend_title else R.string.write_kopiur_resume_title
-    is WriteAction.KopiurRun -> if (a.kind == "Maintenance") R.string.write_kopiur_maintenance_title else R.string.write_kopiur_replication_title
-    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_title
-    is WriteAction.VeleroDownload ->
-      when (a.targets.first()) {
-        VeleroFiles.BACKUP_LOG, VeleroFiles.RESTORE_LOG -> R.string.write_velero_logs_title
-        VeleroFiles.BACKUP_RESOURCE_LIST -> R.string.write_velero_contents_title
-        else -> R.string.write_velero_results_title
-      }
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Image -> R.string.write_edit_image_title
@@ -514,32 +447,19 @@ internal fun titleOf(a: WriteAction) =
 @StringRes
 private fun detailOf(a: WriteAction): Int? =
   when (a) {
-    is WriteAction.ArgoSync -> R.string.write_argo_sync_detail
-    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_detail
+    is ModuleWrite -> a.detail
     is WriteAction.Rollback -> R.string.write_rollback_detail
-    is WriteAction.VeleroRestore -> R.string.write_velero_restore_detail
-    is WriteAction.VeleroDownload -> R.string.write_velero_download_detail
-    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_detail
     else -> null
   }
 
 internal fun effectOf(a: WriteAction) =
   when (a) {
+    is ModuleWrite -> a.effect
     is WriteAction.Restart -> R.string.write_restart_effect
     is WriteAction.Scale -> if (a.autoscaler != null) R.string.write_scale_effect_autoscaled else R.string.write_scale_effect
     is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect
-    is WriteAction.ArgoRefresh -> if (a.hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
-    is WriteAction.ArgoSync -> R.string.write_argo_sync_effect
-    is WriteAction.ArgoRollback -> R.string.write_argo_rollback_effect
-    is WriteAction.ArgoTerminate -> R.string.write_argo_terminate_effect
-    is WriteAction.FluxReconcile -> R.string.write_flux_reconcile_effect
-    is WriteAction.CrossplanePause -> if (a.pause) R.string.write_crossplane_pause_effect else R.string.write_crossplane_resume_effect
-    is WriteAction.FluxSuspend -> if (a.suspend) R.string.write_flux_suspend_effect else R.string.write_flux_resume_effect
-    is WriteAction.RenewCertificate -> R.string.write_renew_effect
-    is WriteAction.DatabaseRestart -> R.string.write_database_restart_effect
-    is WriteAction.DatabasePromote -> R.string.write_promote_effect
     is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_effect else R.string.write_uncordon_effect
     is WriteAction.Evict -> R.string.write_evict_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
@@ -548,15 +468,6 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Create -> R.string.create_effect
-    is WriteAction.VeleroBackupNow -> R.string.write_velero_backup_now_effect
-    is WriteAction.VeleroPause -> if (a.pause) R.string.write_velero_pause_effect else R.string.write_velero_unpause_effect
-    is WriteAction.VeleroRestore -> R.string.write_velero_restore_effect
-    is WriteAction.VeleroDeleteBackup -> R.string.write_velero_delete_effect
-    is WriteAction.VeleroDownload -> R.string.write_velero_download_effect
-    is WriteAction.KopiurBackupNow -> R.string.write_kopiur_backup_now_effect
-    is WriteAction.KopiurSuspend -> kopiurSuspendEffect(a)
-    is WriteAction.KopiurRun -> if (a.kind != "Maintenance") R.string.write_kopiur_replication_effect else if (a.full) R.string.write_kopiur_full_effect else R.string.write_kopiur_quick_effect
-    is WriteAction.KopiurRestore -> R.string.write_kopiur_restore_effect
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect
@@ -565,14 +476,4 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Size -> R.string.write_edit_size_effect
         is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
       }
-  }
-
-/** What suspending or resuming a Kopiur object of [WriteAction.KopiurSuspend.kind] does, as its plugin tells it. */
-@StringRes
-private fun kopiurSuspendEffect(a: WriteAction.KopiurSuspend): Int =
-  when (a.kind) {
-    "SnapshotSchedule" -> if (a.suspend) R.string.write_kopiur_suspend_schedule_effect else R.string.write_kopiur_resume_schedule_effect
-    "SnapshotPolicy" -> if (a.suspend) R.string.write_kopiur_suspend_policy_effect else R.string.write_kopiur_resume_policy_effect
-    "Repository", "ClusterRepository" -> if (a.suspend) R.string.write_kopiur_suspend_repository_effect else R.string.write_kopiur_resume_repository_effect
-    else -> if (a.suspend) R.string.write_kopiur_suspend_replication_effect else R.string.write_kopiur_resume_replication_effect
   }
