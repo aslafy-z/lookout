@@ -75,12 +75,32 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
 
 /**
  * Why an admission turned the change down, in its own sentence (what a ValidatingAdmissionPolicy
- * or a webhook says after "denied request:"), then that nothing changed; the server's words
- * whole stay in the details.
+ * or a webhook says after "denied request:"), or what the API server found wrong, without the
+ * value it repeats, then that nothing changed; the server's words whole stay in the details.
  */
 private fun turnedDown(said: String?): Txt {
-  val reason = said?.let { s -> DENIED.firstNotNullOfOrNull { marker -> s.substringAfter(marker, "").trim().takeIf { it.isNotEmpty() } } }
+  said?.let(NOT_TEXT::find)?.let { return txt(R.string.notice_op_not_text, it.groupValues[1]) }
+  val reason = said?.let(::withoutLongValues)?.let { s -> DENIED.firstNotNullOfOrNull { marker -> s.substringAfter(marker, "").trim().takeIf { it.isNotEmpty() } } }
   return if (reason == null) txt(R.string.notice_op_rejected_generic) else Txt.Join(listOf(raw(if (reason.endsWith('.')) reason else "$reason."), txt(R.string.notice_op_nothing_changed)), " ")
+}
+
+/**
+ * [said] without the values over [LONG_VALUE] characters it repeats after "Invalid value:": a
+ * patch that does not fit has the object whole there, as one string, with the cause after it.
+ */
+internal fun withoutLongValues(said: String): String {
+  val out = StringBuilder()
+  var from = 0
+  while (true) {
+    val at = said.indexOf(INVALID_VALUE, from)
+    if (at < 0) return out.append(said, from, said.length).toString()
+    val open = at + INVALID_VALUE.length - 1
+    var close = open + 1
+    while (close < said.length && said[close] != '"') close += if (said[close] == '\\') 2 else 1
+    val end = minOf(close + 1, said.length)
+    out.append(said, from, if (end - open > LONG_VALUE) at + INVALID_VALUE.length - 3 else end)
+    from = end
+  }
 }
 
 /** What a role may not do, from the API server's 403 ("cannot patch resource "deployments/scale" … in the namespace "shop""). */
@@ -102,6 +122,14 @@ private fun ownMissing(said: String, name: String, resource: String?): Boolean {
 }
 
 private val DENIED = listOf("denied the request:", "denied request:", "is forbidden:", "is invalid:")
+
+/** How the API server introduces a value it turns down, up to the quote that opens it. */
+private const val INVALID_VALUE = "Invalid value: \""
+
+private const val LONG_VALUE = 120
+
+/** A number, a boolean or a list where the API takes text ("cannot unmarshal number into Go struct field ConfigMap.data of type string"), and the field. */
+private val NOT_TEXT = Regex("""cannot unmarshal \w+ into Go struct field \w+\.(\S+) of type string""")
 
 private val MAY_NOT = Regex("""cannot (\w+) resource "([^"]+)"(?:[^"]*"[^"]*")?(?: in the namespace "([^"]+)")?""")
 

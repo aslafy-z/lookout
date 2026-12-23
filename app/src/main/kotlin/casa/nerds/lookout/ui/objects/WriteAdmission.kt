@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.AdmissionState
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.ui.components.Health
@@ -68,8 +69,8 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
 
 /**
  * Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback,
- * a rollout or a CronJob resumed, a CronJob run now, or a YAML edit that raises the replicas or
- * changes the pod template.
+ * a rollout or a CronJob resumed, a CronJob run now, an image, a variable or a resource changed,
+ * or a YAML edit that raises the replicas or changes the pod template.
  */
 internal fun makesPods(action: WriteAction): Boolean =
   when (action) {
@@ -77,6 +78,7 @@ internal fun makesPods(action: WriteAction): Boolean =
     is WriteAction.CronSuspend -> !action.suspend
     is WriteAction.Scale -> action.to > action.from
     is WriteAction.RolloutPause -> !action.pause
+    is WriteAction.Edit -> action.edit is ObjectEdit.Image || action.edit is ObjectEdit.Env || action.edit is ObjectEdit.Resources
     is WriteAction.EditYaml -> {
       val spec = { o: JsonObject -> o["spec"] as? JsonObject }
       val replicas = { o: JsonObject -> ((spec(o)?.get("replicas") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()) ?: 1 }
