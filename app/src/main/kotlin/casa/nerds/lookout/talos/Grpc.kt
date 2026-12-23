@@ -61,9 +61,9 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
    */
   private val blocking = Dispatchers.IO.limitedParallelism(BLOCKING_THREADS)
 
-  /** A server-streaming call that stays open: each message as it arrives, until cancelled. */
-  fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap()): Flow<ByteArray> =
-    received(method, streamHttp.newCall(request(method, request, headers)))
+  /** A server-streaming call that stays open: each message as it arrives, until cancelled. [reopens] when the caller opens it again once it ends, so that it may be cut for another endpoint ([TalosEndpoints]). */
+  fun follow(method: String, request: ByteArray, headers: Map<String, String> = emptyMap(), reopens: Boolean = false): Flow<ByteArray> =
+    received(method, streamHttp.newCall(request(method, request, headers).let { if (reopens) it.newBuilder().tag(TalosEndpoints.Reopened::class.java, TalosEndpoints.Reopened).build() else it }))
 
   /**
    * A bidirectional call, which needs HTTP/2. Nothing is sent before [GrpcDuplex.messages] is

@@ -851,6 +851,12 @@ the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
 health glyph in front where the object says something of its health.
 
+What was typed in Search is marked in each row found, in its name and in its
+namespace, every word, as the filter of a log marks its matches
+(`primaryContainer` behind the text; underlined on the marked row beside its
+page). When nothing holds it, the closest names are listed under a line that
+says so, never as if they had matched.
+
 A list whose rows are of several kinds (Search's results, pinned and recent
 objects, the objects of a Helm release) starts every row with its kind, in
 the kind column (`KindColumn` in `ui/components/Rows.kt`), whatever the
@@ -878,7 +884,11 @@ about 20 letters), and the names of a list start in one column. Its width
 follows the size of its text, not a width in sp: Android scales a large
 size less than a small one. A screen reader reads the whole kind.
 A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
-column out: its title or its query names the kind. Talos resource types
+column out: its title or its query names the kind. In Search its rows then
+say the namespace at the end of the name's line, so a row is one line, and
+under the name where the two do not fit or the row has a machine or a
+problem to tell. No header parts the namespaces or the kinds: most hold two
+or three rows. With `ns:` the namespace is said by the query alone. Talos resource types
 take the column too, with "Talos" in it.
 
 A machine or a namespace found by Search ends its row with an arrow to the
@@ -1813,7 +1823,7 @@ corners of a control:
 |---|---|---|
 | Pods: "6 pods", "15 of 24 pods", or the pod shown alone | `BarChip` with a chevron, opens the list of pods (`PodsSheet`, `ui/logs/LogSelector.kt`) | A choice of what is read. Pods are many and their names end in a hash: a list with full names and marks, not a chip each. Filled once one pod is shown alone, and kept while one is, even the last; the glyph of the worst pod leads it at rest. Read out as the drop-down "Pods" with the whole name of the pod shown alone |
 | Containers | A `BarChip` each while they fit the row (measured at rest, with room for a check, so a tap never turns the row into the menu), none filled while all are read, a second tap on the one filled shows them all again; else one `BarChip` with a chevron, "All containers" or the one shown, that opens a short menu of them; on a phone a row with the pods chip always has the menu. In a pod's log a chip carries its container's color while the lines are tagged, its glyph while its stream is down | A choice of what is read. Containers are few and named; the pods chip and the containers chip never open the same list |
-| Filter | `InsetField`, "Filter", read out as "Filter, regex allowed" | The one field: the fill of a field, the widest control, by the keyboard |
+| Filter | `InsetField`, "Filter", read out as "Filter, regex, ! hides" | The one field: the fill of a field, the widest control, by the keyboard |
 | Errors | `ErrorsChip`: the error glyph and the count ("4 errors" with 600 dp of room, "999+" at most without), in the chip's text color: a count takes no status color | A filter of the lines: a chip like the selector's, its number read without a tap, read out as "Errors only, 4 errors" with its state. It counts failures: an error line and the lines its source writes with it (a traceback, `ErrorBlocks`) are one, and "errors only" shows them whole |
 | Pause, Follow | `BarButton` for Pause; once paused, `FollowButton`: the square's arrow, then the count of the lines that wait in figures of one width ("↓ 42", "↓ 999+" past it, as the errors chip), as wide as its count, 48 dp high at any font scale | Acts on the log. Read out as "Follow, 42 new lines" with the whole count ("2,000+" once as many wait as a log keeps). The count shows here only, by the thumb and in sight wherever the lines are scrolled; the last row says "Paused" |
 | Newest line | `BarButton`, quiet, on a log that does not follow (a previous run, a history, a file) and has lines; dimmed while the newest line is in view | The way to the newest line where there is no Follow; Live, in the row over the lines, is the way back. Always there, so the bar does not move as the lines scroll |

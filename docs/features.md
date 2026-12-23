@@ -411,7 +411,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
   with its labels and `kind/name` count; its verb, its other flags with
   their values and what follows `--` do not. Among other words a verb is a
-  word (`logs` finds `victoria-logs-0`). A bare word that names a kind before
+  word (`logs` finds `victoria-logs-0`). When nothing holds what was typed,
+  the closest names are listed, under a line that says so: one mistake from
+  4 letters and two from 8 (a letter wrong, missing or too many, or two
+  swapped), never on a digit; `ns:`, `on:` and `pool:` complete the same way. A bare word that names a kind before
   others (`node exporter`) lists the objects of that kind first, then every
   object whose name holds all the words. `pool:batch` lists the nodes of that pool, as
   Machines groups them, and is offered where a node has one, never beside
@@ -462,8 +465,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   objects, found, pinned or recent, starts with its kind (`deploy`,
   `applic.`, `vpa`; the rule is in `docs/ui.md`) and has its namespace
   under the name. The header of the namespaces and of the recent objects
-  offers "See all (N)" and "Show fewer"; a kind alone lists its objects by
-  namespace. Over the matches, one chip per kind with its count: a tap
+  offers "See all (N)" and "Show fewer"; a list of one
+  kind says the namespace at the end of each line, or under a name too long
+  for it, and one of a namespace leaves it out. Over the matches, one chip per kind with its count: a tap
   writes `kind:` into the query (or replaces it), "All" takes it out. The
   clear button in the field goes back to the browse page. Every other kind the cluster serves, CRDs included, comes from
   API discovery (two calls with aggregated discovery, however many CRDs):
@@ -1133,7 +1137,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   line) and Pause, which turns to Follow with the count of the lines that
   wait ("↓ 42"). The filter finds the text as typed, in any case, and what
   it says as a regular expression when it is one, in RE2's syntax, whose
-  time grows with the line and no more (`text/Expressions.kt`). Oldest line goes to the top from anywhere, pausing a
+  time grows with the line and no more (`text/Expressions.kt`). A `!` in
+  front hides the lines the rest matches (`!healthz`; `\!` looks for a `!`).
+  An expression that does not read is looked for as typed, and when no line
+  matches the log says so. Oldest line goes to the top from anywhere, pausing a
   followed log, and reads the log back to the start of what the node, the
   machine, the kernel's buffer or the store gives, 5,000 lines at most, then
   says that nothing is older or that the limit is reached; a scroll near the

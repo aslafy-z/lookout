@@ -33,8 +33,12 @@ class NodeShellException(txt: Txt) : TxtException(txt)
 /** Where a node shell pod stands: [running], or not yet or no longer ([ended]), with the kubelet's [reason] and [message]. */
 data class NodeShellState(val running: Boolean, val ended: Boolean = false, val reason: String? = null, val message: String? = null)
 
-/** A node shell pod Lookout created, as the cluster lists it. [created] is its creation time as the API server writes it. */
-data class NodeShellPod(val namespace: String, val name: String, val node: String, val phase: String, val created: String?) {
+/**
+ * A pod with the label of a node shell, as the cluster lists it. [created] is its creation time as
+ * the API server writes it. [built] when it is what Lookout creates: anyone who may create a pod
+ * can write the label, and a shell opened in theirs is theirs to read.
+ */
+data class NodeShellPod(val namespace: String, val name: String, val node: String, val phase: String, val created: String?, val built: Boolean = true) {
   val running: Boolean get() = phase == "Running"
 }
 
@@ -205,6 +209,18 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     /** Whether Lookout created [pod]: it carries one of [LABELS]. */
     fun owned(pod: JsonObject): Boolean = obj(obj(pod, "metadata"), "labels")?.keys?.any { it in LABELS } == true
 
+    /** Whether [pod] is what [pod] makes: named by Lookout, in the node's processes, with a privileged [CONTAINER] on the node's root. One who can create that has the machine already. */
+    fun built(pod: JsonObject): Boolean {
+      val spec = obj(pod, "spec") ?: return false
+      val named = obj(pod, "metadata")?.let { text(it, "name") }.orEmpty().startsWith(NAME_PREFIX)
+      val shell = items(spec, "containers").singleOrNull()?.takeIf { text(it, "name") == CONTAINER } ?: return false
+      val root = items(spec, "volumes").filter { v -> obj(v, "hostPath")?.let { text(it, "path") } == "/" }.mapNotNull { text(it, "name") }
+      return named &&
+        text(spec, "hostPID") == "true" &&
+        obj(shell, "securityContext")?.let { text(it, "privileged") } == "true" &&
+        items(shell, "volumeMounts").any { text(it, "name") in root && text(it, "mountPath") == HOST_PATH }
+    }
+
     /**
      * The options that delete [pod] and no other: the pod read just now, by its UID. Fails,
      * before anything is sent, for a pod Lookout did not create. With [dryRun] they ask for a
@@ -238,6 +254,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
             node = obj(pod, "spec")?.let { text(it, "nodeName") }.orEmpty(),
             phase = obj(pod, "status")?.let { text(it, "phase") } ?: "Pending",
             created = text(meta, "creationTimestamp"),
+            built = built(pod),
           )
         }
         .distinctBy { it.namespace to it.name }
@@ -275,6 +292,8 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     }
 
     private val ENDED_PHASES = setOf("Succeeded", "Failed")
+
+    private fun items(parent: JsonObject, field: String): List<JsonObject> = (parent[field] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
     private fun obj(parent: JsonObject?, field: String): JsonObject? = parent?.get(field) as? JsonObject
 

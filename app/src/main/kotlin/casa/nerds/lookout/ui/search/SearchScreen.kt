@@ -89,11 +89,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
@@ -221,8 +223,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           value = field,
           onValueChange = {
             val typed = if (compact) oneLine(it) else it
+            // The keyboard may only move the cursor or end a word it was composing, a moment after an arrow or a chip
+            // changed the query: the text it hands over is then the one before, and nobody typed it.
+            val changed = typed.text != field.text
             field = typed
-            viewModel.ask(typed.text)
+            if (changed) viewModel.ask(typed.text)
           },
           // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
           placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -258,6 +263,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     StaleStrip(state.stale, clusterFixes(navigate, viewModel::retry))
     state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
+    state.closeTo?.let {
+      Text(stringResource(R.string.search_close, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+    }
     if (state.notSearched.isNotEmpty()) {
       Text(stringResource(R.string.search_not_searched, state.notSearched.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
@@ -368,28 +376,15 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           }
         }
       }
-      val cluster = stringResource(R.string.search_cluster_wide)
       LazyColumn(Modifier.weight(1f), state = found, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!state.indexing && state.hits.isEmpty() && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
           NothingFound(state, compact) { viewModel.ask(Search.talosTypes()) }
         }
         state.talosNamed?.let { type -> item(key = "t-${type.type}") { TalosTypeRow(type, state.talosFilter) { openType(type) } } }
-        state.hits.forEachIndexed { i, hit ->
-          // While browsing, a header starts each namespace (or kind) the list moves into.
-          val group =
-            when (state.groupBy) {
-              Grouping.NAMESPACE -> hit.obj.namespace ?: cluster
-              Grouping.KIND -> hit.obj.kind
-              null -> null
-            }
-          val before = state.hits.getOrNull(i - 1)?.obj
-          val changed = i == 0 || (if (state.groupBy == Grouping.KIND) before?.kind != hit.obj.kind else before?.namespace != hit.obj.namespace)
-          if (group != null && changed) {
-            item(key = "g-$group") { Text(group, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (i == 0) 0.dp else 16.dp, bottom = 2.dp, start = 8.dp)) }
-          }
+        state.hits.forEach { hit ->
           item(key = rowKey(hit.obj)) {
             val target = ObjectKey(hit.obj.kind, hit.obj.namespace, hit.obj.name, hit.obj.group)
-            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeIf { state.groupBy != Grouping.NAMESPACE }, hit, showKind = state.groupBy != Grouping.NAMESPACE, selected = isSelected(target), shown = told[hit.obj.kind to hit.obj.name], onNarrow = Search.within(hit.obj)?.let { within -> { viewModel.narrow(within) } }) { navigate(target) }
+            Row1(hit.obj.kind, hit.obj.name, hit.obj.namespace.takeUnless { state.inNamespace }, hit, showKind = state.kindFilter == null, selected = isSelected(target), shown = told[hit.obj.kind to hit.obj.name], onNarrow = Search.within(hit.obj)?.let { within -> { viewModel.narrow(within) } }) { navigate(target) }
           }
         }
         if (state.more > 0) item(key = "more") { TextButton(onClick = viewModel::showMore) { Text(stringResource(R.string.search_more, state.more)) } }
@@ -678,16 +673,14 @@ private fun NarrowButton(kind: String, name: String, selected: Boolean, onClick:
   }
 }
 
+/** [text] with [places] marked as the filter of a log marks its matches; underlined on a [selected] row, whose fill is the mark's. */
 @Composable
-private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
-  val r = hit?.matched
-  if (r == null || r.last >= name.length) {
-    append(name)
-    return@buildAnnotatedString
+private fun marked(text: String, places: List<IntRange>, selected: Boolean): AnnotatedString {
+  val style = if (selected) SpanStyle(textDecoration = TextDecoration.Underline) else SpanStyle(background = MaterialTheme.colorScheme.primaryContainer, color = MaterialTheme.colorScheme.onPrimaryContainer)
+  return buildAnnotatedString {
+    append(text)
+    for (place in places) if (place.last < text.length) addStyle(style, place.first, place.last + 1)
   }
-  append(name.substring(0, r.first))
-  withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)) { append(name.substring(r.first, r.last + 1)) }
-  append(name.substring(r.last + 1))
 }
 
 /**
@@ -697,6 +690,8 @@ private fun highlighted(name: String, hit: SearchHit?) = buildAnnotatedString {
  * line, and a problem is the failure glyph at its end, read out by a screen reader. [shown] is the
  * name as a compact list tells it from a like one ([toldApart]). [onNarrow] searches what a machine
  * or a namespace holds, from an arrow at the end of its row; a compact row has no room for it.
+ * In a list of one kind ([showKind] is off) the namespace stands at the end of the name's line
+ * ([NameAndPlace]); under the name as in any other list where there is more to say beside it.
  */
 @Composable
 private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit? = null, showKind: Boolean = true, selected: Boolean = false, shown: String? = null, onNarrow: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -722,23 +717,55 @@ private fun Row1(kind: String, name: String, namespace: String?, hit: SearchHit?
   ) {
     // A name told apart from a like one starts where they part, its match still marked, and its end
     // is what gives way; a screen reader reads it whole.
-    val full = highlighted(name, hit)
+    val full = marked(name, hit?.matched.orEmpty(), selected)
     val text = shown?.let { AnnotatedString("…") + full.subSequence(name.length - it.length + 1, name.length) } ?: full
-    Text(
-      text,
-      fontFamily = Mono,
-      style = MaterialTheme.typography.bodyMedium,
-      maxLines = 1,
-      softWrap = false,
-      overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis,
-      modifier = if (shown != null) Modifier.semantics { contentDescription = name } else Modifier,
-    )
+    val line: @Composable () -> Unit = {
+      Text(
+        text,
+        fontFamily = Mono,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (shown != null) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis,
+        modifier = if (shown != null) Modifier.semantics { contentDescription = name } else Modifier,
+      )
+    }
+    val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
+    if (!compact && !showKind && namespace != null && node == null && hit?.via == null && problem == null) {
+      NameAndPlace(line) { Text(marked(namespace, hit?.inNamespace.orEmpty(), selected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      return@ListRow
+    }
+    line()
     if (compact) {
+      if (!showKind && namespace != null) Text(namespace, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (showKind) Text(KindLabel.of(kind).replace('\n', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = kind })
     } else {
-      val node = hit?.obj?.node?.let { stringResource(R.string.search_on_node, it) }
       val where = listOfNotNull(namespace, node, hit?.via).joinToString(" · ")
-      if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (where.isNotEmpty()) Text(marked(where, if (namespace != null) hit?.inNamespace.orEmpty() else emptyList(), selected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+  }
+}
+
+/** A name and where it is on one line, [place] at its end; [place] goes under the [name] where the two do not fit, so no name is cut for it. */
+@Composable
+private fun NameAndPlace(name: @Composable () -> Unit, place: @Composable () -> Unit) {
+  Layout({ Box { name() }; Box { place() } }, Modifier.fillMaxWidth()) { (nameOf, placeOf), constraints ->
+    val room = constraints.copy(minWidth = 0, minHeight = 0)
+    val where = placeOf.measure(room)
+    val gap = 12.dp.roundToPx()
+    if (nameOf.maxIntrinsicWidth(Constraints.Infinity) + gap + where.width <= constraints.maxWidth) {
+      val said = nameOf.measure(room)
+      val high = maxOf(said.height, where.height)
+      layout(constraints.maxWidth, high) {
+        said.placeRelative(0, (high - said.height) / 2)
+        where.placeRelative(constraints.maxWidth - where.width, (high - where.height) / 2)
+      }
+    } else {
+      val said = nameOf.measure(room)
+      layout(constraints.maxWidth, said.height + where.height) {
+        said.placeRelative(0, 0)
+        where.placeRelative(0, said.height)
+      }
     }
   }
 }

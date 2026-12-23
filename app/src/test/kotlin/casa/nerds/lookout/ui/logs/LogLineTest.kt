@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.StoredLine
 import org.junit.Assert.assertTrue
 import java.util.TimeZone
 import org.junit.Before
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LogLineTest {
@@ -273,5 +274,23 @@ class LogLineTest {
     val shown = olderOf(newest, 0, tagged = false)
     assertEquals(listOf("line 8", "line 9"), shown.map { it.text })
     assertEquals(listOf("line 6", "line 7"), olderOf(newest + listOf(stored(7), stored(6)), newest.size, tagged = false).map { it.text })
+  }
+
+  @Test
+  fun aBangHidesTheLinesItMatches() {
+    val lines = listOf("GET /healthz 200", "GET /cart 500", "ready!").map { LogLine("10:00:05", it) }
+    fun kept(filter: String) = LogLine.filter(lines, filter).map { it.text }
+    assertEquals(listOf("GET /cart 500", "ready!"), kept("!healthz"))
+    assertEquals(listOf("ready!"), kept("! ^get"))
+    assertEquals("being typed", 3, kept("!").size)
+    assertEquals(listOf("ready!"), kept("\\!"))
+    assertEquals("nothing to mark", emptyList<IntRange>(), LineLooks.of(lines, "!healthz", null)[1].matches)
+  }
+
+  @Test
+  fun anExpressionThatDoesNotReadIsSaid() {
+    assertTrue(Match("^(?!.*healthz)").unread)
+    assertTrue(Match("map[string").unread)
+    for (read in listOf("healthz", "map[string]", "a.c", "!^GET", "10.0.0.1")) assertFalse(read, Match(read).unread)
   }
 }

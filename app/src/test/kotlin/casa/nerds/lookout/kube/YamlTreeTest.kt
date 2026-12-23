@@ -95,4 +95,11 @@ class YamlTreeTest {
   fun oneFileKnowsTheParser() {
     assertEquals(listOf("casa/nerds/lookout/kube/YamlTree.kt"), MainSources.kotlin.filterValues { "snakeyaml" in it }.keys.toList())
   }
+
+  @Test
+  fun aTextPastedWithOneSpaceBeforeItsFirstLineNamesTheLine() {
+    val e = org.junit.Assert.assertThrows(YamlUnread::class.java) { YamlTree.parse(" apiVersion: v1\nkind: Pod\n") }
+    assertEquals(2, e.line)
+    assertTrue(e.said, "indentation" in e.said)
+  }
 }

@@ -122,7 +122,7 @@ class SearchTest {
   @Test
   fun marksTheMatchedRange() {
     val hit = Search.search(index, Search.parse("seerr")).single()
-    assertEquals(5 until 10, hit.matched)
+    assertEquals(listOf(5 until 10), hit.matched)
   }
 
   private val pods =
@@ -327,5 +327,43 @@ class SearchTest {
     assertNull(Search.within(IndexedObject("Pod", "shop", "web-1", node = "node-a")))
     // A kind of the same name in another API group is no machine.
     assertNull(Search.within(IndexedObject("Node", null, "node-a", group = "example.org")))
+  }
+
+  private val near =
+    listOf(
+      IndexedObject("Deployment", "monitoring", "grafana"),
+      IndexedObject("Pod", "monitoring", "grafana-59666f7c59-7kwbz"),
+      IndexedObject("Service", "media", "immich-server"),
+      IndexedObject("Pod", "media", "gorgeous-rabbit-fan-nap"),
+    )
+
+  @Test
+  fun aNameTypedWithAMistakeIsFoundAsAClosestOne() {
+    fun hits(q: String) = Search.search(near, Search.parse(q))
+    val typo = hits("grafna")
+    assertEquals(listOf("grafana", "grafana-59666f7c59-7kwbz"), typo.filter { it.close }.map { it.obj.name })
+    assertTrue("before the names with its letters in order", typo.first().close)
+    assertEquals(listOf(0..6), typo.first().matched)
+    assertEquals(listOf("immich-server"), hits("imich sevrer").map { it.obj.name })
+    assertEquals("the namespace too", listOf("immich-server"), hits("meida server").map { it.obj.name })
+    assertEquals("within the filters", listOf("grafana-59666f7c59-7kwbz"), hits("kind:pod ns:monitoring grafna").map { it.obj.name })
+  }
+
+  @Test
+  fun everyWordIsMarkedWhereItWasFound() {
+    val hit = Search.search(near, Search.parse("server media immich")).single()
+    assertEquals(listOf("server", "immich"), hit.matched.map(hit.obj.name::substring))
+    assertEquals(listOf("media"), hit.inNamespace.map(hit.obj.namespace!!::substring))
+    val letters = Search.search(near, Search.parse("grfn")).first { !it.close }
+    assertEquals("grfn", letters.matched.joinToString("") { letters.obj.name.substring(it) })
+    val typo = Search.search(near, Search.parse("meida server")).single()
+    assertEquals(listOf("media"), typo.inNamespace.map(typo.obj.namespace!!::substring))
+  }
+
+  @Test
+  fun aNameThatHoldsTheTextLeavesTheCloseOnesOut() {
+    val hits = Search.search(near + IndexedObject("ConfigMap", "x", "grafna"), Search.parse("grafna"))
+    assertEquals(listOf("grafna"), hits.map { it.obj.name })
+    assertFalse(hits.single().close)
   }
 }

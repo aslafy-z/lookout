@@ -297,6 +297,7 @@
     <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
     <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
     <string name="notice_op_rejected_generic">The API server turned this change down. Nothing was changed.</string>
+    <string name="notice_op_not_text">%1$s takes text only: put its values in quotes. Nothing was changed.</string>
     <string name="notice_op_nothing_changed">Nothing was changed.</string>
     <string name="notice_op_gone">Not found</string>
     <string name="notice_op_gone_body">It was deleted since this page read it. Nothing was changed.</string>
@@ -951,7 +952,7 @@
     </plurals>
 
     <string name="logs_previous">Previous</string>
-    <string name="logs_filter">Filter, regex allowed</string>
+    <string name="logs_filter">Filter, regex, ! hides</string>
     <string name="tail_live">Live · no lines yet</string>
     <string name="logs_marker_joined">+ %1$s joined</string>
     <string name="logs_marker_left">− %1$s left · %2$s</string>
@@ -1037,6 +1038,7 @@
     <string name="logs_saved">Log saved</string>
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_empty">No log lines.</string>
+    <string name="logs_none_match_plain">No lines match these filters. The text filter is not an expression Lookout reads, so it is looked for as typed. To hide lines, start with !</string>
     <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
     <string name="logs_previous_reading">Reading the previous run of %1$s…</string>
@@ -1142,6 +1144,7 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
+    <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
     <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
@@ -1167,7 +1170,6 @@
     <string name="search_kind_namespaced">namespaced</string>
     <string name="search_kind_cluster">cluster-wide</string>
     <string name="search_namespaces">Namespaces</string>
-    <string name="search_cluster_wide">cluster-wide</string>
     <plurals name="search_value_objects">
         <item quantity="one">%d object</item>
         <item quantity="other">%d objects</item>
