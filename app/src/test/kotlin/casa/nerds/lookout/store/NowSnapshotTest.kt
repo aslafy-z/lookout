@@ -3,8 +3,8 @@ package casa.nerds.lookout.store
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.OomKill
 import casa.nerds.lookout.integrations.VpaModule
-import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod

@@ -1,6 +1,6 @@
-package casa.nerds.lookout.data
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.data.Loaded
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

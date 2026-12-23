@@ -1,5 +1,11 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodList
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant

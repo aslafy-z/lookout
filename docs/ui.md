@@ -2392,7 +2392,7 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
   in place.
 - **Live.** The time moves each second on the device. The apps under way are
   watched one by one while Now or the list of apps shows
-  (`ClusterData.argoAppsLive`, `data/ArgoLive.kt`, eight at most), so the
+  (`ClusterData.argoAppsLive`, `integrations/ArgoLive.kt`, eight at most), so the
   count and the wave change as Argo CD writes them; the other apps keep
   their read every 30 s.
 - **Until it ends.** A sync that ends Healthy leaves the list. One that

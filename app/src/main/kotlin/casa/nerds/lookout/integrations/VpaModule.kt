@@ -10,9 +10,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
-import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.VersionOf
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.text.raw
