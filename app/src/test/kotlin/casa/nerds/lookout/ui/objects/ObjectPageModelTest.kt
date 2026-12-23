@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Rollout
+import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
@@ -212,6 +214,16 @@ class ObjectPageModelTest {
     val card = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL).model(null).failure!!
     assertEquals("The last run failed", card.title.en())
     assertEquals("Next run in 13 h", card.body!!.en())
+  }
+
+  @Test
+  fun aCardIsNeverTitledByAStateThatIsFine() {
+    fun rollout(phase: RolloutPhase) = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(headline = raw("3 of 3 ready"), rollout = Rollout(phase, raw(""), 1, 3))
+    val failed = rollout(RolloutPhase.FAILED).copy(health = PageHealth.FAIL).model(null).failure!!
+    assertEquals("Rollout failed" to "3 of 3 ready", failed.title.en() to failed.body!!.en())
+    assertEquals("Paused", rollout(RolloutPhase.PAUSED).copy(health = PageHealth.WARN).model(null).failure!!.title.en())
+    val claim = detail(ObjectKey("PersistentVolumeClaim", "shop", "data"), "{}").copy(headline = raw("Bound"), problem = raw("Volume 88 % full"), health = PageHealth.WARN).model(null).failure!!
+    assertEquals("Volume 88 % full" to "Bound", claim.title.en() to claim.body!!.en())
   }
 
   @Test

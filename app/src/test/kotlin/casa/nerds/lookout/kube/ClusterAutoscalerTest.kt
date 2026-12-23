@@ -61,7 +61,7 @@ class ClusterAutoscalerTest {
   fun thePageTellsHealthGroupsAndBackoff() {
     val now = Instant.parse("2026-12-08T05:12:00Z")
     val page = ClusterAutoscaler.page(structured, ClusterAutoscaler.status(structured)!!, "cluster-autoscaler", now).en()
-    assertEquals("Healthy", page.headline)
+    assertEquals("In backoff", page.headline)
     assertEquals("eks-gpu: In backoff: InsufficientInstanceCapacity: We currently do not have sufficient g5.xlarge capacity in the Availability Zone you requested (eu-west-1a).", page.problem)
     assertEquals(listOf(Stat("6/7", "nodes ready", true), Stat("3", "node groups"), Stat("InProgress", "scale-up"), Stat("1", "to remove")), page.stats)
     assertEquals("6 of 7 ready · 1 starting", page.rows.toMap()["Nodes"])
