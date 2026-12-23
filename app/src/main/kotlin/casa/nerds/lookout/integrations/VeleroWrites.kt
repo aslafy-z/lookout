@@ -8,9 +8,6 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
-import casa.nerds.lookout.kube.VeleroFile
-import casa.nerds.lookout.kube.VeleroFiles
-import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.at

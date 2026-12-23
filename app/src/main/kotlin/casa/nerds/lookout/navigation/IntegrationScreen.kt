@@ -1,8 +1,8 @@
 package casa.nerds.lookout.navigation
 
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.kube.VeleroFile
-import casa.nerds.lookout.kube.VeleroFiles
+import casa.nerds.lookout.integrations.VeleroFile
+import casa.nerds.lookout.integrations.VeleroFiles
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.PolymorphicModuleBuilder
 import kotlinx.serialization.modules.subclass

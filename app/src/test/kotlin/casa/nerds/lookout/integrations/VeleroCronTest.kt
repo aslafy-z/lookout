@@ -1,4 +1,4 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.text.en
 import java.time.Duration

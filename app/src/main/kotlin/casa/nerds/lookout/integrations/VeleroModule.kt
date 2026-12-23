@@ -11,8 +11,6 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ResourceType
-import casa.nerds.lookout.kube.VeleroPages
-import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural

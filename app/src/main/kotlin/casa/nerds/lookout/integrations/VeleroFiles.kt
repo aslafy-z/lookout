@@ -1,6 +1,8 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.raw

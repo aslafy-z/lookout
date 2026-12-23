@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.VeleroLists
 import casa.nerds.lookout.integrations.VeleroModule
+import casa.nerds.lookout.integrations.VeleroTrouble
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json

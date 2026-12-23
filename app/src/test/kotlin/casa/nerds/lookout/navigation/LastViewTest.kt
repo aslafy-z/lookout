@@ -1,6 +1,6 @@
 package casa.nerds.lookout.navigation
 
-import casa.nerds.lookout.kube.VeleroFile
+import casa.nerds.lookout.integrations.VeleroFile
 import casa.nerds.lookout.text.MainSources
 import java.io.File
 import java.nio.file.Files

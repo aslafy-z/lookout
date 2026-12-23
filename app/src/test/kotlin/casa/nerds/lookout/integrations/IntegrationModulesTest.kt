@@ -6,8 +6,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.KopiurPages
-import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.Reason
@@ -15,7 +13,6 @@ import casa.nerds.lookout.kube.ScrapeReport
 import casa.nerds.lookout.kube.ScrapeTrouble
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Subject
-import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.target

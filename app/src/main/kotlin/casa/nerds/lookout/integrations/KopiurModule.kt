@@ -8,8 +8,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
-import casa.nerds.lookout.kube.KopiurPages
-import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete

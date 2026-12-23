@@ -2,7 +2,6 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
-import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
