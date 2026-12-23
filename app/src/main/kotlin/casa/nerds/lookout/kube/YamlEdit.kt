@@ -133,10 +133,14 @@ object YamlEdit {
   private fun masked(obj: JsonObject, before: JsonObject): JsonObject =
     InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(if (value == InlineCredentials.at(before, path)) YamlView.HIDDEN else HIDDEN_NEW) }
 
-  /** [edited] with each credential the editor showed as [YamlView.HIDDEN] and left so put back as [base] holds it. */
-  private fun unmasked(edited: JsonObject, base: JsonObject): JsonObject =
-    if (!InlineCredentials.holds(base)) edited
-    else InlineCredentials.replaced(edited) { path, value -> if ((value as? JsonPrimitive)?.contentOrNull == YamlView.HIDDEN) InlineCredentials.at(base, path) ?: value else value }
+  /**
+   * [edited] with each value the editor showed as [YamlView.HIDDEN] and left so put back as
+   * [base] holds it: the credentials, and the last-applied annotation of an object of any kind.
+   */
+  private fun unmasked(edited: JsonObject, base: JsonObject): JsonObject {
+    val whole = InlineCredentials.replaced(edited) { path, value -> if ((value as? JsonPrimitive)?.contentOrNull == YamlView.HIDDEN) InlineCredentials.at(base, path) ?: value else value }
+    return if (YamlView.appliedHidden(base)) whole else YamlView.withoutHiddenApplied(whole)
+  }
 
   private const val HIDDEN_NEW = "<hidden, new value>"
 
