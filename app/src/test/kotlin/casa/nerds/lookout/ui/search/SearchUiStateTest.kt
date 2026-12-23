@@ -53,6 +53,28 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun thePageListsTheValuesOfTheFilterBeingTyped() {
+    val all =
+      index +
+        listOf(
+          IndexedObject("Namespace", null, "default"),
+          IndexedObject("Namespace", null, "media"),
+          IndexedObject("Pod", "media-dev", "web-0", node = "worker-1"),
+          IndexedObject("Node", null, "worker-1", pool = "batch"),
+          IndexedObject("Node", null, "worker-2"),
+        )
+    fun choices(q: String) = searchUiState("c", all, null, q, 50, null, null, talos = false).valueChoices.map { it.token to it.count }
+    assertEquals(listOf("ns:media" to 1, "ns:media-dev" to 1, "ns:monitoring" to 3, "ns:default" to 0), choices("ns:"))
+    assertEquals("found inside a name too", listOf("ns:media-dev" to 1), choices("ns:DEV"))
+    // Counted in what the rest of the query keeps.
+    assertEquals(listOf("ns:monitoring" to 2, "ns:default" to 0, "ns:media" to 0, "ns:media-dev" to 0), choices("kind:cm ns:"))
+    assertEquals(listOf("on:worker-1" to 1, "on:worker-2" to 0), choices("on:"))
+    assertEquals(listOf("pool:batch" to 1), choices("pool:"))
+    // A whole name, a finished word or another filter lists what is found.
+    listOf("ns:media", "ns:me ", "kind:", "media").forEach { assertEquals(it, emptyList<Pair<String, Int>>(), choices(it)) }
+  }
+
+  @Test
   fun labelsCompleteFromTheObjectsTheRestOfTheQueryKeeps() {
     val key = "app.kubernetes.io/name"
     val labelled =

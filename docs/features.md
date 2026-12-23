@@ -433,7 +433,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
   `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
   `pool:`, `kind:`, `of:` and `uses:` complete from the cluster, in a bar above the
-  keyboard. Otherwise the bar offers the filters, the ones the word being
+  keyboard. For `ns:`, `on:` and `pool:` the page itself lists the values to
+  pick instead of the bar, those that start with what is typed first, each
+  with the count of what the rest of the query finds in it; a whole name lists
+  what it finds. Otherwise the bar offers the filters, the ones the word being
   typed starts first (`n` puts `ns:` first). What is picked takes the place
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start

@@ -1172,6 +1172,18 @@
     <string name="search_kind_namespaced">namespaced</string>
     <string name="search_kind_cluster">cluster-wide</string>
     <string name="search_namespaces">Namespaces</string>
+    <plurals name="search_value_objects">
+        <item quantity="one">%d object</item>
+        <item quantity="other">%d objects</item>
+    </plurals>
+    <plurals name="search_value_pods">
+        <item quantity="one">%d pod</item>
+        <item quantity="other">%d pods</item>
+    </plurals>
+    <plurals name="search_value_nodes">
+        <item quantity="one">%d node</item>
+        <item quantity="other">%d nodes</item>
+    </plurals>
     <string name="search_narrow_node">Search the pods on %1$s</string>
     <string name="search_narrow_namespace">Search in %1$s</string>
     <string name="search_more">Show more (%1$d left)</string>
