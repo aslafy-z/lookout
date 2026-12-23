@@ -145,14 +145,15 @@ class IntegrationModulesTest {
     val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
-    val allowed = mapOf("NowSaved.kt" to 2)
+    fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)
     // Beside the module: the files of a Velero backup are fetched by a write, the payload of a Helm
-    // release when its page asks for it, and the charts of its revisions are kept in a file of their own.
-    val beside = mapOf(VeleroModule to setOf("ClusterData.kt"), HelmModule to setOf("ClusterData.kt", "Snapshots.kt"))
-    for (module in beside.keys) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
+    // release when its page asks for it, and the charts of its revisions are kept in a file of their
+    // own; the silences of the Alertmanager in use are read and written there too.
+    val beside = mapOf(VeleroModule to setOf("ClusterData.kt"), HelmModule to setOf("ClusterData.kt", "Snapshots.kt"), AlertmanagerModule to setOf("ClusterData.kt"))
+    for (module in beside.keys - AlertmanagerModule) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
     for (module in IntegrationModules.all) {
       val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - beside[module].orEmpty()
-      assertEquals("${module.kind} is named in shared code", allowed, named)
+      assertEquals("${module.kind} is named in shared code", allowed(module), named)
       for (other in module.kinds - module.kind) assertFalse("$other is named in shared code", shared.any { other.name in it.readText() })
     }
   }

@@ -14,7 +14,6 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.integrations.AlertWrite
-import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.HelmPayload
 import casa.nerds.lookout.integrations.HelmReads
@@ -758,6 +757,8 @@ class ClusterData(
         get() = this@ClusterData.nodes.state.value.value
 
       override suspend fun found() = integrations.of(key, kube()).found
+
+      override suspend fun active(kind: IntegrationKind) = integrations.of(key, kube()).active(kind)
     }
 
   private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
@@ -815,9 +816,7 @@ class ClusterData(
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
-    mapOf(
-      IntegrationKind.ALERTMANAGER to alerts,
-    ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
+    IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }.toMap()
   }
 
   /** The integrations of [inUse] whose read the credentials refused, as far as this connection read them; no read is made for it. */
@@ -893,14 +892,6 @@ class ClusterData(
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
       if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
       VolumeStats.read(kube, ready, bound)
-    }
-
-  /** Active alerts, silenced and inhibited ones included, of the Alertmanager in use. */
-  val alerts: Resource<Pair<Integration, List<AmAlert>>> =
-    Resource(scope, queue) {
-      val kube = kube()
-      val am = alertmanager(kube)
-      am to Integrations.alerts(kube, am)
     }
 
   /**

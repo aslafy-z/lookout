@@ -1,6 +1,6 @@
 package casa.nerds.lookout.widget
 
-import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.Firing
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
@@ -45,7 +45,8 @@ data class NowReads(
   val warnings: List<KubeEvent>,
   val claims: List<AttentionItem>,
   val replicas: List<ReplicaCount> = emptyList(),
-  val alerts: List<AmAlert>? = null,
+  /** The alerts firing. */
+  val firing: Firing? = null,
   /** The tiles of the modules that were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
@@ -72,7 +73,7 @@ data class NowReads(
     if (previous == null || failed.isEmpty()) return fresh
     val was = previous.summary
     var s = fresh
-    if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
+    if (IntegrationModules.alerting.any { m -> m.kinds.any { it in failed } }) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
     return s
@@ -111,8 +112,8 @@ data class NowReads(
         nodesReady = nodes.count { it.isReady }.takeUnless { NowTile.NODES in refused },
         nodes = nodes.size.takeUnless { NowTile.NODES in refused },
         warningsLastHour = if (CoreList.WARNINGS in unread) previous?.summary?.warningsLastHour else EventFold.warningsSince(warnings, now.minus(Duration.ofHours(1))).size.takeUnless { NowTile.WARNINGS in refused },
-        firingAlerts = alerts?.count { it.counted },
-        criticalAlerts = alerts.orEmpty().count { it.critical },
+        firingAlerts = firing?.count,
+        criticalAlerts = firing?.critical ?: 0,
         etcdMembers = previous?.summary?.etcdMembers,
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         refused = refused,
@@ -127,7 +128,7 @@ data class NowReads(
       claims = if (CoreList.CLAIMS in unread) previous?.claims.orEmpty() else claims,
       talos = previous?.talos.orEmpty(),
       etcd = previous?.etcd.orEmpty(),
-      alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
+      alerts = firing?.items.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       modules = modules,
       tiles = tiles,

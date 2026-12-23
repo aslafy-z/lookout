@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -79,13 +80,13 @@ fun SilencesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   // The alerts are read while the list shows, to count what each silence covers.
-  val loadedAlerts by data.alerts.collectOnPage()
-  val alerts = loadedAlerts.value?.second
+  val loadedAlerts by data.alertsRead.collectOnPage()
+  val alerts = loadedAlerts.value?.of(AlertmanagerModule)?.second
   var state by rememberSaveable { mutableStateOf(SilenceState.ACTIVE) }
   var older by rememberSaveable { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(stringResource(R.string.silences_title), loadedAlerts.value?.first?.service?.toString() ?: stringResource(R.string.silences_subtitle), onBack)
+    ScreenHeader(stringResource(R.string.silences_title), loadedAlerts.value?.of(AlertmanagerModule)?.first?.service?.toString() ?: stringResource(R.string.silences_subtitle), onBack)
     WhenOn(IntegrationKind.ALERTMANAGER) {
       LoadContent(data.silences, navigate) { silences ->
         val now = Instant.now()
@@ -186,9 +187,9 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
   val off = rememberActionsOff()
   val readOnly = off != null
-  val loadedAlerts by data.alerts.collectOnPage()
-  val alerts = loadedAlerts.value?.second
-  val alertmanager = loadedAlerts.value?.first?.service?.toString().orEmpty()
+  val loadedAlerts by data.alertsRead.collectOnPage()
+  val alerts = loadedAlerts.value?.of(AlertmanagerModule)?.second
+  val alertmanager = loadedAlerts.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
   val loaded by data.silences.collectOnPage()
   val silence = loaded.value?.firstOrNull { it.id == key.id }
   val now = Instant.now()
@@ -228,7 +229,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       expiring = false
       if (message != null) {
         notice = message
-        scope.launch { data.refresh(data.alerts, data.silences) }
+        scope.launch { data.refresh(data.alertsRead, data.silences) }
       }
     }
   }

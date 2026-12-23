@@ -482,9 +482,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Alertmanager and the integration modules while found and turned on, each from its shared
-   * list. What one of them showed goes when it is turned off. [followed] is told the lists in
-   * use, for a pull to read again.
+   * The integration modules while found and turned on, each from its shared list. What one of
+   * them showed goes when it is turned off. [followed] is told the lists in use, for a pull to
+   * read again.
    */
   private fun CoroutineScope.integrations(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     // Without integrations the rest of Now still shows.
@@ -495,8 +495,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         .distinctUntilChanged()
         .collectLatest { active ->
           val inUse = active.map { it.kind }.toSet()
-          val alerts = IntegrationKind.ALERTMANAGER in inUse
           val modules = IntegrationModules.all.filter { m -> m.kinds.any { it in inUse } }
+          val alerting = modules.filter { it in IntegrationModules.alerting }
+          val alerts = alerting.isNotEmpty()
           val told = modules.map { it.kind }.toSet()
           val reads = data.integrationReads.filterKeys { it in inUse }.values.distinct()
           followed(reads)
@@ -524,7 +525,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             )
           }
           coroutineScope {
-            if (alerts) launch { followAlerts(data, update) }
+            for (module in alerting) launch { followAlerts(module, data, update) }
             if (reads.isNotEmpty())
               launch {
                 // Refused whole, or read in part: a list of it refused across the cluster (Backups, where Schedules answered).
@@ -559,18 +560,17 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
   }
 
-  private suspend fun followAlerts(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
+  /** The alerts [module] says are firing. */
+  private suspend fun followAlerts(module: IntegrationModule<*>, data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     // Not read yet says nothing: the count shown (from memory or the saved snapshot) stays until
-    // Alertmanager answers, or fails with no count ever read.
-    data.alerts.state
+    // the read answers, or fails with no count ever read.
+    data.moduleLive.getValue(module.kind)
       .filter { it.value != null || it.error != null }
       .distinctUntilChanged { a, b -> a.value === b.value && (a.value != null || a.error == b.error) }
       .collect { l ->
-        val firing = l.value?.second?.count { it.counted }
-        val red = l.value?.second.orEmpty().count { it.critical }
+        val firing = l.value?.firing
         // A read that failed keeps the alerts last listed, as it keeps the count.
-        val critical = l.value?.second?.let { withContext(Dispatchers.Default) { Attention.alerts(it) } }
-        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing, criticalAlerts = red), alerts = critical ?: s.alerts).let { if (critical != null) it.read(NowPart.ALERTS) else it } }
+        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing?.count, criticalAlerts = firing?.critical ?: 0), alerts = firing?.items ?: s.alerts).let { if (firing != null) it.read(NowPart.of(module)) else it } }
       }
   }
 

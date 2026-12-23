@@ -1,5 +1,7 @@
 package casa.nerds.lookout.widget
 
+import casa.nerds.lookout.integrations.AlertmanagerModule
+import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.text.raw
@@ -80,12 +82,14 @@ class NowReadsTest {
     assertNull(summary.firingAlerts)
   }
 
+  private fun firing(vararg alerts: AmAlert) = AlertmanagerModule.firing(Integration(IntegrationKind.ALERTMANAGER, raw("")) to alerts.toList())
+
   @Test
   fun alertsThatPageBecomeItemsAndEveryFiringOneCounts() {
     val paging = AmAlert(labels = mapOf("alertname" to "Down", "severity" to "critical"), fingerprint = "a")
     val warn = AmAlert(labels = mapOf("alertname" to "Slow", "severity" to "warning"), fingerprint = "b")
     val silenced = AmAlert(labels = mapOf("alertname" to "Muted", "severity" to "critical"), fingerprint = "c", status = AmStatus(silencedBy = listOf("s")))
-    val snapshot = reads.copy(alerts = listOf(paging, warn, silenced)).snapshot(null, now)
+    val snapshot = reads.copy(firing = firing(paging, warn, silenced)).snapshot(null, now)
     assertEquals(2, snapshot.summary.firingAlerts)
     assertEquals(1, snapshot.summary.criticalAlerts)
     assertEquals(listOf("Down"), snapshot.alerts.map { (it as AttentionItem.Alert).name })
@@ -96,8 +100,8 @@ class NowReadsTest {
     // The Watchdog of kube-prometheus-stack always fires, to show alerting works; InfoInhibitor serves inhibit rules.
     val watchdog = AmAlert(labels = mapOf("alertname" to "Watchdog", "severity" to "none"), fingerprint = "w")
     val warn = AmAlert(labels = mapOf("alertname" to "Slow", "severity" to "warning"), fingerprint = "b")
-    assertEquals(0, reads.copy(alerts = listOf(watchdog)).snapshot(null, now).summary.firingAlerts)
-    assertEquals(1, reads.copy(alerts = listOf(watchdog, warn)).snapshot(null, now).summary.firingAlerts)
+    assertEquals(0, reads.copy(firing = firing(watchdog)).snapshot(null, now).summary.firingAlerts)
+    assertEquals(1, reads.copy(firing = firing(watchdog, warn)).snapshot(null, now).summary.firingAlerts)
   }
 
   @Test

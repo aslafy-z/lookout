@@ -98,6 +98,9 @@ interface IntegrationModule<R> {
   /** The certificates of [read] close to their end at [now] and not told by [problems], for "Coming up". */
   fun endsAhead(read: R, now: Instant): List<ComingUp.Certificate> = emptyList()
 
+  /** The alerts [read] says are firing, with nothing told before the first one; null for an integration that alerts of nothing. */
+  fun firing(read: R?): Firing? = null
+
   /** Its tile on Now from [read], null before the first one; none for a module without a tile, or with nothing to put on it. */
   fun tile(read: R?): ModuleTile? = null
 
@@ -136,9 +139,15 @@ interface SharedLists {
   /** The integrations found in the cluster. */
   suspend fun found(): List<Integration> = emptyList()
 
+  /** The one of [kind] in use, null when none is found or it is turned off. */
+  suspend fun active(kind: IntegrationKind): Integration? = null
+
   /** Nothing held. */
   object None : SharedLists
 }
+
+/** How many alerts fire ([count], null until read), how many of them are [critical], and those as Now's [items]. */
+data class Firing(val count: Int? = null, val critical: Int = 0, val items: List<AttentionItem.Alert> = emptyList())
 
 /** What a module may watch of the cluster ([IntegrationModule.live]). */
 interface LiveObjects {
@@ -151,8 +160,8 @@ interface LiveObjects {
 /**
  * One read of a module as Now takes it: what it brought back ([of]), what needs a
  * person ([trouble]) or moves ([underWay]), the certificates close to their end ([endsAhead]), what it
- * changed lately ([changes]), the workloads it manages ([owners]), its [tile], the [states] of its
- * objects, and what runs soon after an instant, null when it schedules nothing.
+ * changed lately ([changes]), the workloads it manages ([owners]), the alerts [firing], its [tile],
+ * the [states] of its objects, and what runs soon after an instant, null when it schedules nothing.
  */
 class ModuleRead(
   private val read: Any?,
@@ -161,6 +170,7 @@ class ModuleRead(
   val endsAhead: List<ComingUp.Certificate>,
   val changes: List<Change>,
   val owners: Map<WorkloadRef, Owner>?,
+  val firing: Firing?,
   val tile: ModuleTile?,
   val states: Map<String, Txt>,
   val runsAhead: (Instant) -> List<ComingUp.Run>?,
@@ -171,13 +181,16 @@ class ModuleRead(
   companion object {
     /** What [module] tells of [read] at [now], after it told [before]. */
     fun <R> of(module: IntegrationModule<R>, read: R, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): ModuleRead =
-      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.tile(read), module.states(read)) { module.runsAhead(read, it) }
+      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.firing(read), module.tile(read), module.states(read)) { module.runsAhead(read, it) }
   }
 }
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
+
+  /** Those that tell of alerts. */
+  val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }
 
   /** The module that tells of the objects [kind] of [group]. */
   fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }
