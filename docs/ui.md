@@ -2124,8 +2124,10 @@ it a list of `PageAction` and never lays out action buttons itself.
   The page of an object that left the cluster while it was shown keeps its
   last state under a strip that says so and since when ("No longer in the
   cluster", Deleted when it was deleted from it): its actions are dimmed with
-  the reason, but Logs when a log store may still hold its lines, and the
-  sheets that were open close. A YAML text being written stays, to be copied.
+  the reason, but Logs when a log store may still hold its lines and Create
+  again, a button where Duplicate was in the menu (not for a Secret, nor for
+  what a controller made); the sheets that were open close. A YAML text
+  being written stays, to be copied.
   Its links start with the one that took its place. A page that never showed
   the object is a title, the ways to what is there (what made it, the others
   of its kind) and Back.

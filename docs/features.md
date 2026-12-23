@@ -2952,7 +2952,11 @@ own tool does:
   of the Browse page, the same button on a list of one kind, one namespace
   or what a name finds (`kind:deploy`, `ns:shop`, `kind:cm app`), and the
   action bar of an object's page: Create in this namespace on a Namespace,
-  Duplicate on any other object but a Secret. Where the start names no
+  Duplicate on any other object but a Secret. On the page of an object that
+  left the cluster while it was shown, Create again takes the place of
+  Duplicate: the same text under the object's own name, which the page then
+  reads in place. It is not offered for an object a controller made, which
+  only that controller makes again. Where the start names no
   kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
   of the first objects found, then the kinds opened most, the usual ones
   and the others by name, only those the server takes new objects of. Its
