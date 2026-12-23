@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.CronSchedule
 import java.time.DateTimeException
 import java.time.Duration
@@ -8,7 +10,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.regex.PatternSyntaxException
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -204,14 +205,6 @@ data class SyncWindow(
           description = w.text("description")?.takeIf { it.isNotBlank() },
         )
       }
-
-    private fun JsonElement.at(vararg keys: String): JsonElement? {
-      var current: JsonElement = this
-      for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-      return current
-    }
-
-    private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private fun JsonObject.texts(key: String): List<String> = (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
   }

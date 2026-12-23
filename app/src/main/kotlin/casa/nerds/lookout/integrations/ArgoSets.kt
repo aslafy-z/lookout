@@ -1,5 +1,8 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
@@ -10,11 +13,8 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** What Argo CD says of an ApplicationSet: whether it could make its apps, from what, and which ones it made. */
 object ArgoSets {
@@ -97,12 +97,4 @@ object ArgoSets {
   private val BROKEN = setOf("Degraded", "Missing")
 
   private fun condition(obj: JsonObject, type: String): JsonElement? = obj.at("status").list("conditions").firstOrNull { it.text("type") == type }
-
-  private fun JsonElement?.at(vararg keys: String): JsonElement? = keys.fold(this) { e, key -> (e as? JsonObject)?.get(key) }
-
-  private fun JsonElement?.list(key: String): List<JsonElement> = (at(key) as? JsonArray).orEmpty()
-
-  private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonElement?.text(key: String): String? = at(key).text()
 }

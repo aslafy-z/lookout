@@ -1,11 +1,13 @@
 package casa.nerds.lookout
 
+import android.os.PowerManager
 import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +41,18 @@ class ScreenshotTest {
     out.use { FileInputStream(it.fileDescriptor).readBytes() }
   }
 
-  private fun waitForToast() = rule.waitUntil(20_000) { rule.onAllNodesWithText("Allow the next").fetchSemanticsNodes().isNotEmpty() }
+  /** Not told of the screenshot, or told and not showing it: the state of the app at the end of the wait tells which. */
+  private fun waitFor(what: String, done: () -> Boolean) {
+    try {
+      rule.waitUntil(20_000, done)
+    } catch (e: ComposeTimeoutException) {
+      val on = rule.activity.getSystemService(PowerManager::class.java).isInteractive
+      val app = "refused=${screenshots.refused.value} once=${screenshots.once.value} secure=$secure"
+      throw AssertionError("$what: not after 20 s ($app, focus=${rule.activity.hasWindowFocus()}, screen on=$on)", e)
+    }
+  }
+
+  private fun waitForToast(which: String) = waitFor("the toast of the $which screenshot") { rule.onAllNodesWithText("Allow the next").fetchSemanticsNodes().isNotEmpty() }
 
   @Test
   fun aRefusedScreenshotCanBeAllowedOnceThenAlways() {
@@ -54,16 +67,16 @@ class ScreenshotTest {
     assertTrue(secure)
 
     take()
-    waitForToast()
+    waitForToast("first")
     rule.onNodeWithText("Allow the next").performClick()
     rule.waitForIdle()
     assertFalse("the next is allowed", secure)
 
     take()
-    rule.waitUntil(20_000) { secure }
+    waitFor("credentials kept out again after the allowed screenshot") { secure }
 
     take()
-    waitForToast()
+    waitForToast("third")
     rule.onNodeWithText("Always allow").performClick()
     rule.waitForIdle()
     assertFalse("all are allowed", secure)
