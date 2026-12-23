@@ -189,7 +189,7 @@ object Argo {
 
   /** `https://host/path`, `http://` or `ssh://`, with whatever user and port stand before the path. */
   private val WEB = Regex("""(?:https?|ssh)://(?:[^@/]+@)?([\w.-]+)(?::\d+)?/(.+)""")
-  private val COMMIT = Regex("[0-9a-f]{40}")
+  internal val COMMIT = Regex("[0-9a-f]{40}")
 
   /** A Git commit, or a digest with its algorithm in front. */
   private val HASH = Regex("([a-z0-9]+:)?([0-9a-f]{40,})")

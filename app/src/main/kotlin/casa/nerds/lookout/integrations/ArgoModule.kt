@@ -235,7 +235,23 @@ object ArgoModule : IntegrationModule<ArgoLists> {
       )
       .joined(" · ")
 
-  override fun changes(read: ArgoLists, now: Instant): List<Change> = QuietNow.argoSyncs(read.apps, now)
+  override fun changes(read: ArgoLists, now: Instant): List<Change> = synced(read.apps, now)
+
+  /**
+   * The last sync of each app that succeeded lately: the end of its last operation, or the last
+   * entry of its history when the app keeps no operation.
+   */
+  internal fun synced(apps: List<ArgoApp>, now: Instant): List<Change> =
+    apps.mapNotNull { app ->
+      val last = app.status.history.lastOrNull()
+      val written = app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt
+      val at = written?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { QuietNow.recent(it, now) } ?: return@mapNotNull null
+      val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
+      Change(APP, IntegrationPages.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+    }
+
+  /** A Git commit as its first seven characters; a tag, a branch or a chart version as it is. */
+  private fun shortRevision(revision: String): String = if (Argo.COMMIT.matches(revision)) revision.take(7) else revision
 
   override fun owners(read: ArgoLists): Map<WorkloadRef, Owner> = ArgoOwners.workloads(read.apps)
 

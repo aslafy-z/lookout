@@ -12,7 +12,6 @@ import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
-import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.WatchEvent
 import casa.nerds.lookout.kube.WriteAction
 import java.io.File
@@ -176,7 +175,7 @@ class DemoStoryTest {
     assertEquals("Synced" to "Healthy", app.sync to app.health)
     assertEquals(88L to DemoStory.REVERT, Argo.history(app).first().let { it.id to it.revision })
     // The sync is the newest of what changed lately.
-    assertEquals(DemoStory.APP, QuietNow.argoSyncs(apps, now).maxBy { it.at }.name)
+    assertEquals(DemoStory.APP, ArgoModule.synced(apps, now).maxBy { it.at }.name)
   }
 
   @Test
