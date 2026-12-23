@@ -2,14 +2,13 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.OwnerKind
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.SavedOwner
 import org.junit.Assert.assertEquals
@@ -74,7 +73,7 @@ class NowSavedTest {
     val web = WorkloadRef("Deployment", "shop", "web")
     val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
     val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
-    val owner = Owner(OwnerKind.ARGO_APP, "shop", app)
+    val owner = IntegrationModules.ownerAt(app)!!
     val read = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), owners = mapOf(web to owner, WorkloadRef("Deployment", "shop", "fine") to owner))
     assertEquals("only the failing workloads' owners are kept", listOf(SavedOwner(web, app)), read.ownersToSave())
     val cold = snapshot.copy(core = listOf(failing), savedOwners = mapOf(web to owner))
@@ -89,7 +88,7 @@ class NowSavedTest {
     val web = WorkloadRef("Deployment", "shop", "web")
     val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
     val app = ObjectKey("Application", "argocd", "shop", KnownVersions.ARGO)
-    val owner = Owner(OwnerKind.ARGO_APP, "shop", app)
+    val owner = IntegrationModules.ownerAt(app)!!
     val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
     val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)
     assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())

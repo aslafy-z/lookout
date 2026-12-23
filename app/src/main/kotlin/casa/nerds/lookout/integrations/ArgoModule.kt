@@ -21,8 +21,8 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ArgoAppsKey
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
-import casa.nerds.lookout.navigation.Owners
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -226,7 +226,15 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   override fun changes(read: ArgoLists, now: Instant): List<Change> = QuietNow.argoSyncs(read.apps, now)
 
-  override fun owners(read: ArgoLists): Map<WorkloadRef, Owner> = Owners.argoWorkloads(read.apps)
+  override fun owners(read: ArgoLists): Map<WorkloadRef, Owner> = ArgoOwners.workloads(read.apps)
+
+  override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = ArgoOwners.of(obj.labels, obj.annotations, reads.on(kind))
+
+  override val settles = true
+
+  override fun settled(owner: Owner, read: ArgoLists?): Owner = ArgoOwners.settled(owner, read?.apps)
+
+  override fun ownerAt(key: ObjectKey): Owner? = ArgoOwners.at(key)
 
   /** How many apps are synced, of how many. */
   override fun tile(read: ArgoLists?): ModuleTile =
