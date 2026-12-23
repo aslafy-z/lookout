@@ -19,6 +19,7 @@ import casa.nerds.lookout.integrations.MonitoringContext
 import casa.nerds.lookout.integrations.MonitoringPages
 import casa.nerds.lookout.integrations.ScrapeReport
 import casa.nerds.lookout.integrations.VeleroPages
+import casa.nerds.lookout.integrations.Vpas
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray

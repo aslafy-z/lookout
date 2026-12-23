@@ -3,7 +3,6 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ListPoll
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.argoLive
 import casa.nerds.lookout.data.followObject
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention

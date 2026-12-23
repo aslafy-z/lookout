@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en

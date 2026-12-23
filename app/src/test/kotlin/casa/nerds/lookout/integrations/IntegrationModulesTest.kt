@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Subject
@@ -194,6 +193,18 @@ class IntegrationModulesTest {
     assertFalse(hasPage("networking.istio.io", "Gateway"))
     assertTrue(hasPage("monitoring.coreos.com", "PrometheusRule"))
     assertFalse(hasPage("cert-manager.io", "Order"))
+  }
+
+  /** The code of an integration sits beside its module, where a change of it is looked for. */
+  @Test
+  fun theFilesOfAModuleAreInItsPackage() {
+    val root = File("src/main/kotlin/casa/nerds/lookout")
+    val shared = listOf("kube", "data").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.map { f -> f.name }.toList() }
+    assertTrue("run from the app's folder", shared.size > 100)
+    for (module in IntegrationModules.all) {
+      val name = module.javaClass.simpleName.removeSuffix("Module")
+      assertEquals("files of $name outside integrations/", emptyList<String>(), shared.filter { it.startsWith(name) })
+    }
   }
 
   /** Now, the widget, the snapshot and the sheet of a delete ask the list of modules: naming one there is how a part of it gets forgotten. */

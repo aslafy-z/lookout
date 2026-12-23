@@ -1,6 +1,6 @@
-package casa.nerds.lookout.data
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.data.Loaded
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
