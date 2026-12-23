@@ -88,7 +88,7 @@ internal fun fitting(widths: List<Int>, width: Int, gap: Int, more: Int, most: I
   return (widths.size - 1 downTo 1).firstOrNull { lines(widths.take(it) + more, width, gap).size <= most } ?: 0
 }
 
-/** One pin: its state, its kind in short, as a namespace and an app are often named the same, and its name. */
+/** One pin: its state, its kind in short, as a namespace and an app are often named the same, its name, and in a word that it is gone. */
 @Composable
 private fun PinChip(pin: ObjectKey, state: PinState, onClick: () -> Unit) {
   val said = listOfNotNull(stringResource(R.string.search_pinned), pin.kind, pin.name, pin.namespace, state.said()).joinToString(", ")
@@ -96,6 +96,7 @@ private fun PinChip(pin: ObjectKey, state: PinState, onClick: () -> Unit) {
     PinGlyph(state)
     Text(Search.short(pin.kind), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(pin.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = NAME))
+    if (state == PinState.GONE) Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -114,7 +115,7 @@ private fun Chip(onClick: () -> Unit, said: String, content: @Composable () -> U
   }
 }
 
-/** Red and amber as an item of the list under it; a quiet dot where Now lists nothing, and no mark where it cannot tell. */
+/** Red and amber as an item of the list under it; a quiet dot where Now lists nothing, and no mark where it cannot tell or a word says it. */
 @Composable
 private fun PinGlyph(state: PinState) {
   when (state) {
@@ -124,7 +125,7 @@ private fun PinGlyph(state: PinState) {
       val color = MaterialTheme.colorScheme.onSurfaceVariant
       Canvas(Modifier.size(12.dp * LocalDensity.current.fontScale)) { drawCircle(color, radius = size.minDimension * 0.3f) }
     }
-    PinState.UNKNOWN -> Unit
+    PinState.GONE, PinState.UNKNOWN -> Unit
   }
 }
 
@@ -133,6 +134,7 @@ private fun PinState.said(): String? =
   when (this) {
     PinState.FAIL -> stringResource(R.string.health_fail)
     PinState.LOOK -> stringResource(R.string.health_warn)
+    PinState.GONE -> stringResource(R.string.object_gone)
     PinState.CALM -> stringResource(R.string.now_pin_calm)
     PinState.UNKNOWN -> null
   }

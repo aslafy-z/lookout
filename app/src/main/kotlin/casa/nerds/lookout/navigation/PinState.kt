@@ -15,6 +15,9 @@ enum class PinState {
   FAIL,
   LOOK,
 
+  /** It is no longer in the cluster. */
+  GONE,
+
   /** Now lists nothing about it. */
   CALM,
 
@@ -36,15 +39,16 @@ enum class PinState {
      * name and its address: an alert on what its node exporter measures names it only by them.
      * [look] says its row in Machines asks for one, which Now does not list.
      * [read] are the parts of Now a read of this run told: an object of another is not known to be fine.
+     * [gone] says the cluster no longer has it, told unless Now still lists something about it.
      */
-    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), look: Boolean = false, read: Set<NowPart>): PinState {
-      if (list == null) return UNKNOWN
+    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), look: Boolean = false, read: Set<NowPart>, gone: Boolean = false): PinState {
+      if (list == null) return if (gone) GONE else UNKNOWN
       val items = list.entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       return when (items.filter { it.about(pin, hosts) }.minOfOrNull { it.severity }) {
         Severity.FAIL -> FAIL
         Severity.WARN -> LOOK
-        Severity.UNDER_WAY -> if (look) LOOK else CALM
-        null -> if (look) LOOK else if (pin.watched(read)) CALM else UNKNOWN
+        Severity.UNDER_WAY -> if (look) LOOK else if (gone) GONE else CALM
+        null -> if (look) LOOK else if (gone) GONE else if (pin.watched(read)) CALM else UNKNOWN
       }
     }
 

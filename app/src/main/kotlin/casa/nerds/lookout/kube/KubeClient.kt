@@ -170,6 +170,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   suspend fun workloadConditions(kind: String, namespace: String, name: String): List<WorkloadCondition> =
     get("/apis/apps/v1/namespaces/${enc(namespace)}/${Replicas.PLURALS.getValue(kind)}/${enc(name)}", WorkloadConditions.serializer()).status.conditions
 
+  /** The object at [path] without its spec or status, as PartialObjectMetadata: enough to know that it is there. */
+  suspend fun metadataOf(path: String): JsonObject = get(path, JsonObject.serializer(), mapOf("Accept" to "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1,application/json"))
+
   /**
    * Names and labels of every object of [type], or of those of [namespace], without their spec
    * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
@@ -499,9 +502,10 @@ class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms
  * [byService]: the answer is that service's own, not a Status of the API server (which refuses
  * the proxy itself to credentials without `services/proxy`, say). [budget]: the Status names a
  * PodDisruptionBudget as its cause, as an eviction it holds answers (429); a 429 without one is
- * the API server turning requests away while busy (API Priority and Fairness).
+ * the API server turning requests away while busy (API Priority and Fairness). [missing]: a 404
+ * whose Status names the object, which is not there, rather than a path the server does not serve.
  */
-class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false) : IOException(message) {
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false, val missing: Boolean = false) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
@@ -513,7 +517,7 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
       val message = status?.message ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
       val proxied = "/proxy" in response.request.url.encodedPath
       val budget = status?.kind == "Status" && status.details?.causes.orEmpty().any { it.reason == DISRUPTION_BUDGET }
-      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status", budget = budget)
+      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status", budget = budget, missing = response.code == 404 && status?.details?.name != null)
     }
   }
 }
@@ -528,7 +532,7 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 
 @Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null, val details: StatusDetails? = null)
 
-@Serializable private data class StatusDetails(val causes: List<StatusCause> = emptyList())
+@Serializable private data class StatusDetails(val name: String? = null, val causes: List<StatusCause> = emptyList())
 
 /** One cause of a Status; its `reason` is a CauseType (`DisruptionBudget` for an eviction a budget holds). */
 @Serializable private data class StatusCause(val reason: String? = null)
