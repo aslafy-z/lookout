@@ -138,11 +138,11 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     expiring = null
     if (message != null) {
       notice = message
-      scope.launch { data.refresh(data.alertsRead, data.silences) }
+      scope.launch { data.refresh(data.alertsRead, data.silences.all) }
     }
   }
-  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, data::alertWrite, done)
-  expiring?.let { ExpireSilenceSheet(it, alertmanager, data::alertWrite, done) }
+  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, data.silences::write, done)
+  expiring?.let { ExpireSilenceSheet(it, alertmanager, data.silences::write, done) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -220,7 +220,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
 private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire: (AmSilence) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
-  val loaded by app.data(cluster).silences.collectOnPage()
+  val loaded by app.data(cluster).silences.all.collectOnPage()
   val silences = loaded.value.orEmpty().filter { it.id in alert.status.silencedBy }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
