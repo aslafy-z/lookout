@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.ArgoMeta
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.integrations.ArgoSync
+import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmRelease
@@ -37,7 +38,7 @@ class QuietNowTest {
 
   @Test
   fun aCertificateIsToldFromThirtyDaysBeforeItsEnd() {
-    val listed = CertManagerModule.endsAhead(listOf(certificate("far", inDays(31), inDays(1)), certificate("later", inDays(30), inDays(2)), certificate("sooner", inDays(12), inDays(-1))), now)
+    val listed = CertManagerModule.endsAhead(CertManagerLists(listOf(certificate("far", inDays(31), inDays(1)), certificate("later", inDays(30), inDays(2)), certificate("sooner", inDays(12), inDays(-1)))), now)
     assertEquals(listOf("sooner", "later"), listed.map { it.name })
     assertEquals(inDays(2), listed.last().renews)
     // A renewal already due is not told as one to come.
@@ -49,8 +50,8 @@ class QuietNowTest {
     val notRenewed = certificate("late", inDays(3), inDays(-27))
     val notReady = certificate("broken", inDays(20), inDays(1), ready = "False")
     val over = certificate("over", inDays(-1), null)
-    assertEquals(3, CertManagerModule.problems(listOf(notRenewed, notReady, over), now).size)
-    assertTrue(CertManagerModule.endsAhead(listOf(notRenewed, notReady, over), now).isEmpty())
+    assertEquals(3, CertManagerModule.problems(CertManagerLists(listOf(notRenewed, notReady, over)), now).size)
+    assertTrue(CertManagerModule.endsAhead(CertManagerLists(listOf(notRenewed, notReady, over)), now).isEmpty())
   }
 
   @Test

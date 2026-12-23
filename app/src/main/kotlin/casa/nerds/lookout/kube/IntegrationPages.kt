@@ -147,6 +147,22 @@ object IntegrationPages {
     return null
   }
 
+  /**
+   * The issuer [obj] waits for: that of a Certificate which was never issued and whose last
+   * issuance did not fail. Null for one an issuer of another group signs.
+   */
+  fun certificateWaitsFor(obj: JsonObject): Subject? {
+    if (obj.condition("Ready").isTrue() || obj.at("status", "notAfter") != null || obj.condition("Issuing")?.at("reason")?.text() == "Failed") return null
+    return issuerRef(obj.at("spec", "issuerRef"), obj.namespace())?.takeIf { it.group == CERT_MANAGER }?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) }
+  }
+
+  /** Why an Issuer or ClusterIssuer needs a person: it is not Ready, so it signs nothing. */
+  fun issuerTrouble(obj: JsonObject, now: Instant): Trouble? {
+    val ready = obj.condition("Ready")
+    if (ready.isTrue() || settingUp(obj, now)) return null
+    return Trouble(why(ready)?.let(::raw) ?: txt(R.string.intg_no_ready_condition), failing = true)
+  }
+
   /** A Certificate: whether it is Ready, when it ends and renews, its names, issuer and secret. */
   fun certificate(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val ns = obj.namespace()

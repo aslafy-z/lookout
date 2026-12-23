@@ -75,7 +75,9 @@ health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
 their apps run on but no longer follow them), Ceph health (an item per CephCluster, named when the cluster
 has several),
-cert-manager Certificates that are not Ready,
+cert-manager Issuers and ClusterIssuers that are not Ready, each with the
+count of the certificates that wait for it and have no item of their own,
+Certificates that are not Ready,
 expired, or within 7 days of their end with their renewal overdue, and
 CloudNativePG clusters without a primary or short of ready instances,
 whose WAL has not been archived for over 10 min, or whose last backup

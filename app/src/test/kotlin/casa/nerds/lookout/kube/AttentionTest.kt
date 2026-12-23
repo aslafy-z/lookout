@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CloudNativePgModule
 import casa.nerds.lookout.text.raw
@@ -88,10 +89,12 @@ class AttentionTest {
       json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"$notAfter","renewalTime":"$renewal","conditions":[{"type":"Ready","status":"$ready","message":"issuer not found"}]}}""")
     val items =
       CertManagerModule.problems(
-        listOf(
-          cert("fine", "True", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
-          cert("expiring", "True", "2026-12-07T14:06:00Z", "2026-11-07T00:00:00Z"),
-          cert("broken", "False", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+        CertManagerLists(
+          listOf(
+            cert("fine", "True", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+            cert("expiring", "True", "2026-12-07T14:06:00Z", "2026-11-07T00:00:00Z"),
+            cert("broken", "False", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
+          )
         ),
         now,
       )
