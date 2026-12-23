@@ -27,11 +27,11 @@ internal object FailingWords {
     return listOfNotNull(state(item), next).joined(SEPARATOR)
   }
 
-  /** The one line of a row that tells no more: what is wrong, how many restarts, and what it is. */
-  fun line(item: AttentionItem.FailingWorkload): Txt = listOfNotNull(state(item), restarts(item), what(item)).joined(SEPARATOR)
+  /** The one line of a row that tells no more: what is wrong and how many restarts. */
+  fun line(item: AttentionItem.FailingWorkload): Txt = listOfNotNull(state(item), restarts(item)).joined(SEPARATOR)
 
-  /** Under the error of the open row: how the last run ended, how many restarts, and what it is. */
-  fun facts(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt = listOfNotNull(failure.run?.let(::run), restarts(item), what(item)).joined(SEPARATOR)
+  /** Under the error of the open row: how the last run ended and how many restarts; null when neither is known. */
+  fun facts(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt? = listOfNotNull(failure.run?.let(::run), restarts(item)).takeIf { it.isNotEmpty() }?.joined(SEPARATOR)
 
   /**
    * The error to read first: the last line of the log ([log]) of what crashed, else what was said
@@ -46,8 +46,6 @@ internal object FailingWords {
   }
 
   private fun restarts(item: AttentionItem.FailingWorkload): Txt? = if (item.restarts > 0) plural(R.plurals.now_compact_restarts, item.restarts, item.restarts) else null
-
-  private fun what(item: AttentionItem.FailingWorkload): Txt = txt(R.string.now_failing_what, item.workload.kind, item.workload.namespace)
 
   private const val SEPARATOR = " · "
 }

@@ -2508,6 +2508,10 @@ clear words, the words win.
 - **No riddle.** A bare `selfHeal` keeps its few words, "live edits get
   reverted".
 
+An item of Now is the model of a row: its name, its kind and namespace
+(`whereOf`, `ui/now/NowWhere.kt`), then what is wrong, each on its own line
+and always in that order. A compact row keeps the name and the state.
+
 The first run, the help to sign in, the warning before a dangerous change
 and the sentence of a failed read (see "Color", rule 6) stay in words: a
 wrong guess there costs more than a line to read. TalkBack hears a whole

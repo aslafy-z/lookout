@@ -620,7 +620,7 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
             navigate(ObjectKey(line.kind, line.namespace, line.name, line.group))
           }
         is ComingUp.Volume ->
-          QuietRow(line.name, stringResource(R.string.now_volume_detail, line.namespace, line.percent, bytes(line.usedBytes.toDouble()), bytes(line.capacityBytes.toDouble()))) {
+          QuietRow(line.name, stringResource(R.string.now_ahead_volume, line.namespace, line.percent, bytes(line.usedBytes.toDouble()), bytes(line.capacityBytes.toDouble()))) {
             navigate(ObjectKey("PersistentVolumeClaim", line.namespace, line.name))
           }
       }
@@ -741,7 +741,7 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
   // A log opened from a row marks the row: its pod is the workload's.
   val pods = (item as? AttentionItem.FailingWorkload)?.pods.orEmpty()
   val selected = isSelected(item.target(cluster)) || pods.any { isSelected(ObjectKey("Pod", it.metadata.namespace, it.metadata.name)) }
-  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace, LocalChecked provides checkedShare(LocalNowChecking.current.of(item))) {
+  CompositionLocalProvider(LocalRowSelected provides selected, LocalChecked provides checkedShare(LocalNowChecking.current.of(item))) {
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else {
@@ -775,9 +775,6 @@ private fun RowGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 1
 
 /** Whether the row being drawn is the one whose page shows in the pane beside the list. */
 private val LocalRowSelected = compositionLocalOf { false }
-
-/** The namespace of the item whose row is being drawn: a compact row leaves it out of its one line. */
-private val LocalRowNamespace = compositionLocalOf { "" }
 
 /** The start of a rank in a compact list: its glyph and how many items it holds. */
 @Composable
@@ -814,32 +811,33 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   // One answer to "what does this item open", for its row, for the row marked beside its page and for the page shown at rest.
   val cluster = (LocalContext.current.applicationContext as LookoutApplication).clusters.selected.collectAsStateWithLifecycle().value?.key
   val open: () -> Unit = { item.target(cluster)?.let(navigate) }
+  val where = whereOf(item)?.text()
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
     is AttentionItem.NodePool -> {
       val detail =
         if (item.blocked != null) pluralStringResource(R.plurals.now_node_pool_blocked, item.pending, item.pending, item.blocked.text())
         else pluralStringResource(R.plurals.now_node_pool_limit, item.pending, item.pending, item.limits.joinToString())
-      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.NodeClaim -> {
       val since = ago(instant(item.since), now)
       val detail =
         when (item.stage) {
-          "Launched" -> stringResource(R.string.now_node_claim_launch, item.nodePool.orEmpty(), since)
-          "Registered" -> stringResource(R.string.now_node_claim_register, item.nodePool.orEmpty(), since)
-          else -> stringResource(R.string.now_node_claim_initialize, item.nodePool.orEmpty(), since)
+          "Launched" -> stringResource(R.string.now_node_claim_launch, since)
+          "Registered" -> stringResource(R.string.now_node_claim_register, since)
+          else -> stringResource(R.string.now_node_claim_initialize, since)
         }
-      SimpleRow(health, nested, item.name, listOfNotNull(detail, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(detail, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.ClusterAutoscaler -> {
       val detail =
         if (item.state == "Silent") stringResource(R.string.now_autoscaler_silent, ago(instant(item.since), now))
-        else listOfNotNull(stringResource(R.string.now_autoscaler_unhealthy, item.namespace), item.detail).joinToString("\n")
-      SimpleRow(health, nested, CLUSTER_AUTOSCALER, detail, note = note, onSnooze = onSnooze) { open() }
+        else listOfNotNull(stringResource(R.string.now_autoscaler_unhealthy), item.detail).joinToString("\n")
+      SimpleRow(health, nested, where, CLUSTER_AUTOSCALER, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.NodeGroupBackoff ->
-      SimpleRow(health, nested, item.group, listOfNotNull(stringResource(R.string.now_node_group_backoff), listOfNotNull(item.code, item.message).joinToString(": ").ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.group, listOfNotNull(stringResource(R.string.now_node_group_backoff), listOfNotNull(item.code, item.message).joinToString(": ").ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Alert -> {
@@ -847,51 +845,51 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val first = item.instances.first()
       val firing = pluralStringResource(R.plurals.now_alert_detail, n, n)
       // One alert opens on its page; several of one name on the list, which groups them by name.
-      SimpleRow(health, nested, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
     }
     is AttentionItem.FailedJob -> {
       val started = instant(item.started)
-      SimpleRow(health, nested, item.name, if (started != null) stringResource(R.string.now_job_failed, item.namespace, agoPhrase(started, now)) else stringResource(R.string.now_job_failed_undated, item.namespace), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, if (started != null) stringResource(R.string.now_job_failed, agoPhrase(started, now)) else stringResource(R.string.now_job_failed_undated), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.FailingCronJob -> {
       val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
-      SimpleRow(health, nested, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now), item.namespace), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now)), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.NodeNotReady ->
     {
       val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
-      SimpleRow(health, nested, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.NodePressure ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_pressure, item.conditions.joinToString()), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeCordoned ->
-      SimpleRow(health, nested, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
-      val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now))
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckStarting -> {
       val n = item.pods.size
-      val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace, item.reason)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.reason)
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
-      val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleRow(health, nested, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now))
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.ShortWorkload -> {
-      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
-      SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
+      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now))
+      SimpleRow(health, nested, where, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -902,90 +900,90 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_claim_detail, item.namespace, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.VolumeFilling -> {
-      val fill = stringResource(R.string.now_volume_detail, item.namespace, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
+      val fill = stringResource(R.string.now_volume_detail, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
       val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
       val pods = item.pods.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_volume_pods, it.joinToString()) }
-      SimpleRow(health, nested, item.name, listOfNotNull(listOfNotNull(fill, inodes).joinToString(" · "), pods).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(listOfNotNull(fill, inodes).joinToString(" · "), pods).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.TalosServices ->
-      SimpleRow(health, nested, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.machine, pluralStringResource(R.plurals.now_talos_services, item.services.size, item.services.joinToString()), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.TalosTime -> {
       val detail = instant(item.since)?.let { stringResource(R.string.now_talos_time_for, ago(it, now)) } ?: stringResource(R.string.now_talos_time)
-      SimpleRow(health, nested, item.machine, detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.machine, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.TalosStage ->
-      SimpleRow(health, nested, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.machine, stringResource(R.string.now_talos_stage, item.stage, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.TalosDrift ->
-      SimpleRow(health, nested, stringResource(R.string.now_talos_drift_title), stringResource(R.string.now_talos_drift, FleetHealth.versionCounts(item.versions.zip(item.counts)).text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, stringResource(R.string.now_talos_drift_title), stringResource(R.string.now_talos_drift, FleetHealth.versionCounts(item.versions.zip(item.counts)).text()), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Etcd -> {
       val detail =
         if (item.alarms.isNotEmpty()) stringResource(R.string.now_etcd_alarm, item.alarms.joinToString())
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
-      SimpleRow(health, nested, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Flux ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_flux_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Velero ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_velero_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Kopiur ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_kopiur_detail, item.kind, item.namespace.ifEmpty { stringResource(R.string.now_kopiur_cluster) }, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.OfModule ->
-      SimpleRow(health, nested, item.name, listOf(item.kind, item.namespace, item.message.text()).filter { it.isNotEmpty() }.joinToString(" · "), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.HelmRelease -> {
       val detail =
-        instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.namespace, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.namespace, item.revision)
-      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { open() }
+        instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.revision)
+      SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, open)
-    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.GitOpsApp -> SimpleRow(health, nested, where, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.Storage -> {
       val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
-      SimpleRow(health, nested, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Certificate ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_certificate_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Database ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_database_detail, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.OomBelowTarget -> {
-      val killed = stringResource(R.string.now_vpa_oom, item.kind, item.namespace, item.container, agoPhrase(instant(item.killedAt), now))
+      val killed = stringResource(R.string.now_vpa_oom, item.container, agoPhrase(instant(item.killedAt), now))
       val gap = stringResource(if (item.limit) R.string.now_vpa_oom_limit else R.string.now_vpa_oom_request, item.below, item.target)
-      SimpleRow(health, nested, item.workload, "$killed\n$gap", note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.workload, "$killed\n$gap", note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Scrape ->
-      SimpleRow(health, nested, item.name, stringResource(R.string.now_scrape_detail, item.kind, item.namespace, item.message.text()), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
       }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
       // What becomes of writes first, which the row's lines cut last; the page lists the webhooks.
-      val detail = listOfNotNull(down, skipped, item.kind).joinToString("\n")
-      SimpleRow(health, nested, item.name, detail, note = note, onSnooze = onSnooze) { open() }
+      val detail = listOfNotNull(down, skipped).joinToString("\n")
+      SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
@@ -996,20 +994,20 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           left == 0 -> stringResource(R.string.now_kubeconfig_certificate_today)
           else -> pluralStringResource(R.plurals.now_kubeconfig_certificate_soon, left, left)
         }
-      SimpleRow(health, nested, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.AlertRules -> {
       val detail =
         if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)
         else pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
-      SimpleRow(health, nested, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
       // The autoscaler's words come before the scheduler's, which run long and are cut.
       val said = listOfNotNull(scaleUp, item.message ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
-      SimpleRow(health, nested, item.workload.name, "${item.workload.kind} · ${item.workload.namespace} · $said", note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.workload.name, said, note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -1026,7 +1024,7 @@ private fun argoDetail(item: AttentionItem.GitOpsApp, now: Instant): String {
   // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
   val syncing = instant(item.syncingSince)?.let { stringResource(R.string.now_argo_syncing, ago(it, now)) }
   val health = instant(item.progressingSince)?.takeIf { syncing == null }?.let { stringResource(R.string.now_argo_progressing, ago(it, now)) } ?: argoHealthLabel(item.health)
-  val states = listOfNotNull(stringResource(R.string.now_argo_app), syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
+  val states = listOfNotNull(syncing, health, argoSyncLabel(item.sync)).joinToString(" · ")
   val error = item.condition?.let { type -> listOfNotNull(type, item.message?.let(ArgoConditions::cause)).joinToString(": ") }
   return listOfNotNull(states, error).joinToString("\n")
 }
@@ -1059,7 +1057,8 @@ private fun UnderWayRow(item: AttentionItem.ArgoUnderWay, nested: Boolean, open:
   ) {
     RowLines(Health.PENDING) {
       CheckedText(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-      CheckedText(listOf(stringResource(R.string.now_argo_app), line).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      whereOf(item)?.let { WhereLine(it.text()) }
+      CheckedText(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1338,6 +1337,7 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
     Row(Modifier.padding(start = rowStart(nested = false), top = ROW_PAD, end = ROW_INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       RowLines(Health.FAIL) {
         CheckedText(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+        whereOf(item)?.let { WhereLine(it.text()) }
         // Red is under 4.5:1 on the mark of a selected row in dark: there the line takes the mark's own content color.
         val state = if (LocalRowSelected.current) LocalContentColor.current else checkedColor(MaterialTheme.colorScheme.error)
         CheckedText(FailingWords.headline(item, failure, rememberNow(RETRY_TICK)).text(), style = MaterialTheme.typography.labelLarge, color = state)
@@ -1351,7 +1351,7 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
       }
     }
     UnderName {
-      CheckedText(FailingWords.facts(item, failure).text(), style = MaterialTheme.typography.bodySmall, color = soft)
+      FailingWords.facts(item, failure)?.let { CheckedText(it.text(), style = MaterialTheme.typography.bodySmall, color = soft) }
       removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = soft) }
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall)
       // As over an action bar, one line says why Logs is dimmed.
@@ -1397,6 +1397,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
   ) {
     RowLines(Health.FAIL) {
       CheckedText(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      whereOf(item)?.let { WhereLine(it.text()) }
       CheckedText(
         FailingWords.line(item).text(),
         style = MaterialTheme.typography.bodySmall,
@@ -1436,19 +1437,26 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
 
 /** An item as a flat row: its health, what it is about, what is wrong, and Snooze. A tap opens what it is about. */
 @Composable
-private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
+private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   if (LocalPane.current.compact) {
-    CompactRow(health, nested, title, compactLine(detail, LocalRowNamespace.current), onClick)
+    CompactRow(health, nested, title, compactLine(detail), onClick)
     return
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     RowLines(health) {
       CheckedText(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      where?.let { WhereLine(it) }
       CheckedText(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
+}
+
+/** What an item is and where ([whereOf]), right under its name. */
+@Composable
+private fun WhereLine(where: String) {
+  CheckedText(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
