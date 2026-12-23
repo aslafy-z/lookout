@@ -241,6 +241,8 @@ class ClusterData(
   val reach: Reach = Reach(MutableStateFlow(true), scope),
   /** Whether a started screen of the app shows this cluster: an API server that does not answer is asked again only then. */
   private val active: StateFlow<Boolean> = MutableStateFlow(false),
+  /** Emits at once, then each time the talosconfig paired with the cluster may be another, or none. */
+  talosChanges: Flow<Unit> = flowOf(Unit),
 ) : Clients {
   private val objectStore = objectStoreHttp.newBuilder().connectTimeout(VELERO_CONNECT_S, java.util.concurrent.TimeUnit.SECONDS).readTimeout(VELERO_READ_S, java.util.concurrent.TimeUnit.SECONDS).build()
 
@@ -646,6 +648,7 @@ class ClusterData(
     skeletons.clear()
     openApi.clear()
     forgetHeld()
+    lokiForm.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
     _generation.update { it + 1 }
   }
@@ -665,6 +668,9 @@ class ClusterData(
 
   /** Whether a talosconfig is paired with the cluster. */
   suspend fun hasTalos(): Boolean = talosContext() != null
+
+  /** [hasTalos] as it changes, for what stays on screen while a talosconfig is imported or removed. */
+  val talosPaired: Flow<Boolean> = talosChanges.map { hasTalos() }.distinctUntilChanged()
 
   /**
    * What the credentials in use may list: everything, or some namespaces only, with or without
@@ -1202,7 +1208,7 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.get().version(group, kind)
+  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 

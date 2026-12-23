@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.machines
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
 import casa.nerds.lookout.R
@@ -25,7 +26,7 @@ class VolumeFilesAction(val open: TalosFilesKey?, val reason: String?)
 fun rememberVolumeFiles(volume: ClaimVolume?): VolumeFilesAction? {
   val data = rememberClusterData()
   val name = volume?.name ?: return null
-  val paired by produceState<Boolean?>(null, data) { value = data?.hasTalos() == true }
+  val paired by produceState<Boolean?>(null, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
   if (paired != true) return null
   val nodes = loaded(data?.nodes).value.orEmpty()
   // The volume says where its files are; when it cannot be read, the pod's volumes directory is opened.

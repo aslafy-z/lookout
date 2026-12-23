@@ -189,4 +189,15 @@ class VeleroFilesTest {
     assertEquals(emptyList<List<String>>(), targets("FailedValidation"))
     assertEquals(emptyList<List<String>>(), targets("InProgress"))
   }
+
+  @Test
+  fun aFileOnScreenStaysWhenThoseHeldAreDropped() {
+    val log = VeleroFile("velero", "nightly", "Backup", VeleroFiles.BACKUP_LOG)
+    val other = log.copy(owner = "weekly")
+    val first = VeleroFetched("one", false, 1)
+    val held = VeleroFiles.onScreen(emptyMap(), mapOf(log to first, other to first), setOf(log))
+    assertEquals(mapOf(log to first), held)
+    assertEquals(held, VeleroFiles.onScreen(held, emptyMap(), setOf(log)))
+    assertEquals(mapOf(log to first.copy(text = "two")), VeleroFiles.onScreen(held, mapOf(log to first.copy(text = "two")), setOf(log)))
+  }
 }

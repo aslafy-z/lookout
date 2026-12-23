@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -17,9 +18,27 @@ class SharedRead<T : Any>(private val resource: Resource<T>, private val keptFor
   private val reading = Mutex()
   @Volatile private var retryAt = 0L
 
-  suspend fun get(): T = fresh() ?: reading.withLock { fresh() ?: again() }
+  /** When each thing [find] did not find made the value be read again. */
+  private val missed = ConcurrentHashMap<String, Long>()
 
-  private fun fresh(): T? = resource.last.value.let { last -> last.value?.takeIf { clock() - last.fetchedAt < keptFor || clock() < retryAt } }
+  suspend fun get(): T = within(keptFor)
+
+  /**
+   * What [look] finds in the value. Where it finds nothing and the value is older than
+   * [MISSED_AFTER], the value is read again and looked in once more: [name] may have come since.
+   * One still missing asks for no other such read for [MISSED_AGAIN].
+   */
+  suspend fun <R : Any> find(name: String, look: (T) -> R?): R? {
+    look(get())?.let { return it }
+    val now = clock()
+    if (now - resource.last.value.fetchedAt < MISSED_AFTER || missed[name]?.let { now - it < MISSED_AGAIN } == true) return null
+    missed[name] = now
+    return look(within(MISSED_AFTER))
+  }
+
+  private suspend fun within(age: Long): T = fresh(age) ?: reading.withLock { fresh(age) ?: again() }
+
+  private fun fresh(age: Long): T? = resource.last.value.let { last -> last.value?.takeIf { clock() - last.fetchedAt < age || clock() < retryAt } }
 
   private suspend fun again(): T =
     try {
@@ -33,5 +52,7 @@ class SharedRead<T : Any>(private val resource: Resource<T>, private val keptFor
 
   companion object {
     const val RETRY = 30_000L
+    const val MISSED_AFTER = 60_000L
+    const val MISSED_AGAIN = 10 * 60_000L
   }
 }

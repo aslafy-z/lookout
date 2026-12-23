@@ -191,6 +191,19 @@ not json
   }
 
   @Test
+  fun aSubjectTheKeptFormFindsNothingOfIsAskedInTheOthers() {
+    val kept = LokiFormKept()
+    val other = LogSubject("Pod", "shop", "otel-1")
+    kept.answered("loki", pod, LokiForm.METADATA)
+    assertEquals(listOf(LokiForm.METADATA), kept.toAsk("loki", pod))
+    assertEquals(listOf(LokiForm.METADATA, LokiForm.LABELS, LokiForm.OPEN_TELEMETRY), kept.toAsk("loki", other))
+    kept.answered("loki", other, LokiForm.OPEN_TELEMETRY)
+    assertEquals(listOf(LokiForm.OPEN_TELEMETRY), kept.toAsk("loki", other))
+    assertEquals(listOf(LokiForm.METADATA), kept.toAsk("loki", pod))
+    assertEquals("another store", LokiForm.entries.toList(), kept.toAsk("loki-2", pod))
+  }
+
+  @Test
   fun everyFormIsAskedBeforeALogIsSaidToHoldNothing() {
     assertEquals(LokiForm.entries.map { LogQueries.loki(pod, it) }, asked(loki, reads = 1, nothing, nothing, nothing).map { it.first })
   }
