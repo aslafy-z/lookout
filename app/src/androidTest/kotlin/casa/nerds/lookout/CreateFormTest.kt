@@ -10,7 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import casa.nerds.lookout.kube.CreateForm
+import casa.nerds.lookout.kube.Offer
 import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
@@ -101,7 +103,7 @@ class CreateFormTest {
     val many = CreateForm.Field(listOf("spec", "tier"), "tier", ValueType.CHOICE, listOf("one", "two", "three", "four"))
     rule.setContent {
       LookoutTheme(dark = false) {
-        CreateFormWindow(ResourceTypes.forKind("Deployment")!!, "", listOf(CreateForm.NAME, CreateForm.NAMESPACE, many, few), state, onYaml = {}, onReview = {}, onClose = {}, namespaces = listOf("kube-system", "shop"))
+        CreateFormWindow(ResourceTypes.forKind("Deployment")!!, "", listOf(CreateForm.NAME, CreateForm.NAMESPACE, many, few), state, onYaml = {}, onReview = {}, onClose = {}, offers = { f -> if (f == CreateForm.NAMESPACE) listOf(Offer("kube-system"), Offer("shop")) else emptyList() })
       }
     }
     rule.onNodeWithText("Forbid").performClick()
@@ -115,5 +117,24 @@ class CreateFormTest {
     input("namespace").performTextInput("sh")
     rule.onNodeWithText("shop").performClick()
     assertEquals("shop", state[CreateForm.NAMESPACE])
+    // A name typed whole closes the menu: nothing is left over the other fields.
+    input("namespace").performTextReplacement("kube-system")
+    rule.onNodeWithText("shop").assertDoesNotExist()
+  }
+
+  @Test
+  fun anObjectPickedFromAnotherNamespaceBringsItsNamespace() {
+    val parent = CreateForm.Field(listOf("spec", "parentRefs", "[0]", "name"), "parentRefs.name", ValueType.TEXT)
+    val gateways = listOf(Offer("own", sets = mapOf("namespace" to "")), Offer("main", "gateway", mapOf("namespace" to "gateway")))
+    rule.setContent {
+      LookoutTheme(dark = false) {
+        CreateFormWindow(ResourceTypes.forKind("HTTPRoute")!!, "shop", listOf(CreateForm.NAME, parent), state, onYaml = {}, onReview = {}, onClose = {}, offers = { f -> if (f == parent) gateways else emptyList() })
+      }
+    }
+    input("parentRefs.name").performClick()
+    rule.onNodeWithText("main").performClick()
+    assertEquals("main", state[parent])
+    assertEquals("gateway", state[state.added.single()])
+    input("parentRefs.namespace").assertExists()
   }
 }

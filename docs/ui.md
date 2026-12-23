@@ -2253,8 +2253,14 @@ What stays out of the bar:
   goes in it before anything is typed: the default in gray, else the type.
   Two or three choices that fit are connected buttons, the default filled in
   gray until one is picked; more are a menu, drawn as the box with an arrow.
-  A box with an arrow that also takes text (the namespace) lists what holds
-  the text typed. An optional choice is taken back by a second tap. No
+  A box with an arrow that also takes text (the namespace, the name of an
+  object) lists what holds the text typed, with the namespace or the kind in
+  gray beside a name where it is not the expected one. An optional choice is taken back
+  by a second tap. A field that completes another stands right under it,
+  optional or not: the namespace under the name, the namespace of a reference
+  under the name it holds. The other optional ones follow under Optional. An
+  optional one is one line, its name beside its control, up to a font scale
+  of 1.3; what the object needs keeps its name above. No
   sentence helps to fill a field. What is wrong shows under it in red once
   the typing pauses, in a few words with the bound or the pattern; what is
   missing, once Review was tapped.

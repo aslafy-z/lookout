@@ -2921,7 +2921,9 @@ own tool does:
   of the first objects found, then the kinds opened most, the usual ones
   and the others by name, only those the server takes new objects of. Its
   field finds a kind by a part of its name, a short name or its group, and
-  Create from YAML under the list opens an empty text; a text left there
+  Create from YAML under the list opens an empty text; a kind the cluster
+  does not serve (`kind:cert`) opens the sheet too, with that word in its
+  field; a text left there
   before opens at once. A new object of any kind whose schema can be read opens as a
   form (`kube/CreateForm.kt`), made from that schema alone: a field for each
   value its skeleton leaves to fill, under its name in the manifest
@@ -2946,6 +2948,16 @@ own tool does:
   kinds leave out the values some fields take (`protocol`,
   `imagePullPolicy`): the same file lists them. The name typed is also the
   `app` label, the selector and the container's name of a workload.
+  A field that names an object of the cluster lists those it may name
+  (`kube/FormNames.kt`): what a pod reads (a claim, a ConfigMap, a Secret),
+  its service account and classes, the Service of an Ingress, the target of
+  an autoscaler, the Gateway and the Services of a route, the issuer of a
+  Certificate, the project of an Argo CD Application. They are those of the
+  namespace of the new object, or of any where the reference may cross:
+  picking one then fills the fields beside it (`namespace`, `kind`). The
+  names come from the index of Search, or are read by name when the field
+  shows. Any other text can be typed, and nothing is offered when the list
+  cannot be read.
   Each field is checked while it is typed (`kube/FormChecks.kt`): against
   the bounds, length, pattern and format of the schema, and against the rules
   the API server keeps in code (names, labels, ports, quantities). What only

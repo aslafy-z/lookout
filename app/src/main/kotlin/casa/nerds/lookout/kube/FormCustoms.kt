@@ -24,6 +24,9 @@ interface FormCustom {
 
   /** [field] with another control, label or default, wherever it was drawn from. */
   fun field(field: Field): Field = field
+
+  /** The kinds of the objects [field] names, to pick one of the cluster's; empty for what the fields of every kind say ([FormNames]). */
+  fun names(field: Field): List<Named> = emptyList()
 }
 
 /** Finds the [FormCustom] of a kind. */
@@ -103,6 +106,22 @@ object FormCustoms {
     override fun field(field: Field) = if (field.path.first() in setOf("data", "stringData") && !field.isKey) field.copy(long = true) else field
   }
 
+  /** A kind whose fields name other objects: [named] by the end of their path (`parentRefs.name`). */
+  private class Naming(private vararg val named: Pair<String, List<Named>>) : FormCustom {
+    override fun names(field: Field): List<Named> {
+      val path = field.keys.joinToString(".")
+      return named.firstOrNull { (end, _) -> path == end || path.endsWith(".$end") }?.second.orEmpty()
+    }
+  }
+
+  private const val GATEWAYS = "gateway.networking.k8s.io"
+  private const val CERTIFICATES = "cert-manager.io"
+  private const val ARGO = "argoproj.io"
+
+  private val ROUTE = Naming("parentRefs.name" to listOf(Named("Gateway", GATEWAYS, Named.Reach.ACROSS)), "backendRefs.name" to listOf(Named("Service", reach = Named.Reach.ACROSS)))
+  private val ISSUED = Naming("issuerRef.name" to listOf("ClusterIssuer", "Issuer").map { Named(it, CERTIFICATES, sets = mapOf("kind" to it)) })
+  private val SCALED = Naming("scaleTargetRef.name" to listOf("Deployment", "StatefulSet").map { Named(it, "apps", sets = mapOf("kind" to it, "apiVersion" to "apps/v1")) })
+
   private val KINDS: Map<String, FormCustom> =
     mapOf(
       "/Pod" to Workload("spec"),
@@ -115,6 +134,16 @@ object FormCustoms {
       "/PersistentVolumeClaim" to Claim,
       "/ConfigMap" to Values("data", "binaryData", "immutable"),
       "/Secret" to Values("stringData", "data", "type", "immutable"),
+      "autoscaling/HorizontalPodAutoscaler" to SCALED,
+      "$GATEWAYS/HTTPRoute" to ROUTE,
+      "$GATEWAYS/GRPCRoute" to ROUTE,
+      "$GATEWAYS/TLSRoute" to ROUTE,
+      "$GATEWAYS/TCPRoute" to ROUTE,
+      "$GATEWAYS/UDPRoute" to ROUTE,
+      "$GATEWAYS/Gateway" to Naming("gatewayClassName" to listOf(Named("GatewayClass", GATEWAYS)), "certificateRefs.name" to listOf(Named("Secret", reach = Named.Reach.ACROSS))),
+      "$CERTIFICATES/Certificate" to ISSUED,
+      "$CERTIFICATES/CertificateRequest" to ISSUED,
+      "$ARGO/Application" to Naming("spec.project" to listOf(Named("AppProject", ARGO, Named.Reach.ANY))),
     )
 
   /** The values the API server takes for a field of a built-in kind, by its name. */

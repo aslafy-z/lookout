@@ -12,6 +12,19 @@ import org.junit.Test
 
 /** The form of a new object, on the schemas `SchemaSkeletonTest` reads. */
 class CreateFormTest {
+  @Test
+  fun anOptionalFieldStandsUnderTheOneItCompletes() {
+    fun field(path: String, optional: Boolean = false) = CreateForm.Field(path.split('.'), path, SchemaSkeleton.ValueType.TEXT, optional = optional)
+    val parent = field("spec.parentRefs.[0].name")
+    val port = field("spec.rules.[0].backendRefs.[0].port")
+    val replicas = field("spec.replicas", optional = true)
+    val namespace = field("spec.parentRefs.[0].namespace", optional = true)
+    val hostname = field("spec.hostname", optional = true)
+    val order = CreateForm.ordered(listOf(CreateForm.NAME, CreateForm.NAMESPACE, parent, port, replicas), listOf(hostname, namespace))
+    assertEquals(listOf(CreateForm.NAME, CreateForm.NAMESPACE, parent, namespace, port), order.first)
+    assertEquals(listOf(replicas, hostname), order.rest)
+  }
+
   private fun resource(path: String): JsonObject = KubeClient.json.parseToJsonElement(javaClass.getResource(path)!!.readText()).jsonObject
 
   private fun body(type: ResourceType): SchemaSkeleton.Node.Fields {

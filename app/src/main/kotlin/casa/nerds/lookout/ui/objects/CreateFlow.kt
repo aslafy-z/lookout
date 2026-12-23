@@ -4,6 +4,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Box
+import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -39,7 +41,10 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.CreateForm
 import casa.nerds.lookout.kube.CreateProblem
 import casa.nerds.lookout.kube.CreateRead
+import casa.nerds.lookout.kube.FormNames
+import casa.nerds.lookout.kube.Named
 import casa.nerds.lookout.kube.NewObject
+import casa.nerds.lookout.kube.Offer
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SchemaSkeleton
@@ -72,7 +77,7 @@ data class CreateStart(val id: String, val namespace: String?, val kind: String?
   }
 }
 
-/** Creates from [start], once the kind of the new object is picked when [start] names none and no text was left there before. */
+/** Creates from [start], once the kind of the new object is picked when [start] names none, or one the cluster does not serve, and no text was left there before. */
 @Composable
 fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -80,9 +85,15 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     val left = YamlDrafts.has(DraftId(app.clusters.selected.value?.key.orEmpty(), "create ${start.id}"))
     mutableStateOf(start.takeIf { it.kind != null || it.from != null || left })
   }
+  var unknown by rememberSaveable(start.id) { mutableStateOf(false) }
   // A copy is not saved, and a start that names its kind needs no picking.
-  val ready = if (start.kind != null || start.from != null) start else picked
-  if (ready != null) CreateObjects(ready, navigate, onDone) else CreateKindSheet(start.near, onPick = { picked = start.of(it) }, onYaml = { picked = start }, onDismiss = onDone)
+  val ready = if (!unknown && (start.kind != null || start.from != null)) start else picked
+  val ask = {
+    picked = null
+    unknown = true
+  }
+  if (ready != null) CreateObjects(ready, navigate, ask, onDone)
+  else CreateKindSheet(start.near, start.kind.orEmpty(), onPick = { picked = start.of(it) }, onYaml = { picked = start.copy(kind = null, group = null) }, onDismiss = onDone)
 }
 
 /** This start for a new object of [type]; its text is kept apart from those of the other kinds. */
@@ -98,7 +109,7 @@ private fun CreateStart.of(type: ResourceType) = copy(id = "$id ${type.kind}.${t
  * that was created; [onDone] closes it all.
  */
 @Composable
-private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Unit) {
+private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnknown: () -> Unit, onDone: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   // The cluster in use when the flow opened: the text, the dry runs and the requests all go to it.
   val stored = remember { app.clusters.selected.value }
@@ -115,6 +126,10 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone
     return
   }
   val type = remember(catalog.value) { start.kind?.let { typeOf(it, start.group, catalog.value) } }
+  if (start.kind != null && type == null && catalog.value != null && !YamlDrafts.has(id)) {
+    LaunchedEffect(Unit) { onUnknown() }
+    return
+  }
   // A new object of a kind starts from its schema, read once, unless its text was started already.
   val schema by
     produceState(if (start.from == null && type != null && !YamlDrafts.has(id)) SkeletonRead.Reading else SkeletonRead.Skipped, type) {
@@ -142,7 +157,6 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone
   if (type != null && body != null && fields != null && !asYaml && !YamlDrafts.has(id)) {
     // A credential being typed is not written to disk with the state of the screen.
     val form = if (CreateForm.secret(type)) remember { CreateFormState() } else rememberSaveable(saver = CreateFormState.Saver) { CreateFormState() }
-    val namespaces = if (CreateForm.NAMESPACE in fields) namespacesOf(d) else emptyList()
     var made by remember { mutableStateOf<List<NewObject>?>(null) }
     val skeleton = { SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } }
     val written = { CreateForm.text(type, start.namespace, body, fields + form.added, form.typed) { it.resolve(resources) } }
@@ -168,7 +182,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone
       onClose = onDone,
       body = body,
       schema = rememberKindSchema(ExplainKey(type.kind, type.group.takeIf { it.isNotEmpty() }, type.version)),
-      namespaces = namespaces,
+      offers = { f -> if (f == CreateForm.NAMESPACE) namespacesOf(d) else namesOf(d, catalog.value, FormNames.of(type, f), start.namespace ?: form[CreateForm.NAMESPACE].trim().ifEmpty { DEFAULT_NAMESPACE }) },
     )
     made?.let { list ->
       ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { made = null }, onOpen = { key, _ ->
@@ -257,10 +271,30 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onDone
 
 /** The namespaces of the cluster by name, as the index of Search knows them; with credentials that may not list them, those of the objects it holds. */
 @Composable
-private fun namespacesOf(data: ClusterData): List<String> {
+private fun namespacesOf(data: ClusterData): List<Offer> {
   val index by data.metadata.state.collectAsStateWithLifecycle()
-  return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted() }
+  return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted().map { Offer(it) } }
 }
+
+/**
+ * The objects of the kinds [named] a new object in [namespace] may name: from the index of Search,
+ * or read by name while a field asks for them. Empty while they are read, when they cannot be and
+ * for a kind the cluster does not serve: the name is typed.
+ */
+@Composable
+private fun namesOf(data: ClusterData, catalog: ApiCatalog?, named: List<Named>, namespace: String): List<Offer> =
+  named.flatMap { n ->
+    key(n.group, n.kind) {
+      val listed = remember(data, catalog) { if (n.kind in ResourceTypes.indexed) null else catalog?.find(n.kind, n.group)?.let(data::objectsOf) }
+      val found =
+        if (listed != null) listed.collectOnPage().value.value
+        else {
+          val index by data.metadata.state.collectAsStateWithLifecycle()
+          remember(index.value) { index.value?.objects?.filter { it.kind == n.kind && it.group == null } }
+        }
+      remember(found, namespace) { FormNames.offers(n, found.orEmpty(), namespace) }
+    }
+  }
 
 @Composable
 private fun said(b: CreateRead.Bad): String =

@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -84,7 +85,9 @@ import androidx.compose.ui.window.DialogProperties
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.CreateForm
 import casa.nerds.lookout.kube.FormFields
+import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.KindSchema
+import casa.nerds.lookout.kube.Offer
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaEntry
 import casa.nerds.lookout.kube.SchemaSkeleton
@@ -135,6 +138,13 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
     added = added + fields
   }
 
+  /** Puts [offer] in [field], and what goes with it in the fields beside it, added to the [shown] ones when missing. */
+  fun pick(field: CreateForm.Field, offer: Offer, shown: List<CreateForm.Field>) {
+    val (texts, new) = FormNames.picked(field, offer, shown)
+    if (new.isNotEmpty()) add(new)
+    values.putAll(texts)
+  }
+
   /** Takes away all that came with [group], and what was typed in it. */
   fun remove(group: CreateForm.Group) {
     val (gone, kept) = added.partition { it.group?.id == group.id }
@@ -157,15 +167,15 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
 /**
  * The form of a new object of [type] over the full screen: each of [fields] under its name in
  * the manifest, empty with its default or its type in gray; a tap on the name opens what the
- * schema says of it. What is typed is checked against the [schema] ([FormChecks]). The field of
- * the namespace offers [namespaces]. [onYaml] goes on in the YAML editor with what was typed. Review stays on and, while a
+ * schema says of it. What is typed is checked against the [schema] ([FormChecks]). A field that
+ * names an object of the cluster takes one of its [offers] too. [onYaml] goes on in the YAML editor with what was typed. Review stays on and, while a
  * value is missing or wrong, shows which and puts the cursor on the first. Leaving with
  * something typed asks first. With the [schema] of the kind, any other of its fields is added
  * over [body], the skeleton: by a shortcut, or by its name in [AddFieldSheet].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<CreateForm.Field>, state: CreateFormState, onYaml: () -> Unit, onReview: () -> Unit, onClose: () -> Unit, body: SchemaSkeleton.Node.Fields = NO_FIELDS, schema: KindSchema? = null, namespaces: List<String> = emptyList()) {
+internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<CreateForm.Field>, state: CreateFormState, onYaml: () -> Unit, onReview: () -> Unit, onClose: () -> Unit, body: SchemaSkeleton.Node.Fields = NO_FIELDS, schema: KindSchema? = null, offers: @Composable (CreateForm.Field) -> List<Offer> = { emptyList() }) {
   var leaving by remember { mutableStateOf(false) }
   var describing by remember { mutableStateOf<CreateForm.Field?>(null) }
   val close = { if (state.untouched) onClose() else leaving = true }
@@ -173,8 +183,8 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
   // What comes as one field stands on its own; the rest is a section by what it is (`env`, `ports`).
   val (alone, together) = groups.partition { (_, held) -> held.size == 1 }
   val sections = together.groupBy { (group, _) -> group.title }
-  val (optional, required) = fields.partition { it.optional }
-  val shown = required + optional + alone.flatMap { it.second } + sections.values.flatten().flatMap { it.second }
+  val order = remember(fields, state.added) { CreateForm.ordered(fields, alone.flatMap { it.second }) }
+  val shown = order.first + order.rest + sections.values.flatten().flatMap { it.second }
   val spots = remember { mutableMapOf<String, Spot>() }
   val described = remember(schema) { mutableMapOf<String, SchemaEntry?>() }
   val form =
@@ -182,7 +192,10 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
       state,
       check = { f -> state.problem(f) ?: FormChecks.problem(type, f, state[f], schema?.let { described.getOrPut(f.id) { FormFields.entryOf(it, f) } })?.takeIf { it != CreateForm.Problem.EMPTY } },
       spot = { f -> spots.getOrPut(f.id) { Spot() } },
-      offers = { f -> if (f == CreateForm.NAMESPACE) namespaces else emptyList() },
+      offers = offers,
+      shown = shown,
+      // The names of objects are long.
+      whole = { f -> wide(f) || FormNames.of(type, f).isNotEmpty() },
       last = shown.last(),
       onDescribe = { describing = it },
     )
@@ -223,10 +236,10 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          required.forEach { f -> form.FormField(f) }
-          if (optional.isNotEmpty()) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-          optional.forEach { f -> form.FormField(f) }
-          alone.forEach { (group, held) -> held.forEach { f -> key(f.id) { form.FormField(f, onRemove = { state.remove(group) }) } } }
+          val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
+          order.first.forEach { draw(it, true) }
+          if (order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+          order.rest.forEach { draw(it, false) }
           sections.forEach { (title, items) ->
             key(title) {
               val open = title !in folded
@@ -263,7 +276,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           Button(onClick = review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
         }
       }
-      LaunchedEffect(Unit) { if (state.untouched) { val _ = runCatching { form.spot(fields.first()).focus.requestFocus() } } }
+      LaunchedEffect(Unit) { if (state.untouched) { val _ = runCatching { form.spot(shown.first()).focus.requestFocus() } } }
       LaunchedEffect(added) {
         added?.let {
           // A choice takes no focus on a touch screen: it is only brought in view.
@@ -297,12 +310,15 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
 /** Where a field is: to put the cursor in it, and to bring it in view. */
 private class Spot(val focus: FocusRequester = FocusRequester(), val view: BringIntoViewRequester = BringIntoViewRequester())
 
-/** What every field of one form is drawn with: [check] says what is wrong with it, [offers] what it may be picked from, [last] is the one the keyboard ends on. */
+/** What every field of one form is drawn with: [check] says what is wrong with it, [offers] what it may be picked from; [shown] are all of them, [last] the one the keyboard ends on. */
 private class FormParts(
   val state: CreateFormState,
   val check: (CreateForm.Field) -> CreateForm.Problem?,
   val spot: (CreateForm.Field) -> Spot,
-  val offers: (CreateForm.Field) -> List<String>,
+  val offers: @Composable (CreateForm.Field) -> List<Offer>,
+  val shown: List<CreateForm.Field>,
+  /** Whether a field takes a whole line of its card. */
+  val whole: (CreateForm.Field) -> Boolean,
   val last: CreateForm.Field,
   val onDescribe: (CreateForm.Field) -> Unit,
 )
@@ -315,7 +331,7 @@ private fun FormParts.FormGroup(group: CreateForm.Group, fields: List<CreateForm
     val lines = mutableListOf<List<CreateForm.Field>>()
     for (f in fields) {
       val before = lines.lastOrNull()?.singleOrNull()
-      if (beside && before != null && !wide(before) && !wide(f)) lines[lines.lastIndex] = listOf(before, f) else lines += listOf(f)
+      if (beside && before != null && !whole(before) && !whole(f)) lines[lines.lastIndex] = listOf(before, f) else lines += listOf(f)
     }
     lines.forEach { line ->
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { line.forEach { f -> FormField(f, modifier = Modifier.weight(1f), narrow = line.size > 1) } }
@@ -357,6 +373,12 @@ private fun AddFieldSheet(schema: KindSchema, under: List<String>, held: Set<Str
 
 private val NO_FIELDS = SchemaSkeleton.Node.Fields(emptyList())
 
+/** How many objects a menu lists at once: past it, typing narrows them. */
+private const val OFFERED_MOST = 50
+
+/** The width of a name beside its control, for one of the control. */
+private const val INLINE_NAME = 0.7f
+
 /** The font scale up to which two fields fit side by side on a phone. */
 private const val BESIDE_MOST = 1.3f
 
@@ -366,10 +388,11 @@ private fun wide(field: CreateForm.Field) = field.long || field.type == ValueTyp
 /**
  * One field: its name, over the control its type asks for. Two or three short choices are
  * connected buttons, more of them a menu; the rest is typed. A text is told wrong once the
- * typing pauses, and right at once.
+ * typing pauses, and right at once. A [small] one, which can be left alone, has its name beside
+ * the control, on one line: only the end of it (`.namespace`) when it [completes] the field above.
  */
 @Composable
-private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Modifier, narrow: Boolean = false, onRemove: (() -> Unit)? = null) {
+private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Modifier, narrow: Boolean = false, small: Boolean = false, completes: Boolean = false, onRemove: (() -> Unit)? = null) {
   val found = check(field)
   val text = state[field]
   var told by remember { mutableStateOf(found) }
@@ -381,18 +404,23 @@ private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Mo
   val spot = spot(field)
   val control = (if (problem != null) Modifier.semantics { error(problem) } else Modifier).focusRequester(spot.focus)
   val choices = if (field.type == ValueType.BOOLEAN) BOOLEANS else field.choices
-  val offered = offers(field)
-  Column(modifier.bringIntoViewRequester(spot.view)) {
+  val offered = if (field.type == ValueType.TEXT) offers(field) else emptyList()
+  val inline = small && !wide(field) && LocalDensity.current.fontScale <= BESIDE_MOST
+  val name: @Composable (Modifier) -> Unit = { m ->
     Text(
-      field.label,
+      if (inline && completes && '.' in field.label) "." + field.label.substringAfterLast('.') else field.label,
       fontFamily = Mono,
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
-      maxLines = if (narrow) 1 else Int.MAX_VALUE,
+      maxLines = if (narrow || inline) 1 else Int.MAX_VALUE,
       overflow = TextOverflow.StartEllipsis,
-      modifier = Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.field_describe)) { onDescribe(field) }.padding(vertical = 4.dp),
+      modifier = m.clickable(onClickLabel = stringResource(R.string.field_describe)) { onDescribe(field) }.padding(vertical = if (inline) 12.dp else 4.dp),
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
+  }
+  Column(modifier.bringIntoViewRequester(spot.view)) {
+    if (!inline) name(Modifier.fillMaxWidth())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      if (inline) name(Modifier.weight(INLINE_NAME))
       Box(Modifier.weight(1f)) {
         when {
           choices.isNotEmpty() -> ChoiceControl(field, choices, control)
@@ -441,21 +469,36 @@ private fun FormParts.TextInput(field: CreateForm.Field, modifier: Modifier, onT
   )
 }
 
-/** A text typed, or picked from [offered]: the arrow lists them all, typing those that hold what is typed. */
+/**
+ * A text typed, or picked from [offered]: the arrow lists them all, typing those that hold what
+ * is typed. The menu closes once a name is typed whole, and as the cursor leaves: a tap meant
+ * for a field under it never picks another.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<String>, modifier: Modifier) {
+private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<Offer>, modifier: Modifier) {
   var open by remember { mutableStateOf(false) }
+  var typing by remember { mutableStateOf(false) }
   val typed = state[field].trim()
-  val matching = if (typed.isEmpty() || typed in offered) offered else offered.filter { typed in it }.sortedByDescending { it.startsWith(typed) }
-  ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-    TextInput(field, modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable), onType = { open = true }) {
+  val matching = (if (typing) FormNames.matching(offered, typed) else offered).take(OFFERED_MOST)
+  ExposedDropdownMenuBox(
+    expanded = open,
+    onExpandedChange = {
+      open = it
+      typing = false
+    },
+  ) {
+    val type = {
+      open = true
+      typing = true
+    }
+    TextInput(field, modifier.onFocusChanged { if (!it.isFocused) open = false }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable), onType = type) {
       Box(Modifier.size(40.dp).menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable), contentAlignment = Alignment.Center) { MenuArrow() }
     }
     ExposedDropdownMenu(expanded = open && matching.isNotEmpty(), onDismissRequest = { open = false }) {
       matching.forEach { o ->
-        Choice(o, picked = o == typed) {
-          state[field] = o
+        Choice(o.text, picked = o.text == typed && o.sets.all { (key, value) -> state.typed[(field.path.dropLast(1) + key).joinToString(".")].orEmpty() == value }, about = o.about) {
+          state.pick(field, o, shown)
           open = false
         }
       }
@@ -516,9 +559,14 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
 private fun MenuArrow() = Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(90f))
 
 @Composable
-private fun Choice(text: String, picked: Boolean, onClick: () -> Unit) =
+private fun Choice(text: String, picked: Boolean, about: String = "", onClick: () -> Unit) =
   DropdownMenuItem(
-    text = { Text(text, fontFamily = Mono) },
+    text = {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, fontFamily = Mono, modifier = Modifier.weight(1f, fill = false))
+        if (about.isNotEmpty()) Text(about, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    },
     onClick = onClick,
     trailingIcon = if (picked) { { Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.logs_choice_selected), modifier = Modifier.size(20.dp)) } } else null,
   )
