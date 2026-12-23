@@ -113,7 +113,9 @@ the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
 6 · Previous run") opens that container's previous run in one tap.
 The marker of lines skipped while the log was closed ("⋯ app · lines
 skipped · Show lines") reads them in their place in one tap, while the
-node still has them.
+node still has them. Once it no longer does, the marker offers the log store
+("Show from VictoriaLogs", or Loki): its lines come in at their place, under a
+marker that says how many there are and which store they come from.
 History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
 as above. Logs on a failing pod or workload of Now, and on the page of a
 workload with a failing pod, opens that pod on the container that needs
