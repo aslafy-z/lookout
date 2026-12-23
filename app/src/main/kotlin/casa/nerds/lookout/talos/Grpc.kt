@@ -142,10 +142,13 @@ class Grpc(private val baseUrl: String, private val http: OkHttpClient) {
     val source = if (headers["grpc-status"] != null) headers else response.trailers()
     val status = source["grpc-status"]?.toIntOrNull() ?: throw GrpcException(-1, txt(R.string.grpc_no_status, method))
     if (status != 0) {
-      val message = source["grpc-message"]?.let { URLDecoder.decode(it, "UTF-8") } ?: "status $status"
+      val message = source["grpc-message"]?.let(::decoded) ?: "status $status"
       throw GrpcException(status, message)
     }
   }
+
+  /** A `grpc-message`, percent-encoded with its `+` as they are; as it came when it does not decode. */
+  private fun decoded(message: String): String = runCatching { URLDecoder.decode(message.replace("+", "%2B"), "UTF-8") }.getOrDefault(message)
 
   companion object {
     /** How many calls of one endpoint may block a thread at once: streams of every machine and their reads. */

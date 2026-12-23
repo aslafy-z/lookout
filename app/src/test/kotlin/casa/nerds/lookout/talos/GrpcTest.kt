@@ -66,6 +66,15 @@ class GrpcTest {
   }
 
   @Test
+  fun aMessageKeepsItsPlusSignsAndOneThatDoesNotDecodeIsToldAsItCame() = runTest {
+    for ((sent, told) in listOf("image%20v1.9.0+k3s1" to "image v1.9.0+k3s1", "100%" to "100%")) {
+      server.enqueue(MockResponse.Builder().addHeader("grpc-status", "5").addHeader("grpc-message", sent).build())
+      val error = runCatching { grpc().unary("machine.MachineService/Version", byteArrayOf()) }.exceptionOrNull() as GrpcException
+      assertEquals(told, error.en())
+    }
+  }
+
+  @Test
   fun aCancelledCallEndsAtOnceThoughTheServerNeverAnswers() {
     server.enqueue(MockResponse.Builder().headersDelay(30, TimeUnit.SECONDS).build())
     val started = System.nanoTime()

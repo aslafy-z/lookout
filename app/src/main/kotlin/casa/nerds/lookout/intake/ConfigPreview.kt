@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.ConfigException
 import casa.nerds.lookout.kube.KubeWay
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.kube.RancherRoute
+import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.talos.Talosconfig
@@ -36,7 +37,7 @@ sealed interface ConfigPreview {
     fun changes(stored: List<StoredCluster>): Map<String, List<Txt>> =
       contexts
         .associate { line ->
-          val same = stored.filter { !it.demo && it.context == line.name && it.address == servers[line.name] }.mapNotNull { it.way }
+          val same = stored.filter { !it.demo && it.context == line.name && KubeImport.sameServer(it.address, servers[line.name]) }.mapNotNull { it.way }
           line.name to (line.way?.let { way -> same.flatMap(way::changes).distinct() }.orEmpty())
         }
         .filterValues { it.isNotEmpty() }

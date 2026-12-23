@@ -51,6 +51,18 @@ class KeyedReadsTest {
   }
 
   @Test
+  fun whatIsForgottenIsGoneFromTheReadsKeptAndTheDroppedOnes() = runTest {
+    val reads = KeyedReads(IDLE, clock())
+    for (key in listOf("talos|a", "helm")) reads.get(key, resource()).refresh(Priority.USER).await()
+    advanceTimeBy(IDLE)
+    reads.get("talos|b", resource()).refresh(Priority.USER).await()
+    reads.forget { it.startsWith("talos|") }
+    assertNull(reads.get("talos|a", resource()).last.value.value)
+    assertNull(reads.get("talos|b", resource()).last.value.value)
+    assertEquals("value", reads.get("helm", resource()).last.value.value)
+  }
+
+  @Test
   fun aDroppedReadMadeAgainOpensOnItsLastValueDatedByItsRead() = runTest {
     val reads = KeyedReads(IDLE, clock())
     val first = reads.get("a", resource())

@@ -134,7 +134,13 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           preview.note?.let { Consequence(it.text()) }
           preview.routes?.let { Consequence(it.text()) }
           // Held as they were when the sheet came: once added, the stored ones are the same as these.
-          Contexts(preview.contexts, remember(preview) { preview.changes(clusters) })
+          val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+          val namesakes =
+            plan.namesakes.mapValues { (_, same) ->
+              val servers = same.mapNotNull { it.address }.distinct().joinToString(", ").ifEmpty { "?" }
+              txt(if (same.any { it.key in readOnly }) R.string.import_namesake_read_only else R.string.import_namesake, servers)
+            }
+          Contexts(preview.contexts, remember(preview) { preview.changes(clusters) }, namesakes)
           failure?.let { Failure(it) }
           MainButton(stringResource(R.string.import_add), enabled = !busy) { add { app.importKubeconfig(preview.text) } }
           TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
@@ -184,11 +190,11 @@ private fun Consequence(text: String) {
 
 /**
  * The contexts of the config, each with where it leads or what keeps it from working and the fix,
- * what to know of the way there, and what of it is not as stored ([changes], by name); they
- * scroll so the buttons stay in view.
+ * what to know of the way there, what of it is not as stored ([changes], by name), and the stored
+ * cluster of that name on another server ([namesakes]); they scroll so the buttons stay in view.
  */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<ConfigPreview.Line>, changes: Map<String, List<Txt>> = emptyMap()) {
+private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<ConfigPreview.Line>, changes: Map<String, List<Txt>> = emptyMap(), namesakes: Map<String, Txt> = emptyMap()) {
   Selectable(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
     FlatRows(lines) { line ->
       Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -196,6 +202,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Contexts(lines: List<
         (line.route ?: line.about)?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium) }
         line.where?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         changes[line.name]?.let { Caution(txt(R.string.way_changes, it.joined(", "))) }
+        namesakes[line.name]?.let { Caution(it) }
         line.way?.cautions?.forEach { Caution(it) }
         line.way?.told?.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

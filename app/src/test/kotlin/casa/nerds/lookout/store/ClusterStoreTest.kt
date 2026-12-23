@@ -139,6 +139,29 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun aClusterThatMovedStartsReadOnlyLikeTheStoredOneOfItsName() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    s.setReadOnly(s.clusters.value.single { it.context == "lab" }.key, true)
+    val moved = "lab" to "https://10.9.9.9:6443"
+    val plan = KubeImport.plan(s.clusters.value, mapOf(moved, "home" to "https://10.8.8.8:6443", work))
+    assertEquals(mapOf("lab" to listOf("https://10.0.0.1:6443"), "home" to listOf("https://10.0.0.2:6443")), plan.namesakes.mapValues { (_, same) -> same.map { it.address } })
+    s.import(kubeconfig("lab", moved, "home" to "https://10.8.8.8:6443", work))
+    assertEquals(setOf("https://10.0.0.1:6443", "https://10.9.9.9:6443"), s.clusters.value.filter { it.key in s.readOnly.value }.map { it.address }.toSet())
+  }
+
+  @Test
+  fun aServerWrittenWithItsDefaultPortIsTheSameServer() = runTest {
+    val s = store()
+    s.import(kubeconfig("work", work))
+    s.import(kubeconfig("work", "work" to "https://k8s.example.com:443", token = "new"))
+    assertEquals(Auth.Token("new"), s.resolve(s.clusters.value.single()).auth)
+    assertTrue(KubeImport.sameServer(null, null))
+    assertFalse(KubeImport.sameServer("https://k8s.example.com", "https://k8s.example.com:6443"))
+    assertFalse(KubeImport.sameServer("not a server", null))
+  }
+
+  @Test
   fun aContextOnTheDeviceTwiceTakesTheNewCredentialsInBothPlaces() = runTest {
     // Copies made before the contexts were matched one by one.
     File(dir, "11111111-1111-1111-1111-111111111111.enc").also { dir.mkdirs() }.writeBytes(FakeBox().seal(kubeconfig("lab", lab, home, token = "old").toByteArray()))

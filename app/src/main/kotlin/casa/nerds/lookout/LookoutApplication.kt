@@ -491,10 +491,7 @@ class LookoutApplication : Application() {
   suspend fun importKubeconfig(text: String): List<String> {
     val acted = clusters.clusters.value.associate { it.key to clusters.actAsOf(it) }
     return clusters.import(text).also { names ->
-      clusterData.values.forEach {
-        it.reconnect()
-        it.retryRefused()
-      }
+      clusterData.values.forEach { it.credentialsChanged() }
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
       cloudToAsk.value = (cloudToAsk.value + ask).distinct()
@@ -503,12 +500,12 @@ class LookoutApplication : Application() {
   }
 
   /** Stores a talosconfig, pairs its current context with [cluster] when given, and reads again what the Talos API refused; returns its contexts. */
-  suspend fun importTalosconfig(text: String, cluster: String?): List<String> = talos.import(text, cluster).also { clusterData.values.forEach { it.retryRefused() } }
+  suspend fun importTalosconfig(text: String, cluster: String?): List<String> = talos.import(text, cluster).also { clusterData.values.forEach { it.talosChanged() } }
 
   /** Pairs [cluster] with the Talos context [choice], or with none, and reads again what the one before failed. */
   fun pairTalos(cluster: String, choice: String?) {
     talos.pair(cluster, choice)
-    clusterData[cluster]?.retryRefused()
+    appScope.launch { clusterData[cluster]?.talosChanged() }
   }
 
   /**
