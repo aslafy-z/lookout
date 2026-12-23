@@ -140,23 +140,7 @@ object Monitoring {
    * Whether [selector] (`matchLabels`, `matchExpressions`) picks an object of [labels]. An absent or
    * empty selector picks everything: what an absent one means is the caller's to say.
    */
-  fun matches(selector: JsonElement?, labels: Map<String, String>): Boolean {
-    val obj = selector as? JsonObject ?: return true
-    val wanted = (obj["matchLabels"] as? JsonObject).orEmpty()
-    if (wanted.any { (k, v) -> labels[k] != (v as? JsonPrimitive)?.contentOrNull }) return false
-    return (obj["matchExpressions"] as? JsonArray).orEmpty().all { e ->
-      val o = e as? JsonObject ?: return@all false
-      val key = o.str("key") ?: return@all false
-      val values = (o["values"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-      when (o.str("operator")) {
-        "In" -> labels[key] in values
-        "NotIn" -> labels[key] !in values
-        "Exists" -> key in labels
-        "DoesNotExist" -> key !in labels
-        else -> false
-      }
-    }
-  }
+  fun matches(selector: JsonElement?, labels: Map<String, String>): Boolean = selector !is JsonObject || LabelSelectors.matches(selector, labels)
 
   /** The namespaces a ServiceMonitor, PodMonitor or VM scrape looks in: `namespaceSelector` with `any` or `matchNames`, else its own. */
   fun scope(obj: JsonObject): NamespaceScope {
@@ -174,26 +158,6 @@ object Monitoring {
       NamespaceScope.Any -> txt(R.string.mon_any_namespace)
       is NamespaceScope.Named -> raw(scope.names.joinToString(", "))
     }
-
-  /** [selector] as people write it: `team=web, app in (shop)`; null when it picks everything. */
-  fun selectorText(selector: JsonElement?): String? {
-    val obj = selector as? JsonObject ?: return null
-    val labels = (obj["matchLabels"] as? JsonObject).orEmpty().map { (k, v) -> "$k=${(v as? JsonPrimitive)?.contentOrNull.orEmpty()}" }
-    val expressions =
-      (obj["matchExpressions"] as? JsonArray).orEmpty().mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        val key = o.str("key") ?: return@mapNotNull null
-        val values = (o["values"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(", ")
-        when (o.str("operator")) {
-          "In" -> "$key in ($values)"
-          "NotIn" -> "$key notin ($values)"
-          "Exists" -> key
-          "DoesNotExist" -> "!$key"
-          else -> null
-        }
-      }
-    return (labels + expressions).joinToString(", ").ifEmpty { null }
-  }
 
   /** The labels of [selector] when it is made of `matchLabels` alone, as Search takes them; null otherwise. */
   fun plainLabels(selector: JsonElement?): Map<String, String>? {

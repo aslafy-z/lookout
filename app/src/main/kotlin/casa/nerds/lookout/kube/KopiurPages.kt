@@ -178,7 +178,7 @@ object KopiurPages {
         last?.let { at -> row(R.string.label_kopiur_last_run, listOfNotNull(ObjectFacts.ago(at, now), lastSnapshot?.let { snapshotPhase(it.text("status", "phase")) }).joined(" · ")) },
         lastOk?.let { row(R.string.label_kopiur_last_success, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
         policy?.let { row(R.string.label_kopiur_policy, it) },
-        selector(spec?.at("policySelector"))?.let { row(R.string.label_kopiur_policies, it) },
+        LabelSelectors.text(spec?.at("policySelector"))?.let { row(R.string.label_kopiur_policies, it) },
         plan.text("concurrencyPolicy")?.let { row(R.string.label_kopiur_concurrency, it) },
         plan.text("runOnCreate")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_run_on_create, txt(R.string.word_on)) },
         plan.text("startingDeadlineSeconds")?.toLongOrNull()?.let { row(R.string.label_kopiur_deadline, ObjectFacts.age(Duration.ofSeconds(it))) },
@@ -240,7 +240,7 @@ object KopiurPages {
       listOfNotNull(
         row(R.string.label_kopiur_repository, (status.text("repositorySummary") ?: repositories.joinToString { it.name })),
         (resolved.ifEmpty { claims }).takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_sources, it.joinToString("\n")) },
-        spec.list("sources").mapNotNull { selector(it.at("pvcSelector")) }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_selector, it.joinToString("\n")) },
+        spec.list("sources").mapNotNull { LabelSelectors.text(it.at("pvcSelector")) }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_selector, it.joinToString("\n")) },
         spec.list("sources").mapNotNull { it.at("nfs")?.let { n -> listOfNotNull(n.text("server"), n.text("path")).joinToString(":") } }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_nfs, it.joinToString("\n")) },
         spec.text("copyMethod")?.let { row(R.string.label_kopiur_copy_method, it) },
         keep.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_retention, it.joined(" · ")) },
@@ -560,7 +560,7 @@ object KopiurPages {
         // A list names the namespaces; a selector or `all` says how many it resolves to, as Kopiur counts them.
         allowed?.let { a ->
           a.list("list").mapNotNull { it.text() }.joinToString().ifEmpty { null }?.let { row(R.string.label_kopiur_allowed, it) }
-            ?: (selector(a.at("selector")) ?: a.text("all")?.let { "*" })?.let { rule ->
+            ?: (LabelSelectors.text(a.at("selector")) ?: a.text("all")?.let { "*" })?.let { rule ->
               row(R.string.label_kopiur_allowed, listOfNotNull(raw(rule), status.int("allowedNamespaceCount")?.let { plural(R.plurals.kopiur_namespace_count, it, it) }).joined(" · "))
             }
         },
@@ -813,13 +813,6 @@ object KopiurPages {
     val name = ref.text("name") ?: return null
     val kind = ref.text("kind") ?: "Repository"
     return Ref(kind, if (kind == "ClusterRepository") null else ref.text("namespace") ?: ns, name, GROUP)
-  }
-
-  /** "app=web, tier in (db)": a label selector as kubectl writes one. */
-  private fun selector(sel: JsonElement?): String? {
-    val labels = (sel?.at("matchLabels") as? JsonObject).orEmpty().map { (k, v) -> "$k=${v.text().orEmpty()}" }
-    val expressions = sel.list("matchExpressions").map { e -> "${e.text("key")} ${e.text("operator")?.lowercase()} (${e.list("values").mapNotNull { it.text() }.joinToString()})" }
-    return (labels + expressions).joinToString().ifEmpty { null }
   }
 
   private fun started(o: JsonObject): Instant? = time(o.at("status", "timing", "startTime")) ?: time(o.at("metadata", "creationTimestamp"))

@@ -77,7 +77,7 @@ object MonitoringPages {
 
     if (selects != null) {
       if (selects != "Node") rows += row(R.string.mon_label_namespaces, Monitoring.scopeText(scope))
-      rows += row(R.string.label_selector, Monitoring.selectorText(selector)?.let(::raw) ?: txt(R.string.mon_everything))
+      rows += row(R.string.label_selector, LabelSelectors.text(selector)?.let(::raw) ?: txt(R.string.mon_everything))
       spec?.at("jobLabel")?.text()?.let { rows += row(R.string.mon_label_job_label, it) }
     }
     val picked = ctx.picked?.takeIf { selects != null }
@@ -112,7 +112,7 @@ object MonitoringPages {
       probeSpec?.at("url")?.text()?.let { rows += row(R.string.mon_label_prober, listOfNotNull(probeSpec.at("scheme")?.text()?.let { "$it://" }, it, probeSpec.at("path")?.text()).joinToString("")) }
       spec?.at("module")?.text()?.let { rows += row(R.string.mon_label_module, it) }
       spec?.at("interval")?.text()?.let { rows += row(R.string.label_interval, it) }
-      spec?.at("targets", "ingress")?.let { ing -> rows += row(R.string.mon_label_ingresses, Monitoring.selectorText(ing.at("selector"))?.let(::raw) ?: txt(R.string.mon_everything)) }
+      spec?.at("targets", "ingress")?.let { ing -> rows += row(R.string.mon_label_ingresses, LabelSelectors.text(ing.at("selector"))?.let(::raw) ?: txt(R.string.mon_everything)) }
     }
     if (kind == "ScrapeConfig" || kind == "VMScrapeConfig") {
       (spec?.at("scrapeInterval") ?: spec?.at("scrape_interval"))?.text()?.let { rows += row(R.string.label_interval, it) }
@@ -230,7 +230,7 @@ object MonitoringPages {
 
   /** "No Service in media has app=web": what Now says of a monitor that selects nothing. */
   private fun nothingText(kind: String, scope: NamespaceScope, selector: JsonElement?): Txt {
-    val labels = Monitoring.selectorText(selector)?.let(::raw) ?: txt(R.string.mon_everything)
+    val labels = LabelSelectors.text(selector)?.let(::raw) ?: txt(R.string.mon_everything)
     return when (kind) {
       "Service" -> txt(R.string.mon_no_service, Monitoring.scopeText(scope), labels)
       "Pod" -> txt(R.string.mon_no_pod, Monitoring.scopeText(scope), labels)

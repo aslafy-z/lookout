@@ -167,16 +167,9 @@ object VeleroPages {
       names("includedClusterScopedResources")?.let { row(R.string.label_velero_cluster_resources, it) },
       (listOfNotNull(names("excludedResources"), names("excludedNamespaceScopedResources"), names("excludedClusterScopedResources")).joinToString().ifEmpty { null })?.let { row(R.string.label_velero_excluded_resources, it) },
       spec.text("includeClusterResources")?.let { row(R.string.label_velero_cluster_included, onOff(it)) },
-      selector(spec?.at("labelSelector"))?.let { row(R.string.label_velero_selector, it) },
-      spec.list("orLabelSelectors").mapNotNull { selector(it) }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_or_selectors, it.joinToString("\n")) },
+      LabelSelectors.text(spec?.at("labelSelector"))?.let { row(R.string.label_velero_selector, it) },
+      spec.list("orLabelSelectors").mapNotNull { LabelSelectors.text(it) }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_or_selectors, it.joinToString("\n")) },
     )
-  }
-
-  /** "app=web, tier in (db)": a label selector as kubectl writes one. */
-  private fun selector(sel: JsonElement?): String? {
-    val labels = (sel?.at("matchLabels") as? JsonObject).orEmpty().map { (k, v) -> "$k=${v.text().orEmpty()}" }
-    val expressions = sel.list("matchExpressions").map { e -> "${e.text("key")} ${e.text("operator")?.lowercase()} (${e.list("values").mapNotNull { it.text() }.joinToString()})" }
-    return (labels + expressions).joinToString().ifEmpty { null }
   }
 
   /** "2 of 3", "2 of 3 · 1 failed": what was attempted and how much of it completed; null when nothing was. */
@@ -244,7 +237,7 @@ object VeleroPages {
         names("excludedNamespaces")?.let { row(R.string.label_velero_excluded_namespaces, it) },
         mapping.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_mapping, it.joinToString("\n")) },
         names("includedResources")?.takeIf { it != "*" }?.let { row(R.string.label_velero_resources, it) },
-        selector(spec?.at("labelSelector"))?.let { row(R.string.label_velero_selector, it) },
+        LabelSelectors.text(spec?.at("labelSelector"))?.let { row(R.string.label_velero_selector, it) },
         spec.text("existingResourcePolicy")?.let { row(R.string.label_velero_existing, it) },
         spec.text("restorePVs")?.let { row(R.string.label_velero_restore_volumes, onOff(it)) },
         attempted(status, "restoreItemOperationsAttempted", "restoreItemOperationsCompleted", "restoreItemOperationsFailed")?.let { row(R.string.label_velero_operations, it) },

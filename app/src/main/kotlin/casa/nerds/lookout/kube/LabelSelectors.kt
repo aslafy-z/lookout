@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A label selector of an object's spec as the `labelSelector` parameter of a list takes it. */
+/** A label selector of an object's spec: as the `labelSelector` parameter of a list takes it, in words, and what it picks. */
 object LabelSelectors {
 
   /**
@@ -31,6 +31,29 @@ object LabelSelectors {
         }
       }
     return (labels + expressions).joinToString(",").ifEmpty { null }
+  }
+
+  /**
+   * [selector] as people write it, `app=web, track in (stable, canary)`; null when it is absent or
+   * picks everything. An operator not known here is shown as the object has it.
+   */
+  fun text(selector: JsonElement?): String? {
+    val obj = selector as? JsonObject ?: return null
+    val labels = (obj["matchLabels"] as? JsonObject).orEmpty().map { (k, v) -> "$k=${(v as? JsonPrimitive)?.contentOrNull.orEmpty()}" }
+    val expressions =
+      (obj["matchExpressions"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        val key = (o["key"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        val values = (o["values"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString()
+        when (val operator = (o["operator"] as? JsonPrimitive)?.contentOrNull) {
+          "In" -> "$key in ($values)"
+          "NotIn" -> "$key notin ($values)"
+          "Exists" -> key
+          "DoesNotExist" -> "!$key"
+          else -> "$key ${operator ?: "?"} ($values)"
+        }
+      }
+    return (labels + expressions).joinToString().ifEmpty { null }
   }
 
   /**

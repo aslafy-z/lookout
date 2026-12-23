@@ -413,11 +413,12 @@ object KindPages {
     return if (at < 0 || tagged) name else name + "@" + image.substring(at + 1).substringAfter(':').take(12)
   }
 
-  /** Kubernetes quantities like 16323848Ki shown as GiB, MiB; anything else (500m) as it is. */
+  /** A size as Kubernetes writes it (16323848Ki, 16G) in GiB, MiB, KiB; anything else (500m) as it is. */
   fun bytes(q: String): String {
-    val unit = UNITS.firstOrNull { q.endsWith(it.first) }
-    val n = (if (unit != null) q.removeSuffix(unit.first) else q).toDoubleOrNull()?.times(unit?.second ?: 1L) ?: return q
+    val n = ContainerResources.quantity(q) ?: return q
     return when {
+      // Less than a byte is no size: a count or a CPU.
+      n > 0 && n < 1 -> q
       n >= GIB -> "%.1f GiB".format(java.util.Locale.ROOT, n / GIB)
       n >= MIB -> "%.0f MiB".format(java.util.Locale.ROOT, n / MIB)
       n >= KIB -> "%.0f KiB".format(java.util.Locale.ROOT, n / KIB)
@@ -427,7 +428,7 @@ object KindPages {
 
   /** A CPU quantity (11950m, 12) as cores. */
   fun cores(q: String): Txt {
-    val n = if (q.endsWith("m")) q.removeSuffix("m").toDoubleOrNull()?.div(1000) else q.toDoubleOrNull()
+    val n = ContainerResources.quantity(q)
     // Rounded to a tenth, the number written the same in every locale ("12 cores", "0.5 cores").
     return n?.let { Math.round(it * 10) / 10.0 }?.let { plural(R.plurals.page_cores, if (it == 1.0) 1 else 2, if (it % 1.0 == 0.0) "${it.toLong()}" else "%.1f".format(java.util.Locale.ROOT, it)) } ?: raw(q)
   }
@@ -435,7 +436,6 @@ object KindPages {
   private const val KIB = 1024L
   private const val MIB = KIB * 1024
   private const val GIB = MIB * 1024
-  private val UNITS = listOf("Ki" to KIB, "Mi" to MIB, "Gi" to GIB, "Ti" to GIB * 1024)
 
   private fun decodedSize(base64: String): Int = runCatching { Base64.getDecoder().decode(base64).size }.getOrDefault(base64.length * 3 / 4)
 
