@@ -18,6 +18,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.store.Uses
 import java.time.Instant
 
 class SearchUiStateTest {
@@ -72,6 +73,19 @@ class SearchUiStateTest {
     assertEquals(listOf("pool:batch" to 1), choices("pool:"))
     // A whole name, a finished word or another filter lists what is found.
     listOf("ns:media", "ns:me ", "kind:", "media").forEach { assertEquals(it, emptyList<Pair<String, Int>>(), choices(it)) }
+  }
+
+  @Test
+  fun whatIsUsedOftenComesBeforeItsLikesOnly() {
+    val all = listOf("grafana", "grafana-agent", "grafana-db", "old-grafana").map { IndexedObject("Deployment", "monitoring", it) } + IndexedObject("Namespace", null, "media") + IndexedObject("Namespace", null, "monitoring")
+    fun used(vararg names: String) = names.flatMap { listOf(it, it, it) }.foldIndexed(Uses.NONE) { i, uses, name -> uses.opened("Deployment", "monitoring", name, (i + 1) * 7_200_000L) }
+    fun names(q: String, uses: Uses) = searchUiState("c", all, null, q, 50, null, null, talos = false, used = uses).hits.map { it.obj.name }
+    assertEquals(listOf("grafana", "grafana-db", "grafana-agent", "old-grafana"), names("grafana", Uses.NONE))
+    assertEquals("before the names that start the same", listOf("grafana", "grafana-agent", "grafana-db", "old-grafana"), names("grafana", used("grafana-agent")))
+    assertEquals("never before a better match", listOf("grafana", "grafana-db", "grafana-agent", "old-grafana"), names("grafana", used("old-grafana")))
+    assertEquals("a list by namespace keeps its order", names("ns:monitoring", Uses.NONE), names("ns:monitoring", used("old-grafana")))
+    val values = searchUiState("c", all, null, "ns:", 50, null, null, talos = false, used = used("grafana")).valueChoices.map { it.name }
+    assertEquals(listOf("monitoring", "media"), values)
   }
 
   @Test
