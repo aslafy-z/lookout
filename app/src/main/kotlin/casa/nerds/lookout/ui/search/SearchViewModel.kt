@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.LabelCompletion
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.data.refused
@@ -69,6 +70,8 @@ data class SearchUiState(
   /** How [hits] are grouped under headers while browsing; null for a ranked list. */
   val groupBy: Grouping? = null,
   val completions: List<String> = emptyList(),
+  /** The label keys the word being typed may start, as `key=`. */
+  val labelKeys: List<String> = emptyList(),
   /** Every indexed kind and every namespace, most objects first, for browsing with an empty query. */
   val kinds: List<Pair<String, Int>> = emptyList(),
   /** How many objects of a kind of [kinds] have a problem, for the kinds with some. */
@@ -357,7 +360,7 @@ private const val BAR = 8
 
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
- * up to [limit], the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:` or `uses:`, and
+ * up to [limit], the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:`, `uses:` or label, and
  * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
 internal fun searchUiState(
@@ -415,6 +418,17 @@ internal fun searchUiState(
   val source = if (own != null) own.objects else idx
   // Any name the cluster gives a kind of the index names it too.
   val asked = parsed.copy(kind = own?.kind?.kind ?: parsed.kind?.let { w -> cat?.resolve(w)?.takeIf { it.indexed }?.kind ?: w })
+  // A label completes from the objects the rest of the query keeps. ReplicaSets, which Search does not list, repeat those of their pods.
+  val typing = typedWord(q)
+  val labelled =
+    if (completing != null || talosScope || typing.isEmpty() || source == null) emptyList()
+    else {
+      // Read with a label in place of the word being typed, so a kind word before it still names the kind.
+      val rest = Search.parse(q.dropLast(typing.length) + "x=").let { r -> r.copy(kind = r.kind?.let { asked.kind }, labels = r.labels - "x") }
+      if (rest.isEmpty) source.filter { it.kind != "ReplicaSet" } else Search.search(source, rest, uses?.users).map { it.obj }
+    }
+  val labelValues = if (LabelCompletion.hasKey(typing)) LabelCompletion.values(typing, labelled) else emptyList()
+  val labelKeys = LabelCompletion.keys(typing, labelled, source.orEmpty(), parsed.labels.keys)
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
   // So does a word that names the Helm releases, which are in the index.
@@ -473,7 +487,8 @@ internal fun searchUiState(
         parsed.namespace != null && parsed.kind == null -> Grouping.KIND
         else -> null
       },
-    completions = if (typeCompletions.isEmpty()) completions else (completions + typeCompletions).distinct().take(BAR),
+    completions = if (typeCompletions.isEmpty()) completions + labelValues else (completions + typeCompletions).distinct().take(BAR),
+    labelKeys = labelKeys,
     kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
     failing = if (blank) idx.orEmpty().filter { it.problem != null }.groupingBy { it.kind }.eachCount() else emptyMap(),
     namespaces = if (blank) idx.orEmpty().mapNotNull { it.namespace }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second } else emptyList(),

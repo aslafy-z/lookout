@@ -69,6 +69,28 @@ class SuggestionsTest {
   }
 
   @Test
+  fun labelKeysFollowTheFilterTheWordStarts() {
+    val name = "app.kubernetes.io/name="
+    assertEquals(listOf("app=", name, "kind:"), suggestions("app", emptyList(), talos = false, pools = false, labels = listOf("app=", name)).take(3))
+    assertEquals(name, suggestions("app.kube", emptyList(), talos = false, pools = false, labels = listOf(name)).first())
+    assertEquals("kind:pod $name", pick("kind:pod app.kube", name))
+    assertEquals("${name}web ", pick("${name}w", "${name}web"))
+  }
+
+  @Test
+  fun aChipDoesNotRepeatWhatIsTyped() {
+    val keys = listOf("app.kubernetes.io/name=", "app.kubernetes.io/instance=")
+    val offered = keys + listOf("kind:", "app=")
+    assertEquals(listOf("name=", "instance=", "kind:", "app="), offered.map { chipText(it, "app.kube", offered) })
+    // A plain word does not say the domain, nor do keys of two.
+    assertEquals(keys, keys.map { chipText(it, "app", offered) })
+    val two = listOf("node.kubernetes.io/role=", "node.example.org/role=")
+    assertEquals(two, two.map { chipText(it, "node.", two) })
+    assertEquals("web", chipText("app.kubernetes.io/name=web", "ns:shop app.kubernetes.io/name=w", listOf("app.kubernetes.io/name=web")))
+    assertEquals("ns:media", chipText("ns:media", "ns:m", listOf("ns:media")))
+  }
+
+  @Test
   fun theTwoSidesAreOfferedWhereResultsMixThem() {
     fun mixed(query: String, talos: Boolean = true) = suggestions(query, emptyList(), talos, pools = false, mixed = true)
     assertEquals(listOf("kind:", "is:talos", "is:kubernetes", "ns:", "on:", "is:failing", "app="), mixed("service"))
