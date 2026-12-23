@@ -7,8 +7,6 @@ import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.KopiurPages
-import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.talos.FleetHealth
 
@@ -42,9 +40,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.TalosDrift -> TalosFleetKey(FleetHealth.VERSION)
     is AttentionItem.Etcd -> EtcdKey(node)
     is AttentionItem.Flux -> ObjectKey(kind, namespace, name, IntegrationPages.fluxGroup(kind))
-    is AttentionItem.Velero -> ObjectKey(kind, namespace, name, VeleroPages.GROUP)
     is AttentionItem.OfModule -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)
-    is AttentionItem.Kopiur -> ObjectKey(kind, namespace.ifEmpty { null }, name, KopiurPages.GROUP)
     is AttentionItem.HelmRelease -> HelmReleaseKey(namespace, name)
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.ArgoUnderWay -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)

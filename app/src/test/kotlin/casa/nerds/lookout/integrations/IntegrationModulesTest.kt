@@ -1,20 +1,30 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.now.NowChecking
 import casa.nerds.lookout.ui.now.NowPart
 import casa.nerds.lookout.ui.now.NowRefusals
+import casa.nerds.lookout.ui.now.whereOf
 import java.io.File
+import java.time.Instant
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -44,6 +54,36 @@ class IntegrationModulesTest {
     assertEquals(saved, Json.decodeFromString(NowSnapshot.serializer(), Json.encodeToString(NowSnapshot.serializer(), saved)))
   }
 
+  private fun velero(kind: String, trouble: String) = AttentionItem.OfModule(IntegrationKind.VELERO, kind, "velero.io", "velero", "nightly", raw("said"), failing = true, trouble)
+
+  @Test
+  fun aScheduleThatIsLateIsSnoozedApartFromItsFailedBackups() {
+    assertEquals(ItemId("Schedule", "velero", "nightly", "velero", ItemId.TIMING), velero("Schedule", VeleroTrouble.SCHEDULE_LATE).id)
+    assertEquals(ItemId("Schedule", "velero", "nightly", "velero"), velero("Schedule", VeleroTrouble.BACKUP_FAILED).id)
+    val kopiur = AttentionItem.OfModule(IntegrationKind.KOPIUR, "SnapshotSchedule", KopiurPages.GROUP, "web", "notes", raw("said"), failing = false, KopiurTrouble.SCHEDULE_BLOCKED)
+    assertEquals(ItemId("SnapshotSchedule", "web", "notes", "kopiur", ItemId.TIMING), kopiur.id)
+  }
+
+  @Test
+  fun aKindSeveralIntegrationsHaveSaysWhoseItIs() {
+    assertEquals("Velero Restore · velero", whereOf(velero("Restore", VeleroTrouble.RESTORE_FAILED))?.en())
+    assertEquals("Website · web", whereOf(item)?.en())
+  }
+
+  @Test
+  fun theItemsComeInTheOrderOfTheModulesNotOfTheirAnswers() {
+    val backup = velero("Backup", VeleroTrouble.BACKUP_FAILED)
+    assertEquals(listOf(backup, item), IntegrationModules.items(linkedMapOf(IntegrationKind.CROSSPLANE to listOf(item), IntegrationKind.VELERO to listOf(backup))))
+  }
+
+  @Test
+  fun aModuleTellsWhatItRunsSoonAndOneThatSchedulesNothingTellsNone() {
+    val schedule = Json.parseToJsonElement("""{"metadata":{"name":"nightly","namespace":"velero","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"schedule":"0 2 * * *"},"status":{"phase":"Enabled","lastBackup":"2026-12-07T02:00:03Z"}}""").jsonObject
+    val runs = VeleroModule.runsAhead(VeleroLists(listOf(schedule), emptyList(), emptyList(), emptyList()), Instant.parse("2026-12-08T01:30:00Z"))
+    assertEquals(listOf(ComingUp.Run("Schedule", "velero", "nightly", Instant.parse("2026-12-08T02:00:00Z"), "velero.io")), runs)
+    assertNull(CrossplaneModule.runsAhead(CrossplaneLists(emptyList(), emptyList()), Instant.EPOCH))
+  }
+
   /** Now, the widget and the snapshot ask the list of modules: naming one there is how a part of it gets forgotten. */
   @Test
   fun sharedCodeNamesNoModule() {
@@ -52,8 +92,10 @@ class IntegrationModulesTest {
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     val allowed = mapOf("NowSaved.kt" to 2)
+    // The files of a Velero backup are fetched by a write, which stays in ClusterData.
+    assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.VELERO"))
     for (module in IntegrationModules.all) {
-      val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 }
+      val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - setOfNotNull("ClusterData.kt".takeIf { module == VeleroModule })
       assertEquals("${module.kind} is named in shared code", allowed, named)
     }
   }

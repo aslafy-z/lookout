@@ -217,37 +217,12 @@ sealed interface AttentionItem {
   }
 
   /**
-   * What of Velero needs a person ([trouble], one of [VeleroTrouble]): a schedule whose backups
-   * failed in the last day or that is late, a backup made by hand that failed, a storage location
-   * Velero cannot reach, a restore that failed or does not end. [kind] and [name] are the object
-   * the item opens: for the failed backups of a schedule, the schedule, which lists them.
-   */
-  @Serializable
-  data class Velero(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
-  }
-
-  /**
    * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
    * object, which the item opens. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes.
    */
   @Serializable
   data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
-  }
-
-  /**
-   * What of Kopiur needs a person ([trouble], one of [KopiurTrouble]): a schedule whose
-   * snapshots failed in the last day, that Kopiur stalled or that is late, a snapshot that waits
-   * on something it names, a repository it cannot use, a restore that failed or does not end, a
-   * maintenance that keeps failing. [kind] and [name] are the object the item opens: for the
-   * failed snapshots of a schedule, the schedule, which lists them.
-   */
-  @Serializable
-  data class Kopiur(val kind: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -981,68 +956,6 @@ object Attention {
     val meta = obj["metadata"] as? JsonObject
     fun field(key: String) = (meta?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     return field("namespace") to field("name")
-  }
-
-  /**
-   * What of Velero needs a person, from the list answers (their `items`) of its Schedules,
-   * Backups, BackupStorageLocations and Restores: failing first. The backups that failed in the
-   * last day are one item per schedule ([VeleroPages.failedBackups]); a schedule told for them is
-   * not told again for its last backup.
-   */
-  fun velero(schedules: List<JsonObject>, backups: List<JsonObject>, locations: List<JsonObject>, restores: List<JsonObject>, now: Instant): List<AttentionItem> {
-    fun meta(o: JsonObject, key: String) = ((o["metadata"] as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
-    val failed =
-      VeleroPages.failedBackups(backups, now).map { f ->
-        val count = f.failed + f.partial
-        val message = if (f.schedule != null) plural(R.plurals.velero_backups_failed, count, count, ObjectFacts.ago(f.at, now)) else VeleroPages.backupPhase(f.phase)
-        AttentionItem.Velero(
-          if (f.schedule != null) "Schedule" else "Backup",
-          f.namespace,
-          f.schedule ?: f.newest,
-          f.reason?.let { message + ": $it" } ?: message,
-          failing = f.failed > 0,
-          trouble = if (f.failed > 0) VeleroTrouble.BACKUP_FAILED else VeleroTrouble.BACKUP_PARTIAL,
-        )
-      }
-    val told = failed.filter { it.kind == "Schedule" }.map { it.namespace to it.name }.toSet()
-    val bySchedule = backups.groupBy { b -> meta(b, "namespace") to ((b["metadata"] as? JsonObject)?.get("labels") as? JsonObject)?.get(VeleroPages.SCHEDULE_LABEL)?.let { (it as? JsonPrimitive)?.contentOrNull } }
-    fun found(kind: String, items: List<JsonObject>, find: (JsonObject) -> VeleroTrouble.Found?) =
-      items.mapNotNull { o -> find(o)?.let { f -> AttentionItem.Velero(kind, meta(o, "namespace"), meta(o, "name"), f.message, f.failing, f.trouble) } }
-    val late =
-      found("Schedule", schedules) { s -> VeleroPages.scheduleTrouble(s, bySchedule[meta(s, "namespace") to meta(s, "name")].orEmpty(), now) }
-        .filter { it.trouble != VeleroTrouble.LAST_FAILED || (it.namespace to it.name) !in told }
-    val unreachable = found("BackupStorageLocation", locations) { VeleroPages.locationTrouble(it, now) }
-    val restoring = found("Restore", restores) { VeleroPages.restoreTrouble(it, now) }
-    return (unreachable + failed + late + restoring).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
-  }
-
-  /**
-   * What of Kopiur needs a person, from the list answers (their `items`) of its
-   * SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances:
-   * failing first. The snapshots that failed in the last day are one item per schedule, or per
-   * policy for the ones made by hand ([KopiurPages.failedSnapshots]); a snapshot that waits is
-   * left out when its repository is told already.
-   */
-  fun kopiur(schedules: List<JsonObject>, snapshots: List<JsonObject>, repositories: List<JsonObject>, restores: List<JsonObject>, maintenances: List<JsonObject>, now: Instant): List<AttentionItem> {
-    fun meta(o: JsonObject, key: String) = ((o["metadata"] as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
-    fun found(items: List<JsonObject>, kind: (JsonObject) -> String, find: (JsonObject) -> KopiurTrouble.Found?) =
-      items.mapNotNull { o -> find(o)?.let { f -> AttentionItem.Kopiur(kind(o), meta(o, "namespace"), meta(o, "name"), f.message, f.failing, f.trouble) } }
-    val failed =
-      KopiurPages.failedSnapshots(snapshots, now).map { f ->
-        val message = KopiurPages.failedLine(f, now)
-        AttentionItem.Kopiur(if (f.schedule != null) "SnapshotSchedule" else "Snapshot", f.namespace, f.schedule ?: f.newest, f.reason?.let { message + ": $it" } ?: message, failing = true, trouble = KopiurTrouble.SNAPSHOT_FAILED)
-      }
-    val unusable = found(repositories, { o -> if (meta(o, "namespace").isEmpty()) "ClusterRepository" else "Repository" }) { KopiurPages.repositoryTrouble(it, now) }
-    val told = unusable.map { it.name }.toSet()
-    val waiting =
-      found(snapshots, { "Snapshot" }) { s ->
-        val repository = ((((s["status"] as? JsonObject)?.get("resolved") as? JsonObject)?.get("repository") as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
-        if (repository != null && repository in told) null else KopiurPages.waiting(s, now)
-      }
-    val late = found(schedules, { "SnapshotSchedule" }) { KopiurPages.scheduleTrouble(it, now) }
-    val restoring = found(restores, { "Restore" }) { KopiurPages.restoreTrouble(it, now) }
-    val maintaining = found(maintenances, { "Maintenance" }) { KopiurPages.maintenanceTrouble(it) }
-    return (unusable + failed + late + waiting + restoring + maintaining).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
   }
 
   /** The [items] in [trouble] with their namespace and name, the failing ones first. */

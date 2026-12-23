@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.KopiurLists
+import casa.nerds.lookout.integrations.KopiurModule
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -21,7 +23,7 @@ class AttentionKopiurTest {
   private data class Line(val kind: String, val namespace: String, val name: String, val failing: Boolean, val trouble: String)
 
   private fun kopiur(now: Instant, schedules: List<JsonObject> = list("snapshotschedules"), snapshots: List<JsonObject> = list("snapshots"), restores: List<JsonObject> = list("restores"), maintenances: List<JsonObject> = list("maintenances")) =
-    Attention.kopiur(schedules, snapshots, list("repositories") + list("clusterrepositories"), restores, maintenances, now).map { it as AttentionItem.Kopiur }
+    KopiurModule.problems(KopiurLists(schedules, snapshots, list("repositories") + list("clusterrepositories"), restores, maintenances), now)
 
   @Test
   fun theKindClusterAsKopiurLeftIt() {

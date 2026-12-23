@@ -126,7 +126,7 @@ class IntegrationReadsTest {
     refused += "/apis/velero.io/v1/backups"
     answers["/apis/velero.io/v1/schedules"] = list("daily")
     val kube = kube()
-    val read = IntegrationReads.velero(kube, versions("velero.io/Schedule" to "v1", "velero.io/Backup" to "v1"))
+    val read = VeleroModule.read(kube, versions("velero.io/Schedule" to "v1", "velero.io/Backup" to "v1"))
     assertEquals(1, read.schedules.size)
     assertEquals(0, read.backups.size)
     // A failed backup is never read: Now may not say nothing needs a person.
@@ -139,8 +139,8 @@ class IntegrationReadsTest {
   fun aKopiurClusterRepositoryListRefusedCountsAsReadInPart() = runTest {
     refused += "/apis/${casa.nerds.lookout.kube.KopiurPages.GROUP}/v1alpha1/clusterrepositories"
     val kube = kube()
-    val served = versions(*IntegrationReads.KOPIUR.map { "${casa.nerds.lookout.kube.KopiurPages.GROUP}/${it.first}" to "v1alpha1" }.toTypedArray(), "${casa.nerds.lookout.kube.KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
-    IntegrationReads.kopiur(kube, served)
+    val served = versions(*KopiurModule.watched.getValue(casa.nerds.lookout.kube.KopiurPages.GROUP).map { "${casa.nerds.lookout.kube.KopiurPages.GROUP}/$it" to "v1alpha1" }.toTypedArray(), "${casa.nerds.lookout.kube.KopiurPages.GROUP}/ClusterRepository" to "v1alpha1")
+    KopiurModule.read(kube, served)
     assertTrue(NowRefusals.partly(kube.access.view(), setOf(IntegrationKind.KOPIUR)))
   }
 }

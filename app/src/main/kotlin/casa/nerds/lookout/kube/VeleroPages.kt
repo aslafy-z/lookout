@@ -736,10 +736,7 @@ object VeleroPages {
   private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
 
-/** Velero as Now reads it: what needs a person ([trouble]), and the [schedules], whose next backups are told ahead. */
-data class VeleroRead(val trouble: List<AttentionItem>, val schedules: List<JsonObject>)
-
-/** What of Velero needs a person, as Now groups its items: the trouble of an [AttentionItem.Velero]. */
+/** What of Velero needs a person, as Now groups its items: the trouble of its items. */
 object VeleroTrouble {
   const val BACKUP_FAILED = "velero-backup-failed"
   const val BACKUP_PARTIAL = "velero-backup-partial"
