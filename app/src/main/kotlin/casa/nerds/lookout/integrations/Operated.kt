@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
@@ -77,8 +78,6 @@ data class Operated(val kind: IntegrationKind, val namespace: String, val name: 
           }
         listed.mapNotNull { of(k.integration, it) }
       }
-
-    private fun JsonObject.at(vararg keys: String): JsonElement? = keys.fold(this as JsonElement?) { e, key -> (e as? JsonObject)?.get(key) }
 
     private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
   }

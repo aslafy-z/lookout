@@ -348,8 +348,6 @@ object SchemaSkeleton {
 
   private fun JsonObject.obj(key: String) = this[key] as? JsonObject
 
-  private fun JsonObject.list(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
-
   private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
   private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()

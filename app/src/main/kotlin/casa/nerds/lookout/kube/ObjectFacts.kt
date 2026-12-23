@@ -11,8 +11,6 @@ import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * A status condition as most kinds report them, [since] its last change when the cluster says it. [neutral] marks one that is not
@@ -182,13 +180,5 @@ object ObjectFacts {
 
   private fun strings(e: JsonElement?): Map<String, String> = (e as? JsonObject)?.mapValues { it.value.text().orEmpty() }.orEmpty()
 
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
   private fun JsonElement.jsonAt(key: String): String? = (this as? JsonObject)?.get(key)?.text()
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }

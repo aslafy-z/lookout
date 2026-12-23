@@ -6,11 +6,9 @@ import casa.nerds.lookout.text.txt
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -154,12 +152,4 @@ object VeleroWrites {
   fun collection(version: String, plural: String, namespace: String): String = KubeClient.collection("/apis/${VeleroPages.GROUP}/$version", plural, namespace)
 
   private const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
 }

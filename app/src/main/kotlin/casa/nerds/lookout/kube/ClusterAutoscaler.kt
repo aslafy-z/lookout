@@ -340,12 +340,6 @@ object ClusterAutoscaler {
   private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
   private fun JsonElement?.int(): Int = str()?.toIntOrNull() ?: 0
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
 }
 
 /**

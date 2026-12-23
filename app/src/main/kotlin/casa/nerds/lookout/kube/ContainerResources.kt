@@ -7,7 +7,6 @@ import casa.nerds.lookout.text.txt
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -175,16 +174,6 @@ object ContainerResources {
 
   private fun amounts(e: JsonElement?): Map<String, Double> =
     (e as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let(::quantity)?.let { k to it } }.toMap()
-
-  private fun JsonElement?.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this ?: return null
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement?.list(key: String): List<JsonElement> = (this.at(key) as? JsonArray).orEmpty()
-
-  private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 
   const val CPU = "cpu"
   const val MEMORY = "memory"

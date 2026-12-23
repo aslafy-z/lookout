@@ -1,7 +1,5 @@
 package casa.nerds.lookout.kube
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -129,8 +127,6 @@ object SchemaFields {
   }
 
   private fun JsonObject.obj(key: String) = this[key] as? JsonObject
-
-  private fun JsonObject.list(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
 
   private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

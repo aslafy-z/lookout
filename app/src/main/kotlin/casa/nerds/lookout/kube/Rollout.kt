@@ -12,10 +12,7 @@ import casa.nerds.lookout.text.txt
 import java.time.Duration
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** Where the rollout of a workload stands. [COMPLETE] is also a workload that rolls nothing. */
 enum class RolloutPhase {
@@ -194,14 +191,6 @@ object Rollouts {
 
   /** The reasons of a Progressing condition that only say the Deployment was paused or resumed. */
   private val PAUSE_REASONS = setOf("DeploymentPaused", "DeploymentResumed")
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
   private fun JsonElement.int(vararg keys: String): Int? = text(*keys)?.toIntOrNull()
 }

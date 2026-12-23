@@ -9,8 +9,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * What the page of an object of the Gateway API reads besides it, once, with the page: a route's
@@ -91,6 +89,4 @@ object GatewayReads {
   private fun items(list: JsonObject): List<JsonObject> = list.array("items").mapNotNull { it as? JsonObject }
 
   private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
-
-  private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 }

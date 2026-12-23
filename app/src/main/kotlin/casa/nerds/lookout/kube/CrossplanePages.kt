@@ -11,8 +11,6 @@ import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * The pages of Crossplane. A composite, a claim and a managed resource are told by their shape,
@@ -213,10 +211,4 @@ object CrossplanePages {
   private fun JsonElement?.isTrue(): Boolean = this?.at("status")?.text() == "True"
 
   private fun JsonElement?.isFalse(): Boolean = this?.at("status")?.text() == "False"
-
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? = keys.fold(this as JsonElement?) { at, key -> (at as? JsonObject)?.get(key) }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }

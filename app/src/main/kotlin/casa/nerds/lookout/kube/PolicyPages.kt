@@ -11,7 +11,6 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -377,11 +376,3 @@ object Namespaces {
 internal fun quantity(q: String): Double? = ContainerResources.quantity(q)
 
 private fun JsonElement?.int(key: String, default: Int = 0): Int = (this?.at(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: default
-
-private fun JsonElement.at(vararg keys: String): JsonElement? {
-  var current: JsonElement = this
-  for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-  return current
-}
-
-private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull

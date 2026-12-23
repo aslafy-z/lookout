@@ -279,12 +279,6 @@ object AdmissionPages {
     return picked.singleOrNull()
   }
 
-  private fun JsonElement?.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this ?: return null
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
   private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 
   private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

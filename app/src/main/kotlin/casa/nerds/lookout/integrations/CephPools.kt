@@ -1,5 +1,8 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.page.PageHealth
@@ -178,14 +181,4 @@ object CephPools {
       .mapNotNull { it.text("metadata", "name") }
       .sorted()
   }
-
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
 }

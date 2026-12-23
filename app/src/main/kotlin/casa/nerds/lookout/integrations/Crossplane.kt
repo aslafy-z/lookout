@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.Managed
@@ -16,10 +18,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * Who made an object through Crossplane, whatever kinds the cluster composes. A composition makes
@@ -149,7 +148,3 @@ object Crossplane {
   /** Whether [wrapper] puts back what it holds: its policies let it update it, as they do by default. */
   fun reverts(wrapper: JsonObject): Boolean = (wrapper.at("spec", "managementPolicies") as? JsonArray)?.mapNotNull { it.text() }?.let { "*" in it || "Update" in it } ?: true
 }
-
-private fun JsonElement.at(vararg keys: String): JsonElement? = keys.fold(this as JsonElement?) { at, key -> (at as? JsonObject)?.get(key) }
-
-private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull

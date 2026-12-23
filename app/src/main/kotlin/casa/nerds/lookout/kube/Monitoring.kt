@@ -194,10 +194,4 @@ object Monitoring {
   private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
   private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
 }

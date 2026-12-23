@@ -9,11 +9,7 @@ import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * The kind a CustomResourceDefinition defines, as its page lists the objects of it: [type] at the
@@ -256,12 +252,4 @@ object CustomKinds {
     setOf("pending", "progressing", "inprogress", "provisioning", "creating", "starting", "initializing", "deleting", "terminating", "unknown", "new", "queued", "waiting", "reconciling", "updating")
 
   private val FAILED_PHASES = setOf("failed", "error", "degraded", "unhealthy", "crashloopbackoff", "partiallyfailed", "failedvalidation", "unavailable", "lost")
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var e: JsonElement? = this
-    for (k in keys) e = (e as? JsonObject)?.get(k) ?: return null
-    return e
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 }

@@ -95,8 +95,6 @@ object Jobs {
 
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
-  private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-
   @Serializable private class Table(val columnDefinitions: List<Column> = emptyList(), val rows: List<Row> = emptyList(), val items: List<Item> = emptyList())
 
   @Serializable private class Column(val name: String? = null)

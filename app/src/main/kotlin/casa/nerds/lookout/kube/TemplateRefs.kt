@@ -70,13 +70,5 @@ object TemplateRefs {
 
   private const val ROOT_CA = "kube-root-ca.crt"
 
-  private fun JsonElement.list(key: String): List<JsonElement> = (at(key) as? JsonArray).orEmpty()
-
   private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var e: JsonElement? = this
-    for (k in keys) e = (e as? JsonObject)?.get(k) ?: return null
-    return e
-  }
 }

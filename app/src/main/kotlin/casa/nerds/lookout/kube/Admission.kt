@@ -465,12 +465,6 @@ object Admission {
       )
     }
 
-  private fun JsonElement?.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this ?: return null
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
   private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 
   private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
@@ -598,8 +592,6 @@ private val STATE_ORDER = listOf(AdmissionState.BLOCKS, AdmissionState.SKIPPED, 
  * is ready, as the API defines it. A Service no slice names has none.
  */
 fun admissionBackends(services: Collection<AdmissionService>, slices: List<JsonObject>): Map<AdmissionService, AdmissionBackend> {
-  fun JsonElement?.at(key: String) = (this as? JsonObject)?.get(key)
-  fun JsonElement?.text() = (this as? JsonPrimitive)?.contentOrNull
   val endpoints =
     slices.groupBy { s -> s.at("metadata").at("namespace").text().orEmpty() to s.at("metadata").at("labels").at("kubernetes.io/service-name").text().orEmpty() }
       .mapValues { (_, of) -> of.flatMap { (it["endpoints"] as? JsonArray).orEmpty() } }

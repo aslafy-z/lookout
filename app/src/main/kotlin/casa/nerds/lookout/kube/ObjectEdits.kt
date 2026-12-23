@@ -484,14 +484,6 @@ object ObjectEdits {
 
   private fun strings(element: JsonElement?): Map<String, String> = (element as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }
 
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
-
   private val COUNTERS = setOf("generation", "resourceVersion")
   private val SECRET_VALUES = setOf("data", "stringData")
   private const val HIDDEN = YamlView.HIDDEN

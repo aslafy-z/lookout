@@ -11,7 +11,6 @@ import casa.nerds.lookout.text.txt
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -712,21 +711,9 @@ object VeleroPages {
 
   private fun JsonObject.namespace(): String? = text("metadata", "namespace")
 
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
   private fun JsonElement?.int(key: String): Int? = this.text(key)?.toIntOrNull()
 
   private fun JsonElement?.long(key: String): Long? = this.text(key)?.toLongOrNull()
-
-  private fun JsonElement?.text(vararg keys: String): String? = (this?.at(*keys) as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
 
 /** What of Velero needs a person, as Now groups its items: the trouble of its items. */
