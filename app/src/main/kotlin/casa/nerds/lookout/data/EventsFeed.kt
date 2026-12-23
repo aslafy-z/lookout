@@ -52,6 +52,9 @@ data class EventsFeedState(
   /** Whether a list told something: it answered (the watch runs, or what it read is kept from before) or failed. */
   val answered: Boolean
     get() = connected || asOf != null || problem != null
+
+  /** Whether [events] are of an earlier time and the cluster is still to answer at [now], as [Loaded.behind] has it for a read. */
+  fun behind(now: Long): Boolean = events != null && !connected && problem == null && asOf?.let { now - it > Resource.BEHIND } == true
 }
 
 /**

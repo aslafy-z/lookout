@@ -31,6 +31,16 @@ class EventsFeedTest {
   private fun event(i: Int, at: Instant?) = KubeEvent(metadata = ObjectMeta(name = "e$i", uid = "e$i"), lastTimestamp = at?.toString())
 
   @Test
+  fun eventsOfAnEarlierTimeWaitForTheCluster() {
+    val old = EventsFeedState(events = emptyList(), stale = true, asOf = 1_000)
+    val later = 1_000 + Resource.BEHIND + 1
+    assertTrue(old.behind(later))
+    assertFalse("read lately", old.behind(2_000))
+    assertFalse("followed", old.copy(connected = true).behind(later))
+    assertFalse("nothing is shown", old.copy(events = null).behind(later))
+  }
+
+  @Test
   fun aSmallClusterKeepsEveryEvent() {
     val events = (1..10).map { event(it, Instant.parse("2026-12-06T00:00:00Z").plusSeconds(it.toLong())) }
     assertEquals(events, EventsFeed.newest(events))

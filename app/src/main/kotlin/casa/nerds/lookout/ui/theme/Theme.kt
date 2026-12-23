@@ -51,6 +51,8 @@ data class LookoutColors(
    * the time keeps 4.5:1 on it.
    */
   val logErrorWash: Color,
+  /** The light that runs over a skeleton (`surfaceContainerHighest`) behind what is being read again. */
+  val sheen: Color,
   /**
    * The sixteen ANSI colors a log line asks for with escape codes ([ansiColors]): black, red,
    * green, yellow, blue, magenta, cyan, white, then their bright half.
@@ -138,6 +140,7 @@ private fun lookoutColors(p: Palette) =
     noticeCaution = NoticeColors(cautionContainer(p), p.onHealthWarnContainer, p.onHealthWarnContainer, p.glyphWarn),
     noticeCritical = NoticeColors(p.healthFailContainer, p.onHealthFailContainer, p.onHealthFailContainer, p.glyphFail),
     logErrorWash = logError(p),
+    sheen = if (p.dark) p.hairline else p.surfaceLow,
     ansi = ansiColors(p),
     ansiWash = ansiColors(p).map { lerp(p.surfaceLowest, it, ANSI_WASH) },
     clusterFills = p.clusterFills,

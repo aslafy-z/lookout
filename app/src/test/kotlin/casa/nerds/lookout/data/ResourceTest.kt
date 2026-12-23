@@ -386,6 +386,17 @@ class ResourceTest {
   }
 
   @Test
+  fun whatIsKeptWaitsForItsReadUntilItAnswersOrFails() {
+    fun behind(l: Loaded<String>) = l.behind(now = START, window = 60_000)
+    assertTrue("never read", behind(Loaded()))
+    assertTrue("on disk since an earlier run", behind(Loaded("a", fetchedAt = START - 1_000, held = true)))
+    assertTrue("read long ago", behind(Loaded("a", fetchedAt = START - 60_001, refreshing = true)))
+    assertFalse("read lately", behind(Loaded("a", fetchedAt = START - 30_000, refreshing = true)))
+    assertFalse("followed", behind(Loaded("a", fetchedAt = START - 90_000, live = true)))
+    assertFalse("the failure is told", behind(Loaded("a", fetchedAt = START - 90_000, error = offline)))
+  }
+
+  @Test
   fun aHeldValueShowsUntilAReadAnswersAndStaysWhenItFails() = runTest {
     var down = true
     val resource = Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }) { if (down) throw ReadFailedException(offline) else "new" }

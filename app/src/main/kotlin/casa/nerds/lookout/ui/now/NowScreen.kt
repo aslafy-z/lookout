@@ -65,7 +65,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
@@ -161,6 +163,11 @@ import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.Sheen
+import casa.nerds.lookout.ui.components.rememberSkeleton
+import casa.nerds.lookout.ui.components.checkedColor
+import casa.nerds.lookout.ui.components.CheckedText
+import casa.nerds.lookout.ui.components.LocalChecked
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.bytes
@@ -228,7 +235,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
-            NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) })
+            CompositionLocalProvider(LocalNowChecking provides if (s.problem == null) s.checking else NowChecking()) { Sheen(s.problem == null && s.checking.shown && s.checking.any) { NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) }) } }
           }
         }
       }
@@ -348,6 +355,7 @@ private fun NowContent(
   onSwitched: () -> Unit = {},
 ) {
   val now = Instant.now()
+  val checking = LocalNowChecking.current
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val forwarding = app.forwards.running.collectAsStateWithLifecycle().value.isNotEmpty()
@@ -357,8 +365,8 @@ private fun NowContent(
   val pane = LocalPane.current
   val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val entries = s.list?.entries.orEmpty()
-  // On a large screen a failing workload's card names its owner from the first frame, as the snapshot kept it.
-  val owned = if (pane.large) s.withSavedOwners() else s
+  // A failing workload names its owner from the first frame, as the snapshot kept it.
+  val owned = s.withSavedOwners()
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
@@ -399,8 +407,8 @@ private fun NowContent(
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
-        // What was read before a failure is not told as now.
-        color = if (count == null || s.notReadSince != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        // What was read before a failure, or is not all read again yet, is not told as now.
+        color = if (count == null || s.notReadSince != null || checking.shown && checking.any) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
@@ -412,10 +420,7 @@ private fun NowContent(
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
-        when {
-          pane.large -> SavedAtLine(s.savedAt, side)
-          s.savedAt != null -> Text(stringResource(R.string.now_saved_at, clockOf(Instant.ofEpochMilli(s.savedAt), now).text()), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, modifier = Modifier.padding(horizontal = side))
-        }
+        SavedAtLine(s.savedAt ?: checking.told, side)
       }
       // What these credentials may read is told on the cluster page, a tap away.
       if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) NoticeView(NowNotices.limited(), Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
@@ -429,15 +434,15 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused) { openTab(TopLevel.ORBIT) }
-          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused) {
+          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.shown && checking.nodes) { openTab(TopLevel.ORBIT) }
+          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.shown && checking.pods) {
             navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {
-            Tile("$alerts", alertsLabel(alerts, m.criticalAlerts).text(), Modifier.weight(1f), fail = m.criticalAlerts > 0) { navigate(AlertsKey) }
+            Tile("$alerts", alertsLabel(alerts, m.criticalAlerts).text(), Modifier.weight(1f), fail = m.criticalAlerts > 0, checking = checking.of(NowPart.ALERTS)) { navigate(AlertsKey) }
           } else {
-            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused) {
+            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused, checking = checking.shown && checking.events) {
               openTab(TopLevel.EVENTS)
             }
           }
@@ -445,28 +450,28 @@ private fun NowContent(
       // One tile per integration in use, each a third of a row like the tiles above: up to three on
       // one row, rows of three past that, so no label is cut to a quarter of the width.
       val m = s.summary
-      // On a large screen a snapshot's tiles stand from the first frame: the list does not move down as integrations are found.
-      val t = if (pane.large) s.withSavedTiles() else s
+      // A snapshot's tiles stand from the first frame: the list does not move down as integrations are found.
+      val t = s.withSavedTiles()
       val integrationTiles =
         buildList<@Composable RowScope.() -> Unit> {
-          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn, refused = NowTile.APPS in m.refused) { navigate(ArgoAppsKey) } }
+          if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn, refused = NowTile.APPS in m.refused, checking = checking.of(NowPart.GIT_OPS)) { navigate(ArgoAppsKey) } }
           if (t.ceph)
             add {
               val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
-              Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK", refused = NowTile.CEPH in m.refused) { navigate(CephKey) }
+              Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK", refused = NowTile.CEPH in m.refused, checking = checking.of(NowPart.STORAGE)) { navigate(CephKey) }
             }
           t.etcd?.let { key ->
             add {
               // Without a leader etcd lists no member: the tile counts those that answer, and says so.
               val label = if (m.etcdNoLeader) R.plurals.now_tile_etcd_no_leader else R.plurals.now_tile_etcd
-              Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader) { navigate(key) }
+              Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader, checking = checking.of(NowPart.ETCD)) { navigate(key) }
             }
           }
-          if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn) { navigate(HelmReleasesKey) } }
+          if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn, checking = checking.of(NowPart.HELM)) { navigate(HelmReleasesKey) } }
           if (t.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
           s.autoscalerAt?.let { ns ->
             add {
-              Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty()) {
+              Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty(), checking = checking.of(NowPart.AUTOSCALER)) {
                 navigate(ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS))
               }
             }
@@ -659,7 +664,7 @@ private fun RowHairline(nested: Boolean) {
 }
 
 /**
- * When the list shows a snapshot, the time it was read at ([savedAt]). Larger than a phone, once
+ * While the list shows what was read before, the time it was read at ([savedAt]). Once
  * shown the line keeps its room and fades out as the cluster answers: what is under it does not
  * move up at opening.
  */
@@ -670,7 +675,7 @@ private fun SavedAtLine(savedAt: Long?, side: Dp) {
   val shown = kept.value ?: return
   val alpha by animateFloatAsState(if (savedAt != null) 1f else 0f, label = "saved-at")
   Text(
-    stringResource(R.string.now_saved_at, clockOf(Instant.ofEpochMilli(shown), rememberNow()).text()),
+    stringResource(R.string.now_checked_as_of, clockOf(Instant.ofEpochMilli(shown), rememberNow()).text()),
     style = MaterialTheme.typography.bodySmall,
     color = LookoutTheme.colors.textTertiary,
     modifier = Modifier.padding(horizontal = side).graphicsLayer { this.alpha = alpha }.then(if (savedAt == null) Modifier.clearAndSetSemantics {} else Modifier),
@@ -720,7 +725,7 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
   // A log opened from a row marks the row: its pod is the workload's.
   val pods = (item as? AttentionItem.FailingWorkload)?.pods.orEmpty()
   val selected = isSelected(item.target(cluster)) || pods.any { isSelected(ObjectKey("Pod", it.metadata.namespace, it.metadata.name)) }
-  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace) {
+  CompositionLocalProvider(LocalRowSelected provides selected, LocalRowNamespace provides item.id.namespace, LocalChecked provides checkedShare(LocalNowChecking.current.of(item))) {
     if (item is AttentionItem.FailingWorkload && compact) {
       CompactRow(health, nested, item.workload.name, pluralStringResource(R.plurals.now_compact_restarts, item.restarts, item.restarts)) { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }
     } else {
@@ -735,6 +740,21 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
       }
     }
   }
+}
+
+/** What of Now is still as it was before this visit. */
+private val LocalNowChecking = compositionLocalOf { NowChecking() }
+
+/** [LocalChecked] of a row or a tile that is being [checking]: it fades in, and out once read. */
+@Composable
+private fun checkedShare(checking: Boolean): Float = animateFloatAsState(if (checking) 1f else 0f, label = "checked").value
+
+/** The glyph of a row: the ring of what is under way until its state was read again. */
+@Composable
+private fun RowGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+  if (LocalChecked.current < 0.5f) return HealthGlyph(health, modifier, size)
+  val said = stringResource(R.string.now_checking)
+  HealthGlyph(Health.PENDING, modifier.semantics { contentDescription = said }, size, describe = false)
 }
 
 /** Whether the row being drawn is the one whose page shows in the pane beside the list. */
@@ -764,11 +784,11 @@ private fun CompactRow(health: Health, nested: Boolean, title: String, line: Str
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    HealthGlyph(health)
+    RowGlyph(health)
     Column {
       val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-      Text(title, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = content, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-      if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      CheckedText(title, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = content, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+      if (line.isNotEmpty()) CheckedText(line, style = MaterialTheme.typography.bodySmall, color = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1013,8 +1033,8 @@ private fun UnderWayRow(item: AttentionItem.ArgoUnderWay, nested: Boolean, open:
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     RowLines(Health.PENDING) {
-      Text(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-      Text(listOf(stringResource(R.string.now_argo_app), line).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      CheckedText(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(listOf(stringResource(R.string.now_argo_app), line).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1127,6 +1147,12 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
     if (namespaces.isEmpty()) group.items.joinToString(limit = SHOWN_IN_GROUP) { it.id.name }
     else stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))
   val state = stringResource(if (open) R.string.now_group_open else R.string.now_group_closed)
+  val checking = LocalNowChecking.current
+  CompositionLocalProvider(LocalChecked provides checkedShare(group.items.any(checking::of))) { GroupLines(group, title, where, state, divider, onSnooze, open, onToggle) }
+}
+
+@Composable
+private fun GroupLines(group: AttentionEntry.Group, title: String, where: String, state: String, divider: Boolean, onSnooze: (() -> Unit)?, open: Boolean, onToggle: () -> Unit) {
   if (LocalPane.current.compact) {
     Box(Modifier.semantics { stateDescription = state }) { CompactRow(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, nested = false, title, where, onToggle) }
     return
@@ -1137,8 +1163,8 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
     Row(Modifier.semantics { stateDescription = state }.flatRow(nested = false, end = if (onSnooze == null) 12.dp else 0.dp, onClick = onToggle), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       val icons = MaterialTheme.colorScheme.onSurfaceVariant
       RowLines(healthOf(group.severity)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        CheckedText(title, style = MaterialTheme.typography.titleMedium)
+        CheckedText(where, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       // Snooze keeps the right edge, where every row has it.
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).size(20.dp).rotate(if (open) 270f else 90f))
@@ -1230,7 +1256,7 @@ internal val SHORT_WINDOW = 800.dp
 @Composable
 private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
   val flagged = Karpenter.flagged(items)
-  Tile(fraction(m.nodePoolsOk, m.nodePools), pluralStringResource(R.plurals.now_tile_node_pools, m.nodePools ?: 0), modifier, warn = flagged.isNotEmpty()) {
+  Tile(fraction(m.nodePoolsOk, m.nodePools), pluralStringResource(R.plurals.now_tile_node_pools, m.nodePools ?: 0), modifier, warn = flagged.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.KARPENTER)) {
     navigate(flagged.singleOrNull()?.let { ObjectKey("NodePool", null, it, Karpenter.GROUP) } ?: SearchKey(Search.withKind("", "NodePool")))
   }
 }
@@ -1238,21 +1264,28 @@ private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: M
 /**
  * One number and what it counts. The label takes a second line where one does not hold it (a
  * narrow phone, a larger font); the tiles of a row take the height of the tallest. A [refused]
- * tile says its list may not be read in place of the number.
+ * tile says its list may not be read in place of the number; one still [checking] keeps its last
+ * number, without its state.
  */
 @Composable
-private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, fail: Boolean = false, refused: Boolean = false, onClick: () -> Unit) {
+private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean = false, fail: Boolean = false, refused: Boolean = false, checking: Boolean = false, onClick: () -> Unit) {
+  val much = checkedShare(checking && value != PENDING)
+  CompositionLocalProvider(LocalChecked provides much) { TileFace(value, label, modifier, warn, fail, refused, onClick) }
+}
+
+@Composable
+private fun TileFace(value: String, label: String, modifier: Modifier, warn: Boolean, fail: Boolean, refused: Boolean, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     shape = Corners.card,
-    color = if (warn || fail) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+    color = if (warn || fail) lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer, LocalChecked.current) else MaterialTheme.colorScheme.surfaceContainer,
     modifier = modifier.fillMaxHeight().heightIn(min = 64.dp),
   ) {
     // In a short window of a large screen a tile keeps low: less padding, a smaller label.
     val large = LocalPane.current.large
     val short = large && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT_WINDOW
     Column(Modifier.padding(horizontal = if (short) 8.dp else 12.dp, vertical = if (short) 8.dp else 12.dp)) {
-      val ink = if (fail) LookoutTheme.colors.healthFail else if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface
+      val ink = checkedColor(if (fail) LookoutTheme.colors.healthFail else if (warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
       // A narrow tile, or one at a large font, sets its count smaller rather than cut it; past the smallest size it ends in an ellipsis, never another number.
       if (refused) {
         Text(stringResource(R.string.now_tile_not_allowed), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
@@ -1260,7 +1293,8 @@ private fun Tile(value: String, label: String, modifier: Modifier, warn: Boolean
         val style = MaterialTheme.typography.number
         // The smallest is the same on screen whatever the font scale.
         val least = TILE_COUNT_LEAST / LocalDensity.current.fontScale.coerceAtLeast(1f)
-        BasicText(value, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize))
+        val skeleton = rememberSkeleton()
+        BasicText(value, skeleton.behind(), onTextLayout = { skeleton.lines = it }, style = style.copy(color = ink), overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * least, maxFontSize = style.fontSize))
       }
       // A short window sets the label smaller and closer, so most hold on one line; a longer one still wraps whole.
       val labelStyle = if (short) MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp) else MaterialTheme.typography.labelMedium
@@ -1285,23 +1319,23 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
   Column(Modifier.rowTap { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }) {
     Row(Modifier.padding(start = rowStart(nested = false), top = ROW_PAD, end = ROW_INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       RowLines(Health.FAIL) {
-        Text(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+        CheckedText(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
         // Red is under 4.5:1 on the mark of a selected row in dark: there the line takes the mark's own content color.
-        val state = if (LocalRowSelected.current) LocalContentColor.current else MaterialTheme.colorScheme.error
-        Text(FailingWords.headline(item, failure, rememberNow(RETRY_TICK)).text(), style = MaterialTheme.typography.labelLarge, color = state)
+        val state = if (LocalRowSelected.current) LocalContentColor.current else checkedColor(MaterialTheme.colorScheme.error)
+        CheckedText(FailingWords.headline(item, failure, rememberNow(RETRY_TICK)).text(), style = MaterialTheme.typography.labelLarge, color = state)
       }
       SnoozeButton(soft, onSnooze)
     }
     if (cause != null) {
       val tap = if (cause.fromLog && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
       UnderName(tap.padding(vertical = 4.dp)) {
-        Text(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
     }
     UnderName {
-      Text(FailingWords.facts(item, failure).text(), style = MaterialTheme.typography.bodySmall, color = soft)
-      removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = soft) }
-      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall)
+      CheckedText(FailingWords.facts(item, failure).text(), style = MaterialTheme.typography.bodySmall, color = soft)
+      removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = soft) }
+      if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall)
       // As over an action bar, one line says why Logs is dimmed.
       if (failure.hasLog) off?.let { Text(it.reason(), style = MaterialTheme.typography.bodySmall, color = soft) }
     }
@@ -1344,15 +1378,15 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     RowLines(Health.FAIL) {
-      Text(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-      Text(
+      CheckedText(breakable(item.workload.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(
         FailingWords.line(item).text(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      removalLine(item.removal)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (cause != null) Text(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (cause != null) CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
@@ -1391,9 +1425,9 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     RowLines(health) {
-      Text(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
-      Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-      if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      CheckedText(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
@@ -1407,7 +1441,7 @@ private fun SimpleRow(health: Health, nested: Boolean, title: String, detail: St
 @Composable
 private fun RowScope.RowLines(health: Health, lines: @Composable ColumnScope.() -> Unit) {
   Row(Modifier.weight(1f).align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    HealthGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
+    RowGlyph(health, Modifier.padding(top = 4.dp), size = 14.dp)
     Column(Modifier.weight(1f), content = lines)
   }
 }
