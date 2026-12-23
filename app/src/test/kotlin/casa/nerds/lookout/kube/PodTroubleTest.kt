@@ -52,6 +52,17 @@ class PodTroubleTest {
   }
 
   @Test
+  fun aPodStoppedFromOutsideSaysByWhatAndNotHowItsContainersEnded() {
+    fun stopped(reason: String, message: String?) = pod(phase = "Failed", waiting = null).let { p -> p.copy(status = p.status.copy(reason = reason, message = message, containerStatuses = listOf(ContainerStatus(name = "main", state = ContainerState(terminated = StateTerminated(exitCode = 137, reason = "Error")))))) }
+    fun told(reason: String, message: String?) = stopped(reason, message).let { PodTrouble.stopped(it)?.en() to PodTrouble.of(it, emptyList())?.en() }
+    assertEquals("Evicted by its node" to "The node was low on resource: memory.", told("Evicted", "The node was low on resource: memory. "))
+    assertEquals("Refused by its node" to "Node didn't have enough resource: cpu", told("OutOfcpu", "Node didn't have enough resource: cpu"))
+    assertEquals("Stopped at its deadline", told("DeadlineExceeded", "Pod was active on the node longer than the specified deadline").first)
+    assertEquals("SomethingNew" to "SomethingNew", told("SomethingNew", null))
+    assertNull("one whose container failed", PodTrouble.stopped(pod(phase = "Failed", waiting = null)))
+  }
+
+  @Test
   fun aFailingContainerSaysItsReasonAlone() {
     assertEquals("CrashLoopBackOff", PodTrouble.of(pod(phase = "Running", waiting = "CrashLoopBackOff"), listOf(mount))?.en())
     assertEquals("Evicted", PodTrouble.of(pod(phase = "Failed", waiting = null, reason = "Evicted"), listOf(mount))?.en())

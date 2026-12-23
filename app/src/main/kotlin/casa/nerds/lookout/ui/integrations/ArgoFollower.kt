@@ -142,6 +142,16 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     if (inFlight(app)) watching.value = true
   }
 
+  /** The app left the cluster: nothing of it is in flight any more, and no read is made for it. */
+  fun ended() {
+    latest = null
+    askedOn = null
+    refreshDone = null
+    syncAsked = false
+    waiting = false
+    _follow.value = ArgoFollow()
+  }
+
   /** A refresh, [hard] or not, was sent from the page: it is followed from the app as last read, and told over an operation that ended before it. */
   fun refreshAsked(hard: Boolean) {
     val app = latest ?: return

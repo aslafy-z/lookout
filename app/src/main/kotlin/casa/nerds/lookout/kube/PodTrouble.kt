@@ -10,13 +10,15 @@ import java.time.Instant
 object PodTrouble {
 
   /**
-   * The reason a container of [pod] fails, or the pod's own (Evicted). A pod with nothing failing
+   * The reason a container of [pod] fails. Of a pod that was [stopped], what was said of it: how
+   * its containers ended then says nothing. A pod with nothing failing
    * that does not start or is not ready says why in the scheduler's message or in its last
    * warning among [events], the events about it. A pod asked to go has none: its headline says
    * so ([PodDeletion.said]), as that of one that was replaced does ([ending]).
    */
   fun of(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     if (pod.metadata.deletionTimestamp != null || pod.replaced) return null
+    if (stopped(pod) != null) return raw(pod.status.message?.trim()?.ifEmpty { null } ?: pod.status.reason.orEmpty())
     return (pod.problem ?: pod.status.reason ?: waitingFor(pod, events))?.let(::raw)
   }
 
@@ -40,6 +42,21 @@ object PodTrouble {
 
   /** Whether a container of [pod] ran and failed, so its log tells why. */
   fun crashed(pod: KubePod): Boolean = pod.problem?.let(Reason::ofFailure) == Reason.CRASH && PodFailure.of(pod).hasLog
+
+  /** What stopped [pod] for good from outside its containers (an eviction, its deadline, a node that refuses it), in a few words; null when nothing did. */
+  fun stopped(pod: KubePod): Txt? {
+    val reason = pod.status.reason?.ifEmpty { null }?.takeIf { pod.status.phase == "Failed" } ?: return null
+    return when {
+      pod.status.message.orEmpty().contains("node shutdown", ignoreCase = true) -> txt(R.string.pod_ended_shutdown)
+      reason == "Evicted" -> txt(R.string.pod_ended_evicted)
+      reason == "DeadlineExceeded" -> txt(R.string.pod_ended_deadline)
+      reason.startsWith("OutOf") || reason in REFUSED -> txt(R.string.pod_ended_refused)
+      else -> raw(reason)
+    }
+  }
+
+  /** What the kubelet says of a pod it does not take, beside `OutOfcpu` and its likes. */
+  private val REFUSED = setOf("UnexpectedAdmissionError", "NodeAffinity", "NodePorts", "TopologyAffinityError")
 
   /** Why a pod that was [KubePod.replaced] ended, in a few words. */
   fun ending(pod: KubePod): Txt =
