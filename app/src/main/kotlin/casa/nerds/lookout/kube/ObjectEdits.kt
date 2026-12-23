@@ -500,13 +500,13 @@ object ObjectEdits {
   private val WITH_DATA = setOf("ConfigMap", "Secret")
   private val BOOLEANS = setOf("true", "false")
   private const val DATA_KEY_MAX = 253
-  private val DATA_KEY = Regex("[-._a-zA-Z0-9]+")
+  internal val DATA_KEY = Regex("[-._a-zA-Z0-9]+")
   private val LISTS = listOf("containers", "initContainers")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
   private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")
   val RESOURCES = listOf("cpu", "memory")
   private const val NAME_MAX = 63
-  private val NAME = Regex("[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?")
-  private val DNS = Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*")
-  private val QUANTITY = Regex("(\\d+(\\.\\d*)?|\\.\\d+)(m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei|[eE][+-]?\\d+)?")
+  internal val NAME = Regex("[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?")
+  internal val DNS = Regex("[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*")
+  internal val QUANTITY = Regex("(\\d+(\\.\\d*)?|\\.\\d+)(m|k|M|G|T|P|E|Ki|Mi|Gi|Ti|Pi|Ei|[eE][+-]?\\d+)?")
 }

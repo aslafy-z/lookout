@@ -31,8 +31,26 @@ object SchemaSkeleton {
 
     data class Items(val items: List<Node>) : Node
 
-    /** [value] as it is written, or nothing and a [hint] when the schema gives nothing to start from; [note] goes after it on its line. */
-    data class Value(val value: JsonPrimitive?, val hint: Hint? = null, val note: Txt? = null) : Node
+    /**
+     * [value] as it is written, or nothing and a [hint] when the schema gives nothing to start
+     * from; [note] goes after it on its line. [type] and [choices] say what a value to fill takes.
+     */
+    data class Value(val value: JsonPrimitive?, val hint: Hint? = null, val note: Txt? = null, val type: ValueType = ValueType.TEXT, val choices: List<JsonPrimitive> = emptyList()) : Node
+  }
+
+  /** What a value left to fill takes, with the [word] a form shows for it. */
+  enum class ValueType(val word: String) {
+    TEXT("string"),
+    INTEGER("int"),
+    NUMBER("number"),
+    BOOLEAN("bool"),
+    INTEGER_OR_TEXT("int | string"),
+    QUANTITY("quantity"),
+    CHOICE("enum"),
+    /** Several texts, a comma between them. */
+    LIST("a, b, …"),
+    /** Anything else, as the YAML that goes under the key. */
+    YAML("yaml"),
   }
 
   /** What a value left empty for [field] is to hold, as the editor draws it after the key: `<image>`, or the values it may take. */
@@ -65,16 +83,17 @@ object SchemaSkeleton {
 
   /**
    * The skeleton of a new object of [type] with [body]: its `apiVersion`, `kind`, a name to
-   * fill, [namespace] for a namespaced kind, then [body]. [say] puts a comment in words.
+   * fill unless [name] gives it, [namespace] for a namespaced kind, then [body]. [say] puts a
+   * comment in words.
    */
-  fun text(type: ResourceType, namespace: String?, body: Node.Fields, say: (Txt) -> String): Skeleton {
+  fun text(type: ResourceType, namespace: String?, body: Node.Fields, name: String? = null, say: (Txt) -> String): Skeleton {
     val hints = mutableListOf<Hint>()
     val written = buildString {
       val apiVersion = if (type.group.isEmpty()) type.version else "${type.group}/${type.version}"
       append("apiVersion: ").append(YamlWrite.scalar(JsonPrimitive(apiVersion))).append('\n')
       append("kind: ").append(YamlWrite.scalar(JsonPrimitive(type.kind))).append('\n')
       append("metadata:\n  name:")
-      value(Node.Value(null, Hint("name", angled("name"))), 2, say, hints)
+      value(if (name != null) Node.Value(JsonPrimitive(name)) else Node.Value(null, Hint("name", angled("name"))), 2, say, hints)
       if (type.namespaced && namespace != null) append("  namespace: ").append(YamlWrite.scalar(JsonPrimitive(namespace))).append('\n')
       block(body, 0, say, hints)
     }
@@ -137,6 +156,11 @@ object SchemaSkeleton {
           }
         }
       is Node.Value -> {
+        val several = node.value?.takeIf { node.hint == null && it.isString && '\n' in it.content }
+        if (several != null) {
+          append(YamlWrite.under(several, indent))
+          return
+        }
         append(' ')
         if (node.hint != null) {
           append(MARK).append(hints.size)
@@ -194,7 +218,7 @@ object SchemaSkeleton {
         type == "array" -> items(s, key, path, start, inner, depth)
         type == "object" || (type == null && s["properties"] is JsonObject) -> fields(s, name, path, start, inner, depth)
         type == null && s["x-kubernetes-preserve-unknown-fields"] == JsonPrimitive(true) && s["x-kubernetes-int-or-string"] == null -> start?.let { literal(it, key) } ?: Node.Fields(emptyList())
-        else -> value(s, key, start)
+        else -> value(s, name, key, start)
       }
     }
 
@@ -235,15 +259,28 @@ object SchemaSkeleton {
       return Node.Items((0 until count).mapNotNull { i -> build(itemSchema, key, "$path[]", start?.getOrNull(i), stack, depth + 1) })
     }
 
-    private fun value(s: JsonObject, key: String, given: JsonElement?): Node {
+    private fun value(s: JsonObject, name: String?, key: String, given: JsonElement?): Node {
       val choices = s.list("enum").mapNotNull { it as? JsonPrimitive }.filter { it !is JsonNull }
       val note = if (choices.size > 1) txt(R.string.skeleton_choices, choices.joinToString(", ") { YamlWrite.scalar(it) }) else null
-      (given as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { return if (it.isString && it.content == TO_FILL) Node.Value(null, Hint(key, angled(key))) else Node.Value(it, note = note) }
+      (given as? JsonPrimitive)?.takeIf { it !is JsonNull }?.let { return if (it.isString && it.content == TO_FILL) Node.Value(null, Hint(key, angled(key)), type = typeOf(s, name)) else Node.Value(it, note = note) }
       given?.let { return literal(it, key) }
       meaningful(s["default"] as? JsonPrimitive)?.let { return Node.Value(it, note = note) }
-      if (choices.isNotEmpty()) return Node.Value(null, Hint(key, choices.joinToString(" | ") { YamlWrite.scalar(it) }))
-      return Node.Value(null, Hint(key, angled(key)))
+      if (choices.isNotEmpty()) return Node.Value(null, Hint(key, choices.joinToString(" | ") { YamlWrite.scalar(it) }), type = ValueType.CHOICE, choices = choices)
+      return Node.Value(null, Hint(key, angled(key)), type = typeOf(s, name))
     }
+
+    private fun typeOf(s: JsonObject, name: String?): ValueType =
+      when {
+        name?.endsWith(QUANTITY_SCHEMA) == true -> ValueType.QUANTITY
+        s["x-kubernetes-int-or-string"] == JsonPrimitive(true) || s.str("format") == "int-or-string" -> ValueType.INTEGER_OR_TEXT
+        else ->
+          when (s.str("type")) {
+            "integer" -> ValueType.INTEGER
+            "number" -> ValueType.NUMBER
+            "boolean" -> ValueType.BOOLEAN
+            else -> ValueType.TEXT
+          }
+      }
 
     /** The comment naming the optional fields of [schema] that [node] leaves out, at most [OPTIONAL_SHOWN]. */
     fun optional(schema: JsonObject, node: Node.Fields, skip: Set<String> = emptySet()): Txt? {
@@ -276,6 +313,9 @@ object SchemaSkeleton {
         else -> null
       }
   }
+
+  /** [element] as a part of a skeleton, as it is. */
+  fun nodeOf(element: JsonElement): Node = literal(element, "")
 
   /** [given] written as it is, without a schema to follow. */
   private fun literal(given: JsonElement, key: String): Node =
@@ -369,6 +409,7 @@ object SchemaSkeleton {
   /** Marks an empty value in the text being written, followed by the number of its hint. */
   private const val MARK = '\u0001'
   private val DEPRECATED = Regex("^\\s*deprecated", RegexOption.IGNORE_CASE)
+  private const val QUANTITY_SCHEMA = ".api.resource.Quantity"
   private const val MAX_DEPTH = 24
   private const val MAX_ITEMS = 3
   private const val OPTIONAL_SHOWN = 6

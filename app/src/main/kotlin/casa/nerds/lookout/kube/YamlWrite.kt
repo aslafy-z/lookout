@@ -22,6 +22,9 @@ object YamlWrite {
   /** [value] on one line, as it follows a key: plain where it reads back the same, else in double quotes. */
   fun scalar(value: JsonPrimitive): String = if (!value.isString) value.content else if (plain(value.content)) value.content else quoted(value.content)
 
+  /** [value] as it follows a key written at [indent], to the end of its last line: a text of several lines as a block under the key. */
+  fun under(value: JsonPrimitive, indent: Int): String = buildString { value(value, indent) }
+
   private fun StringBuilder.block(element: JsonObject, indent: Int) {
     for ((key, value) in element) {
       append(" ".repeat(indent)).append(YamlWrite.key(key)).append(':')

@@ -2242,6 +2242,26 @@ What stays out of the bar:
   Create from YAML share its frame (`YamlEditorWindow`): only the title, the
   line under it and how the text is read differ. A text with nothing in it
   yet says what to write in that line, in the secondary color.
+- **The form of a new object** (`CreateFormWindow`) stands on the same ground
+  (`EditorFrame`): the kind as its title, then one column of fields. A field
+  is its name in the manifest, small, in mono, which opens its description,
+  over a control 40 dp high: a form is denser than a list, and both still
+  take a tap over 48 dp where nothing is beside them. The control says what
+  goes in it before anything is typed: the default in gray, else the type.
+  Two or three choices that fit are connected buttons, the default filled in
+  gray until one is picked; more are a menu, drawn as the box with an arrow.
+  A box with an arrow that also takes text (the namespace) lists what holds
+  the text typed. An optional choice is taken back by a second tap. No
+  sentence helps to fill a field. What is wrong shows under it in red once
+  the typing pauses, in a few words with the bound or the pattern; what is
+  missing, once Review was tapped.
+  What is added comes after the fields, under Add: chips for the few usual
+  ones, then Any field, a search over the whole schema. Fields that come
+  together (`name` and `value`) stand side by side on one outlined card, one
+  under the other above a font scale of 1.3 and for a list or a text of
+  several lines; the cards of one kind sit under a title that folds, with
+  their count from two on.
+  Edit as YAML and Review stay under the part that scrolls.
 
 ## Content
 

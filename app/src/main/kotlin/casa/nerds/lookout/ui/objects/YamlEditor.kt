@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,6 +99,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -287,6 +289,48 @@ internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
   }
 
 /**
+ * The half of the window an editor keeps to in a book, the one of the pane that opened it, so no
+ * line bends over the hinge; null for the whole window. Read outside the editor's own window.
+ */
+@Composable
+internal fun editorHalf(): Pair<Dp, Dp>? {
+  val pane = LocalPane.current
+  val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+  return pane.span?.let { span -> pane.fold?.takeIf { pane.book }?.let { foldHalf(window, span.first, span.second, it) } }
+}
+
+/**
+ * The ground of an editor that covers the screen in a dialog window of its own: it covers the
+ * tabs and the status bar, so it carries the cluster's color on both itself, clear of the system
+ * bars and of the keyboard. [half] is the part of the window it keeps to ([editorHalf]); a tap on
+ * the other, dimmed, is [onOutside].
+ */
+@Composable
+internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+  val background = MaterialTheme.colorScheme.surface
+  val view = LocalView.current
+  val fill = inUseFill()
+  val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+  SideEffect {
+    // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
+    dialogWindow?.let { window ->
+      @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+      WindowCompat.getInsetsController(window, view).apply {
+        isAppearanceLightStatusBars = fill == null && background.luminance() > 0.5f
+        isAppearanceLightNavigationBars = background.luminance() > 0.5f
+      }
+    }
+  }
+  Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
+    if (half != null) Box(Modifier.fillMaxSize().pointerInput(onOutside) { detectTapGestures { onOutside() } })
+    Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
+      Column(Modifier.systemBarsPadding().imePadding(), content = content)
+    }
+    fill?.let { StatusBarFill(it, dialogWindow, view) }
+  }
+}
+
+/**
  * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
  * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
  * [hint] above the keys, and Review, on only when [canReview]. Review calls [onReview], which
@@ -302,15 +346,10 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
   // The keys of the line asked about, while the sheet of its field is open.
   var describing by remember { mutableStateOf<List<String>?>(null) }
   val describe = { at: Int -> describing = YamlPath.at(draft.value.text, at) }
-  // In a book the editor keeps to the half of the pane that opened it, the other half dimmed: no line bends over the hinge.
-  val pane = LocalPane.current
-  val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-  val half = pane.span?.let { span -> pane.fold?.takeIf { pane.book }?.let { foldHalf(window, span.first, span.second, it) } }
+  val half = editorHalf()
 
   UnderLock {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-      val background = MaterialTheme.colorScheme.surface
-      val view = LocalView.current
       val keyboard = LocalSoftwareKeyboardController.current
       val focusManager = LocalFocusManager.current
       val focus = remember { FocusRequester() }
@@ -337,110 +376,91 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       // A manifest of a Secret, or of a kind that takes a credential in clear, is one from the word that names it.
       val secret = remember(draft.value.text) { InlineCredentials.named(draft.value.text) }
       SecureWindow(secret)
-      // The editor covers the tabs and the status bar: it carries the cluster's color on both itself.
-      val fill = inUseFill()
-      val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-      SideEffect {
-        // The dialog is a window of its own: it resizes for the keyboard and takes the page's bar icons.
-        dialogWindow?.let { window ->
-          @Suppress("DEPRECATION") window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-          WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = fill == null && background.luminance() > 0.5f
-            isAppearanceLightNavigationBars = background.luminance() > 0.5f
+      EditorFrame(half, onOutside = ask) {
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
+          Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+          }
+          IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
+        }
+        if (finding) {
+          val field = remember { FocusRequester() }
+          LaunchedEffect(Unit) { field.requestFocus() }
+          YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
+            finding = false
+            find.query = ""
           }
         }
-      }
-      Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
-        if (half != null) Box(Modifier.fillMaxSize().pointerInput(ask) { detectTapGestures { ask() } })
-        Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
-          Column(Modifier.systemBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-              IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
-              Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Selectable { Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        draft.reopenedAt?.let { at ->
+          Text(
+            stringResource(R.string.yaml_reopened, agoPhrase(Instant.ofEpochMilli(at), rememberNow())),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
+          )
+        }
+        banner()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Box(Modifier.weight(1f)) { SensitiveCopies(secret) { Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.fillMaxSize()) } }
+        if (problem == null && hint != null) {
+          Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+        problem?.let { (line, message) ->
+          // A tap puts the cursor on the line, which scrolls it into view.
+          val goTo =
+            line?.let { at ->
+              Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
+                draft.goTo(at)
+                val _ = runCatching { focus.requestFocus() }
               }
-              IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
-            }
-            if (finding) {
-              val field = remember { FocusRequester() }
-              LaunchedEffect(Unit) { field.requestFocus() }
-              YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
-                finding = false
-                find.query = ""
-              }
-            }
-            draft.reopenedAt?.let { at ->
-              Text(
-                stringResource(R.string.yaml_reopened, agoPhrase(Instant.ofEpochMilli(at), rememberNow())),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
+            } ?: Modifier
+          Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier =
+              Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.errorContainer)
+                .then(goTo)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+          )
+        }
+        // What the schema of the text's kind allows at the cursor, one tap away. The row keeps its height while the schema is
+        // known, so the text does not jump as the cursor moves between places with and without suggestions.
+        val suggestions = rememberSuggestions(draft.value)
+        if (suggestions != null) {
+          Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            suggestions.second.forEach { s ->
+              SuggestionChip(
+                onClick = {
+                  // A tap on a chip of a text that changed since does nothing: its places are those of the old text.
+                  draft.key { t -> if (t.text != suggestions.first) t else Typed(t.text.replaceRange(s.start, s.end, s.insert), s.start + s.insert.length) }
+                },
+                label = { Text(s.label, fontFamily = Mono, maxLines = 1) },
               )
-            }
-            banner()
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.weight(1f)) { SensitiveCopies(secret) { Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.fillMaxSize()) } }
-            if (problem == null && hint != null) {
-              Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-            problem?.let { (line, message) ->
-              // A tap puts the cursor on the line, which scrolls it into view.
-              val goTo =
-                line?.let { at ->
-                  Modifier.clickable(onClickLabel = stringResource(R.string.yaml_go_to_line)) {
-                    draft.goTo(at)
-                    val _ = runCatching { focus.requestFocus() }
-                  }
-                } ?: Modifier
-              Text(
-                message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .then(goTo)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-              )
-            }
-            // What the schema of the text's kind allows at the cursor, one tap away. The row keeps its height while the schema is
-            // known, so the text does not jump as the cursor moves between places with and without suggestions.
-            val suggestions = rememberSuggestions(draft.value)
-            if (suggestions != null) {
-              Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                suggestions.second.forEach { s ->
-                  SuggestionChip(
-                    onClick = {
-                      // A tap on a chip of a text that changed since does nothing: its places are those of the old text.
-                      draft.key { t -> if (t.text != suggestions.first) t else Typed(t.text.replaceRange(s.start, s.end, s.insert), s.start + s.insert.length) }
-                    },
-                    label = { Text(s.label, fontFamily = Mono, maxLines = 1) },
-                  )
-                }
-              }
-            }
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-              Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
-                  Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
-                  listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
-                  Key("?", stringResource(R.string.field_describe)) { describe(draft.value.selection.min) }
-                  Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
-                  Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
-                }
-                Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
-              }
             }
           }
         }
-        fill?.let { StatusBarFill(it, dialogWindow, view) }
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+          Row(Modifier.padding(start = 2.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+              Key("⇤", stringResource(R.string.yaml_key_outdent)) { draft.key(YamlTyping::outdent) }
+              Key("⇥", stringResource(R.string.yaml_key_indent)) { draft.key(YamlTyping::indent) }
+              listOf("-", ":", "\"", "'").forEach { c -> Key(c, c) { draft.key { YamlTyping.insert(it, if (c == "-" || c == ":") "$c " else c) } } }
+              Key("?", stringResource(R.string.field_describe)) { describe(draft.value.selection.min) }
+              Key("↶", stringResource(R.string.yaml_key_undo), enabled = draft.canUndo) { draft.undo() }
+              Key("↷", stringResource(R.string.yaml_key_redo), enabled = draft.canRedo) { draft.redo() }
+            }
+            Button(enabled = canReview, onClick = { onReview()?.let { at -> draft.goTo(at); val _ = runCatching { focus.requestFocus() } } }, modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          }
+        }
       }
       // The sheet takes the keyboard away; the text gets it back once the sheet's window is gone, when it had it.
       var keyboardWasUp by remember { mutableStateOf(false) }

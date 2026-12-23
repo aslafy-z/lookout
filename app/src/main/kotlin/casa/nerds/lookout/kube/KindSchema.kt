@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.math.BigDecimal
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,6 +31,20 @@ data class SchemaLimit(val kind: Kind, val text: String) {
     ITEMS,
     KEYS,
   }
+
+  /** Whether [value] (a number, a length, a count) is within this bound. */
+  fun holds(value: BigDecimal): Boolean =
+    text.split(", ").all { part ->
+      val sign = part.substringBefore(' ', "")
+      val bounds = part.removePrefix(sign).trim().split("..").map { it.toBigDecimalOrNull() ?: return true }
+      when (sign) {
+        ">" -> value > bounds[0]
+        "<" -> value < bounds[0]
+        "≥" -> value >= bounds[0]
+        "≤" -> value <= bounds[0]
+        else -> value >= bounds[0] && value <= bounds.last()
+      }
+    }
 }
 
 /** A CEL rule of a field (`x-kubernetes-validations`) and the message it fails with. */
@@ -58,6 +73,8 @@ data class SchemaEntry(
   /** The object whose properties are this field's own, and the steps from the field to it (`[]`, `.*`); null when it has none. */
   internal val holder: JsonObject? = null,
   internal val steps: String = "",
+  /** The schema of one item of a list or one value of a map; null for any other field. */
+  internal val item: JsonObject? = null,
 ) {
   val opens: Boolean
     get() = holder != null
@@ -128,6 +145,9 @@ object KindSchemas {
   /** The fields of [entry], one level down; none when it holds no fields of its own. */
   fun children(schema: KindSchema, entry: SchemaEntry): List<SchemaEntry> = entry.holder?.let { of(schema, it, entry.path + entry.steps) }.orEmpty()
 
+  /** One item of the list, or one value of the map, that [entry] is, under its name; null for any other field. */
+  fun item(schema: KindSchema, entry: SchemaEntry): SchemaEntry? = entry.item?.let { entry(schema, entry.name, entry.path, it, required = true) }
+
   private fun of(schema: KindSchema, holder: JsonObject, prefix: String): List<SchemaEntry> {
     val required = holder.list("required").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.toSet()
     return holder.obj("properties").orEmpty().mapNotNull { (name, value) -> (value as? JsonObject)?.let { entry(schema, name, if (prefix.isEmpty()) name else "$prefix.$name", it, name in required) } }
@@ -143,7 +163,7 @@ object KindSchemas {
       description = node.str("description").orEmpty().trim(),
       required = required,
       default = node["default"]?.let(::defaultText),
-      values = node.list("enum").map { if (it is JsonPrimitive && it !is JsonNull) it.content else it.toString() },
+      values = node.list("enum").map { if (it is JsonPrimitive && it !is JsonNull) it.content else it.toString() }.ifEmpty { described(node) },
       pattern = node.str("pattern"),
       format = node.str("format")?.takeIf { it != INT_OR_STRING },
       limits = limits(node),
@@ -151,8 +171,13 @@ object KindSchemas {
       rules = node.list("x-kubernetes-validations").mapNotNull { r -> (r as? JsonObject)?.str("rule")?.let { SchemaRule(it, r.str("message")) } },
       holder = holder,
       steps = steps,
+      item = node.obj("items") ?: node["additionalProperties"] as? JsonObject,
     )
   }
+
+  /** The values a built-in kind's schema gives in the words of a field only: ``- `"Always"` means…`` under "Possible enum values". */
+  private fun described(node: JsonObject): List<String> =
+    if (node.str("type") != "string") emptyList() else node.str("description").orEmpty().substringAfter("Possible enum values:", "").let { ENUM_LINE.findAll(it).map { m -> m.groupValues[1] }.toList() }
 
   /**
    * A schema that points to another one (`$ref`, alone or as the one item of `allOf`, as
@@ -327,6 +352,7 @@ object KindSchemas {
 
   private fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content
 
+  private val ENUM_LINE = Regex("- `\"([^\"`]*)\"`")
   private const val REF = "\$ref"
   private const val GVK = "x-kubernetes-group-version-kind"
   private const val INT_OR_STRING = "int-or-string"

@@ -2917,8 +2917,44 @@ own tool does:
   (`kind:deploy`, `ns:shop`: a skeleton of that kind
   in that namespace), and the action bar of an object's page: Create in
   this namespace on a Namespace, Duplicate on any other object but a
-  Secret. A skeleton is built from the kind's OpenAPI schema, read when the
-  editor opens (`/openapi/v3/apis/<group>/<version>`, the
+  Secret. A new object of any kind whose schema can be read opens as a
+  form (`kube/CreateForm.kt`), made from that schema alone: a field for each
+  value its skeleton leaves to fill, under its name in the manifest
+  (`image`, `backendRefs.port`), empty with its default or its type in gray,
+  then the optional ones its kind puts forward, and the namespace when the
+  screen names none, typed or picked from those of the cluster. Any other
+  field of the schema is added to it (`kube/FormFields.kt`), by one of a few
+  shortcuts or by its name under Any field. An item of a list comes with the
+  fields it requires and takes more of its own, an entry of a map with its
+  key; several of one kind fold under a title with their count. The type
+  gives the control: two or three choices are buttons, more a menu, a list
+  of texts goes on one line with commas, and what no control takes (a map of
+  maps, free JSON) is typed as YAML in its own field. A tap on the name
+  opens what the schema says of it.
+  What a kind has beyond its schema is its `FormCustom`
+  (`kube/FormCustoms.kt`), each part optional: the fields shown from the
+  start (`replicas`, the `app` a Service selects, the storage class of a
+  claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
+  from a claim, a ConfigMap or a Secret and `args` on a workload; any other
+  kind offers its first optional fields), and another control for a field
+  (the values of a ConfigMap take several lines). The schemas of built-in
+  kinds leave out the values some fields take (`protocol`,
+  `imagePullPolicy`): the same file lists them. The name typed is also the
+  `app` label, the selector and the container's name of a workload.
+  Each field is checked while it is typed (`kube/FormChecks.kt`): against
+  the bounds, length, pattern and format of the schema, and against the rules
+  the API server keeps in code (names, labels, ports, quantities). What only
+  the cluster knows (a quota, a webhook, a name taken) is left to the dry
+  run. Review puts the cursor on the first field missing or wrong; then
+  comes the same confirmation as for a text. Edit as YAML goes
+  on in the editor with what was typed, and does not come back: the next
+  Create from the same place opens on that text. What is typed in the form
+  itself is not kept once it is closed, which asks first. The form of a kind
+  that may hold a credential (a Secret) stays out of screenshots, and what is
+  typed in it is not saved with the state of the screen. A kind whose schema
+  cannot be read opens as YAML.
+  A skeleton is built from the kind's OpenAPI schema, read when the
+  creation opens (`/openapi/v3/apis/<group>/<version>`, the
   CustomResourceDefinition where that is not served) and kept until the
   cluster's cache is cleared: the fields the schema requires, all the way
   down. A required object holds its required fields, a required list (or
