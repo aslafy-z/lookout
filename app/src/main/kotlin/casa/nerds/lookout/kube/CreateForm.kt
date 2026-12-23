@@ -99,6 +99,28 @@ object CreateForm {
   /** Whether what is typed for a [type] may be a credential: kept off the disk and out of screenshots. */
   fun secret(type: ResourceType): Boolean = InlineCredentials.named("kind: ${type.kind}")
 
+  /** A form in the order it is read: [first] is what the object is and needs, with what completes it; [rest] is what can be left alone. */
+  class Order(val first: List<Field>, val rest: List<Field>)
+
+  /**
+   * [fields] and those [added] one by one, in the order they show. An optional one that
+   * completes another stands right under it: the namespace under the name, the namespace of a
+   * reference under the name it holds.
+   */
+  fun ordered(fields: List<Field>, added: List<Field>): Order {
+    val (optional, required) = fields.partition { it.optional }
+    val first = required.toMutableList()
+    val rest = mutableListOf<Field>()
+    for (f in optional + added) {
+      val on = listOf(first, rest).firstOrNull { shown -> shown.any { completes(f, it) } }
+      if (on != null) on.add(on.indexOfLast { completes(f, it) } + 1, f) else rest += f
+    }
+    return Order(first, rest)
+  }
+
+  /** Whether [field] says more of what [other] is about: both are in one object, smaller than the whole one or its `spec`. */
+  private fun completes(field: Field, other: Field): Boolean = field.path.dropLast(1).let { it.isNotEmpty() && it != listOf("spec") && it == other.path.dropLast(1) }
+
   /** What keeps [text] from being the value of [field]; null when it may be sent, or left out. */
   fun problem(field: Field, text: String): Problem? {
     val t = text.trim()

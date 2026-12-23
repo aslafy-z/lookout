@@ -73,10 +73,10 @@ internal object CreateKinds {
     )
 }
 
-/** Asks for the kind of a new object, or for a text of several ([onYaml]). */
+/** Asks for the kind of a new object, or for a text of several ([onYaml]). The list is narrowed to [typed] at first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CreateKindSheet(near: List<String>, onPick: (ResourceType) -> Unit, onYaml: () -> Unit, onDismiss: () -> Unit) {
+internal fun CreateKindSheet(near: List<String>, typed: String, onPick: (ResourceType) -> Unit, onYaml: () -> Unit, onDismiss: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val data = rememberClusterData() ?: return
   val read by data.catalog.state.collectAsStateWithLifecycle()
@@ -84,7 +84,7 @@ internal fun CreateKindSheet(near: List<String>, onPick: (ResourceType) -> Unit,
   val catalog = remember(read.value, read.error != null) { read.value ?: if (read.error != null) KNOWN else null }
   // As they were when the sheet opened: the rows do not move.
   val uses = remember { app.recents.uses.value }
-  var query by rememberSaveable { mutableStateOf("") }
+  var query by rememberSaveable { mutableStateOf(typed) }
   val kinds = remember(catalog, near, query) { catalog?.let { CreateKinds.offered(it, near, uses, query) } }
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth()) {

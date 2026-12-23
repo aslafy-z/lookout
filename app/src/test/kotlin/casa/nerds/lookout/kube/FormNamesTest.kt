@@ -1,0 +1,80 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.kube.CreateForm.Field
+import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FormNamesTest {
+  private fun field(path: String) = Field(path.split('.'), path.split('.').filterNot { it.startsWith("[") }.takeLast(2).joinToString("."), ValueType.TEXT)
+
+  private fun type(kind: String, group: String) = ResourceType(kind, group, "v1", kind.lowercase() + "s", namespaced = true)
+
+  private fun named(type: ResourceType, path: String) = FormNames.of(type, field(path)).map { it.kind }
+
+  private val route = type("HTTPRoute", "gateway.networking.k8s.io")
+  private val parent = field("spec.parentRefs.[0].name")
+
+  @Test
+  fun aFieldOfAPodNamesWhatItReads() {
+    val deployment = ResourceTypes.forKind("Deployment")!!
+    val pod = "spec.template.spec"
+    assertEquals(listOf("PersistentVolumeClaim"), named(deployment, "$pod.volumes.[0].persistentVolumeClaim.claimName"))
+    assertEquals(listOf("ConfigMap"), named(deployment, "$pod.volumes.[0].configMap.name"))
+    assertEquals(listOf("Secret"), named(deployment, "$pod.containers.[0].env.[0].valueFrom.secretKeyRef.name"))
+    assertEquals(listOf("ServiceAccount"), named(deployment, "$pod.serviceAccountName"))
+    assertEquals(emptyList<String>(), named(deployment, "$pod.containers.[0].name"))
+    assertEquals(emptyList<String>(), named(deployment, "$pod.containers.[0].image"))
+  }
+
+  @Test
+  fun aKindOfAnIntegrationNamesItsOwn() {
+    assertEquals(listOf("Gateway"), named(route, "spec.parentRefs.[0].name"))
+    assertEquals(listOf("Service"), named(route, "spec.rules.[0].backendRefs.[0].name"))
+    val certificate = type("Certificate", "cert-manager.io")
+    assertEquals(listOf("ClusterIssuer", "Issuer"), named(certificate, "spec.issuerRef.name"))
+    // The Secret a Certificate names is the one it makes.
+    assertEquals(emptyList<String>(), named(certificate, "spec.secretName"))
+    assertEquals(listOf("AppProject"), named(type("Application", "argoproj.io"), "spec.project"))
+    assertEquals(emptyList<String>(), named(type("Application", "example.com"), "spec.project"))
+    assertEquals(listOf("Namespace"), named(type("Application", "example.com"), "spec.destination.namespace"))
+  }
+
+  @Test
+  fun aGatewayOfAnotherNamespaceFillsItsNamespaceToo() {
+    val found = listOf(IndexedObject("Gateway", "gateway", "main"), IndexedObject("Gateway", "shop", "own"))
+    val offers = FormNames.offers(FormNames.of(route, parent).single(), found, "shop")
+    assertEquals(listOf("own" to "", "main" to "gateway"), offers.map { it.text to it.about })
+    val (texts, new) = FormNames.picked(parent, offers[1], listOf(parent))
+    assertEquals(mapOf("spec.parentRefs.[0].name" to "main", "spec.parentRefs.[0].namespace" to "gateway"), texts)
+    assertEquals(listOf("parentRefs.namespace"), new.map { it.label })
+    // Back to one beside the route: the namespace is emptied, no field is added for it.
+    assertEquals(mapOf("spec.parentRefs.[0].name" to "own", "spec.parentRefs.[0].namespace" to "") to emptyList<Field>(), FormNames.picked(parent, offers[0], listOf(parent) + new))
+    assertEquals(mapOf("spec.parentRefs.[0].name" to "own") to emptyList<Field>(), FormNames.picked(parent, offers[0], listOf(parent)))
+  }
+
+  @Test
+  fun aClaimIsOfTheSameNamespaceAndAProjectOfAny() {
+    val found = listOf(IndexedObject("X", "shop", "a"), IndexedObject("X", "other", "b"))
+    assertEquals(listOf("a"), FormNames.offers(Named("X"), found, "shop").map { it.text })
+    assertEquals(listOf("a", "b"), FormNames.offers(Named("X", reach = Named.Reach.ANY), found, "shop").map { it.text })
+    assertEquals(emptyMap<String, String>(), FormNames.offers(Named("X", reach = Named.Reach.ANY), found, "shop").last().sets)
+  }
+
+  @Test
+  fun typingNarrowsTheNamesUntilOneIsWhole() {
+    val names = listOf("home", "media", "monitoring").map { Offer(it) }
+    assertEquals(listOf("media", "home"), FormNames.matching(names, "me").map { it.text })
+    assertEquals(emptyList<Offer>(), FormNames.matching(names, "media"))
+    // The name alone does not say its namespace: it is still there to pick.
+    val main = Offer("main", "gateway", mapOf("namespace" to "gateway"))
+    assertEquals(listOf(main), FormNames.matching(listOf(main), "main"))
+  }
+
+  @Test
+  fun anIssuerSetsItsKind() {
+    val cluster = FormNames.of(type("Certificate", "cert-manager.io"), field("spec.issuerRef.name")).first()
+    val offer = FormNames.offers(cluster, listOf(IndexedObject("ClusterIssuer", null, "letsencrypt")), "shop").single()
+    assertEquals(Offer("letsencrypt", "ClusterIssuer", mapOf("kind" to "ClusterIssuer")), offer)
+  }
+}
