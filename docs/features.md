@@ -436,7 +436,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   keyboard. For `ns:`, `on:` and `pool:` the page itself lists the values to
   pick instead of the bar, those that start with what is typed first, each
   with the count of what the rest of the query finds in it; a whole name lists
-  what it finds. Otherwise the bar offers the filters, the ones the word being
+  what it finds. What the person opened at least twice of late comes before the
+  names that hold the text the same way (the text itself, a name that starts
+  with it, one that holds it), never before a better match, and up to three
+  namespaces or machines used that way lead their list. A list with no text
+  keeps its order. The count stays on the device, by cluster, halves every
+  two weeks, and is read as a query is typed: a page opened from a list does
+  not move its rows. Otherwise the bar offers the filters, the ones the word being
   typed starts first (`n` puts `ns:` first). What is picked takes the place
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start

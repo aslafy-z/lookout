@@ -15,10 +15,10 @@ data class ValueChoice(val token: String, val count: Int) {
 internal object ValueChoices {
   /**
    * The values of [filter] in the index [all] that hold [typed], those that start with it first,
-   * then by name, the ones with none of the objects [kept] by the rest of the query last. None
+   * then by name, the ones with none of the objects [kept] by the rest of the query last. The [FIRST] of them most [used] lead when they have any. None
    * once [typed] is one of them: the page then lists what it finds.
    */
-  fun of(filter: String, typed: String, all: List<IndexedObject>, kept: List<IndexedObject>): List<ValueChoice> {
+  fun of(filter: String, typed: String, all: List<IndexedObject>, kept: List<IndexedObject>, used: (String) -> Double = { 0.0 }): List<ValueChoice> {
     val value: (IndexedObject) -> String? =
       when (filter) {
         "ns:" -> { o -> o.namespace }
@@ -31,9 +31,13 @@ internal object ValueChoices {
     if (filter != "pool:") all.forEach { if (it.kind == own) names += it.name }
     if (names.any { it.equals(typed, ignoreCase = true) }) return emptyList()
     val counts = kept.mapNotNull(value).groupingBy { it }.eachCount()
-    return names
+    val choices = names
       .filter { it.contains(typed, ignoreCase = true) }
       .map { ValueChoice(filter + it, counts[it] ?: 0) }
       .sortedWith(compareBy({ it.count == 0 }, { !it.name.startsWith(typed, ignoreCase = true) }, { it.name }))
+    val first = choices.map { it to used(it.name) }.filter { (choice, use) -> use > 0 && choice.count > 0 }.sortedByDescending { it.second }.take(FIRST).map { it.first }
+    return first + (choices - first.toSet())
   }
+
+  private const val FIRST = 3
 }

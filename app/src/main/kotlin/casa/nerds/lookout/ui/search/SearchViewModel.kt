@@ -35,6 +35,7 @@ import casa.nerds.lookout.kube.SearchQuery
 import casa.nerds.lookout.kube.Typos
 import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosGate
+import casa.nerds.lookout.store.Uses
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.talos.TalosType
 import casa.nerds.lookout.text.txt
@@ -300,9 +301,12 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
     shown.value = q to ((shown.value.takeIf { it.first == q }?.second ?: PAGE) + PAGE * 2)
   }
 
+  /** The query, and what the person used most as it was asked: an object opened from a list does not move the rows under it. */
+  private val asked: Flow<Pair<String, Uses>> = combine(query, app.clusters.selected.map { it?.key }.distinctUntilChanged()) { q, _ -> q to app.recents.uses.value }
+
   val state: StateFlow<SearchUiState> =
-    combine(index, query, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), q, (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale).copy(key = key)
+    combine(index, asked, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), (q, used), (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale, used).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
@@ -367,7 +371,7 @@ private const val BAR = 8
 
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
- * up to [limit], the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:`, `uses:` or label, and
+ * up to [limit], what is [used] often before its likes, the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:`, `uses:` or label, and
  * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
  */
 internal fun searchUiState(
@@ -384,6 +388,7 @@ internal fun searchUiState(
   refused: List<String> = emptyList(),
   unread: List<String> = emptyList(),
   stale: Notice? = null,
+  used: Uses = Uses.NONE,
 ): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
@@ -441,17 +446,24 @@ internal fun searchUiState(
     if (completing == null || talosScope || idx == null) emptyList()
     else {
       val rest = Search.parse(q.dropLast(typing.length)).let { r -> r.copy(kind = r.kind?.let { asked.kind }) }
-      ValueChoices.of(completing.first, completing.second, idx, if (rest.isEmpty) idx.filter { it.kind != "ReplicaSet" } else Search.search(source.orEmpty(), rest, uses?.users).map { it.obj })
+      ValueChoices.of(completing.first, completing.second, idx, if (rest.isEmpty) idx.filter { it.kind != "ReplicaSet" } else Search.search(source.orEmpty(), rest, uses?.users).map { it.obj }) { name ->
+        when (completing.first) {
+          "ns:" -> used.ofNamespace(name)
+          "on:" -> used.of("Node", null, name)
+          else -> 0.0
+        }
+      }
     }
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
   // So does a word that names the Helm releases, which are in the index.
   val releases = if (parsed.kind == null && kindWord(parsed)?.let(Search::kindFor) == Helm.KIND) Search.search(idx.orEmpty(), parsed.copy(text = "", kind = Helm.KIND)) else emptyList()
   val first = named + releases
+  val often: (IndexedObject) -> Double = { used.of(it.kind, it.namespace, it.name) }
   val listed = first.mapTo(HashSet()) { rowKey(it.obj) }
-  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users)).filter { rowKey(it.obj) !in listed }
+  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users, often)).filter { rowKey(it.obj) !in listed }
   // A bare word that names a kind may be a part of a name (`node exporter`): what holds every word follows.
-  val byWords = parsed.words?.let { w -> ofKind.mapTo(HashSet()) { rowKey(it.obj) }.let { shown -> Search.search(idx.orEmpty(), parsed.copy(text = w, kind = null), uses?.users).filter { rowKey(it.obj) !in shown } } }.orEmpty()
+  val byWords = parsed.words?.let { w -> ofKind.mapTo(HashSet()) { rowKey(it.obj) }.let { shown -> Search.search(idx.orEmpty(), parsed.copy(text = w, kind = null), uses?.users, often).filter { rowKey(it.obj) !in shown } } }.orEmpty()
   val all = ofKind + byWords
   // The kind chips count the query without its kind, so the others stay there to switch to.
   val broad = parsed.copy(kind = null)

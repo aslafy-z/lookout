@@ -321,7 +321,7 @@ object Search {
    * where a query asks for them, by `of:` or by their kind, or with `is:failing` for one that is
    * (one of its own, a Deployment's is never marked).
    */
-  fun search(index: List<IndexedObject>, query: SearchQuery, users: Set<String>? = null): List<SearchHit> {
+  fun search(index: List<IndexedObject>, query: SearchQuery, users: Set<String>? = null, used: (IndexedObject) -> Double = { 0.0 }): List<SearchHit> {
     val owned = query.owner?.let { descendants(index, owners(index, query)) }
     val asked =
       index
@@ -344,8 +344,18 @@ object Search {
     // Letters-in-order matches only help when nothing contains the text itself.
     val kept = if (hits.any { it.score >= SUBSTRING }) hits.filter { it.score >= SUBSTRING } else hits
     if (query.text.isEmpty()) return kept.sortedWith(compareBy<SearchHit> { it.obj.namespace.orEmpty() }.thenBy { it.obj.kind }.thenBy { it.obj.name })
-    return kept.sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.name.length }.thenBy { it.obj.name })
+    // What is used comes first among names that hold the text the same way, never before one that holds it better.
+    val several = ' ' in query.text
+    return kept
+      .map { Ranked(it, if (several) it.score else tier(it.score), used(it.obj)) }
+      .sortedWith(compareByDescending<Ranked> { it.tier }.thenByDescending { it.used }.thenByDescending { it.hit.score }.thenBy { it.hit.obj.name.length }.thenBy { it.hit.obj.name })
+      .map { it.hit }
   }
+
+  private class Ranked(val hit: SearchHit, val tier: Int, val used: Double)
+
+  /** How a name holds the text, from its [score]: it is the text, starts with it, holds it, or only has its letters. */
+  private fun tier(score: Int): Int = if (score >= WHOLE) 3 else if (score >= START) 2 else if (score >= SUBSTRING) 1 else 0
 
   /** The objects of [asked] whose name, or namespace for a word among several, is near every word of [text]. */
   private fun close(asked: Sequence<IndexedObject>, text: String): List<SearchHit> {
@@ -445,8 +455,8 @@ object Search {
     if (' ' in text) return scoreWords(o, text.split(' '))
     val name = o.name.lowercase()
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
-    if (name == text) return SearchHit(o, 1000 + kindBonus, listOf(name.indices))
-    if (name.startsWith(text)) return SearchHit(o, 800 + kindBonus, listOf(0 until text.length))
+    if (name == text) return SearchHit(o, WHOLE + kindBonus, listOf(name.indices))
+    if (name.startsWith(text)) return SearchHit(o, START + kindBonus, listOf(0 until text.length))
     val at = name.indexOf(text)
     if (at >= 0) return SearchHit(o, (600 + kindBonus - at).coerceAtLeast(SUBSTRING), listOf(at until at + text.length))
     var j = 0
@@ -471,13 +481,15 @@ object Search {
   private fun byAddress(o: IndexedObject, text: String): SearchHit? {
     if (text.isEmpty()) return null
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
-    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, 1000 + kindBonus, via = it) }
-    return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, 800 + kindBonus, via = it) }
+    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, WHOLE + kindBonus, via = it) }
+    return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, START + kindBonus, via = it) }
   }
 
   /** Workloads rank above the pods, services and configs that share their name. */
   private val KIND_WEIGHT = mapOf("Deployment" to 30, "StatefulSet" to 30, "DaemonSet" to 30, "Service" to 10, "Pod" to 5, "Node" to 25, "Namespace" to 20)
 
+  private const val WHOLE = 1000
+  private const val START = 800
   private const val SUBSTRING = 300
 
   /** A name near the text ranks under one that holds it, and over one that only has its letters in order. */
