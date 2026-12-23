@@ -127,6 +127,10 @@
     </plurals>
     <string name="now_rules_title">Alerts not evaluated</string>
     <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
+    <plurals name="load_unread">
+        <item quantity="one">%1$d entry could not be read</item>
+        <item quantity="other">%1$d entries could not be read</item>
+    </plurals>
     <plurals name="now_rules_failing">
         <item quantity="one">%1$d of %2$d alert rule fails in %3$s</item>
         <item quantity="other">%1$d of %2$d alert rules fail in %3$s</item>

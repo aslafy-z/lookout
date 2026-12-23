@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KeptItems
+import casa.nerds.lookout.kube.Labels
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.KubeApiException
@@ -371,6 +373,6 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
 
 @Serializable data class RangeResponse(val status: String = "", val error: String? = null, val data: RangeData = RangeData())
 
-@Serializable data class RangeData(val result: List<RangeResult> = emptyList())
+@Serializable data class RangeData(@Serializable(with = KeptItems::class) val result: List<RangeResult> = emptyList())
 
-@Serializable data class RangeResult(val metric: Map<String, String> = emptyMap(), val values: JsonArray = JsonArray(emptyList()))
+@Serializable data class RangeResult(@Serializable(with = Labels::class) val metric: Map<String, String> = emptyMap(), val values: JsonArray = JsonArray(emptyList()))

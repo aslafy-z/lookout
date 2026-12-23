@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KeptItems
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
@@ -347,10 +348,10 @@ class Integrations(context: Context) {
 
   companion object {
     suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
-      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), ListSerializer(AmAlert.serializer())).let { am.clusters?.mark(it) ?: it }
+      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), KeptItems(AmAlert.serializer())).let { am.clusters?.mark(it) ?: it }
 
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
-      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/silences"), ListSerializer(AmSilence.serializer()))
+      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/silences"), KeptItems(AmSilence.serializer()))
 
     /** Every Argo CD Application served at [version], or those of [namespace]. */
     suspend fun argoApps(client: KubeClient, version: String, namespace: String? = null): List<ArgoApp> =
