@@ -105,17 +105,18 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   its Resources tab through `ui/integrations/ModuleResources.kt`.
 - What Now, the widget, the snapshot and the pins need of an integration
   comes from its module (`integrations/IntegrationModule.kt`: its lists, its
-  read, its problems, its tile, what it runs soon, the titles of its
-  cards), as does what a person can do to its objects (`actions`, a list of
+  read, its problems, its tile, what it runs soon, the titles of its cards),
+  as does what a person can do to its objects (`actions`, a list of
   `kube/ModuleWrite.kt` written in `integrations/*Writes.kt`), what their
   marks link an object to (`marked`), what changes the pods of a workload
-  (`guard`), what they have about a built-in object (`about`), the versions
-  of its kinds that its code knows (`known`) and what Search knows of them
-  (`searched`, `words`, `indexed`, `states`). Shared code names
-  no module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph, Velero,
-  Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux, cert-manager,
-  CloudNativePG, the Vertical Pod Autoscaler, Helm, Alertmanager and the
-  scrapes of the monitoring operators have theirs.
+  (`guard`), what a node autoscaler says of pods and marks on nodes
+  (`scaleUp`, `removalTaint`, `poolLabels`), what they have about a built-in
+  object (`about`), the versions of its kinds that its code knows (`known`)
+  and what Search knows of them (`searched`, `words`, `indexed`, `states`).
+  Shared code names no module: `IntegrationModulesTest` checks it. Argo CD,
+  Rook Ceph, Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler,
+  Flux, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Helm,
+  Alertmanager and the scrapes of the monitoring operators have theirs.
 
 ## Conventions
 

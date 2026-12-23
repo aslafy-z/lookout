@@ -97,8 +97,9 @@ machine.
 
 Kubernetes has no label for the pool of a node; each
 provider writes its own. `kube/NodePools.kt` holds the ones read in the
-providers' documentation or source, on the Node itself, tried in this
-order, the first a node carries naming its pool:
+providers' documentation or source, on the Node itself, after those of a
+node autoscaler, which its module gives (`poolLabels`). They are tried in
+this order, the first a node carries naming its pool:
 
 | Label | Set by |
 |---|---|

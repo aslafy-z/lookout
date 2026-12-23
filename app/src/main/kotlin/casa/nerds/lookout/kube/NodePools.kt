@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
+
 /** A node label that names the pool of its node, and who sets it. [id] when its value is the pool's id, not its name. */
 data class PoolLabel(val key: String, val provider: String, val id: Boolean = false)
 
@@ -58,16 +60,14 @@ object NodePools {
    * not here: Cluster API's `cluster.x-k8s.io/deployment-name`, `set-name` and `pool-name`, and
    * with them what is built on it (Rancher's machine pools, Tanzu's node pools), reach a node
    * through [owner]. kind, k3s, RKE2 and RKE write no pool label: their nodes go by name. A provisioner that adds
-   * nodes to a managed cluster (Karpenter) goes before the cluster's own label; labels that
-   * name the pool go before those that give its id; the bare `nodepool` goes last, as the
-   * least specific key.
+   * nodes to a managed cluster ([IntegrationModules.poolLabels]) goes before the cluster's own
+   * label; labels that name the pool go before those that give its id; the bare `nodepool` goes
+   * last, as the least specific key.
    */
-  val LABELS: List<PoolLabel> =
+  val LABELS: List<PoolLabel> by lazy { IntegrationModules.poolLabels + PROVIDERS }
+
+  private val PROVIDERS =
     listOf(
-      // https://karpenter.sh/docs/concepts/scheduling/ (well-known labels)
-      PoolLabel("karpenter.sh/nodepool", "Karpenter"),
-      // https://github.com/kubernetes-sigs/karpenter/blob/v0.31.0/pkg/apis/v1alpha5/labels.go (ProvisionerNameLabelKey)
-      PoolLabel("karpenter.sh/provisioner-name", "Karpenter before v0.32"),
       // https://cloud.google.com/kubernetes-engine/docs/concepts/node-pools
       PoolLabel("cloud.google.com/gke-nodepool", "GKE"),
       // https://github.com/eksctl-io/eksctl/blob/main/pkg/apis/eksctl.io/v1alpha5/types.go (the node selector of a managed node group)

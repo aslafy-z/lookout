@@ -11,8 +11,10 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.PoolLabel
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -34,6 +36,9 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   private const val POOL = "NodePool"
   private const val CLAIM = "NodeClaim"
 
+  /** How it begins a FailedScheduling of its own; the scheduler's begins with a count of nodes. */
+  private const val NOT_PLACED = "Failed to schedule pod, "
+
   /** Every pool, in Search. */
   private val ALL = ModuleObject(POOL, Karpenter.GROUP, "", "")
 
@@ -52,6 +57,23 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   override val reasonClass = "node-pool"
 
   override fun reasonClass(kind: String): String = if (kind == CLAIM) "node-claim" else reasonClass
+
+  override val removalTaint = Karpenter.DISRUPTED_TAINT
+
+  override val poolLabels =
+    listOf(
+      // https://karpenter.sh/docs/concepts/scheduling/ (well-known labels)
+      PoolLabel("karpenter.sh/nodepool", "Karpenter"),
+      // https://github.com/kubernetes-sigs/karpenter/blob/v0.31.0/pkg/apis/v1alpha5/labels.go (ProvisionerNameLabelKey)
+      PoolLabel("karpenter.sh/provisioner-name", "Karpenter before v0.32"),
+    )
+
+  override fun scaleUp(reason: String, message: String): ScaleUpWord? =
+    when {
+      reason == "Nominated" -> ScaleUpWord(true, txt(R.string.kp_nominated, message.substringAfter(": ", message)))
+      reason == "FailedScheduling" && message.startsWith(NOT_PLACED) -> ScaleUpWord(false, txt(R.string.kp_not_adding, message.removePrefix(NOT_PLACED)))
+      else -> null
+    }
 
   override fun named(kind: String): Txt = raw("Karpenter $kind")
 
