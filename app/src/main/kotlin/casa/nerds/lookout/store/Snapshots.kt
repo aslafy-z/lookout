@@ -102,8 +102,6 @@ data class NowSnapshot(
   val alerts: List<AttentionItem> = emptyList(),
   val fleet: List<AttentionItem> = emptyList(),
   val helm: List<AttentionItem> = emptyList(),
-  val velero: List<AttentionItem> = emptyList(),
-  val kopiur: List<AttentionItem> = emptyList(),
   /** What each integration module told. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val karpenter: List<AttentionItem> = emptyList(),

@@ -6,8 +6,6 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
-import casa.nerds.lookout.kube.VeleroPages
-import casa.nerds.lookout.kube.KopiurPages
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,40 +41,6 @@ object IntegrationReads {
     val releases = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_HELM, "HelmRelease", "helmreleases") }
     val sources = FLUX_SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, IntegrationPages.FLUX_SOURCE, kind, plural) } }
     FluxLists(kustomizations.await(), releases.await(), sources.awaitAll()).also { kinds.check() }
-  }
-
-  /** The lists of Velero Now reads, as JSON. */
-  data class VeleroLists(val schedules: List<JsonObject>, val backups: List<JsonObject>, val locations: List<JsonObject>, val restores: List<JsonObject>)
-
-  /** The kinds of Velero Now reads, with their plurals, in the order of [VeleroLists]. */
-  val VELERO = listOf("Schedule" to "schedules", "Backup" to "backups", "BackupStorageLocation" to "backupstoragelocations", "Restore" to "restores")
-
-  /** Velero's Schedules, Backups, BackupStorageLocations and Restores, each read on its own. */
-  suspend fun velero(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {
-    val kinds = Kinds()
-    val (schedules, backups, locations, restores) = VELERO.map { (kind, plural) -> async { kept(kinds, kube, versionOf, VeleroPages.GROUP, kind, plural) } }
-    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await()).also { kinds.check() }
-  }
-
-  /** The lists of Kopiur Now reads, as JSON: its Repositories and ClusterRepositories in one. */
-  data class KopiurLists(val schedules: List<JsonObject>, val snapshots: List<JsonObject>, val repositories: List<JsonObject>, val restores: List<JsonObject>, val maintenances: List<JsonObject>)
-
-  /** The namespaced kinds of Kopiur Now reads, with their plurals, in the order of [KopiurLists]. */
-  val KOPIUR = listOf("SnapshotSchedule" to "snapshotschedules", "Snapshot" to "snapshots", "Repository" to "repositories", "Restore" to "restores", "Maintenance" to "maintenances")
-
-  /** Kopiur's ClusterRepositories, which have no namespace. */
-  val KOPIUR_SHARED = Listed(KopiurPages.GROUP, "clusterrepositories", namespaced = false)
-
-  /** Kopiur's SnapshotSchedules, Snapshots, Repositories, ClusterRepositories, Restores and Maintenances, each read on its own. */
-  suspend fun kopiur(kube: KubeClient, versionOf: VersionOf): KopiurLists = coroutineScope {
-    val kinds = Kinds()
-    val (schedules, snapshots, repositories, restores, maintenances) = KOPIUR.map { (kind, plural) -> async { kept(kinds, kube, versionOf, KopiurPages.GROUP, kind, plural) } }
-    // A ClusterRepository is read whole or not at all: credentials that may not list them skip them, and the access keeps the refusal.
-    val shared =
-      async {
-        runCatching { gone404 { versionOf(KopiurPages.GROUP, "ClusterRepository")?.let { v -> kube.access.list(KOPIUR_SHARED) { items(kube.raw("/apis/${KopiurPages.GROUP}/$v/clusterrepositories")) } }.orEmpty() } }.getOrDefault(emptyList())
-      }
-    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { kinds.check() }
   }
 
   /**

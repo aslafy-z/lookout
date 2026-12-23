@@ -8,12 +8,10 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Subject
-import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.ui.now.NowPart
 
@@ -43,8 +41,6 @@ enum class PinState {
         IntegrationPages.FLUX_HELM to (setOf("HelmRelease") to NowPart.FLUX),
         IntegrationPages.FLUX_SOURCE to (IntegrationReads.FLUX_SOURCES.map { it.first }.toSet() to NowPart.FLUX),
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
-        VeleroPages.GROUP to (setOf("Schedule", "Backup", "BackupStorageLocation", "Restore") to NowPart.VELERO),
-        KopiurPages.GROUP to (setOf("SnapshotSchedule", "Snapshot", "Repository", "ClusterRepository", "Restore", "Maintenance") to NowPart.KOPIUR),
       ) +
         Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +
         IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }

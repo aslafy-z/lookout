@@ -12,11 +12,9 @@ import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Replicas
-import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.store.NowSummary
 
@@ -65,8 +63,6 @@ object NowRefusals {
       // Its pods come from the shared pod list, which Now reads anyway.
       IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
       IntegrationKind.FLUX -> setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases")) + IntegrationReads.FLUX_SOURCES.map { Listed(IntegrationPages.FLUX_SOURCE, it.second) }
-      IntegrationKind.VELERO -> IntegrationReads.VELERO.map { Listed(VeleroPages.GROUP, it.second) }.toSet()
-      IntegrationKind.KOPIUR -> IntegrationReads.KOPIUR.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + IntegrationReads.KOPIUR_SHARED
       IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()

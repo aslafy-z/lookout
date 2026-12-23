@@ -851,10 +851,7 @@ object KopiurPages {
   private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
 
-/** Kopiur as Now reads it: what needs a person ([trouble]), and the [schedules], whose next snapshots are told ahead. */
-data class KopiurRead(val trouble: List<AttentionItem>, val schedules: List<JsonObject>)
-
-/** What of Kopiur needs a person, as Now groups its items: the trouble of an [AttentionItem.Kopiur]. */
+/** What of Kopiur needs a person, as Now groups its items: the trouble of its items. */
 object KopiurTrouble {
   const val SNAPSHOT_FAILED = "kopiur-snapshot-failed"
   const val SNAPSHOT_WAITING = "kopiur-snapshot-waiting"
