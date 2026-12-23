@@ -75,6 +75,18 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun aMistakeListsTheClosestNamesAndSaysSo() {
+    val s = state("jelyfin")
+    assertEquals("jelyfin", s.closeTo)
+    assertEquals("jellyfin-0", s.hits.first().obj.name)
+    assertNull(state("jellyfin").closeTo)
+    val ns = index + IndexedObject("Namespace", null, "monitoring")
+    fun of(q: String) = searchUiState("c", ns, null, q, 50, null, null, talos = false).completions
+    assertEquals(listOf("ns:monitoring"), of("ns:monitring"))
+    assertEquals(listOf("ns:monitoring"), of("ns:moni"))
+  }
+
+  @Test
   fun withoutAKindNothingIsSelected() {
     val s = state("ns:monitoring")
     assertEquals(null, s.kindFilter)

@@ -851,6 +851,12 @@ the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
 health glyph in front where the object says something of its health.
 
+What was typed in Search is marked in each row found, in its name and in its
+namespace, every word, as the filter of a log marks its matches
+(`primaryContainer` behind the text; underlined on the marked row beside its
+page). When nothing holds it, the closest names are listed under a line that
+says so, never as if they had matched.
+
 A list whose rows are of several kinds (Search's results, pinned and recent
 objects, the objects of a Helm release) starts every row with its kind, in
 the kind column (`KindColumn` in `ui/components/Rows.kt`), whatever the

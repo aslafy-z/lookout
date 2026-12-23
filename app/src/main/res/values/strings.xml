@@ -1142,6 +1142,7 @@
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
     <string name="search_none">No objects match.</string>
+    <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
     <string name="search_not_read">Not searched: reading %1$s failed. Lookout reads them again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>

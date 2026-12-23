@@ -411,7 +411,10 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
   with its labels and `kind/name` count; its verb, its other flags with
   their values and what follows `--` do not. Among other words a verb is a
-  word (`logs` finds `victoria-logs-0`). A bare word that names a kind before
+  word (`logs` finds `victoria-logs-0`). When nothing holds what was typed,
+  the closest names are listed, under a line that says so: one mistake from
+  4 letters and two from 8 (a letter wrong, missing or too many, or two
+  swapped), never on a digit; `ns:`, `on:` and `pool:` complete the same way. A bare word that names a kind before
   others (`node exporter`) lists the objects of that kind first, then every
   object whose name holds all the words. `pool:batch` lists the nodes of that pool, as
   Machines groups them, and is offered where a node has one, never beside
