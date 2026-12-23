@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.search
 
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
@@ -22,6 +23,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.ui.integrations.helmRead
 import java.time.Instant
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.kube.IndexedObject
@@ -200,7 +202,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         // Helm releases are no API kind: they join the index from their own list while Helm is found and on.
         val helmOn = combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found.orEmpty().any { it.kind == IntegrationKind.HELM && it.id !in disabled && !it.unread } }.distinctUntilChanged()
         val releases =
-          helmOn.flatMapLatest { on -> if (!on) flowOf(emptyList()) else data.helmReleases.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Helm.indexed(it?.releases.orEmpty()) } }
+          helmOn.flatMapLatest { on -> if (!on) flowOf(emptyList()) else data.helmRead.state.map { it.value }.distinctUntilChanged { a, b -> a === b }.map { Helm.indexed(it?.of(HelmModule)?.releases.orEmpty()) } }
         // Workloads short of pods with no pod to blame, as Now lists them: read while the query asks for what is failing.
         val short =
           query.map { Search.parse(it).failing }.distinctUntilChanged().flatMapLatest { failing ->

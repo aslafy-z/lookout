@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.HelmModule
+import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.SensitiveCopies
 import casa.nerds.lookout.ui.components.rememberPull
@@ -101,6 +104,10 @@ import kotlinx.coroutines.withContext
 /** The health a release status reads as: only a failure and an operation under way stand out. */
 internal fun helmHealth(status: String, stuck: Boolean = false): Health = Helm.pageHealth(status, stuck)?.health ?: Health.OK
 
+/** The Helm releases as Now reads them: Now, Search and the pages of Helm share one read. */
+internal val ClusterData.helmRead: Resource<ModuleRead>
+  get() = moduleTrouble.getValue(IntegrationKind.HELM)
+
 /** The releases a filter keeps, the ones that need a look first, and how many of them all do. */
 private class HelmListView(val shown: List<HelmRelease>, val total: Int, val needLook: Int)
 
@@ -109,14 +116,16 @@ private class HelmListView(val shown: List<HelmRelease>, val total: Int, val nee
 fun HelmReleasesScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
-  val releases = app.data(cluster).helmReleases
+  val data = app.data(cluster)
   var text by rememberSaveable { mutableStateOf("") }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.helm_title), null, onBack)
     WhenOn(IntegrationKind.HELM) {
       FilterField(text, stringResource(R.string.helm_filter_placeholder)) { text = it }
       Box(Modifier.weight(1f)) {
-        LoadContent(releases, navigate) { list ->
+        LoadContent(data.helmRead, navigate) { read ->
+          val list = read.of(HelmModule)
+          LaunchedEffect(data, list) { data.helmHistory.keep(list.releases) }
           val view by
             produceState<HelmListView?>(null, list, text) {
               value =
@@ -179,11 +188,13 @@ fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     // As the page under it last read the list: the header asks for no read of its own.
-    val list by data.helmReleases.last.collectAsStateWithLifecycle()
-    val health = list.value?.releases?.firstOrNull { it.namespace == key.namespace && it.name == key.name }?.let { Helm.pageHealth(it.latest.status, Helm.stuckSince(it, Instant.now()) != null) }
+    val list by data.helmRead.last.collectAsStateWithLifecycle()
+    val health = list.value?.of(HelmModule)?.releases?.firstOrNull { it.namespace == key.namespace && it.name == key.name }?.let { Helm.pageHealth(it.latest.status, Helm.stuckSince(it, Instant.now()) != null) }
     ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true, health = health)
     WhenOn(IntegrationKind.HELM) {
-      LoadContent(data.helmReleases, navigate) { list ->
+      LoadContent(data.helmRead, navigate) { read ->
+        val list = read.of(HelmModule)
+        LaunchedEffect(data, list) { data.helmHistory.keep(list.releases) }
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }
         if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, navigate)
       }

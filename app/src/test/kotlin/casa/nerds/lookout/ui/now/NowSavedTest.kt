@@ -58,10 +58,9 @@ class NowSavedTest {
 
   @Test
   fun aSnapshotKeepsTheTilesItHoldsAReadingFor() {
-    val tiles = snapshot.copy(summary = NowSummary(etcdMembers = 3, helmReleases = 3)).withSavedTiles()
-    assertTrue(tiles.helmOn && tiles.etcd != null)
-    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().helmOn)
-    assertFalse("found since: Helm turned off", snapshot.copy(summary = NowSummary(helmReleases = 3), integrationsFound = true).withSavedTiles().helmOn)
+    val tiles = snapshot.withSavedTiles()
+    assertTrue(tiles.etcd != null)
+    assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().etcd != null)
     assertTrue("etcd waits for the nodes, not the integrations", snapshot.copy(integrationsFound = true).withSavedTiles().etcd != null)
   }
 

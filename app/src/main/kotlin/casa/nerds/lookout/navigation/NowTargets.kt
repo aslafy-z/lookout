@@ -32,7 +32,6 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.TalosDrift -> TalosFleetKey(FleetHealth.VERSION)
     is AttentionItem.Etcd -> EtcdKey(node)
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)
-    is AttentionItem.HelmRelease -> HelmReleaseKey(namespace, name)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey

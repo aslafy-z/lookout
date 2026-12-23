@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
+import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.RookCephModule
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
@@ -15,6 +16,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.ui.integrations.argoRead
 import casa.nerds.lookout.ui.integrations.cephRead
+import casa.nerds.lookout.ui.integrations.helmRead
 import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -656,7 +658,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
           // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.
           val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
-          val helm = if (managing != null && detail.links.any { it.target == managing }) data.helmReleases.last.value.value ?: data.helmReleases.current() else null
+          val helm = if (managing != null && detail.links.any { it.target == managing }) (data.helmRead.last.value.value ?: data.helmRead.current())?.of(HelmModule) else null
           val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
           val owner = Owners.of(detail.gitOpsOwner, argoOn, apps, detail.fluxOwner, app.integrations.active(IntegrationKind.FLUX) != null, managing?.takeIf { m -> links.any { it.target == m } }, detail.crossplaneOwner)
           rolling.value = detail.rollout?.running == true

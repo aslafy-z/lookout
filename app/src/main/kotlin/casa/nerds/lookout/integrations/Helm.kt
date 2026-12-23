@@ -3,12 +3,10 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.saidFailure
-import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.page.PageHealth
-import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
@@ -246,24 +244,6 @@ object Helm {
   fun matching(releases: List<HelmRelease>, text: String): List<HelmRelease> {
     val words = text.lowercase().split(' ').filter { it.isNotEmpty() }
     return if (words.isEmpty()) releases else releases.filter { r -> words.all { it in r.name.lowercase() || it in r.namespace.lowercase() || it in r.latest.status } }
-  }
-
-  /** The releases that need a person, the failed first. */
-  fun attention(releases: List<HelmRelease>, now: Instant): List<AttentionItem.HelmRelease> =
-    releases
-      .mapNotNull { r ->
-        val stuck = stuckSince(r, now)
-        if (r.latest.status != FAILED && stuck == null) null else AttentionItem.HelmRelease(r.namespace, r.name, r.latest.status, r.latest.revision, stuck?.toString())
-      }
-      .sortedBy { it.severity }
-
-  /**
-   * [items] without the releases a Flux item of [others] already tells of: a failed upgrade of a
-   * HelmRelease fails its release too, and Flux says more about it.
-   */
-  fun withoutTwins(items: List<AttentionItem>, others: List<AttentionItem>): List<AttentionItem> {
-    val told = others.filter(FluxModule::release).map { it.id.namespace to it.id.name }.toSet()
-    return if (told.isEmpty()) items else items.filter { it !is AttentionItem.HelmRelease || (it.namespace to it.name) !in told }
   }
 
   /** The releases as Search lists them. */
