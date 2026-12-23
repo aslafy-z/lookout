@@ -47,6 +47,10 @@ object SchemaSkeleton {
     INTEGER_OR_TEXT("int | string"),
     QUANTITY("quantity"),
     CHOICE("enum"),
+    /** Several texts, a comma between them. */
+    LIST("a, b, …"),
+    /** Anything else, as the YAML that goes under the key. */
+    YAML("yaml"),
   }
 
   /** What a value left empty for [field] is to hold, as the editor draws it after the key: `<image>`, or the values it may take. */
@@ -152,6 +156,11 @@ object SchemaSkeleton {
           }
         }
       is Node.Value -> {
+        val several = node.value?.takeIf { node.hint == null && it.isString && '\n' in it.content }
+        if (several != null) {
+          append(YamlWrite.under(several, indent))
+          return
+        }
         append(' ')
         if (node.hint != null) {
           append(MARK).append(hints.size)
@@ -304,6 +313,9 @@ object SchemaSkeleton {
         else -> null
       }
   }
+
+  /** [element] as a part of a skeleton, as it is. */
+  fun nodeOf(element: JsonElement): Node = literal(element, "")
 
   /** [given] written as it is, without a schema to follow. */
   private fun literal(given: JsonElement, key: String): Node =

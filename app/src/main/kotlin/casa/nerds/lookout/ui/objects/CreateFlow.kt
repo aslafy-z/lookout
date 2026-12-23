@@ -122,7 +122,9 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   // Once the YAML is open it stays: a text edited by hand does not go back into the fields.
   var asYaml by rememberSaveable { mutableStateOf(false) }
   if (type != null && body != null && fields != null && !asYaml && !YamlDrafts.has(id)) {
-    val form = rememberSaveable(saver = CreateFormState.Saver) { CreateFormState() }
+    // A credential being typed is not written to disk with the state of the screen.
+    val form = if (CreateForm.secret(type)) remember { CreateFormState() } else rememberSaveable(saver = CreateFormState.Saver) { CreateFormState() }
+    val namespaces = if (CreateForm.NAMESPACE in fields) namespacesOf(d) else emptyList()
     var made by remember { mutableStateOf<List<NewObject>?>(null) }
     val skeleton = { SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } }
     val written = { CreateForm.text(type, start.namespace, body, fields + form.added, form.typed) { it.resolve(resources) } }
@@ -148,6 +150,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
       onClose = onDone,
       body = body,
       schema = rememberKindSchema(ExplainKey(type.kind, type.group.takeIf { it.isNotEmpty() }, type.version)),
+      namespaces = namespaces,
     )
     made?.let { list ->
       ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { made = null }, onOpen = { key, _ ->
@@ -232,6 +235,13 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
       navigate(key)
     }, onDone = leave)
   }
+}
+
+/** The namespaces of the cluster by name, as the index of Search knows them; with credentials that may not list them, those of the objects it holds. */
+@Composable
+private fun namespacesOf(data: ClusterData): List<String> {
+  val index by data.metadata.state.collectAsStateWithLifecycle()
+  return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted() }
 }
 
 @Composable

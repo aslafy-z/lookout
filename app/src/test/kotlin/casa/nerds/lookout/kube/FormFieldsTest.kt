@@ -5,6 +5,7 @@ import java.io.File
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,11 +20,13 @@ class FormFieldsTest {
     private val text = read(file)
     val schema = KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, group, "v1", kind)!!
     val body = SchemaSkeleton.fromOpenApi(Json.parseToJsonElement(text).jsonObject, group, "v1", kind)!!
-    var fields = CreateForm.of(type, body)!!
+    var fields = CreateForm.of(type, body)
 
-    fun tap(label: String): List<CreateForm.Field> = FormFields.add(type, schema, body, fields, FormFields.shortcuts(type, schema, fields).first { it.label == label }).also { fields = fields + it }
+    val draft get() = FormDraft(type, schema, body, fields)
 
-    fun pick(path: String, under: List<String>? = null): List<CreateForm.Field> = FormFields.add(schema, body, fields, FormFields.search(schema, path, limit = 500).first { it.path == path }, under).also { fields = fields + it }
+    fun tap(label: String): List<CreateForm.Field> = FormFields.shortcuts(draft).first { it.label == label }.add(draft).map { FormCustoms.fit(type, it) }.also { fields = fields + it }
+
+    fun pick(path: String, under: List<String>? = null): List<CreateForm.Field> = FormFields.add(draft, FormFields.search(schema, path, limit = 500).first { it.path == path }, under).also { fields = fields + it }
 
     fun yaml(typed: Map<String, String>) = CreateForm.text(type, "shop", body, fields, typed + (CreateForm.NAME.id to "web"), English::of).text
   }
@@ -112,15 +115,63 @@ class FormFieldsTest {
     val second = d.tap("env")
     val root = second[0].group!!.root!!
     val under = FormFields.search(d.schema, "secretKeyRef", FormFields.schemaPath(root))
-    val ref = FormFields.add(d.schema, d.body, d.fields, under.first(), root)
+    val ref = FormFields.add(d.draft, under.first(), root)
     assertTrue("${ref.map { it.path }}", ref.isNotEmpty() && ref.all { it.path.subList(0, root.size) == root })
   }
 
   @Test
   fun aKindWithoutPodsOffersFieldsOfItsSpec() {
     val s = Form("openapi/api__v1", "", "Service")
-    val offered = FormFields.shortcuts(s.type, s.schema, s.fields).map { it.label }
+    val offered = FormFields.shortcuts(s.draft).map { it.label }
     assertTrue("$offered", offered.isNotEmpty())
     assertTrue(FormFields.search(s.schema, "sessionAffinity").first().path == "spec.sessionAffinity")
+  }
+
+  @Test
+  fun aConfigMapTakesItsFilesOneByOne() {
+    val c = Form("openapi/api__v1", "", "ConfigMap")
+    val (key, value) = c.tap("data")
+    assertTrue(value.long)
+    val yaml = c.yaml(mapOf(key.id to "app.conf", value.id to "a: 1\nb: 2\n"))
+    assertTrue(yaml, "data:\n  app.conf: |\n    a: 1\n    b: 2\n" in yaml)
+    val read = YamlCreate.read(yaml, null, "default") as CreateRead.Ok
+    assertEquals("a: 1\nb: 2\n", read.objects.single().obj["data"]!!.jsonObject["app.conf"]!!.jsonPrimitive.content)
+  }
+
+  @Test
+  fun everyFieldOfEveryKindOfTheDemoCanBeAdded() {
+    var tried = 0
+    for (file in File("src/main/assets/demo/schemas/openapi").listFiles()!!.sortedBy { it.name }) {
+      val text = read("openapi/" + file.name.removeSuffix(".json.gz"))
+      for (type in ResourceTypes.searchable) {
+        val schema = KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, type.group, type.version, type.kind) ?: continue
+        val body = SchemaSkeleton.fromOpenApi(Json.parseToJsonElement(text).jsonObject, type.group, type.version, type.kind)!!
+        val fields = CreateForm.of(type, body)
+        val held = FormFields.held(schema, body, fields)
+        for (entry in FormFields.search(schema, "", held = held, limit = 60)) {
+          val added = FormFields.add(FormDraft(type, schema, body, fields), entry)
+          assertTrue("${type.kind} ${entry.path}", added.isNotEmpty() || fields.any { FormFields.schemaPath(it.path).startsWith(entry.path) })
+          assertEquals("${type.kind} ${entry.path}", added.map { it.id }.distinct(), added.map { it.id })
+          tried++
+        }
+      }
+    }
+    assertTrue("$tried", tried > 200)
+  }
+
+  @Test
+  fun aListOfTextsAndFreeYamlAreWrittenAsTheyAre() {
+    val d = Form("openapi/apis__apps__v1", "apps", "Deployment")
+    val args = d.pick("spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution").last()
+    val text = if (args.type == SchemaSkeleton.ValueType.YAML) "- a: 1\n  b: [x, y]" else "x"
+    val yaml = d.yaml(mapOf(args.id to text))
+    assertTrue(yaml, YamlCreate.read(yaml, null, "default") is CreateRead.Ok)
+    val list = CreateForm.Field(listOf("spec", "list"), "list", SchemaSkeleton.ValueType.LIST)
+    val free = CreateForm.Field(listOf("spec", "free"), "free", SchemaSkeleton.ValueType.YAML)
+    val made = CreateForm.text(d.type, "shop", d.body, listOf(CreateForm.NAME, list, free), mapOf(CreateForm.NAME.id to "web", list.id to "a, b,", free.id to "x: 1\nzones:\n- z"), English::of).text
+    val spec = (YamlCreate.read(made, null, "default") as CreateRead.Ok).objects.single().obj["spec"]!!.jsonObject
+    assertEquals("""["a","b"]""", spec["list"].toString())
+    assertEquals("""{"x":1,"zones":["z"]}""", spec["free"].toString())
+    assertEquals(CreateForm.Problem.NOT_YAML, CreateForm.problem(free, "x: [1"))
   }
 }

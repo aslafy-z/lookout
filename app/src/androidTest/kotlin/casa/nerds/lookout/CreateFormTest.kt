@@ -84,4 +84,36 @@ class CreateFormTest {
     rule.onNode(hasContentDescription("Remove tier")).performScrollTo().performClick()
     assertEquals(listOf("paused"), state.added.map { it.label })
   }
+
+  @Test
+  fun aDefaultIsGrayInTheFieldAndAWrongTextIsTold() {
+    show()
+    rule.onNodeWithText("1").assertExists()
+    input("name").performTextInput("Web")
+    rule.waitUntil(5_000) { rule.onAllNodesWithText("Only a-z, 0-9, - and .").fetchSemanticsNodes().isNotEmpty() }
+    rule.onNodeWithText("Review").performClick()
+    assertEquals(0, reviews)
+  }
+
+  @Test
+  fun aFewChoicesAreButtonsMoreAreAMenuAndANamespaceIsPicked() {
+    val few = CreateForm.Field(listOf("spec", "policy"), "policy", ValueType.CHOICE, listOf("Allow", "Forbid"), optional = true)
+    val many = CreateForm.Field(listOf("spec", "tier"), "tier", ValueType.CHOICE, listOf("one", "two", "three", "four"))
+    rule.setContent {
+      LookoutTheme(dark = false) {
+        CreateFormWindow(ResourceTypes.forKind("Deployment")!!, "", listOf(CreateForm.NAME, CreateForm.NAMESPACE, many, few), state, onYaml = {}, onReview = {}, onClose = {}, namespaces = listOf("kube-system", "shop"))
+      }
+    }
+    rule.onNodeWithText("Forbid").performClick()
+    assertEquals("Forbid", state[few])
+    rule.onNodeWithText("Forbid").performClick()
+    assertEquals("", state[few])
+    rule.onNode(hasContentDescription("tier")).performClick()
+    rule.onNodeWithText("three").performClick()
+    assertEquals("three", state[many])
+    input("namespace").performClick()
+    input("namespace").performTextInput("sh")
+    rule.onNodeWithText("shop").performClick()
+    assertEquals("shop", state[CreateForm.NAMESPACE])
+  }
 }

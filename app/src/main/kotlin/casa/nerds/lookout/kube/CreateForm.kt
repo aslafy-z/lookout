@@ -4,11 +4,13 @@ import casa.nerds.lookout.kube.SchemaSkeleton.Node
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The form of a new object, drawn from its skeleton ([SchemaSkeleton]): one field for each value
- * left to fill, then the few of [OPTIONAL], then those the person adds from the schema of the
+ * left to fill, then the few optional ones of [FormCustom], then those the person adds from the schema of the
  * kind ([FormFields]). A value the object writes in several places (its name, which is also the
  * `app` label, the selector and the container's name) is one field.
  */
@@ -20,7 +22,7 @@ object CreateForm {
    * what the API server sets when an [optional] one is left empty. An entry of a map is two
    * fields: its key, which ends with [KEY], and its value, on the same place (`{0}`). [group] is
    * what was added with it and goes with it; [also] are places that hold the value too, written
-   * as a name.
+   * as a name. [long] is a text of several lines.
    */
   @Serializable
   data class Field(
@@ -32,6 +34,7 @@ object CreateForm {
     val default: String? = null,
     val group: Group? = null,
     val also: List<List<String>> = emptyList(),
+    val long: Boolean = false,
   ) {
     val id: String get() = path.joinToString(".")
     val isKey: Boolean get() = path.last() == KEY
@@ -43,11 +46,34 @@ object CreateForm {
   /** Fields added together, under [title]; [root] is the object or the list item they are of, null when they are of several. */
   @Serializable data class Group(val id: String, val title: String, val root: List<String>? = null)
 
-  enum class Problem {
-    EMPTY,
-    NOT_A_NUMBER,
-    /** A key of a map that another of its entries has. */
-    TWICE,
+  /** What keeps a text from being the value of its field; [detail] is the bound, the pattern or the format it breaks. */
+  data class Problem(val what: What, val detail: String = "") {
+    enum class What {
+      EMPTY,
+      NOT_A_NUMBER,
+      /** A key of a map that another of its entries has. */
+      TWICE,
+      NOT_YAML,
+      RANGE,
+      LENGTH,
+      PATTERN,
+      FORMAT,
+      QUANTITY,
+      /** The name of an object: small letters, digits, `-` and `.`. */
+      NAME,
+      /** The same without dots. */
+      SHORT_NAME,
+      /** A label's key or value, or a key of a ConfigMap. */
+      LABEL,
+      SPACE,
+    }
+
+    companion object {
+      val EMPTY = Problem(What.EMPTY)
+      val NOT_A_NUMBER = Problem(What.NOT_A_NUMBER)
+      val TWICE = Problem(What.TWICE)
+      val NOT_YAML = Problem(What.NOT_YAML)
+    }
   }
 
   /** The name of the object, always the first field. */
@@ -57,20 +83,21 @@ object CreateForm {
   val NAMESPACE = Field(listOf("metadata", "namespace"), "namespace", ValueType.TEXT, optional = true, default = "default")
 
   /**
-   * The fields of a new [type] with [body], [NAMESPACE] too with [asksNamespace]; null for one better written as YAML: a kind that may
-   * hold a credential, one that asks for more than [MOST] values, or one whose schema asks for
-   * nothing but a name though the object is empty without more (a ConfigMap, a Role).
+   * The fields of a new [type] with [body], for any kind whose schema was read; [NAMESPACE] too
+   * with [asksNamespace]. A kind that asks for nothing but a name (a ConfigMap, a Role) has that
+   * one, and takes the rest from [FormFields].
    */
-  fun of(type: ResourceType, body: Node.Fields, asksNamespace: Boolean = false): List<Field>? {
-    if (InlineCredentials.named("kind: ${type.kind}")) return null
+  fun of(type: ResourceType, body: Node.Fields, asksNamespace: Boolean = false): List<Field> {
     val asked = mutableListOf<Pair<List<String>, Node.Value>>()
     walk(body, emptyList()) { path, value -> if (value.hint != null && !followsName(path)) asked += path to value }
-    if (asked.size + 1 > MOST || (asked.isEmpty() && type.kind !in NAME_ALONE)) return null
     val fields = asked.map { (path, v) -> Field(path, "", v.type, v.choices.map { it.content }) }
-    val optional = OPTIONAL["${type.group}/${type.kind}"].orEmpty().filter { o -> fields.none { it.path == o.path } }
+    val optional = FormCustoms.of(type).optional.filter { o -> fields.none { it.path == o.path } }
     val all = fields + optional
-    return listOfNotNull(NAME, NAMESPACE.takeIf { asksNamespace && type.namespaced }) + all.map { f -> f.copy(label = label(f, all)) }
+    return listOfNotNull(NAME, NAMESPACE.takeIf { asksNamespace && type.namespaced }) + all.map { f -> FormCustoms.fit(type, f.copy(label = label(f, all))) }
   }
+
+  /** Whether what is typed for a [type] may be a credential: kept off the disk and out of screenshots. */
+  fun secret(type: ResourceType): Boolean = InlineCredentials.named("kind: ${type.kind}")
 
   /** What keeps [text] from being the value of [field]; null when it may be sent, or left out. */
   fun problem(field: Field, text: String): Problem? {
@@ -79,9 +106,13 @@ object CreateForm {
       t.isEmpty() -> Problem.EMPTY.takeUnless { field.optional }
       field.type == ValueType.INTEGER && t.toLongOrNull() == null -> Problem.NOT_A_NUMBER
       field.type == ValueType.NUMBER && t.toBigDecimalOrNull() == null -> Problem.NOT_A_NUMBER
+      field.type == ValueType.YAML && yaml(text) == null -> Problem.NOT_YAML
       else -> null
     }
   }
+
+  /** What [text], the YAML under a key, holds; null when it does not parse. */
+  private fun yaml(text: String): JsonElement? = YamlEdit.parse("value:\n" + text.trimEnd().lines().joinToString("\n") { "  $it" } + "\n", { null }) { obj, _ -> obj["value"] }
 
   /** The same among all [fields] with what was [typed] in them: two entries of a map cannot have one key. */
   fun problem(field: Field, fields: List<Field>, typed: Map<String, String>): Problem? {
@@ -108,13 +139,13 @@ object CreateForm {
    * field left empty, or that is no number where one goes, keeps its hint.
    */
   fun text(type: ResourceType, namespace: String?, body: Node.Fields, fields: List<Field>, typed: Map<String, String>, say: (Txt) -> String): SchemaSkeleton.Skeleton {
-    fun of(f: Field) = typed[f.id]?.trim()?.takeIf { it.isNotEmpty() && problem(f, it) == null }
+    fun of(f: Field) = typed[f.id]?.let { if (f.long || f.type == ValueType.YAML) it.trimEnd(' ') else it.trim() }?.takeIf { it.isNotBlank() && problem(f, it) == null }
     val name = of(NAME)
     var filled = body
     if (name != null) {
       val places = mutableListOf<List<String>>()
       walk(body, emptyList()) { path, value -> if (value.hint != null && followsName(path)) places += path }
-      for (p in places) filled = put(filled, p, JsonPrimitive(if (p.last() == "name") containerName(name) else labelValue(name))) as Node.Fields
+      for (p in places) filled = put(filled, p, Node.Value(JsonPrimitive(if (p.last() == "name") containerName(name) else labelValue(name)))) as Node.Fields
     }
     // Items added then removed leave holes: each item gets the next free place as it is met.
     val places = mutableMapOf<List<String>, Int>()
@@ -134,11 +165,18 @@ object CreateForm {
     for (f in fields) {
       if (f == NAME || f == NAMESPACE || f.isKey) continue
       val value = of(f) ?: continue
-      placed(f.path)?.let { filled = put(filled, it, primitive(f, value)) as Node.Fields }
-      for (place in f.also) placed(place)?.let { filled = put(filled, it, JsonPrimitive(containerName(value))) as Node.Fields }
+      placed(f.path)?.let { filled = put(filled, it, node(f, value)) as Node.Fields }
+      for (place in f.also) placed(place)?.let { filled = put(filled, it, Node.Value(JsonPrimitive(containerName(value)))) as Node.Fields }
     }
     return SchemaSkeleton.text(type, namespace ?: fields.find { it == NAMESPACE }?.let(::of), filled, name, say)
   }
+
+  private fun node(field: Field, text: String): Node =
+    when (field.type) {
+      ValueType.YAML -> SchemaSkeleton.nodeOf(yaml(text) ?: JsonNull)
+      ValueType.LIST -> Node.Items(text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { Node.Value(JsonPrimitive(it)) })
+      else -> Node.Value(primitive(field, text))
+    }
 
   private fun primitive(field: Field, text: String): JsonPrimitive =
     when (field.type) {
@@ -146,7 +184,7 @@ object CreateForm {
       ValueType.NUMBER -> JsonPrimitive(text.toBigDecimal())
       ValueType.BOOLEAN -> JsonPrimitive(text == "true")
       ValueType.INTEGER_OR_TEXT -> text.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)
-      ValueType.TEXT, ValueType.QUANTITY, ValueType.CHOICE -> JsonPrimitive(text)
+      ValueType.TEXT, ValueType.QUANTITY, ValueType.CHOICE, ValueType.LIST, ValueType.YAML -> JsonPrimitive(text)
     }
 
   /** Whether the value at [path] is the object's name again: the `app` label and the selector on it, or the name of a workload's first container. */
@@ -168,8 +206,8 @@ object CreateForm {
   }
 
   /** [node] with [value] at [path], the objects and lists on the way made when they are missing. */
-  private fun put(node: Node?, path: List<String>, value: JsonPrimitive): Node {
-    val step = path.firstOrNull() ?: return Node.Value(value)
+  private fun put(node: Node?, path: List<String>, value: Node): Node {
+    val step = path.firstOrNull() ?: return value
     val rest = path.drop(1)
     if (isIndex(step)) {
       val items = (node as? Node.Items)?.items.orEmpty()
@@ -183,7 +221,8 @@ object CreateForm {
 
   private fun label(field: Field, all: List<Field>): String {
     val others = all.filter { it.path != field.path }
-    val from = if (field.path.last() in VAGUE) 2 else 1
+    // `spec` says nothing of a `type` that `type` alone does not.
+    val from = if (field.path.last() in VAGUE && (field.keys.size > 2 || field.path.last() == "name")) 2 else 1
     for (n in from..field.keys.size) {
       val end = field.keys.takeLast(n)
       if (others.none { it.keys.takeLast(n) == end }) return end.joinToString(".")
@@ -200,22 +239,5 @@ object CreateForm {
   /** Keys that say nothing without the one above. */
   private val VAGUE = setOf("name", "number", "port", "key", "value", "kind", "type")
 
-  /** Kinds that are whole with a name alone. */
-  private val NAME_ALONE = setOf("Namespace", "ServiceAccount")
-
-  private val REPLICAS = Field(listOf("spec", "replicas"), "", ValueType.INTEGER, optional = true, default = "1")
-
-  /** The fields worth a line though the schema does not ask for them, by `group/Kind`. */
-  private val OPTIONAL: Map<String, List<Field>> =
-    mapOf(
-      "apps/Deployment" to listOf(REPLICAS),
-      "apps/StatefulSet" to listOf(REPLICAS),
-      // A Service without a selector sends to nothing.
-      "/Service" to listOf(Field(listOf("spec", "selector", "app"), "", ValueType.TEXT, optional = true)),
-      "/PersistentVolumeClaim" to listOf(Field(listOf("spec", "storageClassName"), "", ValueType.TEXT, optional = true)),
-    )
-
-  /** The most values one page asks for. */
-  private const val MOST = 12
   private const val LABEL_MOST = 63
 }

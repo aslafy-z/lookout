@@ -1874,6 +1874,17 @@
     <string name="create_form_empty">Needs a value</string>
     <string name="create_form_number">Not a number</string>
     <string name="create_form_twice">Already used</string>
+    <string name="create_form_default">Default</string>
+    <string name="create_form_not_yaml">Not valid YAML</string>
+    <string name="create_form_range">Out of range: %1$s</string>
+    <string name="create_form_length">Characters: %1$s</string>
+    <string name="create_form_pattern">Must match %1$s</string>
+    <string name="create_form_format">Not a valid %1$s</string>
+    <string name="create_form_quantity">Not a quantity, like 500m or 256Mi</string>
+    <string name="create_form_name">Only a-z, 0-9, - and .</string>
+    <string name="create_form_short_name">Only a-z, 0-9 and -</string>
+    <string name="create_form_label">Only letters, digits, -, _ and .</string>
+    <string name="create_form_space">No space allowed</string>
     <string name="create_form_add">Add</string>
     <string name="create_form_any">Any field</string>
     <string name="create_form_search">Field name, like nodeSelector</string>

@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,9 @@ import casa.nerds.lookout.ui.theme.Mono
  * One line of text to type, in mono on the fill of a control: [placeholder] shows while it is
  * empty, [label] names it to a screen reader, [input] keeps out what it does not take, [onDone] is
  * the action key of the keyboard. The fill and the padding are drawn by the field
- * itself, so the keyboard opening keeps all of it in view, not only its line of text.
+ * itself, so the keyboard opening keeps all of it in view, not only its line of text. [compact]
+ * is for a form of many fields: 40 dp high, its touch target still 48 dp. From two [lines] on it
+ * takes a text of several, which it shows ten of. [trailing] goes at its end.
  */
 @Composable
 fun InsetField(
@@ -41,6 +44,9 @@ fun InsetField(
   keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
   input: InputTransformation? = null,
   onDone: (() -> Unit)? = null,
+  compact: Boolean = false,
+  lines: Int = 1,
+  trailing: (@Composable () -> Unit)? = null,
 ) {
   val field = rememberFieldText(value, onValueChange)
   SideEffect { field.onDone = onDone }
@@ -49,7 +55,7 @@ fun InsetField(
     state = field.state,
     enabled = enabled,
     inputTransformation = input,
-    lineLimits = TextFieldLineLimits.SingleLine,
+    lineLimits = if (lines > 1) TextFieldLineLimits.MultiLine(lines, LINES_SHOWN) else TextFieldLineLimits.SingleLine,
     textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     keyboardOptions = keyboardOptions,
@@ -63,10 +69,15 @@ fun InsetField(
     modifier = modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
     decorator = { text ->
       // One line, centred in the 48 dp of a control, up to a font scale of 2.
-      Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(fill, Corners.inset).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-        if (field.state.text.isEmpty() && placeholder != null) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        text()
+      Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 40.dp else 48.dp).background(fill, Corners.inset).padding(start = if (compact) 12.dp else 16.dp, end = if (trailing != null) 0.dp else if (compact) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).padding(vertical = if (lines > 1) 8.dp else 0.dp), contentAlignment = if (lines > 1) Alignment.TopStart else Alignment.CenterStart) {
+          if (field.state.text.isEmpty() && placeholder != null) Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          text()
+        }
+        trailing?.invoke()
       }
     },
   )
 }
+
+private const val LINES_SHOWN = 10

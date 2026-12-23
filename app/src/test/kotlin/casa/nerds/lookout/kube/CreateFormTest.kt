@@ -21,7 +21,7 @@ class CreateFormTest {
 
   private fun type(kind: String) = ResourceTypes.forKind(kind)!!
 
-  private fun fields(kind: String) = CreateForm.of(type(kind), body(type(kind)))!!
+  private fun fields(kind: String) = CreateForm.of(type(kind), body(type(kind)))
 
   /** The fields as the page shows them: label, type, `?` on an optional one. */
   private fun drawn(kind: String) = fields(kind).map { "${it.label} ${it.type.word}" + (if (it.optional) "?" else "") + it.default?.let { d -> " = $d" }.orEmpty() }
@@ -67,7 +67,7 @@ class CreateFormTest {
 
   @Test
   fun anHttpRouteTellsItsNamesApart() {
-    val labels = CreateForm.of(HTTP_ROUTE, body(HTTP_ROUTE))!!.map { it.label }
+    val labels = CreateForm.of(HTTP_ROUTE, body(HTTP_ROUTE)).map { it.label }
     assertEquals(listOf("name", "parentRefs.name", "backendRefs.name", "backendRefs.port"), labels)
   }
 
@@ -95,7 +95,7 @@ class CreateFormTest {
   @Test
   fun aNamespaceIsAskedOnlyWhenTheScreenNamesNone() {
     val deployment = type("Deployment")
-    val fields = CreateForm.of(deployment, body(deployment), asksNamespace = true)!!
+    val fields = CreateForm.of(deployment, body(deployment), asksNamespace = true)
     assertEquals(listOf("name", "namespace", "image", "replicas"), fields.map { it.label })
     fun made(vararg typed: Pair<CreateForm.Field, String>) = CreateForm.text(deployment, null, body(deployment), fields, typed.associate { (f, v) -> f.id to v }, English::of).text
     assertTrue("\n  namespace: shop\n" in made(CreateForm.NAMESPACE to "shop"))
@@ -126,9 +126,18 @@ class CreateFormTest {
   }
 
   @Test
-  fun aKindEmptyWithoutMoreOrWithACredentialIsWrittenAsYaml() {
-    for (kind in listOf("ConfigMap", "Secret")) assertNull(kind, CreateForm.of(type(kind), SchemaSkeleton.Node.Fields(emptyList())))
-    assertEquals(listOf(CreateForm.NAME), CreateForm.of(type("Namespace"), SchemaSkeleton.Node.Fields(emptyList())))
+  fun aKindThatAsksForNothingHasAFormWithItsName() {
+    for (kind in listOf("ConfigMap", "Secret", "Namespace")) assertEquals(kind, listOf(CreateForm.NAME), CreateForm.of(type(kind), SchemaSkeleton.Node.Fields(emptyList())))
+    assertTrue(CreateForm.secret(type("Secret")))
+    assertTrue(!CreateForm.secret(type("ConfigMap")))
+  }
+
+  @Test
+  fun aBuiltInKindOffersTheValuesTheServerTakes() {
+    val service = fields("Service").first { it.label == "type" }
+    assertEquals(listOf("ClusterIP", "NodePort", "LoadBalancer"), service.choices)
+    assertEquals("ClusterIP", service.default)
+    assertTrue(fields("PersistentVolumeClaim").first { "accessModes" in it.path }.choices.isNotEmpty())
   }
 
   private companion object {
