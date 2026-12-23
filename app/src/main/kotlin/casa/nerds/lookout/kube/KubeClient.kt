@@ -73,13 +73,14 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   @OptIn(ExperimentalSerializationApi::class)
   private fun <T> decode(deserializer: DeserializationStrategy<T>, response: Response): T = json.decodeFromStream(deserializer, response.body.byteStream())
 
-  /** Every event of [namespace], or of every namespace, read in pages of 500 from one consistent snapshot. */
-  suspend fun listEvents(namespace: String? = null): EventList {
+  /** Every event of [namespace], or of every namespace, about any object or only those of [kind], read in pages of 500 from one consistent snapshot. */
+  suspend fun listEvents(namespace: String? = null, kind: String? = null): EventList {
+    val about = kind?.let { "&fieldSelector=" + enc("involvedObject.kind=$it") }.orEmpty()
     val items = mutableListOf<KubeEvent>()
     var token: String? = null
     var page: EventList
     do {
-      val query = collection("/api/v1", "events", namespace) + "?limit=500" + (token?.let { "&continue=" + enc(it) } ?: "")
+      val query = collection("/api/v1", "events", namespace) + "?limit=500" + about + (token?.let { "&continue=" + enc(it) } ?: "")
       page = get(query, EventList.serializer())
       items += page.items
       token = page.metadata.`continue`?.takeIf { it.isNotEmpty() }

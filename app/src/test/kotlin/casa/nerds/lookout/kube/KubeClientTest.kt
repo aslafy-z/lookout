@@ -76,6 +76,15 @@ class KubeClientTest {
   }
 
   @Test
+  fun listsTheEventsOfOneKindInPages() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40","continue":"a+b"},"items":[$eventJson]}"""))
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40"},"items":[$eventJson]}"""))
+    assertEquals(2, client().listEvents("media", "Pod").items.size)
+    assertEquals("/api/v1/namespaces/media/events?limit=500&fieldSelector=involvedObject.kind%3DPod", server.takeRequest().target)
+    assertEquals("/api/v1/namespaces/media/events?limit=500&fieldSelector=involvedObject.kind%3DPod&continue=a%2Bb", server.takeRequest().target)
+  }
+
+  @Test
   fun followsContinueTokensAcrossPages() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40","continue":"a+b"},"items":[$eventJson]}"""))
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40"},"items":[$eventJson]}"""))

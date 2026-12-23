@@ -242,7 +242,7 @@ private fun ColumnScope.PageTabs(
       PageTab.RESOURCES -> resources?.content?.invoke()
       PageTab.SCHEMA -> schema?.invoke()
       PageTab.METRICS -> if (metricsSeen && metrics != null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { metrics() }
-      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull)
+      PageTab.EVENTS -> Events(events.orEmpty(), model.eventsFailure, seeAccess, onPull, of = model.title)
       PageTab.YAML -> YamlTab(model.yaml, model.maskedYaml, explain)
       PageTab.ADMISSION -> admission?.content?.invoke()
       else -> Overview(model, overview, ways, state, top, browse)

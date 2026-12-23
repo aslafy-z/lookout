@@ -43,6 +43,8 @@ class EventFoldTest {
     val events = listOf(event("a", "Killing", objectUid = "pod-0", last = "2026-12-04T12:00:00Z"), event("b", "Started", objectUid = "pod-1", last = "2026-12-04T13:00:00Z"))
     assertEquals(listOf("b"), EventFold.about(events, "pod-1").map { it.metadata.name })
     assertEquals(emptyList<KubeEvent>(), EventFold.about(events, ""))
+    // Several objects at once, as a workload and its pods; an event that names no object is about none.
+    assertEquals(listOf("a", "b"), EventFold.about(events + event("c", "Killing", objectUid = "", last = "2026-12-04T13:00:00Z"), setOf("web", "pod-0", "pod-1")).map { it.metadata.name })
   }
 
   @Test

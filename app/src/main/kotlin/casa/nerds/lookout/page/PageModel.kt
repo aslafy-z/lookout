@@ -110,9 +110,9 @@ data class PageModel(
   val yaml: String,
   /** The YAML with what is hidden masked, shown until a person asks for [yaml]; null when nothing is. */
   val maskedYaml: String? = null,
-  /** The events about the object; null where the source has none, and the page then has no Events tab. */
+  /** The events about the object, and about the pods it makes; null where the source has none, and the page then has no Events tab. */
   val events: List<EventRow>? = null,
-  /** Why [events] could not be read; they are then empty, and the Events tab says so rather than count them. */
+  /** Why [events] could not all be read; the Events tab then says so rather than count them. */
   val eventsFailure: ReadFailure? = null,
 )
 

@@ -175,6 +175,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -239,8 +240,9 @@ data class ObjectDetail(
   val endpointsUnread: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
   val replicas: Int?,
+  /** The events about the object and, for a workload, about its pods and ReplicaSets. */
   val events: List<EventRow>,
-  /** Why the events about the object could not be read: [events] is then empty and says nothing. */
+  /** Why the events could not all be read: [events] then holds those that were. */
   val eventsFailure: ReadFailure? = null,
   val yaml: String,
   /** [yaml] with the credentials it holds in clear masked, shown until a person asks for [yaml]; null when it holds none. */
@@ -313,6 +315,12 @@ data class ObjectDetail(
   /** The page that explains the kind of the object, at the version it was read at. */
   val explain: ExplainKey? = null,
 )
+
+/** The uids an Events tab is about: the object's [uid], its [pods], and those of [replicaSets] it owns. */
+internal fun madeUids(uid: String, pods: List<KubePod>, replicaSets: List<JsonObject>): Set<String> {
+  val owned = replicaSets.filter { r -> (r.path("metadata", "ownerReferences") as? JsonArray).orEmpty().any { (it as? JsonObject)?.path("uid")?.str() == uid } }
+  return (listOf(uid) + pods.map { it.metadata.uid } + owned.mapNotNull { it.path("metadata", "uid")?.str() }).filterTo(HashSet()) { it.isNotEmpty() }
+}
 
 /** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
 data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
@@ -870,6 +878,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector(it)) } }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector(it)) } }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
+    // What happens to a workload is told on its pods, and on the ReplicaSets of a Deployment.
+    val madeEventRead = async {
+      if (ns == null || key.builtIn !in MAKES_PODS) null
+      else {
+        val made = workloadPods.await()?.pods.orEmpty().map { it.metadata.name }
+        runCatching {
+          coroutineScope {
+            val ofSets = async { if (key.kind == "Deployment") client.listEvents(ns, "ReplicaSet").items else emptyList() }
+            // A few pods are asked for by name: a busy namespace holds thousands of events of other pods.
+            val ofPods = if (made.size > PODS_BY_NAME) client.listEvents(ns, "Pod").items else made.map { async { client.eventsAbout(ns, "Pod", it).items } }.awaitAll().flatten()
+            ofSets.await() + ofPods
+          }
+        }
+      }
+    }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
     val budgetList = async { if (ns != null && key.kind in GUARDED && type.group == "apps") items(runCatching { client.raw("/apis/policy/v1/namespaces/$ns/poddisruptionbudgets") }.getOrNull()) else emptyList() }
@@ -1301,8 +1324,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
-      events = EventFold.rows(EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), warningsOnly = false, foldRepeats = true),
-      eventsFailure = eventRead.await().exceptionOrNull()?.let { if (it is CancellationException) throw it else ReadFailure.of(it) },
+      events = EventFold.rows(EventFold.about(eventRead.await().getOrDefault(emptyList()) + madeEventRead.await()?.getOrNull().orEmpty(), madeUids(uid, pods, replicaSets)), warningsOnly = false, foldRepeats = true),
+      eventsFailure = (eventRead.await().exceptionOrNull() ?: madeEventRead.await()?.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) },
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
@@ -1532,6 +1555,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
     private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob")
+
+    /** The kinds whose Events tab holds the events of the pods they make too. */
+    private val MAKES_PODS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
+
+    /** Up to this many pods of a workload have their events asked for one by one; more are found among those of the namespace. */
+    private const val PODS_BY_NAME = 5
 
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
     private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")

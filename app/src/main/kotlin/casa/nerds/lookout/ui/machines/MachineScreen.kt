@@ -350,7 +350,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, pull) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
               MachineTab.ADMISSION -> admission?.content?.invoke()
             }
