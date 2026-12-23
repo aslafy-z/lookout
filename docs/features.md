@@ -521,7 +521,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   Now, under the tiles, with the kind in short and a state each: red or
   amber as the worst item Now lists about the object (for a namespace, about
   anything in it), a gray dot when there is none, no mark for a kind Now does
-  not watch, such as a Secret. They take two lines at most; a last chip
+  not watch, such as a Secret. One the cluster no longer has says "Gone",
+  whatever its kind: each is asked for by its name, every 2 min while Now
+  shows, and a read that is refused or fails says nothing. They take two lines at most; a last chip
   counts the others, with the worst of their states, and opens Browse.
 - **Made by Crossplane**: an object a composition made names its composite
   in its owner banner ("Owned by PostgresInstance shop-db. Live edits get
