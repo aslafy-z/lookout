@@ -2,9 +2,13 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.Fetch
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.WriteApi
@@ -13,11 +17,13 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.VeleroFileKey
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -50,7 +56,7 @@ object VeleroWrites {
       get() = listOf(WritePart.Names(txt(R.string.write_velero_backup_name, backup)))
 
     override val made
-      get() = ObjectKey("Backup", namespace, backup, VeleroPages.GROUP)
+      get() = Made(ObjectKey("Backup", namespace, backup, VeleroPages.GROUP), R.string.write_velero_backup_created, R.string.write_open_backup)
 
     override fun askedAt(now: Instant) = copy(backup = timestamped(name, now))
 
@@ -99,7 +105,7 @@ object VeleroWrites {
       get() = listOf(WritePart.Names(txt(R.string.write_velero_restore_name, restore)))
 
     override val made
-      get() = ObjectKey("Restore", namespace, restore, VeleroPages.GROUP)
+      get() = Made(ObjectKey("Restore", namespace, restore, VeleroPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
 
     override fun askedAt(now: Instant) = copy(restore = timestamped(name, now))
 
@@ -171,6 +177,14 @@ object VeleroWrites {
     // A backup or a restore is opened to know how it went: its log comes first.
     override val leads
       get() = targets.first() in VeleroFiles.LOGS
+
+    override val fetch
+      get() =
+        VeleroFile(namespace, name, ownerKind, targets.first()).let {
+          Fetch(VeleroFileKey(it), Command(R.string.velero_command_title, R.string.velero_command_read_only, VeleroFiles.command(it)))
+        }
+
+    override fun askedAt(now: Instant) = copy(request = VeleroFiles.requestName(name, UUID.randomUUID().toString()))
 
     override suspend fun send(api: WriteApi): Sent {
       val version = api.version(VeleroPages.GROUP, "DownloadRequest")

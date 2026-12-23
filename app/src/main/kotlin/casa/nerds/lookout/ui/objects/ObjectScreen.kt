@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.Made
+import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
@@ -92,11 +96,6 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.kube.VeleroPages
-import casa.nerds.lookout.kube.VeleroFile
-import casa.nerds.lookout.kube.VeleroFiles
-import casa.nerds.lookout.navigation.VeleroFileKey
-import casa.nerds.lookout.ui.integrations.VeleroCommandSheet
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.ui.logs.podLogs
@@ -169,7 +168,6 @@ import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.integrations.ArgoWrites
-import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.ModuleWrite
 
 /** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
@@ -186,8 +184,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   // The tab shown, kept here so a read that fails between two that answer does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
   var pending by remember { mutableStateOf<WriteAction?>(null) }
-  // The file of Velero whose command a read-only cluster shows in place of a request.
-  var veleroCommand by remember { mutableStateOf<VeleroFile?>(null) }
+  // The command a read-only cluster shows in place of a request.
+  var command by remember { mutableStateOf<Command?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   // What the last action answered, or a fact of the phone that kept it aside (no browser for a published host).
   var notice by remember { mutableStateOf<Notice?>(null) }
@@ -201,7 +199,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var editing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
-  var createdJob by remember { mutableStateOf<ObjectKey?>(null) }
+  var created by remember { mutableStateOf<Made?>(null) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
   LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
@@ -254,7 +252,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (gone == null) return@LaunchedEffect
           pending = null
           removing = null
-          veleroCommand = null
+          command = null
           shell = null
           debugging = null
           forwarding = false
@@ -304,17 +302,17 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val replicas = d.replicas
         val ask =
           @Composable { action: WriteAction, primary: Boolean ->
-            // A file of Velero is read on a read-only cluster too: there the page gives the velero command instead of a request.
+            // What an action only fetches is offered on a read-only cluster too: there the page gives a command instead of a request.
+            val fetch = (action as? ModuleWrite)?.fetch
             // A refresh asked here turns its button until Argo CD has done it.
             val busy = action is ArgoWrites.Refresh && argoTold?.refresh == ArgoRefreshState.Waiting
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && action is VeleroWrites.Download && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
-              if (action is VeleroWrites.Download) {
-                val file = VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())
-                when {
-                  off == ActionsOff.READ_ONLY -> veleroCommand = file
-                  viewModel.veleroFresh(file) -> navigate(VeleroFileKey(file))
-                  else -> pending = action.copy(request = VeleroFiles.requestName(action.name, java.util.UUID.randomUUID().toString()))
-                }
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = busy) {
+              if (fetch != null && off == ActionsOff.READ_ONLY) {
+                command = fetch.command
+                return@PageAction
+              }
+              if (fetch != null && viewModel.holds(fetch.screen)) {
+                navigate(fetch.screen)
                 return@PageAction
               }
               // The Job is named after the second it was asked for, so the dry run and the request name the same one.
@@ -351,7 +349,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> LogsKey(n, job, kind = "Job").let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
-            createdJob?.let { made -> PageAction(stringResource(openMade(made)), ActionRole.READ) { navigate(made) } },
+            created?.let { made -> PageAction(stringResource(made.open), ActionRole.READ) { navigate(made.key) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
             // The fields of a built-in kind are known or a search away; those of a custom kind are told nowhere else, so it keeps a button.
             d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = !Owned.reads(key.kind, it.group)) { navigate(it) } },
@@ -526,20 +524,21 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               }
             }
           }
-          veleroCommand?.let { file -> VeleroCommandSheet(file) { veleroCommand = null } }
+          command?.let { c -> CommandSheet(c) { command = null } }
           pending?.let { action ->
             ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
               pending = null
-              if (message != null && action is VeleroWrites.Download) {
-                navigate(VeleroFileKey(VeleroFile(action.namespace, action.name, action.ownerKind, action.targets.first())))
+              val fetched = (action as? ModuleWrite)?.fetch
+              if (message != null && fetched != null) {
+                navigate(fetched.screen)
               } else if (message != null) {
-                createdJob =
+                created =
                   when (action) {
-                    is WriteAction.RunCronJob -> ObjectKey("Job", action.namespace, action.job)
+                    is WriteAction.RunCronJob -> Made(ObjectKey("Job", action.namespace, action.job), R.string.write_job_created, R.string.write_open_job)
                     is ModuleWrite -> action.made
                     else -> null
                   }
-                done(createdJob?.let { app.getString(madeNotice(it), it.name) } ?: message)
+                done(created?.let { app.getString(it.said, it.key.name) } ?: message)
                 // A refresh or a sync of an Argo CD app is then followed: its line takes the place of the notice.
                 val followed =
                   when (action) {
@@ -567,8 +566,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
 @Composable
 private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, ask: (WriteAction.Delete) -> Unit): PageAction? {
   if (d.managedBy != null || d.path.isEmpty()) return null
-  // A Velero backup goes through a DeleteBackupRequest, among its page's actions: a delete of the object alone leaves its files.
-  if (d.key.kind == "Backup" && d.key.group == VeleroPages.GROUP) return null
+  if (!IntegrationModules.deletable(d.key.kind, d.key.group)) return null
   val key = d.key
   val pod = d.pod
   val delete = WriteAction.Delete(d.path, key.kind, key.group, namespace.orEmpty(), key.name, d.uid.ifEmpty { null }, owned = pod?.metadata?.ownerReferences?.isNotEmpty() == true)
@@ -855,24 +853,6 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: Rea
     }
   }
 }
-
-/** The label of the action that opens what a change made: a Job, a Velero backup or restore. */
-private fun openMade(made: ObjectKey): Int =
-  when (made.kind) {
-    "Backup" -> R.string.write_open_backup
-    "Snapshot" -> R.string.write_open_snapshot
-    "Restore" -> R.string.write_open_restore
-    else -> R.string.write_open_job
-  }
-
-/** What the page says once a change made [made]. */
-private fun madeNotice(made: ObjectKey): Int =
-  when (made.kind) {
-    "Backup" -> R.string.write_velero_backup_created
-    "Snapshot" -> R.string.write_kopiur_snapshot_created
-    "Restore" -> R.string.write_velero_restore_created
-    else -> R.string.write_job_created
-  }
 
 /**
  * Whether [action] changes what Git holds of the object, which its owner then puts back: a count,

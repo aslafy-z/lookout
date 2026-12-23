@@ -4612,7 +4612,7 @@
     <string name="velero_results_cluster">Cluster</string>
     <string name="velero_command_title">Read it with velero</string>
     <string name="velero_command_read_only">This cluster is read-only: Lookout asks Velero for nothing on it. On a computer, the velero command line reads the same file.</string>
-    <string name="velero_command_copy">command</string>
+    <string name="command_copy">command</string>
     <!-- Kopiur: Now -->
     <string name="now_group_kopiur_snapshot_failed">%1$d Kopiur schedules with failed snapshots</string>
     <string name="now_group_kopiur_snapshot_waiting">%1$d Kopiur snapshots waiting</string>

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import java.time.Instant
@@ -56,7 +57,11 @@ interface ModuleWrite : WriteAction {
     get() = null
 
   /** The object it creates. */
-  val made: ObjectKey?
+  val made: Made?
+    get() = null
+
+  /** What it only asks a controller to hand over, where nothing of the object changes; null for a change. */
+  val fetch: Fetch?
     get() = null
 
   /** The same with the names it takes from [now], when the person asks for it: the dry run and the request then name the same. */
@@ -64,6 +69,15 @@ interface ModuleWrite : WriteAction {
 
   suspend fun send(api: WriteApi): Sent
 }
+
+/** An object a change creates: its page, what is [said] of it by name once it is there, and the word on the button that opens it. */
+data class Made(val key: ObjectKey, @StringRes val said: Int, @StringRes val open: Int)
+
+/** Something to read, shown on [screen]: one read lately is shown without a new request. A read-only cluster is asked nothing, the page gives [command] there. */
+data class Fetch(val screen: NavKey, val command: Command)
+
+/** A command that reads the same on a computer: its [text], under a title and a line that say why. */
+data class Command(@StringRes val title: Int, @StringRes val line: Int, val text: String)
 
 /** What the sheet of a [ModuleWrite] shows of it, over its request. */
 sealed interface WritePart {

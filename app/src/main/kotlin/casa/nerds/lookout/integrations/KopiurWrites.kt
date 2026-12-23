@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
@@ -52,7 +53,7 @@ object KopiurWrites {
       get() = listOf(WritePart.Names(txt(R.string.write_kopiur_snapshot_name, snapshot)))
 
     override val made
-      get() = ObjectKey("Snapshot", namespace, snapshot, KopiurPages.GROUP)
+      get() = Made(ObjectKey("Snapshot", namespace, snapshot, KopiurPages.GROUP), R.string.write_kopiur_snapshot_created, R.string.write_open_snapshot)
 
     override fun askedAt(now: Instant) = copy(snapshot = manualName(name, now))
 
@@ -129,7 +130,7 @@ object KopiurWrites {
       get() = listOf(WritePart.Names(txt(R.string.write_kopiur_restore_names, restore, target)))
 
     override val made
-      get() = ObjectKey("Restore", namespace, restore, KopiurPages.GROUP)
+      get() = Made(ObjectKey("Restore", namespace, restore, KopiurPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
 
     override fun askedAt(now: Instant) = copy(restore = restoreName(name, now), target = restoredClaim(claim, now))
 

@@ -1,11 +1,13 @@
 package casa.nerds.lookout.data
 
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.ReadPace
 import casa.nerds.lookout.integrations.SharedLists
+import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
@@ -292,6 +294,9 @@ class ClusterData(
 
   /** The last [VeleroFiles.KEPT] files of Velero read, by file: what [write] of a [VeleroWrites.Download] read, for the screen that shows them. */
   val veleroFiles = MutableStateFlow<Map<VeleroFile, VeleroFetched>>(emptyMap())
+
+  /** Whether what [screen] shows was read lately enough to be shown without a new request. */
+  fun holds(screen: NavKey): Boolean = (screen as? VeleroFileKey)?.let { veleroFiles.value[it.file] }?.let { System.currentTimeMillis() - it.at < VeleroFiles.FRESH_MS } == true
 
   /**
    * The files of [action], read within the operation [confirmed] by the device unlock, as the
