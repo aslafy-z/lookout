@@ -70,7 +70,7 @@ class AlertClustersTest {
     assertEquals(1, marked.count { it.critical })
     assertEquals(listOf(1), Attention.alerts(marked).map { it.instances.size })
     assertEquals(mapOf(AlertState.FIRING to 1, AlertState.ELSEWHERE to 1), AlertGroups.counts(marked))
-    assertEquals("the pod of the same name here is not the one it is about", listOf(mine), AlertTargets.about(marked, ObjectKey("Pod", "shop", "web-0")))
+    assertEquals("the pod of the same name here is not the one it is about", listOf(mine), AlertObjects.about(marked, ObjectKey("Pod", "shop", "web-0")))
     assertEquals(0, AlertTargets.objects(marked[1]).size)
   }
 }

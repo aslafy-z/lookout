@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.integrations.AmAlert
@@ -17,31 +18,31 @@ class AlertTargetsTest {
 
   @Test
   fun opensEveryKindAnAlertNames() {
-    assertEquals(ObjectKey("Pod", "media", "plex-0"), AlertTargets.keyOf(alert("pod" to "plex-0", "namespace" to "media")))
-    assertEquals(ObjectKey("Deployment", "media", "plex"), AlertTargets.keyOf(alert("deployment" to "plex", "namespace" to "media")))
-    assertEquals(ObjectKey("StatefulSet", "db", "pg"), AlertTargets.keyOf(alert("statefulset" to "pg", "namespace" to "db")))
-    assertEquals(ObjectKey("DaemonSet", "kube-system", "cilium"), AlertTargets.keyOf(alert("daemonset" to "cilium", "namespace" to "kube-system")))
-    assertEquals(ObjectKey("PersistentVolumeClaim", "db", "data-pg-0"), AlertTargets.keyOf(alert("persistentvolumeclaim" to "data-pg-0", "namespace" to "db")))
-    assertEquals(ObjectKey("Node", null, "wasabi"), AlertTargets.keyOf(alert("node" to "wasabi")))
+    assertEquals(ObjectKey("Pod", "media", "plex-0"), AlertObjects.keyOf(alert("pod" to "plex-0", "namespace" to "media")))
+    assertEquals(ObjectKey("Deployment", "media", "plex"), AlertObjects.keyOf(alert("deployment" to "plex", "namespace" to "media")))
+    assertEquals(ObjectKey("StatefulSet", "db", "pg"), AlertObjects.keyOf(alert("statefulset" to "pg", "namespace" to "db")))
+    assertEquals(ObjectKey("DaemonSet", "kube-system", "cilium"), AlertObjects.keyOf(alert("daemonset" to "cilium", "namespace" to "kube-system")))
+    assertEquals(ObjectKey("PersistentVolumeClaim", "db", "data-pg-0"), AlertObjects.keyOf(alert("persistentvolumeclaim" to "data-pg-0", "namespace" to "db")))
+    assertEquals(ObjectKey("Node", null, "wasabi"), AlertObjects.keyOf(alert("node" to "wasabi")))
   }
 
   @Test
   fun theObjectComesBeforeTheExporterThatReportsIt() {
     // kube-state-metrics reports a deployment from its own pod, the kubelet a claim from its node.
-    assertEquals(ObjectKey("Deployment", "media", "plex"), AlertTargets.keyOf(alert("deployment" to "plex", "namespace" to "media", "pod" to "kube-state-metrics-0")))
-    assertEquals(ObjectKey("PersistentVolumeClaim", "db", "data"), AlertTargets.keyOf(alert("persistentvolumeclaim" to "data", "namespace" to "db", "node" to "wasabi")))
+    assertEquals(ObjectKey("Deployment", "media", "plex"), AlertObjects.keyOf(alert("deployment" to "plex", "namespace" to "media", "pod" to "kube-state-metrics-0")))
+    assertEquals(ObjectKey("PersistentVolumeClaim", "db", "data"), AlertObjects.keyOf(alert("persistentvolumeclaim" to "data", "namespace" to "db", "node" to "wasabi")))
     // A scrape that keeps both sides prefixes the object's labels.
     assertEquals(
       ObjectKey("Pod", "media", "plex-0"),
-      AlertTargets.keyOf(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")),
+      AlertObjects.keyOf(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")),
     )
   }
 
   @Test
   fun namesNothingToOpenWithoutAKindOrItsNamespace() {
-    assertNull(AlertTargets.keyOf(alert("alertname" to "Watchdog")))
-    assertNull(AlertTargets.keyOf(alert("pod" to "plex-0")))
-    assertNull(AlertTargets.keyOf(alert("instance" to "10.0.0.1:9100")))
+    assertNull(AlertObjects.keyOf(alert("alertname" to "Watchdog")))
+    assertNull(AlertObjects.keyOf(alert("pod" to "plex-0")))
+    assertNull(AlertObjects.keyOf(alert("instance" to "10.0.0.1:9100")))
     assertEquals("10.0.0.1:9100", alert("instance" to "10.0.0.1:9100").target)
   }
 
@@ -58,9 +59,9 @@ class AlertTargetsTest {
         alert("alertname" to "PodDown", "pod" to "plex-0", "namespace" to "media", "node" to "w-1", critical),
         alert("alertname" to "KubeletDown", "node" to "w-2", critical),
       )
-    val byHost = AlertTargets.criticalByHost(alerts)
+    val byHost = AlertObjects.criticalByHost(alerts)
     val hosts = setOf("w-1", "10.7.0.21")
-    val page = AlertTargets.about(alerts, ObjectKey("Node", null, "w-1"), hosts).filter { it.critical }
+    val page = AlertObjects.about(alerts, ObjectKey("Node", null, "w-1"), hosts).filter { it.critical }
     assertEquals(setOf("KubeletDown", "DiskFull"), page.map { it.name }.toSet())
     assertEquals(page.toSet(), hosts.flatMap { byHost[it].orEmpty() }.toSet())
   }
@@ -77,11 +78,11 @@ class AlertTargetsTest {
         alert("pod" to "plex-0", "namespace" to "media", "alertname" to "Always", "severity" to "none"),
         alert("pod" to "plex-0", "namespace" to "media", "alertname" to "Down", "severity" to "critical"),
       )
-    val about = AlertTargets.about(alerts, ObjectKey("Pod", "media", "plex-0"))
+    val about = AlertObjects.about(alerts, ObjectKey("Pod", "media", "plex-0"))
     assertEquals(3, about.size)
     assertEquals("Down", about.first().name)
     assertEquals(1, shownCritical(about))
-    assertEquals(0, AlertTargets.about(alerts, ObjectKey("Node", null, "plex-0")).size)
+    assertEquals(0, AlertObjects.about(alerts, ObjectKey("Node", null, "plex-0")).size)
   }
 
   @Test
@@ -89,7 +90,7 @@ class AlertTargetsTest {
     val node = ObjectKey("Node", null, "worker-1")
     val hosts = setOf("worker-1", "10.0.0.1", "2001:db8::1")
     val full = "alertname" to "DiskFull"
-    fun about(vararg labels: Pair<String, String>) = AlertTargets.about(listOf(alert(full, *labels)), node, hosts).size
+    fun about(vararg labels: Pair<String, String>) = AlertObjects.about(listOf(alert(full, *labels)), node, hosts).size
     assertEquals(1, about("instance" to "10.0.0.1:9100"))
     assertEquals(1, about("instance" to "worker-1"))
     assertEquals(1, about("instance" to "[2001:db8::1]:9100"))
