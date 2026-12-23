@@ -58,8 +58,6 @@ object NowRefusals {
     when (kind) {
       IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
       IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
-      IntegrationKind.CERT_MANAGER -> setOf(Listed(IntegrationPages.CERT_MANAGER, "certificates"))
-      IntegrationKind.CLOUDNATIVE_PG -> setOf(Listed(IntegrationPages.CNPG, "clusters"))
       // Its pods come from the shared pod list, which Now reads anyway.
       IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
       IntegrationKind.FLUX -> setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases")) + IntegrationReads.FLUX_SOURCES.map { Listed(IntegrationPages.FLUX_SOURCE, it.second) }

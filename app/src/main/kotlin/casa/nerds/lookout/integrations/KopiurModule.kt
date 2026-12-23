@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -40,7 +41,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   override val watched = mapOf(KopiurPages.GROUP to KINDS.map { it.first }.toSet() + "ClusterRepository")
 
-  override val prefix = "Kopiur"
+  override fun named(kind: String): Txt = raw("Kopiur $kind")
 
   /**
    * Each kind is read on its own. A ClusterRepository is read whole or not at all: credentials

@@ -45,8 +45,6 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.ArgoUnderWay -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)
     is AttentionItem.Storage -> CephKey
-    is AttentionItem.Certificate -> ObjectKey("Certificate", namespace, name, IntegrationPages.CERT_MANAGER)
-    is AttentionItem.Database -> ObjectKey("Cluster", namespace, name, IntegrationPages.CNPG)
     is AttentionItem.OomBelowTarget -> ObjectKey(Vpas.KIND, namespace, vpa, Vpas.GROUP)
     is AttentionItem.Scrape -> ObjectKey(kind, namespace, name, group)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)

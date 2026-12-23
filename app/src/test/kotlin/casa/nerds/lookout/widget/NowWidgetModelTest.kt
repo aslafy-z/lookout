@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeNode
@@ -159,7 +160,7 @@ class NowWidgetModelTest {
           AttentionItem.Alert("Down", listOf(AlertInstance("fp1"), AlertInstance("fp2"))),
           AttentionItem.PendingClaim("db", "data-0", "2026-12-07T10:00:00Z", null, classMissing = false),
           AttentionItem.GitOpsApp("shop", "argocd", "OutOfSync", "Healthy"),
-          AttentionItem.Certificate("web", "tls", raw("Expired"), failing = true),
+          CertManagerModule.item("web", "tls", raw("Expired"), failing = true),
           AttentionItem.HelmRelease("web", "nginx", "failed", 4, null),
           AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3),
         )

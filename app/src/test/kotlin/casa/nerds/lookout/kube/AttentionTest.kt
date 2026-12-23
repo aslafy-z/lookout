@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.CloudNativePgModule
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -85,7 +87,7 @@ class AttentionTest {
     fun cert(name: String, ready: String, notAfter: String, renewal: String) =
       json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"$notAfter","renewalTime":"$renewal","conditions":[{"type":"Ready","status":"$ready","message":"issuer not found"}]}}""")
     val items =
-      Attention.certificates(
+      CertManagerModule.problems(
         listOf(
           cert("fine", "True", "2027-02-01T00:00:00Z", "2027-01-01T00:00:00Z"),
           cert("expiring", "True", "2026-12-07T14:06:00Z", "2026-11-07T00:00:00Z"),
@@ -94,7 +96,7 @@ class AttentionTest {
         now,
       )
     assertEquals(
-      listOf(AttentionItem.Certificate("media", "broken", raw("issuer not found"), failing = true), AttentionItem.Certificate("media", "expiring", raw("Expires in 3 d, not renewed"), failing = false)),
+      listOf(CertManagerModule.item("media", "broken", raw("issuer not found"), failing = true), CertManagerModule.item("media", "expiring", raw("Expires in 3 d, not renewed"), failing = false)),
       items.map { it.en() },
     )
     assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
@@ -104,7 +106,7 @@ class AttentionTest {
   fun databasesWithoutAPrimaryOrShortOfInstances() {
     fun pg(name: String, status: String) = json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":3},"status":$status}""")
     val items =
-      Attention.databases(
+      CloudNativePgModule.problems(
         listOf(
           pg("ok", """{"readyInstances":3,"currentPrimary":"ok-1","targetPrimary":"ok-1"}"""),
           pg("short", """{"readyInstances":2,"currentPrimary":"short-1","targetPrimary":"short-1"}"""),
@@ -112,7 +114,7 @@ class AttentionTest {
         ),
         now,
       )
-    assertEquals(listOf(AttentionItem.Database("media", "headless", raw("No primary"), failing = true), AttentionItem.Database("media", "short", raw("2 of 3 instances ready"), failing = false)), items.map { it.en() })
+    assertEquals(listOf(CloudNativePgModule.item("media", "headless", raw("No primary"), failing = true), CloudNativePgModule.item("media", "short", raw("2 of 3 instances ready"), failing = false)), items.map { it.en() })
   }
 
   private fun jobPod(job: String, finished: String?, exitCode: Int = 1, namespace: String = "media") =

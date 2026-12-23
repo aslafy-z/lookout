@@ -54,8 +54,6 @@ data class NowReads(
   val alerts: List<AmAlert>? = null,
   val apps: List<ArgoApp>? = null,
   val ceph: List<CephCluster>? = null,
-  val certificates: List<AttentionItem>? = null,
-  val databases: List<AttentionItem>? = null,
   val vpas: List<AttentionItem>? = null,
   val flux: List<AttentionItem>? = null,
   val karpenter: Karpenter.Read? = null,
@@ -91,8 +89,6 @@ data class NowReads(
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
-    if (IntegrationKind.CERT_MANAGER in failed) s = s.copy(certificates = previous.certificates)
-    if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in failed })
@@ -169,8 +165,6 @@ data class NowReads(
       firstFailureLog = null,
       summary = summary,
       savedAt = now.toEpochMilli(),
-      certificates = certificates.orEmpty(),
-      databases = databases.orEmpty(),
       claims = if (CoreList.CLAIMS in unread) previous?.claims.orEmpty() else claims,
       flux = flux.orEmpty(),
       talos = previous?.talos.orEmpty(),

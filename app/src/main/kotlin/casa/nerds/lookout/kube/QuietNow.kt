@@ -11,8 +11,8 @@ import kotlinx.serialization.json.contentOrNull
 
 /** Something that does not need a person yet and will: a line of "Coming up" on a quiet Now. */
 sealed interface ComingUp {
-  /** A cert-manager Certificate that ends at [ends], which cert-manager plans to renew at [renews]. */
-  data class Certificate(val namespace: String, val name: String, val ends: Instant, val renews: Instant?) : ComingUp
+  /** A Certificate of [group] that ends at [ends], planned to be renewed at [renews]. */
+  data class Certificate(val namespace: String, val name: String, val ends: Instant, val renews: Instant?, val group: String = IntegrationPages.CERT_MANAGER) : ComingUp
 
   /** The client certificate of the kubeconfig, which nothing renews. */
   data class KubeconfigCertificate(val ends: Instant) : ComingUp
@@ -37,9 +37,6 @@ sealed interface Change {
   /** A Helm release took the revision [revision]. */
   data class HelmRevision(val namespace: String, val name: String, val revision: Int, override val at: Instant) : Change
 }
-
-/** The cert-manager Certificates as one read tells them: the ones that need a person ([trouble]) and the ones close to their end ([ahead]). */
-data class CertificatesRead(val trouble: List<AttentionItem>, val ahead: List<ComingUp.Certificate>)
 
 /** [shown] of the lines of a section, and how many more it left out. */
 data class Shown<T>(val shown: List<T> = emptyList(), val more: Int = 0) {

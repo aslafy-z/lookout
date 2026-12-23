@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -38,7 +39,7 @@ object VeleroModule : IntegrationModule<VeleroLists> {
 
   override val watched = mapOf(VeleroPages.GROUP to KINDS.map { it.first }.toSet())
 
-  override val prefix = "Velero"
+  override fun named(kind: String): Txt = raw("Velero $kind")
 
   /** Each kind is read on its own. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {

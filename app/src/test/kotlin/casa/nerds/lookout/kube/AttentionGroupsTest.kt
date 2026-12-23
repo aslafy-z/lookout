@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -12,7 +13,7 @@ class AttentionGroupsTest {
 
   private fun pending(name: String) = AttentionItem.Unschedulable(WorkloadRef("Deployment", "media", name), null, emptyList())
 
-  private fun cert(name: String, failing: Boolean) = AttentionItem.Certificate("edge", name, raw(if (failing) "issuer not found" else "Expires in 3 d, not renewed"), failing)
+  private fun cert(name: String, failing: Boolean) = CertManagerModule.item("edge", name, raw(if (failing) "issuer not found" else "Expires in 3 d, not renewed"), failing)
 
   @Test
   fun identityIsTheObjectAndItsKindOfTrouble() {
@@ -31,7 +32,7 @@ class AttentionGroupsTest {
     assertEquals(Reason.CONFIG, failing("api", "CreateContainerConfigError").trouble)
     assertEquals("Degraded", AttentionItem.GitOpsApp("a", "argo", "Synced", "Degraded").trouble)
     assertEquals("OutOfSync", AttentionItem.GitOpsApp("a", "argo", "OutOfSync", "Healthy").trouble)
-    assertEquals(cert("a", failing = false).trouble, AttentionItem.Certificate("edge", "a", raw("Expires in 2 d, not renewed"), false).trouble)
+    assertEquals(cert("a", failing = false).trouble, CertManagerModule.item("edge", "a", raw("Expires in 2 d, not renewed"), false).trouble)
   }
 
   private fun app(name: String, sync: String = "Synced", health: String = "Healthy", condition: String? = null, since: String? = null) =
