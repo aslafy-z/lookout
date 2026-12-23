@@ -98,7 +98,7 @@ class PinStateTest {
 
   @Test
   fun whatStoppedAtAFluxSourceIsToldByItsSource() {
-    val source = FluxModule.item("GitRepository", "flux-system", "homelab", raw("authentication required"), failing = true).copy(holds = 2, about = listOf(Subject("Kustomization", "flux-system", "apps")))
+    val source = FluxModule.item("GitRepository", "flux-system", "homelab", raw("authentication required"), failing = true).copy(holds = 2, standsFor = listOf(Subject("Kustomization", "flux-system", "apps")))
     fun state(name: String) = pin("Kustomization", "flux-system", name, "kustomize.toolkit.fluxcd.io", list(source))
     assertEquals(PinState.FAIL, state("apps"))
     assertEquals("one that only gets no change", PinState.CALM, state("infra"))

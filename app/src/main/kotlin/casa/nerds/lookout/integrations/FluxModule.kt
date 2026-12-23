@@ -72,7 +72,7 @@ object FluxModule : IntegrationModule<FluxLists> {
    * [items] without those that stopped at a source which is itself listed as failing, each of
    * the rest with the count of what waits for it: through `dependsOn`, and for a source what is
    * made from it, which gets no change. What is suspended waits for nothing, and what has an
-   * item of its own is not counted. An alert about one left out goes with its source.
+   * item of its own is not counted. The source stands for those left out.
    */
   private fun byCause(items: List<AttentionItem.OfModule>, read: FluxLists): List<AttentionItem.OfModule> {
     if (items.isEmpty()) return items
@@ -99,7 +99,7 @@ object FluxModule : IntegrationModule<FluxLists> {
       val held = LinkedHashSet<Subject>()
       val next = ArrayDeque(listOf(item.subject()))
       while (next.isNotEmpty()) waiting[next.removeFirst()].orEmpty().forEach { if (held.add(it)) next += it }
-      item.copy(holds = held.size, about = held.filter { it in stopped })
+      item.copy(holds = held.size, standsFor = held.filter { it in stopped })
     }
   }
 

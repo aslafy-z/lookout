@@ -147,7 +147,7 @@ class AttentionFluxTest {
         listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed")), "HelmChart" to listOf(made("web", fromGit, "SourceNotReady"))),
       )
     assertEquals(listOf(Triple("GitRepository", "homelab", 5), Triple("Kustomization", "broken", 0)), counted(read))
-    assertEquals(setOf("apps", "web"), FluxModule.problems(read, now).first().about.map { it.name }.toSet())
+    assertEquals(setOf("apps", "web"), FluxModule.problems(read, now).first().standsFor.map { it.name }.toSet())
   }
 
   @Test
