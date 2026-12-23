@@ -958,10 +958,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.Scrape ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
@@ -1091,15 +1087,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
     ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
-    ReasonClass.SCRAPE ->
-      stringResource(
-        when (group.trouble) {
-          Reason.SELECTS_NOTHING -> R.string.now_group_scrapes_nothing
-          Reason.FAILING -> R.string.now_group_scrapes_failing
-          else -> R.string.now_group_scrapes_down
-        },
-        n,
-      )
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }

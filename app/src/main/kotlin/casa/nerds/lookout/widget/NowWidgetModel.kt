@@ -145,7 +145,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, scrapes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -217,7 +217,6 @@ object NowWidgetModels {
       is AttentionItem.NodeClaim -> LinkTarget.Object("NodeClaim", null, item.name, Karpenter.GROUP)
       is AttentionItem.ClusterAutoscaler -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
       is AttentionItem.NodeGroupBackoff -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
-      is AttentionItem.Scrape -> obj(item.kind, item.namespace, item.name, item.group)
       is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
       // Ceph, etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.

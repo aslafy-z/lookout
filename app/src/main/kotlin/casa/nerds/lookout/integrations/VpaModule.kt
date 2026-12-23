@@ -34,7 +34,7 @@ object VpaModule : IntegrationModule<VpaLists> {
 
   override val reasonClass = "oom-below-target"
 
-  override suspend fun read(kube: KubeClient, versionOf: VersionOf): VpaLists = read(kube, versionOf, SharedLists())
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): VpaLists = read(kube, versionOf, SharedLists.None)
 
   /** Pods are read whole only in the namespaces of a VPA, and of those only where the shared pod lines, when read, show a restart. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf, shared: SharedLists): VpaLists {

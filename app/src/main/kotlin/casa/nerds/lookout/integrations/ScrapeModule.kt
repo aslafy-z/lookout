@@ -1,0 +1,104 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.MonitoringReads
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Monitoring
+import casa.nerds.lookout.kube.MonitoringPages
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.ScrapeReport
+import casa.nerds.lookout.kube.ScrapeTrouble
+import casa.nerds.lookout.kube.VersionOf
+import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonObject
+
+/** The scrape objects of one [kind] of [group]. */
+data class ScrapeObjects(val group: String, val kind: String, val items: List<JsonObject>)
+
+/** The scrape objects, the [targets] of the scrapers, and the namespace and labels of what a selector may pick, by kind; a kind not read is absent. */
+data class ScrapeLists(val objects: List<ScrapeObjects>, val targets: ScrapeReport, val candidates: Map<String, List<Pair<String?, Map<String, String>>>>)
+
+/**
+ * The ServiceMonitors, PodMonitors, Probes, ScrapeConfigs and VM scrapes with targets down, from
+ * the targets of every Prometheus, Prometheus agent and vmagent of the operators, and those whose
+ * selector picks nothing. One read covers both operators, whichever is found.
+ */
+object ScrapeModule : IntegrationModule<ScrapeLists> {
+  override val kind = IntegrationKind.PROMETHEUS_OPERATOR
+
+  override val kinds = setOf(IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR)
+
+  /** The scrapes, their scrapers and the Services they pick. */
+  override val lists =
+    (Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))
+      .mapNotNull { (group, kind) -> MonitoringReads.PLURALS[kind]?.let { Listed(group, it) } }
+      .toSet() + Listed.SERVICES
+
+  override val watched = Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() }
+
+  override val pace = ReadPace.WORKLOADS
+
+  override val reasonClass = "scrape"
+
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): ScrapeLists = read(kube, versionOf, SharedLists.None)
+
+  /** Services are read for the selectors; Pods and Nodes are the [shared] ones. */
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf, shared: SharedLists): ScrapeLists = coroutineScope {
+    val objects =
+      // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
+      Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
+    if (objects.all { it.items.isEmpty() }) return@coroutineScope ScrapeLists(emptyList(), ScrapeReport(emptyList(), emptyList()), emptyMap())
+    val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, versionOf, shared.found())) }
+    val candidates = mutableMapOf<String, List<Pair<String?, Map<String, String>>>>()
+    if (objects.any { Monitoring.selects(it.kind) == "Service" && it.items.isNotEmpty() })
+      runCatching { kube.access.list(Listed.SERVICES) { kube.listMetadata(ResourceTypes.forKind("Service")!!, it) } }.getOrNull()?.let { s -> candidates["Service"] = s.map { it.namespace to it.labels } }
+    shared.pods?.let { p -> candidates["Pod"] = p.map { it.namespace to it.meta.labels } }
+    shared.nodes?.let { n -> candidates["Node"] = n.map { null to it.metadata.labels } }
+    ScrapeLists(objects, report.await(), candidates)
+  }
+
+  /** A VM scrape the VictoriaMetrics operator converted from a Prometheus operator object of the same name is told on that object's item. */
+  override fun problems(read: ScrapeLists, now: Instant): List<AttentionItem.OfModule> {
+    val items =
+      read.objects.flatMap { (group, kind, objects) ->
+        objects.mapNotNull { o ->
+          val (namespace, name) = Attention.named(o)
+          val picked = Monitoring.selects(kind)?.let { read.candidates[it] }?.let { MonitoringPages.pickedCount(o, kind, it) }
+          val targets = Monitoring.targetsOf(read.targets, group, kind, namespace, name)
+          MonitoringPages.scrapeTrouble(o, group, kind, picked, targets, now)?.let { item(group, kind, namespace, name, it, empty = targets.none { t -> t.down }) }
+        }
+      }
+    val prometheus = items.filter { it.group == Monitoring.PROMETHEUS }.map { Triple(it.kind, it.namespace, it.name) }.toSet()
+    return items
+      .filterNot { it.group == Monitoring.VM && MonitoringPages.CONVERTED[it.kind]?.let { k -> Triple(k, it.namespace, it.name) in prometheus } == true }
+      .sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
+  }
+
+  /** The item of a scrape object in [trouble], its selector picking nothing when [empty], else with targets down. */
+  internal fun item(group: String, kind: String, namespace: String, name: String, trouble: ScrapeTrouble, empty: Boolean): AttentionItem.OfModule =
+    AttentionItem.OfModule(
+      this.kind,
+      kind,
+      group,
+      namespace,
+      name,
+      trouble.message,
+      trouble.failing,
+      if (empty) Reason.SELECTS_NOTHING else if (trouble.failing) Reason.FAILING else Reason.DOWN,
+      about = trouble.subjects,
+    )
+
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      Reason.SELECTS_NOTHING -> R.string.now_group_scrapes_nothing
+      Reason.FAILING -> R.string.now_group_scrapes_failing
+      else -> R.string.now_group_scrapes_down
+    }
+}

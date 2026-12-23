@@ -26,7 +26,6 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.FailingCronJob -> line("CronJob", item.namespace)
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
-    is AttentionItem.Scrape -> line(item.kind, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.OfModule -> listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.takeIf { it.isNotEmpty() }?.let(::raw)).joined(SEPARATOR)
     is AttentionItem.HelmRelease -> listOf(txt(R.string.now_where_helm), raw(item.namespace)).joined(SEPARATOR)

@@ -212,11 +212,12 @@ sealed interface AttentionItem {
   /**
    * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
    * object, which the item opens unless it [opens] another. [event] is what happened to it, said
-   * before [message] with its age. [trouble] is the module's own word: items in the same one
+   * before [message] with its age. [about] are other objects its trouble is with, which an alert
+   * about them is folded into. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -339,17 +340,6 @@ sealed interface AttentionItem {
   data class NodeGroupBackoff(val namespace: String, val group: String, val code: String?, val message: String?) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
-  }
-
-  /**
-   * A ServiceMonitor, PodMonitor, Probe, ScrapeConfig or VM scrape of [group] with targets down
-   * (all of them when [failing]), or whose selector picks nothing ([empty]). [subjects] are the
-   * Services and Pods its down targets scrape, which an alert about them is folded into.
-   */
-  @Serializable
-  data class Scrape(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val empty: Boolean, val subjects: List<Subject> = emptyList()) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
   /**
@@ -705,7 +695,7 @@ object Attention {
         is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
-        is AttentionItem.Scrape -> subjects
+        is AttentionItem.OfModule -> about
         else -> emptyList()
       }
 

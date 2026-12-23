@@ -28,7 +28,7 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
   override val reasonClass = ReasonClass.DATABASE
 
   /** A failover is over within minutes. */
-  override val live = true
+  override val pace = ReadPace.PODS
 
   /** Several projects have a kind called Cluster. */
   override fun named(kind: String): Txt = txt(R.string.now_where_database)
