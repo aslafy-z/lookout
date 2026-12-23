@@ -29,7 +29,6 @@ object ReasonClass {
   const val SHORT = "short"
   const val CLAIM = "claim"
   const val VOLUME = "volume"
-  const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
   const val TALOS_STAGE = "talos-stage"
@@ -105,7 +104,6 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, (it?.reasonClass(kind) ?: integration.name.lowercase()) + (if (underWay) UNDER_WAY else ""), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
-      is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
@@ -147,8 +145,6 @@ val AttentionItem.trouble: String
       is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.OfModule -> trouble
-      // A release that failed and one that stopped half way are two troubles.
-      is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.

@@ -71,6 +71,9 @@ interface IntegrationModule<R> {
   /** The same when the last read told [before], for an object whose state says nothing while it tries again. */
   fun problems(read: R, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> = problems(read, now)
 
+  /** Whether [others], what all the modules tell, already say what [item] does, and more: it is left out then. */
+  fun toldBy(item: AttentionItem.OfModule, others: List<AttentionItem>): Boolean = false
+
   /** Whether [trouble] is about when something runs, not about how it went: it is snoozed on its own, so that a failure is still told. */
   fun timing(trouble: String): Boolean = false
 
@@ -81,7 +84,7 @@ interface IntegrationModule<R> {
   fun underWay(read: R, now: Instant): List<AttentionItem.OfModule> = emptyList()
 
   /** What [read] says changed lately at [now], for "Changed lately". */
-  fun changes(read: R, now: Instant): List<Change.OfModule> = emptyList()
+  fun changes(read: R, now: Instant): List<Change> = emptyList()
 
   /** The workloads its objects manage, each with the object to open for it; null for an integration that manages none. */
   fun owners(read: R): Map<WorkloadRef, Owner>? = null
@@ -156,7 +159,7 @@ class ModuleRead(
   val trouble: List<AttentionItem.OfModule>,
   val underWay: List<AttentionItem.OfModule>,
   val endsAhead: List<ComingUp.Certificate>,
-  val changes: List<Change.OfModule>,
+  val changes: List<Change>,
   val owners: Map<WorkloadRef, Owner>?,
   val tile: ModuleTile?,
   val states: Map<String, Txt>,
@@ -174,13 +177,16 @@ class ModuleRead(
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule)
 
   /** The module that tells of the objects [kind] of [group]. */
   fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
 
-  /** What the modules [told], in the order of [all]: not in that of their answers. */
-  fun items(told: Map<IntegrationKind, List<AttentionItem>>): List<AttentionItem> = all.flatMap { told[it.kind].orEmpty() }
+  /** What the modules [told], each trouble once, in the order of [all]: not in that of their answers. */
+  fun items(told: Map<IntegrationKind, List<AttentionItem>>): List<AttentionItem> {
+    val items = all.flatMap { told[it.kind].orEmpty() }
+    return items.filterNot { it is AttentionItem.OfModule && of(it.integration)?.toldBy(it, items) == true }
+  }
 }

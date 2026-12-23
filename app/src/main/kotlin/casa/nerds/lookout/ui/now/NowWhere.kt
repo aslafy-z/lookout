@@ -1,13 +1,11 @@
 package casa.nerds.lookout.ui.now
 
-import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
-import casa.nerds.lookout.text.txt
 
 /**
  * The line under the name of an item of Now: its kind, then its namespace. It is at the same
@@ -30,7 +28,6 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.OfModule ->
       if (item.title != null) null
       else IntegrationModules.of(item.integration).let { m -> listOfNotNull(m?.named(item.kind) ?: raw(item.kind), if (m?.placed == false) null else item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR) }
-    is AttentionItem.HelmRelease -> listOf(txt(R.string.now_where_helm), raw(item.namespace)).joined(SEPARATOR)
     is AttentionItem.NodeNotReady,
     is AttentionItem.NodePressure,
     is AttentionItem.NodeCordoned,

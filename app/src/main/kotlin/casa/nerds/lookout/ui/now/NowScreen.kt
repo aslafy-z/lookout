@@ -133,8 +133,6 @@ import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.ui.integrations.argoClock
-import casa.nerds.lookout.navigation.HelmReleaseKey
-import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.navigation.MachineKey
@@ -466,7 +464,6 @@ private fun NowContent(
               Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader, checking = checking.of(NowPart.ETCD)) { navigate(key) }
             }
           }
-          if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn, checking = checking.of(NowPart.HELM)) { navigate(HelmReleasesKey) } }
         }
       // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
       val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW, tiles = TILES_PER_ROW + integrationTiles.size)
@@ -615,17 +612,14 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
   }
 }
 
-/** What the integrations and Helm changed lately, the newest first: each line opens the object or the release. */
+/** What the integrations changed lately, the newest first: each line opens its object. */
 @Composable
 private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
   QuietSection(stringResource(R.string.now_lately), lines.more) {
     lines.shown.forEachIndexed { i, line ->
       if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
       val ago = agoPhrase(line.at, now)
-      when (line) {
-        is Change.OfModule -> QuietRow(line.name, "${line.said.text()} · $ago") { navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) }
-        is Change.HelmRevision -> QuietRow(line.name, stringResource(R.string.now_change_helm, line.namespace, line.revision, ago)) { navigate(HelmReleaseKey(line.namespace, line.name)) }
-      }
+      QuietRow(line.name, "${line.said.text()} · $ago") { navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) }
     }
   }
 }
@@ -899,11 +893,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.HelmRelease -> {
-      val detail =
-        instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.revision)
-      SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
-    }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
@@ -1005,7 +994,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
-    ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }

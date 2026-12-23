@@ -106,8 +106,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   cards), and that shared code names no module: `IntegrationModulesTest`
   checks it. Argo CD, Rook Ceph, Velero, Kopiur, Crossplane, Karpenter,
   Cluster Autoscaler, Flux, cert-manager, CloudNativePG, the Vertical Pod
-  Autoscaler and the scrapes of the monitoring operators have theirs; Helm
-  and Alertmanager are still wired by name.
+  Autoscaler, Helm and the scrapes of the monitoring operators have theirs;
+  Alertmanager is still wired by name.
 
 ## Conventions
 

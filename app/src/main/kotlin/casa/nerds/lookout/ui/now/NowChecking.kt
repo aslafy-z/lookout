@@ -82,7 +82,6 @@ data class NowChecking(
         is AttentionItem.TalosDrift -> NowPart.FLEET
         is AttentionItem.Etcd -> NowPart.ETCD
         is AttentionItem.OfModule -> NowPart.of(item.integration)
-        is AttentionItem.HelmRelease -> NowPart.HELM
         is AttentionItem.Webhook -> NowPart.WEBHOOKS
       }
   }
@@ -140,7 +139,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
     val PARTS =
       mapOf(
         IntegrationKind.ALERTMANAGER to NowPart.ALERTS,
-        IntegrationKind.HELM to NowPart.HELM,
       ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }
   }
 }

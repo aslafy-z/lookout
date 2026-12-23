@@ -43,10 +43,6 @@ data class NowSummary(
   /** etcd's members, or those that answer when etcd has no leader ([etcdNoLeader]); null until read. */
   val etcdMembers: Int? = null,
   val etcdNoLeader: Boolean = false,
-  /** Helm releases, and how many of them are deployed; null until read. */
-  val helmDeployed: Int? = null,
-  val helmReleases: Int? = null,
-  val helmWarn: Boolean = false,
   /** The tiles whose list the credentials may not read: each says so in place of a count. */
   val refused: Set<NowTile> = emptySet(),
   /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
@@ -83,7 +79,6 @@ data class NowSnapshot(
   val etcd: List<AttentionItem> = emptyList(),
   val alerts: List<AttentionItem> = emptyList(),
   val fleet: List<AttentionItem> = emptyList(),
-  val helm: List<AttentionItem> = emptyList(),
   /** What each integration module told. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   /** The tiles of the integration modules, as they were read. */

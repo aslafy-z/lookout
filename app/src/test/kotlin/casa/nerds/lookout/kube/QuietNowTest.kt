@@ -116,15 +116,15 @@ class QuietNowTest {
   fun aReleaseIsToldForARevisionDeployedThisWeek() {
     val revisions =
       QuietNow.helmRevisions(listOf(release("homepage", 4, Helm.DEPLOYED, inDays(-1)), release("old", 2, Helm.DEPLOYED, inDays(-8)), release("broken", 2, Helm.FAILED, inDays(-1)), release("undated", 1, Helm.DEPLOYED, null)), now)
-    assertEquals(listOf(Change.HelmRevision("home", "homepage", 4, inDays(-1))), revisions)
+    assertEquals(listOf("Release homepage: Helm release · home · revision 4 at ${inDays(-1)}"), revisions.map { "${it.kind} ${it.name}: ${it.said.en()} at ${it.at}" })
   }
 
   @Test
   fun latelyListsTheNewestFirstInTheRoomComingUpLeaves() {
-    val syncs = (1L..4L).map { Change.OfModule("Application", "argoproj.io", "argocd", "app$it", raw("synced"), now.minus(Duration.ofHours(it * 10))) }
-    val revisions = (1L..3L).map { Change.HelmRevision("home", "r$it", 1, now.minus(Duration.ofHours(it * 10 + 5))) }
+    val syncs = (1L..4L).map { Change("Application", "argoproj.io", "argocd", "app$it", raw("synced"), now.minus(Duration.ofHours(it * 10))) }
+    val revisions = (1L..3L).map { Change("Release", "helm.sh", "home", "r$it", raw("revision 1"), now.minus(Duration.ofHours(it * 10 + 5))) }
     val lately = QuietNow.lately(0, syncs, revisions)
-    assertEquals(listOf("app1", "r1", "app2", "r2", "app3"), lately.shown.map { (it as? Change.OfModule)?.name ?: (it as Change.HelmRevision).name })
+    assertEquals(listOf("app1", "r1", "app2", "r2", "app3"), lately.shown.map { it.name })
     assertEquals(2, lately.more)
     assertEquals(4 to 3, QuietNow.lately(2, syncs, revisions).let { it.shown.size to it.more })
     assertEquals(2 to 5, QuietNow.lately(5, syncs, revisions).let { it.shown.size to it.more })

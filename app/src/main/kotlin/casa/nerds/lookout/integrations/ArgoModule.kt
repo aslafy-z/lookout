@@ -196,7 +196,7 @@ object ArgoModule : IntegrationModule<List<ArgoApp>> {
       )
       .joined(" · ")
 
-  override fun changes(read: List<ArgoApp>, now: Instant): List<Change.OfModule> = QuietNow.argoSyncs(read, now)
+  override fun changes(read: List<ArgoApp>, now: Instant): List<Change> = QuietNow.argoSyncs(read, now)
 
   override fun owners(read: List<ArgoApp>): Map<WorkloadRef, Owner> = Owners.argoWorkloads(read)
 

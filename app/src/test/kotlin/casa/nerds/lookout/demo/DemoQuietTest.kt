@@ -3,7 +3,7 @@ package casa.nerds.lookout.demo
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
-import casa.nerds.lookout.integrations.Helm
+import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -49,9 +49,10 @@ class DemoQuietTest {
     assertTrue(Integrations.alerts(kube, am).isEmpty())
     val apps = Integrations.argoApps(kube, "v1alpha1")
     assertTrue(apps.size >= 5 && ArgoModule.problems(apps, now).isEmpty())
-    val releases = HelmReads.releases(kube).releases
+    val helm = HelmReads.releases(kube)
+    val releases = helm.releases
     assertEquals(3, releases.size)
-    assertTrue(Helm.attention(releases, now).isEmpty())
+    assertTrue(HelmModule.problems(helm, now).isEmpty())
     assertEquals(3, QuietNow.helmRevisions(releases, now).size)
     assertTrue(QuietNow.argoSyncs(apps, now).isNotEmpty())
   }

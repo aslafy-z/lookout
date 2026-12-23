@@ -11,7 +11,6 @@ enum class NowPart(val module: IntegrationKind? = null) {
   ETCD,
   ALERTS,
   FLEET,
-  HELM,
   WEBHOOKS,
   ARGO_CD(IntegrationKind.ARGO_CD),
   ROOK_CEPH(IntegrationKind.ROOK_CEPH),
@@ -25,6 +24,7 @@ enum class NowPart(val module: IntegrationKind? = null) {
   VELERO(IntegrationKind.VELERO),
   KOPIUR(IntegrationKind.KOPIUR),
   CROSSPLANE(IntegrationKind.CROSSPLANE),
+  HELM(IntegrationKind.HELM),
   VOLUMES,
   ALERT_RULES;
 
@@ -61,7 +61,6 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
       NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
       NowPart.FLEET -> s.copy(fleet = emptyList())
-      NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.ARGO_CD,
       NowPart.ROOK_CEPH,
@@ -74,7 +73,8 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.CERT_MANAGER,
       NowPart.VELERO,
       NowPart.KOPIUR,
-      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, changes = s.changes - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
+      NowPart.CROSSPLANE,
+      NowPart.HELM -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, changes = s.changes - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

@@ -43,10 +43,7 @@ object NowRefusals {
 
   /** The lists Now reads of [kind], each through the access of the connection; none for an integration read otherwise (through a service, one object). */
   fun lists(kind: IntegrationKind): Set<Listed> =
-    when (kind) {
-      IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
-      else -> IntegrationModules.of(kind)?.lists.orEmpty()
-    }
+    IntegrationModules.of(kind)?.lists.orEmpty()
 
   /**
    * Whether a list of an integration in [inUse] was refused across the cluster: the read kept

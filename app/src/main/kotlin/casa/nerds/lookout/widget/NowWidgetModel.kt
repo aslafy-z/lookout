@@ -7,7 +7,6 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.now.NowRefusals
-import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
@@ -143,7 +142,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -207,7 +206,6 @@ object NowWidgetModels {
       is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
-      is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       // A screen of a module has no link either.
       is AttentionItem.OfModule -> if (IntegrationModules.of(item.integration)?.target(item) != null) LinkTarget.Now else item.opens.let { o -> if (o != null) LinkTarget.Object(o.kind, o.namespace.ifEmpty { null }, o.name, o.group) else LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group) }
       is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
