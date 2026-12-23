@@ -118,9 +118,9 @@ class DrainTest {
     assertTrue(budget.selects("shop", mapOf("tier" to "db")))
     assertFalse(budget.selects("shop", mapOf("tier" to "web")))
     assertFalse(budget.selects("shop", mapOf("tier" to "db", "canary" to "1")))
-    assertTrue(LabelExpression("a", "Exists", emptyList()).matches(mapOf("a" to "")))
-    assertTrue(LabelExpression("a", "NotIn", listOf("x")).matches(emptyMap()))
-    assertFalse(LabelExpression("a", "Near", listOf("x")).matches(mapOf("a" to "x")))
+    assertTrue(LabelSelectors.matches(json("""{"matchExpressions":[{"key":"a","operator":"Exists"}]}"""), mapOf("a" to "")))
+    assertTrue(LabelSelectors.matches(json("""{"matchExpressions":[{"key":"a","operator":"NotIn","values":["x"]}]}"""), emptyMap()))
+    assertFalse(LabelSelectors.matches(json("""{"matchExpressions":[{"key":"a","operator":"Near","values":["x"]}]}"""), mapOf("a" to "x")))
   }
 
   @Test

@@ -2,7 +2,6 @@ package casa.nerds.lookout.kube
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -43,25 +42,10 @@ data class DrainPod(
   val budgets: List<String> = blockedBy,
 )
 
-/** A PodDisruptionBudget as a drain reads it: the pods it selects and the evictions it allows now. */
-data class DisruptionBudget(val namespace: String, val name: String, val matchLabels: Map<String, String>, val expressions: List<LabelExpression>, val selectsNone: Boolean, val allowed: Int) {
+/** A PodDisruptionBudget as a drain reads it: the pods its [selector] picks, none without one, and the evictions it allows now. */
+data class DisruptionBudget(val namespace: String, val name: String, val selector: JsonObject?, val allowed: Int) {
 
-  fun selects(namespace: String, labels: Map<String, String>): Boolean =
-    !selectsNone && namespace == this.namespace && matchLabels.all { (k, v) -> labels[k] == v } && expressions.all { it.matches(labels) }
-}
-
-/** One `matchExpressions` entry of a label selector. */
-data class LabelExpression(val key: String, val operator: String, val values: List<String>) {
-
-  fun matches(labels: Map<String, String>): Boolean =
-    when (operator) {
-      "In" -> labels[key] in values
-      "NotIn" -> labels[key] !in values
-      "Exists" -> key in labels
-      "DoesNotExist" -> key !in labels
-      // An operator this code does not know selects nothing, so it never hides a pod from a warning by accident of naming.
-      else -> false
-    }
+  fun selects(namespace: String, labels: Map<String, String>): Boolean = namespace == this.namespace && LabelSelectors.matches(selector, labels)
 }
 
 /** What draining [node] comes to: whether it is cordoned already, and every pod on it with its fate. */
@@ -112,18 +96,10 @@ object Drain {
     items.mapNotNull { pdb ->
       val name = pdb.text("metadata", "name") ?: return@mapNotNull null
       val namespace = pdb.text("metadata", "namespace") ?: return@mapNotNull null
-      val selector = pdb.at("spec", "selector") as? JsonObject
       DisruptionBudget(
         namespace,
         name,
-        matchLabels = (selector?.get("matchLabels") as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap(),
-        expressions =
-          (selector?.get("matchExpressions") as? JsonArray).orEmpty().mapNotNull { e ->
-            val key = e.text("key") ?: return@mapNotNull null
-            LabelExpression(key, e.text("operator").orEmpty(), (e.at("values") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
-          },
-        // A budget without a selector selects no pod; an empty one selects every pod of its namespace.
-        selectsNone = selector == null,
+        selector = pdb.at("spec", "selector") as? JsonObject,
         // A budget its controller has not counted yet allows nothing.
         allowed = pdb.text("status", "disruptionsAllowed")?.toIntOrNull() ?: 0,
       )
@@ -193,12 +169,4 @@ object Drain {
 
   private val FINISHED = setOf("Succeeded", "Failed")
   private val HARD_TAINTS = setOf("NoSchedule", "NoExecute")
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 }
