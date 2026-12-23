@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ScrapeReport
 import casa.nerds.lookout.kube.ScrapeTrouble
+import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.id
@@ -138,11 +139,38 @@ class IntegrationModulesTest {
     assertNull(CrossplaneModule.runsAhead(CrossplaneLists(emptyList(), emptyList()), Instant.EPOCH))
   }
 
+  /** A short name two modules give, or one that Search has of its own, would list the objects of only one of them. */
+  @Test
+  fun eachShortNameOfAKindIsReadBySearch() {
+    for (module in IntegrationModules.all) for ((word, kind) in module.words) {
+      assertEquals(word, word.lowercase())
+      assertEquals("$word of ${module.kind}", kind, Search.kindFor(word))
+    }
+    assertEquals(Helm.KIND, Search.kindFor("Releases"))
+    assertEquals("Backup", Search.kindFor("backups"))
+    assertEquals("Repository", Search.kindFor("kopiarepo"))
+  }
+
+  @Test
+  fun aKindTheApiServerDoesNotServeIsListedFromItsModule() {
+    assertTrue(IntegrationModules.unserved(Helm.KIND))
+    assertFalse(IntegrationModules.unserved("Backup"))
+    val revision = HelmRevision("web", "shop", 3, Helm.FAILED, null, HelmStorage.SECRET)
+    val read = ModuleRead.of(HelmModule, HelmList(listOf(HelmRelease(revision, listOf(revision))), secretsDenied = false), Instant.EPOCH)
+    assertEquals(listOf(Triple(Helm.KIND, "shop", Helm.FAILED)), read.indexed.map { Triple(it.kind, it.name, it.problem) })
+  }
+
+  @Test
+  fun theStatesOfAModuleAreOfOneKind() {
+    assertEquals(KarpenterModule, IntegrationModules.stating("karpenter.sh", "NodePool"))
+    assertNull(IntegrationModules.stating("karpenter.sh", "NodeClaim"))
+  }
+
   /** Now, the widget, the snapshot and the sheet of a delete ask the list of modules: naming one there is how a part of it gets forgotten. */
   @Test
   fun sharedCodeNamesNoModule() {
     val root = File("src/main/kotlin/casa/nerds/lookout")
-    val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
+    val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)

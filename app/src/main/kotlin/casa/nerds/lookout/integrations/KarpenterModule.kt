@@ -107,6 +107,8 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
   override fun opens(tile: ModuleTile, items: List<AttentionItem.OfModule>): ModuleObject =
     items.map { if (it.kind == POOL) it.name else it.place }.filter { it.isNotEmpty() }.distinct().singleOrNull()?.let { ALL.copy(name = it) } ?: ALL
 
+  override val stated = Karpenter.GROUP to POOL
+
   /** Why each pool that cannot launch does not. */
   override fun states(read: KarpenterLists): Map<String, Txt> =
     read.pools
