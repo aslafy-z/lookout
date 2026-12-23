@@ -166,6 +166,7 @@ class NowWidgetModelTest {
           ArgoModule.item("shop", "argocd", "OutOfSync", "Healthy"),
           CertManagerModule.item("web", "tls", raw("Expired"), failing = true),
           HelmModule.item("web", "nginx", "failed", 4, null),
+          TalosItem.Services("cp-1", "192.0.2.1", listOf("kubelet")),
           TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3),
         )
         .map { NowWidgetModels.link(it, "lab") }
@@ -179,6 +180,7 @@ class NowWidgetModelTest {
         "lookout://object/Application.argoproj.io/argocd/shop?cluster=lab",
         "lookout://object/Certificate.cert-manager.io/web/tls?cluster=lab",
         "lookout://object/Release.helm.sh/web/nginx?cluster=lab",
+        "lookout://machine/cp-1?cluster=lab",
         "lookout://now?cluster=lab",
       ),
       links,

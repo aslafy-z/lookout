@@ -7,8 +7,12 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.kube.TalosItem
+import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.MachineKey
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.ui.now.NowRefusals
-import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
@@ -186,34 +190,15 @@ object NowWidgetModels {
   /** The link to the page Now opens [item] on, in [cluster]; Now itself for a page no link names. */
   fun link(item: AttentionItem, cluster: String): String = Links.text(target(item), cluster)
 
+  /** Etcd, the Talos versions, the screens of modules and the page of a cluster have no link. */
   private fun target(item: AttentionItem): LinkTarget =
-    when (item) {
-      is AttentionItem.FailingWorkload -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
-      is AttentionItem.Unschedulable -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
-      is AttentionItem.FailedJob -> obj("Job", item.namespace, item.name)
-      is AttentionItem.FailingCronJob -> obj("CronJob", item.namespace, item.name)
-      is AttentionItem.StuckDeletion -> obj("Pod", item.workload.namespace, item.pods.first())
-      is AttentionItem.StuckStarting -> obj("Pod", item.workload.namespace, item.pods.first())
-      is AttentionItem.NotReadyWorkload ->
-        if (item.pods.size == 1) obj("Pod", item.workload.namespace, item.pods.first()) else obj(item.workload.kind, item.workload.namespace, item.workload.name)
-      is AttentionItem.ShortWorkload -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
-      is AttentionItem.PendingClaim -> obj("PersistentVolumeClaim", item.namespace, item.name)
-      is AttentionItem.VolumeFilling -> obj("PersistentVolumeClaim", item.namespace, item.name)
-      is AttentionItem.NodeNotReady -> LinkTarget.Machine(item.node.metadata.name)
-      is AttentionItem.NodePressure -> LinkTarget.Machine(item.node)
-      is AttentionItem.NodeCordoned -> LinkTarget.Machine(item.node)
-      // Etcd and the Talos versions open on screens no link names.
-      is TalosItem -> item.machine?.let { LinkTarget.Machine(it) } ?: LinkTarget.Now
-      is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
-      is AttentionItem.AlertRules -> LinkTarget.Alerts
-      // A screen of a module has no link either.
-      is AttentionItem.OfModule -> if (IntegrationModules.of(item.integration)?.target(item) != null) LinkTarget.Now else item.opens.let { o -> if (o != null) LinkTarget.Object(o.kind, o.namespace.ifEmpty { null }, o.name, o.group) else LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group) }
-      is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
-      // The cluster page, where the certificate shows, has no link.
-      is AttentionItem.KubeconfigCertificate -> LinkTarget.Now
+    when (val page = item.target(null)) {
+      is ObjectKey -> LinkTarget.Object(page.kind, page.namespace, page.name, page.group)
+      is MachineKey -> LinkTarget.Machine(page.name)
+      is AlertKey -> LinkTarget.Alert(page.fingerprint)
+      AlertsKey -> LinkTarget.Alerts
+      else -> LinkTarget.Now
     }
-
-  private fun obj(kind: String, namespace: String, name: String, group: String? = null) = LinkTarget.Object(kind, namespace, name, group)
 
   /** What an item goes by on Now: its object's name, or the title Now gives what has none. */
   private fun name(item: AttentionItem): Txt =
