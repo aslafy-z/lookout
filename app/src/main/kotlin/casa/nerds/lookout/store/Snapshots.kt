@@ -118,6 +118,8 @@ data class NowSnapshot(
   val alertRules: List<AttentionItem> = emptyList(),
   /** The Argo CD app of each failing workload listed, so its item names it from the first frame. */
   val owners: List<SavedOwner> = emptyList(),
+  /** The workload [firstFailureLog] was read for. */
+  val firstFailureOf: WorkloadRef? = null,
 )
 
 /** The Argo CD app [app] (its page) that manages [workload]. */

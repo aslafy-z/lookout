@@ -509,6 +509,8 @@ private fun NowContent(
       }
     }
     val firstFailing = s.core?.firstOrNull { it is AttentionItem.FailingWorkload }
+    // The line was read for the workload that was first then.
+    val logged = (firstFailing as? AttentionItem.FailingWorkload)?.workload == s.firstFailureOf
     // The first failing workload the list shows on its own is told in full: the others, and those of a group, on a line.
     val lead = entries.firstNotNullOfOrNull { ((it as? AttentionEntry.One)?.item as? AttentionItem.FailingWorkload) }
     entries.forEachIndexed { at, entry ->
@@ -522,7 +524,7 @@ private fun NowContent(
         is AttentionEntry.One ->
           item(key = entry.item.id.key) {
             val name = itemName(entry.item)
-            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, open = entry.item == lead, logsOff, navigate) {
+            ItemRow(entry.item, s.firstFailureLog.takeIf { entry.item == firstFailing && logged }, s.alertsOn[entry.item.id.key].orEmpty(), owned.ownerOf(entry.item), now, nested = false, divider = below, open = entry.item == lead, logsOff, navigate) {
               onSnooze(SnoozeTarget(name, listOf(entry.item)))
             }
           }
@@ -536,7 +538,7 @@ private fun NowContent(
           if (open) {
             items(entry.items, key = { it.id.key }) { item ->
               val name = itemName(item)
-              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = true, open = false, logsOff, navigate) {
+              ItemRow(item, s.firstFailureLog.takeIf { item == firstFailing && logged }, s.alertsOn[item.id.key].orEmpty(), owned.ownerOf(item), now, nested = true, divider = true, open = false, logsOff, navigate) {
                 onSnooze(SnoozeTarget(name, listOf(item)))
               }
             }
@@ -868,7 +870,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.ShortWorkload -> {
-      val detail = stringResource(R.string.now_short_detail, item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
+      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now), item.workload.kind, item.workload.namespace)
       SimpleRow(health, nested, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
         open()
       }

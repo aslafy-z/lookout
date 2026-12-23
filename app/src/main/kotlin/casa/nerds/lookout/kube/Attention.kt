@@ -104,9 +104,10 @@ sealed interface AttentionItem {
    * none of its pods in trouble to tell why: [cause] is what the cluster says keeps it short
    * (a quota exceeded, an admission webhook that denies, a missing ServiceAccount, a rollout
    * past its deadline), [since] when it began to say so. None available is broken.
+   * [updated] is set when enough are available, of an older template: how many are of the last one.
    */
   @Serializable
-  data class ShortWorkload(val workload: WorkloadRef, val available: Int, val desired: Int, val cause: String, val since: String) : AttentionItem {
+  data class ShortWorkload(val workload: WorkloadRef, val available: Int, val desired: Int, val cause: String, val since: String, val updated: Int? = null) : AttentionItem {
     override val severity: Severity
       get() = if (available == 0) Severity.FAIL else Severity.WARN
   }
@@ -538,7 +539,7 @@ object Attention {
   }
 
   /**
-   * The workloads of [counts] short of available pods while none of their [pods] is in trouble
+   * The workloads of [counts] short of available pods, or of pods of their last template, while none of their [pods] is in trouble
    * (failing, waiting, not ready, asked to go): such a pod has an item of its own, now or past
    * its grace, that tells why. One item per workload, the broken first, then the oldest. What
    * keeps it short must be said: a Deployment says it in its conditions, its ReplicaSet failing
@@ -548,13 +549,16 @@ object Attention {
    * Short with nothing said is a rollout or a scale-up under way, and is not listed.
    */
   fun shortWorkloads(counts: List<ReplicaCount>, pods: List<KubePod>, warnings: Map<WorkloadRef, WorkloadWarning>, now: Instant): List<AttentionItem> {
-    if (counts.none { it.short }) return emptyList()
-    val blamed = pods.filter(::inTrouble).mapTo(HashSet()) { it.workload }
+    if (counts.none { it.wants }) return emptyList()
+    val blamed = blamed(pods)
     return counts
-      .filter { it.short && it.workload !in blamed }
-      .mapNotNull { c -> shortfall(c, warnings[c.workload], now)?.let { (cause, since) -> AttentionItem.ShortWorkload(c.workload, c.available, c.desired, cause, since.toString()) } }
+      .filter { it.wants && it.workload !in blamed }
+      .mapNotNull { c -> shortfall(c, warnings[c.workload], now)?.let { (cause, since) -> AttentionItem.ShortWorkload(c.workload, c.available, c.desired, cause, since.toString(), c.updated.takeIf { !c.short }) } }
       .sortedWith(compareBy({ it.severity }, { it.since }))
   }
+
+  /** The workloads whose [pods] tell by themselves why they are short. */
+  fun blamed(pods: List<KubePod>): Set<WorkloadRef> = pods.filter(::inTrouble).mapTo(HashSet()) { it.workload }
 
   /** What keeps [count] short and since when, as [shortWorkloads] reads it; null when nothing does yet. */
   private fun shortfall(count: ReplicaCount, warning: WorkloadWarning?, now: Instant): Pair<String, Instant>? {
@@ -805,6 +809,19 @@ object Attention {
 
   /** Of [DETAILED], how many are kept for running pods that are not ready. */
   private const val NOT_READY_KEPT = 8
+
+  /**
+   * [lines] with, for each running pod still not ready, since when it was not when it was [read]
+   * whole before: the line does not say, and its workload would leave Now until it is read again.
+   */
+  fun withTimesOf(lines: List<KubePod>, read: List<KubePod>): List<KubePod> {
+    val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
+    if (since.isEmpty()) return lines
+    return lines.map { line ->
+      val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
+      line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
+    }
+  }
 
   /**
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
