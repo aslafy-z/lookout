@@ -32,12 +32,15 @@ object CreateForm {
   /** The name of the object, always the first field. */
   val NAME = Field(listOf("metadata", "name"), "name", ValueType.TEXT)
 
+  /** Where the object goes, asked when the screen the creation started from names no namespace. */
+  val NAMESPACE = Field(listOf("metadata", "namespace"), "namespace", ValueType.TEXT, optional = true, default = "default")
+
   /**
-   * The fields of a new [type] with [body]; null for one better written as YAML: a kind that may
+   * The fields of a new [type] with [body], [NAMESPACE] too with [asksNamespace]; null for one better written as YAML: a kind that may
    * hold a credential, one that asks for more than [MOST] values, or one whose schema asks for
    * nothing but a name though the object is empty without more (a ConfigMap, a Role).
    */
-  fun of(type: ResourceType, body: Node.Fields): List<Field>? {
+  fun of(type: ResourceType, body: Node.Fields, asksNamespace: Boolean = false): List<Field>? {
     if (InlineCredentials.named("kind: ${type.kind}")) return null
     val asked = mutableListOf<Pair<List<String>, Node.Value>>()
     walk(body, emptyList()) { path, value -> if (value.hint != null && !followsName(path)) asked += path to value }
@@ -45,7 +48,7 @@ object CreateForm {
     val fields = asked.map { (path, v) -> Field(path, "", v.type, v.choices.map { it.content }) }
     val optional = OPTIONAL["${type.group}/${type.kind}"].orEmpty().filter { o -> fields.none { it.path == o.path } }
     val all = fields + optional
-    return listOf(NAME) + all.map { f -> f.copy(label = label(f, all)) }
+    return listOfNotNull(NAME, NAMESPACE.takeIf { asksNamespace && type.namespaced }) + all.map { f -> f.copy(label = label(f, all)) }
   }
 
   /** What keeps [text] from being the value of [field]; null when it may be sent, or left out. */
@@ -73,10 +76,10 @@ object CreateForm {
       for (p in places) filled = put(filled, p, JsonPrimitive(if (p.last() == "name") containerName(name) else labelValue(name))) as Node.Fields
     }
     for (f in fields) {
-      if (f.path == NAME.path) continue
+      if (f == NAME || f == NAMESPACE) continue
       of(f)?.let { filled = put(filled, f.path, primitive(f, it)) as Node.Fields }
     }
-    return SchemaSkeleton.text(type, namespace, filled, name, say)
+    return SchemaSkeleton.text(type, namespace ?: fields.find { it == NAMESPACE }?.let(::of), filled, name, say)
   }
 
   private fun primitive(field: Field, text: String): JsonPrimitive =

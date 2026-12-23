@@ -2916,7 +2916,8 @@ own tool does:
   field for each value its skeleton leaves to fill, under its name in the
   manifest (`image`, `backendRefs.port`), with its type and default
   (`int = 1`), then a few optional ones (`replicas`, `containerPort`, the
-  `app` a Service selects, the storage class of a claim). A tap on the name
+  `app` a Service selects, the storage class of a claim), and the
+  namespace when the screen names none. A tap on the name
   opens what the schema says of it. The name typed is also the `app` label,
   the selector and the container's name of a workload. Review shows under
   each field what is missing or is no number, and puts the cursor on the

@@ -95,6 +95,18 @@ class CreateFormTest {
   }
 
   @Test
+  fun aNamespaceIsAskedOnlyWhenTheScreenNamesNone() {
+    val deployment = type("Deployment")
+    val fields = CreateForm.of(deployment, body(deployment), asksNamespace = true)!!
+    assertEquals(listOf("name", "namespace", "image", "replicas", "containerPort"), fields.map { it.label })
+    fun made(vararg typed: Pair<CreateForm.Field, String>) = CreateForm.text(deployment, null, body(deployment), fields, typed.associate { (f, v) -> f.id to v }, English::of).text
+    assertTrue("\n  namespace: shop\n" in made(CreateForm.NAMESPACE to "shop"))
+    assertTrue("namespace:" !in made(CreateForm.NAME to "web"))
+    val namespace = type("Namespace")
+    assertEquals(listOf(CreateForm.NAME), CreateForm.of(namespace, SchemaSkeleton.Node.Fields(emptyList()), asksNamespace = true))
+  }
+
+  @Test
   fun aNumberGoesAsANumberAndTextThatLooksLikeOneAsText() {
     assertTrue(text("Service", "name" to "123", "ports.port" to "80").let { "name: \"123\"" in it && "port: 80\n" in it })
   }

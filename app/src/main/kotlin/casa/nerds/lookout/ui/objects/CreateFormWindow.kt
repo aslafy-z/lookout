@@ -126,7 +126,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
           OutlinedButton(onClick = onYaml, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_yaml)) }
-          Button(onClick = review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.edit_review)) }
+          Button(onClick = review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
         }
       }
       LaunchedEffect(Unit) { if (state.untouched) { val _ = runCatching { focus.getValue(fields.first().id).requestFocus() } } }

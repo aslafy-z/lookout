@@ -117,7 +117,7 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   // The credentials a copy leaves out ([YamlCreate.duplicate]), for the person to set.
   val unset = remember(start.from) { start.from?.let(InlineCredentials::held).orEmpty() }
   val body = (schema as? SkeletonRead.Ready)?.fields
-  val fields = remember(type, body) { if (type != null && body != null) CreateForm.of(type, body) else null }
+  val fields = remember(type, body) { if (type != null && body != null) CreateForm.of(type, body, asksNamespace = start.namespace == null) else null }
   // Once the YAML is open it stays: a text edited by hand does not go back into the fields.
   var asYaml by rememberSaveable { mutableStateOf(false) }
   if (type != null && body != null && fields != null && !asYaml && !YamlDrafts.has(id)) {
