@@ -58,6 +58,19 @@ class DemoSchemasTest {
   }
 
   @Test
+  fun theKindsOfCrossplaneAreExplainedAsAnyOther() = runBlocking {
+    suspend fun fields(crd: String, version: String): Set<String> {
+      val schema = KindSchemas.fromCrd(kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/$crd")).single { it.name == version }.schema!!
+      return schema.root["properties"]!!.jsonObject["spec"]!!.jsonObject["properties"]!!.jsonObject.keys
+    }
+    // The composites get theirs from their definition, with what Crossplane adds to it.
+    assertEquals(setOf("host", "signIn", "crossplane"), fields("publishedapps.platform.example.com", "v1alpha1"))
+    assertTrue("package" in fields("providers.pkg.crossplane.io", "v1"))
+    assertTrue("forProvider" in fields("objects.kubernetes.m.crossplane.io", "v1alpha1"))
+    assertTrue("forProvider" in fields("clients.openidclient.keycloak.m.crossplane.io", "v1alpha1"))
+  }
+
+  @Test
   fun aTimeASchemaGivesAsADefaultIsNotMovedWithTheDemo() = runBlocking {
     val crd = kube.raw("/apis/apiextensions.k8s.io/v1/customresourcedefinitions/gatewayclasses.gateway.networking.k8s.io")
     val status = KindSchemas.fromCrd(crd).single().schema!!.root["properties"]!!.jsonObject["status"]!!.jsonObject

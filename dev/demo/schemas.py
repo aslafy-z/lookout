@@ -6,7 +6,7 @@ stand-ins) and without the OpenAPI v3 documents of its groups (see capture.py). 
 back from upstream, at the versions the homelab runs, so the pages that explain a kind, the
 Schema tab of a CRD and the skeleton of a new object can be tried in the demo:
 
-- app/src/main/assets/demo/schemas/crds/<name>.json.gz: for each CRD the demo holds, the
+- app/src/main/assets/demo/schemas/crds/<name>.json.gz: for each CRD the demo holds without, the
   openAPIV3Schema of each of its versions, by version. DemoSchemas puts it in the CRD as the
   API server serves it, reading only the CRDs asked for.
 - app/src/main/assets/demo/schemas/openapi/<api__v1>.json.gz: the OpenAPI v3 document of each
@@ -38,6 +38,7 @@ CRD_LIST = "apiextensions.k8s.io/v1/customresourcedefinitions"
 KUBERNETES = "v1.37.1"
 RAW = "https://raw.githubusercontent.com"
 VELERO = f"{RAW}/vmware-tanzu/velero/v1.17.1/config/crd"
+CROSSPLANE = f"{RAW}/crossplane/crossplane/v2.4.4/cluster/crds"
 CILIUM = f"{RAW}/cilium/cilium/v1.18.4/pkg/k8s/apis/cilium.io/client/crds/v2"
 # Where the CRDs of each project come from, at the release the homelab runs (its images), or a
 # recent one where the homelab runs a stand-in.
@@ -57,6 +58,10 @@ CRD_SOURCES = [
         for plural in ("backups", "backuprepositories", "backupstoragelocations", "deletebackuprequests", "podvolumebackups", "podvolumerestores", "restores", "schedules", "volumesnapshotlocations")
     ),
     *(f"{VELERO}/v2alpha1/bases/velero.io_{plural}.yaml" for plural in ("datauploads", "datadownloads")),
+    *(f"{CROSSPLANE}/apiextensions.crossplane.io_{plural}.yaml" for plural in ("compositeresourcedefinitions", "compositions", "compositionrevisions")),
+    *(f"{CROSSPLANE}/pkg.crossplane.io_{plural}.yaml" for plural in ("configurations", "functionrevisions", "functions", "providerrevisions", "providers")),
+    f"{RAW}/crossplane-contrib/provider-kubernetes/v1.2.1/package/crds/kubernetes.m.crossplane.io_objects.yaml",
+    f"{RAW}/crossplane-contrib/provider-keycloak/v2.18.0/package/crds/openidclient.keycloak.m.crossplane.io_clients.yaml",
 ]
 
 
@@ -76,7 +81,8 @@ def written(path, value):
 
 def main():
     cluster = json.loads(CLUSTER.read_text())
-    held = {crd["metadata"]["name"]: [v["name"] for v in crd["spec"]["versions"]] for crd in cluster["lists"][CRD_LIST]}
+    # A version that has its schema in the demo (the composites of crossplane.py) needs none from upstream.
+    held = {crd["metadata"]["name"]: [v["name"] for v in crd["spec"]["versions"] if "schema" not in v] for crd in cluster["lists"][CRD_LIST]}
 
     schemas = {}
     for url in CRD_SOURCES:
