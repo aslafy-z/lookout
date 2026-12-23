@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -24,8 +25,8 @@ import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 /**
- * What one integration brings to Now, the widget, the snapshot, the pins and the sheet of a
- * delete, which ask [IntegrationModules] and name none. It returns data, which the shared code draws. It is given
+ * What one integration brings to Now, the widget, the snapshot, the pins, the owner of an
+ * object and the sheet of a delete, which ask [IntegrationModules] and name none. It returns data, which the shared code draws. It is given
  * a client by [casa.nerds.lookout.data.ClusterData] for its reads only: a write never goes
  * through here. [R] is what one read brings back.
  */
@@ -118,6 +119,19 @@ interface IntegrationModule<R> {
   /** What the objects of [read] that do not work say of it in a word, by name, for their rows in Search. */
   fun states(read: R): Map<String, Txt> = emptyMap()
 
+  /** What manages [obj], by the marks this integration leaves on what it applies; null when it has none. */
+  suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = null
+
+  /** Whether an [owner] is known whole only with what [read] brings back ([settled]). */
+  val settles: Boolean
+    get() = false
+
+  /** [owner] with what [read] adds to it, null when that could not be read; null when it turns out to own nothing. */
+  fun settled(owner: Owner, read: R?): Owner? = owner
+
+  /** The object at [key] as an owner, for one kept from an earlier run; null for a kind that owns nothing. */
+  fun ownerAt(key: ObjectKey): Owner? = null
+
   /** What is said of the delete of a [kind] of [group] until [deleted] answers, or when it fails; null for a kind whose delete is like any other. A null group is one not known. */
   fun deletes(kind: String, group: String?): ModuleDelete? = null
 
@@ -203,6 +217,17 @@ object IntegrationModules {
   fun watching(group: String?, kind: String): IntegrationModule<*>? = all.firstOrNull { kind in it.watched[group].orEmpty() }
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
+
+  /** What manages [obj]: that of the first module, in the order of [all], that finds its marks on it. */
+  suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = all.firstNotNullOfOrNull { it.owner(obj, reads) }
+
+  /** [owner] settled with what its module read, which [read] gives; not asked for an owner with no page to open. */
+  suspend fun settled(owner: Owner, read: suspend (IntegrationKind) -> ModuleRead?): Owner? = of(owner.by)?.takeIf { it.settles && owner.target != null }.let { if (it == null) owner else settled(it, owner, read(it.kind)) }
+
+  private fun <R> settled(module: IntegrationModule<R>, owner: Owner, read: ModuleRead?): Owner? = module.settled(owner, read?.of(module))
+
+  /** The object at [key] as an owner. */
+  fun ownerAt(key: ObjectKey): Owner? = all.firstNotNullOfOrNull { it.ownerAt(key) }
 
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }

@@ -10,7 +10,6 @@ import casa.nerds.lookout.store.NowTile
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.navigation.OwnerKind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
@@ -221,7 +220,7 @@ private val Owner.module: IntegrationModule<*>?
 internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
   val failing = core.orEmpty().filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload }
   val shown = withSavedOwners().owners
-  return failing.mapNotNull { w -> shown[w]?.takeIf { it.kind == OwnerKind.ARGO_APP }?.let { o -> (o.target as? ObjectKey)?.let { SavedOwner(w, it) } } }
+  return failing.mapNotNull { w -> (shown[w]?.target as? ObjectKey)?.takeIf { IntegrationModules.ownerAt(it) != null }?.let { SavedOwner(w, it) } }
 }
 
 /** Turns the selected cluster's shared lists into what needs a person. */
@@ -254,7 +253,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null

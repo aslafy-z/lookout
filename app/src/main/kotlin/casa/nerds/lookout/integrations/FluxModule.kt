@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import java.time.Instant
@@ -144,6 +145,8 @@ object FluxModule : IntegrationModule<FluxLists> {
 
   /** Whether [item] is a HelmRelease of Flux: a failed upgrade of it fails its release of Helm too. */
   fun release(item: AttentionItem): Boolean = item is AttentionItem.OfModule && item.integration == kind && item.kind == RELEASE
+
+  override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = FluxOwners.of(obj, reads)
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended
 }

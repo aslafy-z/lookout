@@ -4,7 +4,7 @@ import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.PodTrouble
-import casa.nerds.lookout.navigation.OwnerKind
+import casa.nerds.lookout.navigation.LiveEdit
 import casa.nerds.lookout.navigation.ExplainKey
 import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -134,8 +134,6 @@ import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.integrations.ArgoApp
-import casa.nerds.lookout.integrations.ArgoDrift
-import casa.nerds.lookout.integrations.FluxDrift
 import casa.nerds.lookout.ui.integrations.argoProjectSections
 import casa.nerds.lookout.ui.integrations.designedOverview
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
@@ -277,10 +275,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
         val rollout = watched ?: d.rollout?.takeIf { it.running }
         val shellPods = d.pod?.let(::listOf) ?: d.pods
-        // Who puts the object back as Git has it, named for the warning of a change.
-        val owner = d.owner?.takeIf { it.gitOps }?.label?.text()
         // The caution of a change on an object Git keeps, for the sheets of its changes.
-        val managed = owner?.let { managedCaution(d, it) }
+        val managed = d.owner?.edit?.let(::managedCaution)
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -437,7 +433,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->
               val name = o.label.text()
-              OwnerBanner(gitOpsLine(d, name).text(), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
+              OwnerBanner(o.line.text(), stringResource(R.string.owner_open, name), o.target?.let { t -> { navigate(t) } })
             }
             d.managedBy?.let { m ->
               val name = stringResource(R.string.owner_object, m.kind, m.name)
@@ -913,59 +909,11 @@ internal fun heldInGit(action: WriteAction): Boolean =
     action is WriteAction.KopiurSuspend
 
 /**
- * What the sheet of a change on an object Argo CD or Flux keeps as Git has it tells, named
- * [owner]: the same fact as the banner, as a caution, because here the revert is a side effect
- * of what the person is about to confirm, with what to do instead.
+ * What the sheet of a change on an object its owner keeps as Git has it tells: the same fact as
+ * the banner, as a caution, because here the revert is a side effect of what the person is about
+ * to confirm, with what to do instead.
  */
-internal fun managedCaution(d: ObjectDetail, owner: String): Notice {
-  val (title, body) =
-    if (d.gitOpsOwner != null)
-      when (d.gitOpsDrift) {
-        ArgoDrift.REVERTED -> txt(R.string.managed_reverted, owner) to txt(R.string.managed_reverted_body)
-        ArgoDrift.NEXT_SYNC -> txt(R.string.managed_next_sync, owner) to txt(R.string.managed_in_git)
-        ArgoDrift.MANUAL -> txt(R.string.managed_drift, owner) to txt(R.string.managed_manual_body)
-        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
-      }
-    else if (d.owner?.kind == OwnerKind.CROSSPLANE)
-      if (d.crossplaneReverts) txt(R.string.managed_reverted, owner) to txt(R.string.managed_crossplane_body, owner)
-      else txt(R.string.managed_left, owner) to txt(R.string.managed_crossplane_left_body, owner)
-    else
-      when (val drift = d.fluxDrift) {
-        is FluxDrift.Reverted -> txt(R.string.managed_reconcile, owner) to txt(R.string.managed_reconcile_body, drift.interval)
-        FluxDrift.Warned -> txt(R.string.managed_drift, owner) to txt(R.string.managed_upgrade_drift_body)
-        FluxDrift.NextUpgrade -> txt(R.string.managed_upgrade, owner) to txt(R.string.managed_upgrade_body)
-        FluxDrift.Suspended -> txt(R.string.managed_suspended, owner) to txt(R.string.managed_suspended_body)
-        FluxDrift.Left -> txt(R.string.managed_left, owner) to txt(R.string.managed_left_body)
-        null -> txt(R.string.managed_may, owner) to txt(R.string.managed_in_git)
-      }
-  return Notice(Cause.MANAGED, title, body, tone = Tone.CAUTION, scope = Scope.SECTION)
-}
-
-/**
- * The banner of an object Argo CD, Flux, Crossplane or Helm manages, named [owner]: what becomes of a live edit.
- * Argo CD reverts one only with self-heal. Flux reverts one at each reconcile of a Kustomization
- * and of a HelmRelease with drift detection on, unless the object is marked out of it; another
- * HelmRelease keeps it until an upgrade.
- * A Helm release only names itself: Helm puts nothing back between two upgrades.
- */
-internal fun gitOpsLine(d: ObjectDetail, owner: String): Txt =
-  if (d.gitOpsOwner != null)
-    when (d.gitOpsDrift) {
-      ArgoDrift.REVERTED -> txt(R.string.object_gitops_owner, owner)
-      ArgoDrift.NEXT_SYNC -> txt(R.string.object_gitops_owner_next_sync, owner)
-      ArgoDrift.MANUAL -> txt(R.string.object_gitops_owner_manual, owner)
-      null -> txt(R.string.object_gitops_owner_unknown, owner)
-    }
-  else if (d.owner?.kind == OwnerKind.CROSSPLANE) txt(if (d.crossplaneReverts) R.string.object_gitops_owner else R.string.object_gitops_owner_flux_left, owner)
-  else
-    when (val drift = d.fluxDrift) {
-      is FluxDrift.Reverted -> txt(R.string.object_gitops_owner_flux_reverted, owner, drift.interval)
-      FluxDrift.Warned -> txt(R.string.object_gitops_owner_flux_warned, owner)
-      FluxDrift.NextUpgrade -> txt(R.string.object_gitops_owner_flux_upgrade, owner)
-      FluxDrift.Suspended -> txt(R.string.object_gitops_owner_flux_suspended, owner)
-      FluxDrift.Left -> txt(R.string.object_gitops_owner_flux_left, owner)
-      null -> txt(R.string.object_gitops_owner_unknown, owner)
-    }
+internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit.title, edit.body, tone = Tone.CAUTION, scope = Scope.SECTION)
 
 /** The Resources tab of a Flux Kustomization [obj]: its inventory, each object with what Search's index holds of it; null while it is worked out, or without an inventory. */
 @Composable

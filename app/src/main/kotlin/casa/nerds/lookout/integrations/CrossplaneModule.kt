@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.navigation.Owner
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -67,6 +68,8 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
           Attention.troubled(items) { CrossplanePages.compositeTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.OfModule(kind, type.kind, type.group, namespace, name, t.message, t.failing, if (t.failing) Reason.FAILING else Reason.DEGRADED) }
         })
       .sortedBy { it.severity }
+
+  override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = runCatching { CrossplaneOwners.of(obj, reads) }.getOrNull()
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {
