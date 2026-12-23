@@ -108,11 +108,12 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
   /**
    * What is known of the integrations of [cluster], the one in use. [nodesRead] says whether
    * discovery ever read the OS of a node there: until then nothing says it does not run Talos.
+   * [gap] is why no metrics store was found, null when one was.
    */
-  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?, val nodesRead: Boolean = false)
+  data class Known(val cluster: String?, val found: List<Integration>?, val disabled: Set<String>, val problem: ReadFailure?, val nodesRead: Boolean = false, val gap: MetricsGap? = null)
 
   private fun publish() {
-    _known.value = Known(cluster, _found.value, _disabled.value, _problem.value, nodesRead = !seen.nodeOs.isNullOrEmpty())
+    _known.value = Known(cluster, _found.value, _disabled.value, _problem.value, nodesRead = !seen.nodeOs.isNullOrEmpty(), gap = MetricsGap.of(seen.services, _found.value))
   }
 
   /** Whether the metrics store of the cluster in use answers, as the charts read from it find out. */

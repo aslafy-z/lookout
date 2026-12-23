@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.integrations.MetricsGap
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.CephKey
@@ -75,5 +76,12 @@ class ClusterIntegrationsTest {
     // Nothing while discovery has not answered, nor for a cluster not in use.
     assertEquals(false, ClusterIntegrations.of("a", inUse = "a", known("a", null, nodesRead = false)).mayRunTalos)
     assertEquals(false, ClusterIntegrations.of("b", inUse = "a", known("a", null, problem = down, nodesRead = false)).mayRunTalos)
+  }
+
+  @Test
+  fun aClusterWithNoMetricsStoreSaysWhy() {
+    val gap = MetricsGap(12, emptyList())
+    val shown = ClusterIntegrations.of("a", inUse = "a", known("a", listOf(argo)).copy(gap = gap)) as ClusterIntegrations.Found
+    assertEquals(gap, shown.gap)
   }
 }
