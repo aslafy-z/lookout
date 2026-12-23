@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.data.ClusterData
@@ -210,11 +211,11 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
                 data.events.state.map { it.events }.distinctUntilChanged { a, b -> a === b }.map { EventFold.lastWorkloadWarnings(it.orEmpty()) }.onStart { emit(emptyMap()) },
               ) { counts, warnings -> ShortReads(counts, warnings) }
           }
-        // As Now last read them: which failed pods are of a Job that is over.
-        val jobsOver = data.jobRuns.last.map { it.value?.over.orEmpty() }.distinctUntilChanged()
+        // As Now last read them: the Jobs that failed, and the ones over, whose failed pods are no trouble.
+        val jobRuns = data.jobRuns.last.map { it.value ?: JobHistory() }.distinctUntilChanged()
         val objects =
-          combine(pods, others, combine(nodeAddresses, nodePools, jobsOver) { a, p, j -> Triple(a, p, j) }, releases, short) { p, o, (addr, pools, over), helm, s ->
-            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools, jobsOver = over)
+          combine(pods, others, combine(nodeAddresses, nodePools, jobRuns) { a, p, j -> Triple(a, p, j) }, releases, short) { p, o, (addr, pools, jobs), helm, s ->
+            if (p == null || o == null) null else Search.index(p, o + helm, addr, s.replicas, s.warnings, nodePools = pools, jobsOver = jobs.over, failedJobs = jobs.failed)
           }
         // What the index holds stays searchable when its read fails: dated by the stale line, not replaced by the failure.
         combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e?.takeIf { it.since == null }?.failure?.sentence, r, u, e?.stale) }

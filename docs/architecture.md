@@ -219,6 +219,15 @@ package `casa.nerds.lookout`).
   drawing made meanwhile shows it as being read (`NowRefresh.reading`). Runs that overlap
   (the periodic job and the one after a setup) leave a cluster one is
   reading to it, and a run stopped on the way draws once more.
+- A change to a Talos machine is held to the machine its page names
+  (`data/TalosTarget.kt`): the one that answers at the address is asked for
+  its name before anything is sent. The Talos API sends a call that names no
+  machine to the endpoint's own.
+- The control planes a talosconfig names are tried in turn
+  (`talos/TalosEndpoints.kt`): only a call of which nothing was sent moves
+  to the next one, so no change is asked twice.
+- `kube/YamlTree.kt` alone parses YAML, for kubeconfigs, talosconfigs, edits
+  and Talos resources, and refuses anchors and aliases.
 - Talos resources pass `talos/TalosGate.kt`, through `talos/TalosReads.kt`:
   types marked sensitive, the `secrets` namespace, the machine
   configuration, the control plane's manifests (the bootstrap token's
@@ -281,7 +290,8 @@ package `casa.nerds.lookout`).
   do the names of products (`VictoriaMetrics`, `Talos`). Two unit tests hold
   the rule: `TxtGuardTest` reads the sources for a `Txt` put straight into a
   string (a template, a `+`, `toString()`, an argument of `stringResource`,
-  `getString` or `format`), which compiles and prints its data, and
+  `getString` or `format`), which compiles and keeps the language of
+  that moment, and
   `StringsTest` checks that every string named exists and every string of
   `strings.xml` is named.
 

@@ -276,7 +276,7 @@ object Search {
    * metadata of every other indexed kind) with workloads marked failing through their pods and
    * nodes carrying their addresses from [nodeAddresses] and their pool from [nodePools]. A workload short of pods with no pod to
    * blame, as Now lists it from [replicas] and [workloadWarnings] at [now], is failing too; a pod of a Job of [jobsOver]
-   * ([JobHistory.over]) is not.
+   * ([JobHistory.over]) is not. The [failedJobs] ([JobHistory.failed]) and their CronJobs are, with or without a pod left.
    */
   fun index(
     pods: List<PodSummary>,
@@ -287,16 +287,18 @@ object Search {
     now: Instant = Instant.now(),
     nodePools: Map<String, String> = emptyMap(),
     jobsOver: Set<Pair<String, String>> = emptySet(),
+    failedJobs: List<JobRun> = emptyList(),
   ): List<IndexedObject> {
     val kubePods = pods.map { it.asPod() }
     val short = Attention.shortWorkloads(replicas, kubePods, workloadWarnings, now).filterIsInstance<AttentionItem.ShortWorkload>().associateBy { it.workload }
-    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short, jobsOver)
+    return withProblems(kubePods, others.map { if (it.kind == "Node") it.copy(addresses = nodeAddresses[it.name].orEmpty(), pool = nodePools[it.name]) else it }, short, jobsOver, failedJobs)
   }
 
-  /** Pods with their machine and problem, and workloads marked failing through their pods or as [short] of them. */
-  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>, jobsOver: Set<Pair<String, String>>): List<IndexedObject> {
+  /** Pods with their machine and problem, and workloads marked failing through their pods, as [short] of them or among [failedJobs]. */
+  private fun withProblems(pods: List<KubePod>, others: List<IndexedObject>, short: Map<WorkloadRef, AttentionItem.ShortWorkload>, jobsOver: Set<Pair<String, String>>, failedJobs: List<JobRun>): List<IndexedObject> {
     val troubles = pods.filterNot { Attention.ofJobOver(it, jobsOver) }.mapNotNull { p -> (p.problem ?: if (p.isUnschedulable) "Unschedulable" else null)?.let { p to it } }
     val byWorkload = troubles.groupBy({ it.first.workload }, { it.second })
+    val failed = failedJobs.flatMap { j -> listOfNotNull(WorkloadRef("Job", j.namespace, j.name), j.cronJob?.let { WorkloadRef("CronJob", j.namespace, it) }) }.toSet()
     val workloads =
       others.map { o ->
         val ref = o.namespace?.let { WorkloadRef(o.kind, it, o.name) }
@@ -305,6 +307,7 @@ object Search {
         when {
           reasons != null -> o.copy(problem = "${reasons.size} pod${if (reasons.size > 1) "s" else ""} ${reasons.first()}")
           shortOf != null -> o.copy(problem = "${shortOf.available}/${shortOf.desired} ${shortOf.cause}")
+          ref != null && ref in failed -> o.copy(problem = Jobs.FAILED)
           else -> o
         }
       }

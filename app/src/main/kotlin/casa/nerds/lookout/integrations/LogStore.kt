@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KeptItems
+import casa.nerds.lookout.kube.Labels
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.raw
@@ -290,6 +292,6 @@ class LogStore(private val kube: KubeClient, private val integration: Integratio
 
 @Serializable private data class LokiAnswer(val status: String = "", val error: String? = null, val data: LokiData = LokiData())
 
-@Serializable private data class LokiData(val result: List<LokiStream> = emptyList())
+@Serializable private data class LokiData(@Serializable(with = KeptItems::class) val result: List<LokiStream> = emptyList())
 
-@Serializable private data class LokiStream(val stream: Map<String, String> = emptyMap(), val values: JsonArray = JsonArray(emptyList()))
+@Serializable private data class LokiStream(@Serializable(with = Labels::class) val stream: Map<String, String> = emptyMap(), val values: JsonArray = JsonArray(emptyList()))

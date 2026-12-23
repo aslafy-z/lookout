@@ -57,6 +57,7 @@ data class NowChecking(
     fun sourceOf(item: AttentionItem): NowPart? =
       when (item) {
         is AttentionItem.FailingWorkload,
+        is AttentionItem.FailedJob,
         is AttentionItem.FailingCronJob,
         is AttentionItem.Unschedulable,
         is AttentionItem.NodeNotReady,
