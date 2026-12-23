@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoProjects
+import casa.nerds.lookout.integrations.ArgoSets
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.Helm
@@ -112,7 +113,12 @@ object IntegrationPages {
           "CapacityBuffer" -> capacityBuffer(obj)
           else -> null
         }
-      ArgoProjects.GROUP -> if (kind == ArgoProjects.KIND) ArgoProjects.page(obj, now) else null
+      ArgoProjects.GROUP ->
+        when (kind) {
+          ArgoProjects.KIND -> ArgoProjects.page(obj, now)
+          ArgoSets.KIND -> ArgoSets.page(obj)
+          else -> null
+        }
       KnownVersions.CEPH -> CephPoolKind.of(kind)?.let { CephPools.page(it, obj) }
       else -> null
     }

@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plus
@@ -90,6 +91,10 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   /** Kopiur writes each next run on its schedule. */
   override fun runsAhead(read: KopiurLists, now: Instant): List<ComingUp.Run> = KopiurPages.runsAhead(read.schedules, now)
+
+  /** A Snapshot's finalizer deletes the kopia snapshot with it, unless its deletionPolicy keeps it. */
+  override fun deletes(kind: String, group: String?): ModuleDelete? =
+    if (kind == "Snapshot" && group == KopiurPages.GROUP) ModuleDelete(effect = R.string.delete_effect_kopiur_snapshot) else null
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

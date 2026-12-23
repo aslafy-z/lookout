@@ -25,9 +25,8 @@ data class KindCount(val kind: String, val count: Int)
  * it owns, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
  * same kinds; [custom] the objects of the kind a CustomResourceDefinition defines, [customExact]
  * false when there are more than were counted. A claim has the pods that still mount it
- * ([mountedBy]) and the volume it is bound to with its reclaim policy. An Argo CD Application has
- * the resources it deployed by kind ([argoResources], from its status), and whether Argo CD
- * deletes them with it ([argoCascade]: its resources finalizer is set).
+ * ([mountedBy]) and the volume it is bound to with its reclaim policy. [module] is what an
+ * integration says goes with an object of its own.
  */
 data class DeleteScope(
   val owned: List<KindCount> = emptyList(),
@@ -40,14 +39,29 @@ data class DeleteScope(
   val mountedByRefused: ReadFailure? = null,
   val volume: String? = null,
   val reclaimPolicy: String? = null,
-  val argoResources: List<KindCount>? = null,
-  val argoCascade: Boolean = false,
+  val module: ModuleDelete? = null,
   /** The kinds the index lacks because the credentials may not list them: not counted in [owned] or [held]. */
   val unlisted: List<String> = emptyList(),
   /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
   val unread: List<String> = emptyList(),
   /** Why nothing was counted: a list the index is made of was never read. [owned] and [held] then say nothing. */
   val uncounted: ReadFailure? = null,
+)
+
+/**
+ * What an integration says of the delete of one of its objects, beyond what Kubernetes does:
+ * [goes] with it and [stays], by kind, and the kinds it could not count ([unread]). [warning] is
+ * told first, in the error color, [note] under the counts, and [effect] in place of the line that
+ * says what a delete does. [typed] asks for the name to be typed.
+ */
+data class ModuleDelete(
+  val goes: List<KindCount> = emptyList(),
+  val stays: List<KindCount> = emptyList(),
+  val unread: List<String> = emptyList(),
+  val warning: Txt? = null,
+  val note: Txt? = null,
+  @StringRes val effect: Int? = null,
+  val typed: Boolean = false,
 )
 
 /** What becomes of the things around a deleted object, in the order its sheet lists them. */
@@ -103,30 +117,6 @@ object Deletes {
   fun typed(kind: String, group: String?): Boolean =
     (kind == "Namespace" && group.isNullOrEmpty()) || (kind == "CustomResourceDefinition" && group in setOf(null, CRD_GROUP))
 
-  /**
-   * Whether [kind] in [group] may be an Argo CD Application, whose delete can take what it
-   * deployed with it. A null group (an event names no group) may be one until it is read.
-   */
-  fun argoApplication(kind: String, group: String?): Boolean = kind == "Application" && group in setOf(null, KnownVersions.ARGO)
-
-  /**
-   * Whether Argo CD deletes what the Application [app] deployed when it is deleted (its resources
-   * finalizer, in the foreground or the background), and those resources by kind, from its status.
-   */
-  fun argoScope(app: JsonObject): Pair<Boolean, List<KindCount>> {
-    val metadata = app["metadata"] as? JsonObject
-    val finalizers = (metadata?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    val cascade = finalizers.any { it == ARGO_FINALIZER || it.startsWith("$ARGO_FINALIZER/") }
-    val resources = ((app["status"] as? JsonObject)?.get("resources") as? JsonArray).orEmpty().mapNotNull { r -> ((r as? JsonObject)?.get("kind") as? JsonPrimitive)?.contentOrNull }
-    return cascade to resources.groupingBy { it }.eachCount().map { KindCount(it.key, it.value) }.sortedWith(compareByDescending<KindCount> { it.count }.thenBy { it.kind })
-  }
-
-  /** The finalizer with which Argo CD deletes what an Application deployed before the Application goes. */
-  const val ARGO_FINALIZER = "resources-finalizer.argocd.argoproj.io"
-
-  /** Whether the sheet warns first, in the error color, that Argo CD deletes what the app deployed with it. */
-  fun argoWarns(scope: DeleteScope): Boolean = scope.argoCascade && !scope.argoResources.isNullOrEmpty()
-
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
 
@@ -179,26 +169,25 @@ object Deletes {
   fun fates(kind: String, group: String?, scope: DeleteScope): Map<Fate, List<FateRow>> {
     val namespace = kind == "Namespace" && group.isNullOrEmpty()
     val crd = typed(kind, group) && !namespace
-    val argo = scope.argoResources.orEmpty()
     val volume = scope.volume?.let { FateRow(raw("pv/$it"), scope.reclaimPolicy?.let { p -> raw("reclaimPolicy: $p") } ?: txt(R.string.delete_policy_unread)) }
     val counted = crd || scope.uncounted == null
     val deleted = buildList {
       if (crd) scope.custom?.takeIf { it > 0 }?.let { n -> add(FateRow(raw(scope.customKind ?: kind), raw(if (scope.customExact) "$n" else "> $n"))) }
       else if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
-      if (scope.argoCascade) addAll(rows(argo))
+      addAll(rows(scope.module?.goes.orEmpty()))
       if (scope.reclaimPolicy == "Delete") volume?.let(::add)
     }
     return buildMap {
       if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
       val stays = buildList {
-        if (!scope.argoCascade) addAll(rows(argo))
+        addAll(rows(scope.module?.stays.orEmpty()))
         if (scope.reclaimPolicy == "Retain") volume?.let(::add)
       }
       if (stays.isNotEmpty()) put(Fate.STAYS, stays)
       if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
       scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
       if (!crd && counted) {
-        val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + scope.unread.map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
+        val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + (scope.module?.unread.orEmpty() + scope.unread).map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
         put(Fate.NOT_COUNTED, gaps + FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
       }
     }

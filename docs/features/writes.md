@@ -135,6 +135,10 @@ own tool does:
   first, in red, that Argo CD also deletes what the app deployed, counts it
   by kind from its status, and asks for the app's name to be typed; without
   the finalizer those kinds are under "Stays in the cluster", with why.
+  For an ApplicationSet the sheet reads the Applications it owns, which go
+  with it: it counts them, tells the same of what each deployed by that
+  app's own finalizer, and asks for the name of the set to be typed when
+  one has the finalizer or when they could not be read.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app until its read says
   it has no such finalizer. The request is `DELETE` on the object with

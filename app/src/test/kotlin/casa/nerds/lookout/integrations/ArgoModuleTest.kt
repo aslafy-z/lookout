@@ -1,14 +1,25 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.now.whereOf
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,12 +36,16 @@ class ArgoModuleTest {
         "status":{"sync":{"status":"$sync"},"health":{"status":"$health"${since?.let { ""","lastTransitionTime":"$it"""" }.orEmpty()}},"conditions":[$conditions]${operation?.let { ""","operationState":$it""" }.orEmpty()}}}""",
     )
 
+  private fun problems(apps: List<ArgoApp>, now: Instant) = ArgoModule.problems(ArgoLists(apps), now)
+
+  private fun underWay(apps: List<ArgoApp>, now: Instant) = ArgoModule.underWay(ArgoLists(apps), now)
+
   private fun condition(type: String, message: String) = """{"type":"$type","message":"$message"}"""
 
   @Test
   fun anAppWhoseOnlyTroubleIsAnErrorConditionIsListedWithItsMessage() {
     val unreadable = app("dns", sync = "Unknown", conditions = condition("SharedResourceWarning", "Namespace/dns is shared") + "," + condition("ComparisonError", " failed to resolve revision "))
-    val items = ArgoModule.problems(listOf(app("fine"), unreadable), now)
+    val items = problems(listOf(app("fine"), unreadable), now)
     assertEquals(listOf(ArgoModule.item("dns", "argocd", "Unknown", "Healthy", "ComparisonError", "failed to resolve revision")), items)
     assertEquals(Severity.WARN, items.single().severity)
     assertEquals("Application|argocd|dns|gitops", items.single().id.key)
@@ -38,19 +53,19 @@ class ArgoModuleTest {
 
   @Test
   fun aWarningConditionAloneListsNothing() {
-    assertEquals(emptyList<AttentionItem>(), ArgoModule.problems(listOf(app("edge", conditions = condition("OrphanedResourceWarning", "2 orphaned resources"))), now))
+    assertEquals(emptyList<AttentionItem>(), problems(listOf(app("edge", conditions = condition("OrphanedResourceWarning", "2 orphaned resources"))), now))
   }
 
   @Test
   fun anErrorOnADegradedAppFails() {
-    val items = ArgoModule.problems(listOf(app("shop", sync = "OutOfSync", health = "Degraded", conditions = condition("SyncError", "one or more objects failed to apply"))), now)
+    val items = problems(listOf(app("shop", sync = "OutOfSync", health = "Degraded", conditions = condition("SyncError", "one or more objects failed to apply"))), now)
     assertEquals(listOf(ArgoModule.item("shop", "argocd", "OutOfSync", "Degraded", "SyncError", "one or more objects failed to apply")), items)
     assertEquals(Severity.FAIL, items.single().severity)
   }
 
   @Test
   fun degradedMissingAndOutOfSyncAppsAreListedFailingFirstThenByName() {
-    val items = ArgoModule.problems(listOf(app("web", sync = "OutOfSync"), app("ghost", health = "Missing"), app("api", health = "Degraded"), app("bad", conditions = condition("InvalidSpecError", "")), app("fine")), now)
+    val items = problems(listOf(app("web", sync = "OutOfSync"), app("ghost", health = "Missing"), app("api", health = "Degraded"), app("bad", conditions = condition("InvalidSpecError", "")), app("fine")), now)
     assertEquals(listOf("api", "ghost", "bad", "web"), items.map { it.name })
     assertEquals(listOf(Severity.FAIL, Severity.FAIL, Severity.WARN, Severity.WARN), items.map { it.severity })
     assertEquals(ArgoModule.item("bad", "argocd", "Synced", "Healthy", "InvalidSpecError", null), items[2])
@@ -59,7 +74,7 @@ class ArgoModuleTest {
   @Test
   fun anAppWhoseHealthIsUnknownIsListedOnceItIsNotNew() {
     val items =
-      ArgoModule.problems(
+      problems(
         listOf(app("blind", health = "Unknown"), app("old", health = "Unknown", created = "2026-12-06T11:57:59Z"), app("new", health = "Unknown", created = "2026-12-06T11:58:30Z"), app("unsure", sync = "Unknown")),
         now,
       )
@@ -70,7 +85,7 @@ class ArgoModuleTest {
   @Test
   fun anAppProgressingForOverHalfAnHourIsListedWithSinceWhen() {
     val items =
-      ArgoModule.problems(
+      problems(
         listOf(app("rolling", health = "Progressing", since = "2026-12-06T11:30:00Z"), app("stuck", health = "Progressing", since = "2026-12-02T08:00:00Z"), app("undated", health = "Progressing")),
         now,
       )
@@ -82,7 +97,7 @@ class ArgoModuleTest {
   fun aSyncRunningForOverHalfAnHourDatesAnAppThatDoesNotDateItsHealth() {
     val running = """{"phase":"Running","startedAt":"2026-12-06T10:00:00Z"}"""
     val ended = """{"phase":"Succeeded","startedAt":"2026-12-06T10:00:00Z","finishedAt":"2026-12-06T10:01:00Z"}"""
-    val items = ArgoModule.problems(listOf(app("waiting", health = "Progressing", operation = running), app("later", health = "Progressing", operation = ended)), now)
+    val items = problems(listOf(app("waiting", health = "Progressing", operation = running), app("later", health = "Progressing", operation = ended)), now)
     assertEquals(listOf(ArgoModule.item("waiting", "argocd", "Synced", "Progressing", progressingSince = "2026-12-06T10:00:00Z", syncingSince = "2026-12-06T10:00:00Z")), items)
   }
 
@@ -90,14 +105,14 @@ class ArgoModuleTest {
   fun aSyncRunningForOverHalfAnHourListsAHealthyApp() {
     val long = """{"phase":"Running","startedAt":"2026-12-06T10:00:00Z"}"""
     val short = """{"phase":"Running","startedAt":"2026-12-06T11:50:00Z"}"""
-    val items = ArgoModule.problems(listOf(app("hung", operation = long), app("fresh", operation = short)), now)
+    val items = problems(listOf(app("hung", operation = long), app("fresh", operation = short)), now)
     assertEquals(listOf(ArgoModule.item("hung", "argocd", "Synced", "Healthy", syncingSince = "2026-12-06T10:00:00Z")), items)
     assertEquals(Severity.WARN, items.single().severity)
   }
 
   @Test
   fun anAppListedForSomethingElseSaysItProgressesOnlyPastTheGrace() {
-    val items = ArgoModule.problems(listOf(app("a", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T11:50:00Z"), app("b", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T09:00:00Z")), now)
+    val items = problems(listOf(app("a", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T11:50:00Z"), app("b", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T09:00:00Z")), now)
     assertEquals(listOf(null, "2026-12-06T09:00:00Z"), items.map { it.event?.at })
   }
 
@@ -105,8 +120,8 @@ class ArgoModuleTest {
   fun anAppOutOfSyncOrMissingWhileItsSyncRunsIsUnderWayNotTrouble() {
     val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z","syncResult":{"resources":[]}}"""
     val apps = listOf(app("shop", sync = "OutOfSync", health = "Missing", operation = running), app("web", sync = "OutOfSync", health = "Progressing", operation = running))
-    assertEquals(emptyList<AttentionItem>(), ArgoModule.problems(apps, now))
-    val underWay = ArgoModule.underWay(apps, now)
+    assertEquals(emptyList<AttentionItem>(), problems(apps, now))
+    val underWay = underWay(apps, now)
     assertEquals(listOf("shop", "web"), underWay.map { it.name })
     assertEquals("Syncing", underWay.first().message.en())
     assertEquals("2026-12-06T11:58:00Z", underWay.first().event?.at)
@@ -119,16 +134,16 @@ class ArgoModuleTest {
   fun aDegradedAppOrAnErrorStaysTroubleWhileItsSyncRuns() {
     val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z"}"""
     val apps = listOf(app("api", sync = "OutOfSync", health = "Degraded", operation = running), app("dns", conditions = condition("ComparisonError", "x"), operation = running))
-    assertEquals(listOf("api", "dns"), ArgoModule.problems(apps, now).map { it.name })
-    assertEquals(emptyList<AttentionItem>(), ArgoModule.underWay(apps, now))
+    assertEquals(listOf("api", "dns"), problems(apps, now).map { it.name })
+    assertEquals(emptyList<AttentionItem>(), underWay(apps, now))
   }
 
   @Test
   fun aSyncPastHalfAnHourLeavesUnderWayForTheTroubleItem() {
     val long = """{"phase":"Running","startedAt":"2026-12-06T11:00:00Z"}"""
     val apps = listOf(app("slow", sync = "OutOfSync", operation = long))
-    assertEquals(listOf(ArgoModule.item("slow", "argocd", "OutOfSync", "Healthy", syncingSince = "2026-12-06T11:00:00Z")), ArgoModule.problems(apps, now))
-    assertEquals(emptyList<AttentionItem>(), ArgoModule.underWay(apps, now))
+    assertEquals(listOf(ArgoModule.item("slow", "argocd", "OutOfSync", "Healthy", syncingSince = "2026-12-06T11:00:00Z")), problems(apps, now))
+    assertEquals(emptyList<AttentionItem>(), underWay(apps, now))
   }
 
   @Test
@@ -143,19 +158,19 @@ class ArgoModuleTest {
         app("done", operation = """{"phase":"Succeeded","startedAt":"2026-12-06T11:00:00Z"}"""),
         app("fine"),
       )
-    val underWay = ArgoModule.underWay(apps, now)
+    val underWay = underWay(apps, now)
     assertEquals(listOf("syncing", "rolling", "undated"), underWay.map { it.name })
     assertEquals(listOf("Syncing", "Progressing", "Progressing"), underWay.map { it.message.en() })
     assertEquals(listOf("2026-12-06T11:59:00Z", "2026-12-06T11:50:00Z", null), underWay.map { it.event?.at })
     assertEquals("progressing-now", underWay[1].trouble)
-    assertEquals(listOf("stuck"), ArgoModule.problems(apps, now).map { it.name })
+    assertEquals(listOf("stuck"), problems(apps, now).map { it.name })
   }
 
   @Test
   fun appsUnderWayFollowTheItemsInNoCountThreeMakingOneGroup() {
     val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z"}"""
     val apps = listOf(app("broken", health = "Degraded")) + listOf("a", "b", "c").map { app(it, sync = "OutOfSync", operation = running) } + app("rolling", health = "Progressing")
-    val list = Snoozes.arrange(ArgoModule.problems(apps, now), emptyMap(), 0, ArgoModule.underWay(apps, now))
+    val list = Snoozes.arrange(problems(apps, now), emptyMap(), 0, underWay(apps, now))
     assertEquals(1, list.count)
     assertEquals(2, list.underWay.size)
     val group = list.underWay.first() as AttentionEntry.Group
@@ -190,13 +205,13 @@ class ArgoModuleTest {
     val running = """{"phase":"Running","startedAt":"2026-12-06T11:58:00Z","syncResult":{"resources":[{"kind":"Service","name":"a","namespace":"x","status":"Synced"},{"kind":"Deployment","name":"b","namespace":"x","status":"Synced"}]}}"""
     val app = app("shop", sync = "OutOfSync", operation = running)
     val sync = ArgoProgress.sync(app)!!
-    val said = ArgoModule.underWay(listOf(app), now).single().message.en()
+    val said = underWay(listOf(app), now).single().message.en()
     assertEquals(listOfNotNull("Syncing", sync.step?.let { "$it hooks" }, if (sync.total > 0) "${sync.synced} of ${sync.total}" else null, sync.wave?.let { "wave $it" }).joinToString(" · "), said)
   }
 
   @Test
   fun theTileCountsTheAppsSyncedAndWaitsForItsFirstRead() {
-    fun tile(apps: List<ArgoApp>?) = ArgoModule.tile(apps).let { it.value?.en() to it.label.en() }
+    fun tile(apps: List<ArgoApp>?) = ArgoModule.tile(apps?.let { ArgoLists(it) }).let { it.value?.en() to it.label.en() }
     assertEquals("2/3" to "apps synced", tile(listOf(app("a"), app("b"), app("c", sync = "OutOfSync"))))
     assertEquals("1/1" to "app synced", tile(listOf(app("a"))))
     assertEquals(null, tile(null).first)
@@ -204,7 +219,42 @@ class ArgoModuleTest {
 
   @Test
   fun aListOfHundredsOfAppsIsReadLessOften() {
-    assertEquals(casa.nerds.lookout.data.Resource.POLL, ArgoModule.every(listOf(app("a"))))
-    assertEquals(2 * casa.nerds.lookout.data.Resource.POLL, ArgoModule.every(List(100) { app("a$it") }))
+    assertEquals(casa.nerds.lookout.data.Resource.POLL, ArgoModule.every(ArgoLists(listOf(app("a")))))
+    assertEquals(2 * casa.nerds.lookout.data.Resource.POLL, ArgoModule.every(ArgoLists(List(100) { app("a$it") })))
+  }
+
+  private fun set(name: String, error: String): JsonObject =
+    json.parseToJsonElement("""{"metadata":{"name":"$name","namespace":"argocd"},"status":{"conditions":[$error]}}""").jsonObject
+
+  private val failed = """{"type":"ErrorOccurred","status":"True","reason":"ApplicationGenerationFromParamsError","message":"repository not found"}"""
+
+  @Test
+  fun anApplicationSetWithAnErrorComesBeforeTheAppsOfItsSeverity() {
+    val sets = listOf(set("fine", """{"type":"ErrorOccurred","status":"False","reason":"ApplicationSetUpToDate","message":"All applications have been generated successfully"}"""), set("tenants", failed))
+    val items = ArgoModule.problems(ArgoLists(listOf(app("api", health = "Degraded"), app("blog", sync = "OutOfSync")), sets), now)
+    assertEquals(listOf("api", "tenants", "blog"), items.map { it.name })
+    val item = items[1]
+    assertEquals("ApplicationSet" to Severity.WARN, item.kind to item.severity)
+    assertEquals("ApplicationGenerationFromParamsError: repository not found", item.message.en())
+    assertEquals("ApplicationSet", whereOf(item)?.en())
+    assertEquals("1 ApplicationSets with an error", txt(ArgoModule.groupTitle(item.trouble), 1).en())
+  }
+
+  @Test
+  fun anAppUnderWayIsToldWhenASetOfItsNameHasAnError() {
+    val apps = listOf(app("tenants", health = "Progressing", since = "2026-12-06T11:50:00Z"))
+    assertEquals(listOf("tenants"), ArgoModule.underWay(ArgoLists(apps, listOf(set("tenants", failed))), now).map { it.name })
+  }
+
+  @Test
+  fun theLiveAppsKeepTheSetsOfTheRead() = runTest {
+    val objects =
+      object : LiveObjects {
+        override suspend fun versionOf(group: String, kind: String): String? = null
+
+        override fun watch(type: ResourceType, namespace: String, name: String): Flow<WorkloadLive> = emptyFlow()
+      }
+    val read = Loaded(ArgoLists(listOf(app("shop")), listOf(set("tenants", failed))), fetchedAt = 5)
+    assertEquals(read, ArgoModule.live(MutableStateFlow(read), objects) {}.first { it.value?.sets?.isNotEmpty() == true })
   }
 }

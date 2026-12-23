@@ -1,0 +1,83 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KindCount
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * What goes with an Application or an ApplicationSet. Argo CD deletes what an app deployed when
+ * the app has its resources finalizer, and leaves it otherwise; a set owns the apps it made,
+ * which go with it.
+ */
+internal object ArgoDeletes {
+  private const val APP = "Application"
+
+  /** The finalizer with which Argo CD deletes what an Application deployed before the Application goes. */
+  const val FINALIZER = "resources-finalizer.argocd.argoproj.io"
+
+  /** What is said of the delete of [kind] of [group] until it is read. A null group (an event names no group) may be Argo CD's. */
+  fun unread(kind: String, group: String?): ModuleDelete? =
+    when {
+      group != null && group != KnownVersions.ARGO -> null
+      kind == APP -> ModuleDelete(typed = true)
+      kind == ArgoSets.KIND -> ModuleDelete(typed = true, unread = listOf(APP))
+      else -> null
+    }
+
+  /** The same read now, of the object of [uid] at [path]; null for an Application that is not Argo CD's. */
+  suspend fun read(kube: KubeClient, kind: String, uid: String, path: String): ModuleDelete? =
+    if (kind == ArgoSets.KIND) appsOf(path)?.let { set(kube.raw(it), uid) } ?: unread(kind, null)
+    else kube.raw(path).takeIf { (it["apiVersion"] as? JsonPrimitive)?.contentOrNull?.startsWith(KnownVersions.ARGO + "/") == true }?.let(::app)
+
+  /** What goes with [app], from its finalizers and its status. */
+  fun app(app: JsonObject): ModuleDelete {
+    val deployed = summed(deployed(app))
+    val cascade = cascades(app)
+    return ModuleDelete(
+      goes = if (cascade) deployed else emptyList(),
+      stays = if (cascade) emptyList() else deployed,
+      warning = txt(R.string.delete_argo_cascade).takeIf { cascade && deployed.isNotEmpty() },
+      note = txt(R.string.delete_argo_keeps).takeIf { !cascade && deployed.isNotEmpty() },
+      typed = cascade,
+    )
+  }
+
+  /** What goes with the ApplicationSet of [uid], of the Applications in [list]: each app it owns, with what it deployed when it has the finalizer. */
+  fun set(list: JsonObject, uid: String): ModuleDelete {
+    val apps =
+      (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { app ->
+        ((app["metadata"] as? JsonObject)?.get("ownerReferences") as? JsonArray).orEmpty().any { ((it as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull == uid }
+      }
+    val (cascading, keeping) = apps.partition(::cascades)
+    val goes = summed(cascading.flatMap(::deployed))
+    val stays = summed(keeping.flatMap(::deployed))
+    return ModuleDelete(
+      goes = listOfNotNull(KindCount(APP, apps.size).takeIf { apps.isNotEmpty() }) + goes,
+      stays = stays,
+      warning = txt(R.string.delete_argo_set_cascade).takeIf { goes.isNotEmpty() },
+      note = txt(R.string.delete_argo_set_keeps).takeIf { stays.isNotEmpty() },
+      typed = cascading.isNotEmpty(),
+    )
+  }
+
+  /** Where the Applications an ApplicationSet at [path] made are listed: they are in its namespace. */
+  fun appsOf(path: String): String? =
+    path.takeIf { it.startsWith("/apis/${KnownVersions.ARGO}/") && "/applicationsets/" in it }?.let { it.substringBeforeLast("/applicationsets/") + "/applications" }
+
+  private fun cascades(app: JsonObject): Boolean =
+    ((app["metadata"] as? JsonObject)?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.any { it == FINALIZER || it.startsWith("$FINALIZER/") }
+
+  /** The kind of each resource [app] deployed. */
+  private fun deployed(app: JsonObject): List<String> =
+    ((app["status"] as? JsonObject)?.get("resources") as? JsonArray).orEmpty().mapNotNull { r -> ((r as? JsonObject)?.get("kind") as? JsonPrimitive)?.contentOrNull }
+
+  private fun summed(kinds: List<String>): List<KindCount> =
+    kinds.groupingBy { it }.eachCount().map { KindCount(it.key, it.value) }.sortedWith(compareByDescending<KindCount> { it.count }.thenBy { it.kind })
+}

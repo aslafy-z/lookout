@@ -5,12 +5,14 @@ import casa.nerds.lookout.data.ListPoll
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.argoLive
 import casa.nerds.lookout.data.followObject
+import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.QuietNow
@@ -28,13 +30,21 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 
-/** The Argo CD Applications that need a person, those under way, what they synced lately and the workloads they manage. */
-object ArgoModule : IntegrationModule<List<ArgoApp>> {
+/** What Now reads of Argo CD: its [apps], and as JSON the ApplicationSets ([sets]) that make some of them. */
+data class ArgoLists(val apps: List<ArgoApp>, val sets: List<JsonObject> = emptyList())
+
+/** The Argo CD Applications and ApplicationSets that need a person, the apps under way, what they synced lately and the workloads they manage. */
+object ArgoModule : IntegrationModule<ArgoLists> {
   private const val APP = "Application"
 
   /** The troubles of an app under way, apart from those of one that has been so for long. */
@@ -43,30 +53,38 @@ object ArgoModule : IntegrationModule<List<ArgoApp>> {
 
   override val kind = IntegrationKind.ARGO_CD
 
-  override val lists = setOf(Listed(KnownVersions.ARGO, "applications"))
+  override val lists = setOf(Listed(KnownVersions.ARGO, "applications"), Listed(KnownVersions.ARGO, ArgoSets.PLURAL))
 
-  override val watched = mapOf(KnownVersions.ARGO to setOf(APP))
+  override val watched = mapOf(KnownVersions.ARGO to setOf(APP, ArgoSets.KIND))
 
   /** Its screen shows the same read. */
   override val pace = ReadPace.PODS
 
   /** An app is read whole, with the state of every resource it manages. */
-  override fun every(read: List<ArgoApp>): Long = ListPoll.of(read.size, ListPoll.APPS)
+  override fun every(read: ArgoLists): Long = ListPoll.of(read.apps.size, ListPoll.APPS)
 
   override val reasonClass = "gitops"
 
   override val placed = false
 
-  override fun named(kind: String): Txt = txt(R.string.now_argo_app)
+  override fun named(kind: String): Txt = if (kind == APP) txt(R.string.now_argo_app) else raw(kind)
 
-  override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<ArgoApp> {
-    val version = versionOf(KnownVersions.ARGO, APP) ?: return emptyList()
-    return kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) }
+  /** The ApplicationSets are read on their own: credentials that may not list them still get the apps. */
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): ArgoLists = coroutineScope {
+    val sets = async { kept(IntegrationReads.Kinds(), kube, versionOf, KnownVersions.ARGO, ArgoSets.KIND, ArgoSets.PLURAL) }
+    val version = versionOf(KnownVersions.ARGO, APP)
+    val apps = if (version == null) emptyList() else kube.access.list(Listed(KnownVersions.ARGO, "applications")) { Integrations.argoApps(kube, version, it) }
+    ArgoLists(apps, sets.await())
   }
 
   /** Each app under way (a sync asked or running, an app Progressing) follows a watch of its own ([argoLive]): a sync shows as it goes, at the cost of one watch per such app. */
-  override fun live(read: Flow<Loaded<List<ArgoApp>>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<List<ArgoApp>>> =
-    argoLive(read, { watched(it, objects) }, { ArgoProgress.followed(it, Instant.now()) }, stale, System::currentTimeMillis)
+  override fun live(read: Flow<Loaded<ArgoLists>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<ArgoLists>> {
+    val apps = argoLive(read.map { l -> l.mapped { it.apps } }, { watched(it, objects) }, { ArgoProgress.followed(it, Instant.now()) }, stale, System::currentTimeMillis)
+    return combine(apps, read.map { it.value?.sets.orEmpty() }.distinctUntilChanged()) { l, sets -> l.mapped { ArgoLists(it, sets) } }
+  }
+
+  /** The same read, its value put through [change]. */
+  private fun <A, B> Loaded<A>.mapped(change: (A) -> B): Loaded<B> = Loaded(value?.let(change), fetchedAt, error, refreshing, live, held)
 
   /** The app [app] as its watch tells it ([followObject]), while it is under way; a null when it is gone or cannot be watched. */
   private fun watched(app: ArgoApp, objects: LiveObjects): Flow<ArgoApp?> = flow {
@@ -86,10 +104,20 @@ object ArgoModule : IntegrationModule<List<ArgoApp>> {
    * for over [Attention.PROGRESSING_GRACE], whatever their health: the sync waits on something that does
    * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
    * that time, an app out of sync or missing what the sync has not created yet is as expected:
-   * [underWay] tells it.
+   * [underWay] tells it. An ApplicationSet with an error comes before the apps of its severity,
+   * as those it makes no longer follow it.
    */
-  override fun problems(read: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> =
-    read
+  override fun problems(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> {
+    val sets = Attention.troubled(read.sets, ArgoSets::trouble).map { (namespace, name, t) -> set(name, namespace, t.message) }
+    return (sets + troubled(read.apps, now)).sortedBy { it.severity }
+  }
+
+  /** An ApplicationSet Argo CD reports an error on, as [message] says. */
+  internal fun set(name: String, namespace: String, message: Txt) =
+    AttentionItem.OfModule(kind, ArgoSets.KIND, KnownVersions.ARGO, namespace, name, message, failing = false, trouble = Reason.GENERATOR)
+
+  private fun troubled(apps: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> =
+    apps
       .mapNotNull { app ->
         val states = Argo.states(app)
         val created = app.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -164,9 +192,9 @@ object ArgoModule : IntegrationModule<List<ArgoApp>> {
    * asked, running or terminating, then the apps Progressing, each the longest under way first.
    * Only a busy app's operation is worked out, so a large list costs little.
    */
-  override fun underWay(read: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> {
-    val listed = problems(read, now).mapTo(mutableSetOf()) { it.namespace to it.name }
-    return read
+  override fun underWay(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> {
+    val listed = troubled(read.apps, now).mapTo(mutableSetOf()) { it.namespace to it.name }
+    return read.apps
       .filter { (it.metadata.namespace to it.metadata.name) !in listed }
       .mapNotNull { app ->
         val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
@@ -196,20 +224,25 @@ object ArgoModule : IntegrationModule<List<ArgoApp>> {
       )
       .joined(" · ")
 
-  override fun changes(read: List<ArgoApp>, now: Instant): List<Change> = QuietNow.argoSyncs(read, now)
+  override fun changes(read: ArgoLists, now: Instant): List<Change> = QuietNow.argoSyncs(read.apps, now)
 
-  override fun owners(read: List<ArgoApp>): Map<WorkloadRef, Owner> = Owners.argoWorkloads(read)
+  override fun owners(read: ArgoLists): Map<WorkloadRef, Owner> = Owners.argoWorkloads(read.apps)
 
   /** How many apps are synced, of how many. */
-  override fun tile(read: List<ArgoApp>?): ModuleTile =
-    ModuleTile(read?.let { apps -> raw("${apps.count { it.sync == "Synced" }}/${apps.size}") }, plural(R.plurals.now_tile_apps, read?.size ?: 0))
+  override fun tile(read: ArgoLists?): ModuleTile =
+    ModuleTile(read?.apps?.let { apps -> raw("${apps.count { it.sync == "Synced" }}/${apps.size}") }, plural(R.plurals.now_tile_apps, read?.apps?.size ?: 0))
 
   override val screen = ArgoAppsKey
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? = ArgoDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {
       SYNCING -> R.string.now_group_argo_syncing
       PROGRESSING -> R.string.now_group_argo_progressing
+      Reason.GENERATOR -> R.string.now_group_app_sets
       Reason.HEALTH_UNKNOWN -> R.string.now_group_apps_unknown
       Reason.PROGRESSING -> R.string.now_group_apps_progressing
       Reason.SYNC_RUNNING -> R.string.now_group_apps_syncing

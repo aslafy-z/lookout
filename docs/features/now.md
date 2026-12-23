@@ -72,7 +72,8 @@ error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
 and fails only when it is also degraded or missing), Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
-creation), Ceph health (an item per CephCluster, named when the cluster
+creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
+their apps run on but no longer follow them), Ceph health (an item per CephCluster, named when the cluster
 has several),
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,

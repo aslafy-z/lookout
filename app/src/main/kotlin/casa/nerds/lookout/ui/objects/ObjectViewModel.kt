@@ -653,7 +653,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The app that manages the object, from the shared list (read here when no screen has): its page opens from the
           // banner, else the list of apps, and its sync policy words the banner.
           val argoOn = app.integrations.active(IntegrationKind.ARGO_CD) != null
-          val apps = if (detail.gitOpsOwner != null && argoOn) (data.argoRead.last.value.value ?: data.argoRead.current())?.of(ArgoModule) else null
+          val apps = if (detail.gitOpsOwner != null && argoOn) (data.argoRead.last.value.value ?: data.argoRead.current())?.of(ArgoModule)?.apps else null
           val argoApp = detail.gitOpsOwner?.let { Owners.owningApp(apps, it) }
           // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
           // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.

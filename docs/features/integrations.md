@@ -29,20 +29,21 @@ per pool, filesystem and object store), plus
 cert-manager, CloudNativePG, Gateway API, Flux, Velero and Kopiur, whose kinds have pages
 of their own, and vmalert detection. An object of an integration opens on
 the screen that knows it, from Search, Events or a link: an Argo CD
-Application on its app, an ApplicationSet or AppProject on the apps, a
+Application, ApplicationSet or AppProject on its page, a
 CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
 object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
 cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler,
 Flux and Karpenter (by its group `karpenter.sh`, read at v1), whose kinds have pages of
 their own, Cluster Autoscaler (by its status ConfigMap, looked for across the cluster, else
 in kube-system; else by a Service of its chart, listed with no page), and vmalert
-detection. An Argo CD Application, an
+detection. An Argo CD Application, an ApplicationSet, an
 AppProject, a CephCluster and a Ceph pool, filesystem or object store
 open on the object page, from Search, Events or a link, like any
 object: their designed content is the Overview, with the Events and
-YAML tabs, Edit and Delete of every object. An object of an integration
-with a screen of its own opens on it: an ApplicationSet on the apps;
-an Alertmanager or a VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
+YAML tabs, Edit and Delete of every object. An ApplicationSet tells the
+error Argo CD reports on it, its generators, project and strategy, and
+the apps it made with the state of each. An Alertmanager or a
+VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
 log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster.
 A metrics store, a log store or an Alertmanager that is not found, or is
 taken for something else, is added by hand on the cluster's page (`integrations/GivenService.kt`):

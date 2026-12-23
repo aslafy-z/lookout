@@ -2,6 +2,7 @@ package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoLists
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
@@ -62,7 +63,7 @@ class DemoStoryTest {
       assertEquals(1, failing(kube).size)
       assertTrue(failing(kube).single().startsWith(DemoStory.WORKLOAD))
       val apps = Integrations.argoApps(kube, "v1alpha1")
-      assertEquals(listOf(DemoStory.APP to "Degraded"), ArgoModule.problems(apps, now).map { it.name to it.trouble })
+      assertEquals(listOf(DemoStory.APP to "Degraded"), ArgoModule.problems(ArgoLists(apps), now).map { it.name to it.trouble })
       val app = apps.first { it.metadata.name == DemoStory.APP }
       // The sync that broke it is minutes old, the one before days.
       val history = Argo.history(app)
@@ -129,7 +130,7 @@ class DemoStoryTest {
     assertFalse(app.busy)
     assertEquals(listOf(88L to entry.revision, 87L to Argo.history(app)[1].revision), Argo.history(app).take(2).map { it.id to it.revision })
     assertEquals(now.toString(), Argo.history(app).first().deployedAt)
-    assertEquals(listOf(DemoStory.APP to "OutOfSync"), ArgoModule.problems(Integrations.argoApps(kube, "v1alpha1"), now).map { it.name to it.trouble })
+    assertEquals(listOf(DemoStory.APP to "OutOfSync"), ArgoModule.problems(ArgoLists(Integrations.argoApps(kube, "v1alpha1")), now).map { it.name to it.trouble })
     val deployment = kube.raw("/apis/apps/v1/namespaces/media/deployments/${DemoStory.WORKLOAD}")
     assertEquals("1", deployment.text("status", "readyReplicas"))
     assertFalse(deployment.toString().contains("-cuda"))
@@ -169,7 +170,7 @@ class DemoStoryTest {
     assertEquals(listOf(DemoStory.REVERT), ArgoProgress.sync(media(kube))!!.revisions)
     assertTrue(failing(kube).isEmpty())
     val apps = Integrations.argoApps(kube, "v1alpha1")
-    assertTrue(ArgoModule.problems(apps, now).isEmpty())
+    assertTrue(ArgoModule.problems(ArgoLists(apps), now).isEmpty())
     val app = apps.first { it.metadata.name == DemoStory.APP }
     assertEquals("Synced" to "Healthy", app.sync to app.health)
     assertEquals(88L to DemoStory.REVERT, Argo.history(app).first().let { it.id to it.revision })
