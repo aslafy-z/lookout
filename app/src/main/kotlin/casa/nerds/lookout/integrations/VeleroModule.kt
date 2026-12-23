@@ -1,0 +1,99 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.IntegrationReads.kept
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.VeleroPages
+import casa.nerds.lookout.kube.VeleroTrouble
+import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
+import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** What Now reads of Velero, as JSON. */
+data class VeleroLists(val schedules: List<JsonObject>, val backups: List<JsonObject>, val locations: List<JsonObject>, val restores: List<JsonObject>)
+
+/**
+ * What of Velero needs a person: a schedule whose backups failed in the last day or that is
+ * late, a backup made by hand that failed, a storage location Velero cannot reach, a restore
+ * that failed or does not end.
+ */
+object VeleroModule : IntegrationModule<VeleroLists> {
+  /** The kinds read, with their plurals, in the order of [VeleroLists]. */
+  private val KINDS = listOf("Schedule" to "schedules", "Backup" to "backups", "BackupStorageLocation" to "backupstoragelocations", "Restore" to "restores")
+
+  override val kind = IntegrationKind.VELERO
+
+  override val lists = KINDS.map { Listed(VeleroPages.GROUP, it.second) }.toSet()
+
+  override val watched = mapOf(VeleroPages.GROUP to KINDS.map { it.first }.toSet())
+
+  override val prefix = "Velero"
+
+  /** Each kind is read on its own. */
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): VeleroLists = coroutineScope {
+    val kinds = IntegrationReads.Kinds()
+    val (schedules, backups, locations, restores) = KINDS.map { (kind, plural) -> async { kept(kinds, kube, versionOf, VeleroPages.GROUP, kind, plural) } }
+    VeleroLists(schedules.await(), backups.await(), locations.await(), restores.await()).also { kinds.check() }
+  }
+
+  /**
+   * Failing first. The backups that failed in the last day are one item per schedule
+   * ([VeleroPages.failedBackups]), which lists them; a schedule told for them is not told again
+   * for its last backup.
+   */
+  override fun problems(read: VeleroLists, now: Instant): List<AttentionItem.OfModule> {
+    fun meta(o: JsonObject, key: String) = ((o["metadata"] as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+    val failed =
+      VeleroPages.failedBackups(read.backups, now).map { f ->
+        val count = f.failed + f.partial
+        val message = if (f.schedule != null) plural(R.plurals.velero_backups_failed, count, count, ObjectFacts.ago(f.at, now)) else VeleroPages.backupPhase(f.phase)
+        item(
+          if (f.schedule != null) "Schedule" else "Backup",
+          f.namespace,
+          f.schedule ?: f.newest,
+          f.reason?.let { message + ": $it" } ?: message,
+          failing = f.failed > 0,
+          trouble = if (f.failed > 0) VeleroTrouble.BACKUP_FAILED else VeleroTrouble.BACKUP_PARTIAL,
+        )
+      }
+    val told = failed.filter { it.kind == "Schedule" }.map { it.namespace to it.name }.toSet()
+    val bySchedule = read.backups.groupBy { b -> meta(b, "namespace") to ((b["metadata"] as? JsonObject)?.get("labels") as? JsonObject)?.get(VeleroPages.SCHEDULE_LABEL)?.let { (it as? JsonPrimitive)?.contentOrNull } }
+    fun found(kind: String, items: List<JsonObject>, find: (JsonObject) -> VeleroTrouble.Found?) =
+      items.mapNotNull { o -> find(o)?.let { f -> item(kind, meta(o, "namespace"), meta(o, "name"), f.message, f.failing, f.trouble) } }
+    val late =
+      found("Schedule", read.schedules) { s -> VeleroPages.scheduleTrouble(s, bySchedule[meta(s, "namespace") to meta(s, "name")].orEmpty(), now) }
+        .filter { it.trouble != VeleroTrouble.LAST_FAILED || (it.namespace to it.name) !in told }
+    val unreachable = found("BackupStorageLocation", read.locations) { VeleroPages.locationTrouble(it, now) }
+    val restoring = found("Restore", read.restores) { VeleroPages.restoreTrouble(it, now) }
+    return (unreachable + failed + late + restoring).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
+  }
+
+  private fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean, trouble: String) = AttentionItem.OfModule(this.kind, kind, VeleroPages.GROUP, namespace, name, message, failing, trouble)
+
+  override fun timing(trouble: String): Boolean = trouble == VeleroTrouble.SCHEDULE_LATE || trouble == VeleroTrouble.SCHEDULE_INVALID
+
+  override fun runsAhead(read: VeleroLists, now: Instant): List<ComingUp.Run> = VeleroPages.runsAhead(read.schedules, now)
+
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      VeleroTrouble.BACKUP_FAILED -> R.string.now_group_velero_backup_failed
+      VeleroTrouble.BACKUP_PARTIAL -> R.string.now_group_velero_backup_partial
+      VeleroTrouble.LOCATION -> R.string.now_group_velero_location
+      VeleroTrouble.SCHEDULE_INVALID -> R.string.now_group_velero_schedule_invalid
+      VeleroTrouble.SCHEDULE_LATE -> R.string.now_group_velero_schedule_late
+      VeleroTrouble.LAST_FAILED -> R.string.now_group_velero_last_failed
+      VeleroTrouble.RESTORE_STUCK -> R.string.now_group_velero_restore_stuck
+      else -> R.string.now_group_velero_restore_failed
+    }
+}

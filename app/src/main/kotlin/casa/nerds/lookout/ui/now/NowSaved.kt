@@ -22,8 +22,8 @@ enum class NowPart(val module: IntegrationKind? = null) {
   VPAS,
   SCRAPES,
   WEBHOOKS,
-  VELERO,
-  KOPIUR,
+  VELERO(IntegrationKind.VELERO),
+  KOPIUR(IntegrationKind.KOPIUR),
   CROSSPLANE(IntegrationKind.CROSSPLANE),
   VOLUMES,
   ALERT_RULES;
@@ -72,8 +72,8 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
-      NowPart.VELERO -> s.copy(velero = emptyList())
-      NowPart.KOPIUR -> s.copy(kopiur = emptyList())
+      NowPart.VELERO,
+      NowPart.KOPIUR,
       NowPart.CROSSPLANE -> s.copy(modules = s.modules - setOfNotNull(part.module))
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())

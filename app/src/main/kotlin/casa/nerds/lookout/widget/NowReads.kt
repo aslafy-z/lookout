@@ -66,8 +66,6 @@ data class NowReads(
   val helm: List<HelmRelease>? = null,
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
   val admission: AdmissionRead? = null,
-  val velero: List<AttentionItem>? = null,
-  val kopiur: List<AttentionItem>? = null,
   /** What each integration module told, of those in use whose read answered. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val failed: Set<IntegrationKind> = emptySet(),
@@ -97,8 +95,6 @@ data class NowReads(
     if (IntegrationKind.CLOUDNATIVE_PG in failed) s = s.copy(databases = previous.databases)
     if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     if (IntegrationKind.FLUX in failed) s = s.copy(flux = previous.flux)
-    if (IntegrationKind.VELERO in failed) s = s.copy(velero = previous.velero)
-    if (IntegrationKind.KOPIUR in failed) s = s.copy(kopiur = previous.kopiur)
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in failed })
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
@@ -182,8 +178,6 @@ data class NowReads(
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
-      velero = velero.orEmpty(),
-      kopiur = kopiur.orEmpty(),
       modules = modules,
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),

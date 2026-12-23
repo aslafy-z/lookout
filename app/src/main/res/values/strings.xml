@@ -623,12 +623,15 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
-    <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads these namespaces only: %1$s.</string>
+    <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads a few namespaces only.</string>
+    <string name="access_namespaces_read">Namespaces read</string>
+    <string name="access_namespace_context">From the kubeconfig</string>
+    <string name="access_limited_lists">Some lists are refused across the cluster: Lookout shows only what it may read of them.</string>
     <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
     <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
     <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
-    <string name="access_refused_lists">These credentials cannot list %1$s across the cluster, so Lookout shows only what it may read of them.</string>
-    <string name="access_refused_reads">These credentials may not read what Now asks of %1$s.</string>
+    <string name="access_refused_lists">Refused across the cluster</string>
+    <string name="access_refused_reads">Not read for Now</string>
     <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
@@ -1841,6 +1844,7 @@
     <string name="edit_changed">This value changed on the cluster since you opened it.</string>
     <string name="edit_keep">Keep my change</string>
     <string name="edit_back">Back to the list of edits</string>
+    <string name="edit_form">All its fields</string>
     <string name="edit_yaml">Edit YAML</string>
     <string name="edit_yaml_secret">Not for a Secret: its values stay hidden.</string>
     <string name="edit_yaml_long">Not here: a value is too long to edit on this device.</string>
@@ -1872,7 +1876,7 @@
     <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change this object?</string>
-    <string name="write_yaml_effect">Sends only the fields your YAML changes. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_effect">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
     <string name="create_kind_title">Create</string>
     <string name="create_kind_search">Kind, short name or group</string>

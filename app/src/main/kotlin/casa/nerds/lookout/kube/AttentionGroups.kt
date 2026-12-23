@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
 /**
  * Names one problem from poll to poll: the object, the kind of trouble it is in ([reasonClass],
  * one of the constants of [ReasonClass]), and the [part] of it, for an object that may be listed
@@ -29,8 +30,6 @@ object ReasonClass {
   const val CLAIM = "claim"
   const val VOLUME = "volume"
   const val FLUX = "flux"
-  const val VELERO = "velero"
-  const val KOPIUR = "kopiur"
   const val HELM = "helm"
   const val TALOS_SERVICE = "talos-service"
   const val TALOS_TIME = "talos-time"
@@ -116,9 +115,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
-      is AttentionItem.Velero -> ItemId(kind, namespace, name, ReasonClass.VELERO, if (trouble == VeleroTrouble.SCHEDULE_LATE || trouble == VeleroTrouble.SCHEDULE_INVALID) ItemId.TIMING else "")
-      is AttentionItem.Kopiur -> ItemId(kind, namespace, name, ReasonClass.KOPIUR, if (trouble == KopiurTrouble.SCHEDULE_LATE || trouble == KopiurTrouble.SCHEDULE_BLOCKED) ItemId.TIMING else "")
-      is AttentionItem.OfModule -> ItemId(kind, namespace, name, integration.name.lowercase())
+      is AttentionItem.OfModule -> ItemId(kind, namespace, name, integration.name.lowercase(), if (IntegrationModules.of(integration)?.timing(trouble) == true) ItemId.TIMING else "")
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
@@ -169,8 +166,6 @@ val AttentionItem.trouble: String
       is AttentionItem.TalosDrift -> versions.sorted().joinToString("+")
       is AttentionItem.Etcd -> if (alarms.isEmpty()) Reason.NO_MARGIN else alarms.joinToString("+")
       is AttentionItem.Flux -> if (failing) Reason.FAILING else Reason.SUSPENDED
-      is AttentionItem.Velero -> trouble
-      is AttentionItem.Kopiur -> trouble
       is AttentionItem.OfModule -> trouble
       // A release that failed and one that stopped half way are two troubles.
       is AttentionItem.HelmRelease -> if (since == null) Reason.FAILING else Reason.PENDING

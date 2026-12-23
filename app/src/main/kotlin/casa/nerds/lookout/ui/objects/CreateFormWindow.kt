@@ -1,32 +1,11 @@
 package casa.nerds.lookout.ui.objects
 
-import kotlinx.coroutines.delay
-import casa.nerds.lookout.ui.components.SecureWindow
-import casa.nerds.lookout.kube.FormDraft
-import casa.nerds.lookout.kube.FormCustoms
-import casa.nerds.lookout.kube.FormChecks
-import casa.nerds.lookout.kube.CreateForm.Problem.What
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,16 +16,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -65,6 +54,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -73,8 +64,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,6 +78,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.CreateForm
+import casa.nerds.lookout.kube.CreateForm.Problem.What
+import casa.nerds.lookout.kube.EditForm
+import casa.nerds.lookout.kube.FormChecks
+import casa.nerds.lookout.kube.FormCustoms
+import casa.nerds.lookout.kube.FormDraft
 import casa.nerds.lookout.kube.FormFields
 import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.KindSchema
@@ -102,6 +101,7 @@ import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.OutlinedButton
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.SecureWindow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.TextButton
@@ -110,16 +110,21 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
  * What was typed in the form of a new object, by [CreateForm.Field.id], and the fields [added]
- * to it; [asked] once Review was tapped, from when what is missing shows.
+ * to it; [asked] once Review was tapped, from when what is missing shows. [from] is the object
+ * being edited, null for a new one.
  */
 @Stable
-internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: Boolean = false, added: List<CreateForm.Field> = emptyList()) {
+internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: Boolean = false, added: List<CreateForm.Field> = emptyList(), from: EditForm.Start? = null) {
   var added by mutableStateOf(added)
+    private set
+
+  var from by mutableStateOf(from)
     private set
 
   private val values = mutableStateMapOf<String, String>().apply { putAll(typed) }
@@ -132,7 +137,31 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
     values[field.id] = text
   }
 
-  val untouched: Boolean get() = added.isEmpty() && values.values.all { it.isBlank() }
+  val untouched: Boolean
+    get() = from?.let { start -> added.map { it.id } == start.added.map { it.id } && start.all.none(::changed) } ?: (added.isEmpty() && values.values.all { it.isBlank() })
+
+  /** Whether [field] holds something else than the object being edited. */
+  fun changed(field: CreateForm.Field): Boolean = from?.typed?.get(field.id) != this[field]
+
+  /** Goes on from [live], the object as the cluster has it now, when nothing typed is about what changed in it. */
+  fun follow(live: EditForm.Start) {
+    val start = from ?: return
+    if (untouched) restart(live) else if (start.fits(live) && start.all.none { changed(it) && start.typed[it.id] != live.typed[it.id] }) keep(live)
+  }
+
+  /** The same with what was typed kept over what [live] holds. */
+  fun keep(live: EditForm.Start) {
+    live.all.filterNot(::changed).forEach { values[it.id] = live.typed.getValue(it.id) }
+    from = live
+  }
+
+  fun restart(live: EditForm.Start) {
+    values.clear()
+    values.putAll(live.typed)
+    added = live.added
+    asked = false
+    from = live
+  }
 
   fun add(fields: List<CreateForm.Field>) {
     added = added + fields
@@ -145,9 +174,9 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
     values.putAll(texts)
   }
 
-  /** Takes away all that came with [group], and what was typed in it. */
+  /** Takes away all that came with [group], the items inside it too, and what was typed in them. */
   fun remove(group: CreateForm.Group) {
-    val (gone, kept) = added.partition { it.group?.id == group.id }
+    val (gone, kept) = added.partition { f -> f.group?.id.orEmpty().let { it == group.id || it.startsWith(group.id + ".") } }
     gone.forEach { values.remove(it.id) }
     added = kept
   }
@@ -156,6 +185,27 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
   fun problem(field: CreateForm.Field): CreateForm.Problem? = CreateForm.problem(field, added, values)?.takeIf { asked || it != CreateForm.Problem.EMPTY }
 
   companion object {
+    fun of(start: EditForm.Start) = CreateFormState(start.typed, added = start.added, from = start)
+
+    /** Keeps what differs from [start]; an object that changed since it was saved opens as it is now. */
+    fun saver(start: EditForm.Start): Saver<CreateFormState, Any> =
+      listSaver(
+        save = { s ->
+          val base = s.from ?: start
+          val had = base.all.associateBy { it.id }
+          val kept = s.added.mapTo(mutableSetOf()) { it.id }
+          listOf(base.obj.hashCode().toString(), s.asked.toString(), Json.encodeToString(s.added.filter { it.id !in had }), Json.encodeToString(base.added.map { it.id }.filter { it !in kept })) +
+            s.typed.filter { (id, text) -> base.typed[id] != text }.flatMap { listOf(it.key, it.value) }
+        },
+        restore = { l ->
+          if (l[0] != start.obj.hashCode().toString()) of(start)
+          else {
+            val gone = Json.decodeFromString<List<String>>(l[3]).toSet()
+            CreateFormState(start.typed - gone + l.drop(4).chunked(2).associate { it[0] to it[1] }, l[1].toBoolean(), start.added.filter { it.id !in gone } + Json.decodeFromString<List<CreateForm.Field>>(l[2]), start)
+          }
+        },
+      )
+
     val Saver: Saver<CreateFormState, Any> =
       listSaver(
         save = { s -> listOf(s.asked.toString(), Json.encodeToString(s.added)) + s.typed.flatMap { listOf(it.key, it.value) } },
@@ -172,16 +222,20 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
  * value is missing or wrong, shows which and puts the cursor on the first. Leaving with
  * something typed asks first. With the [schema] of the kind, any other of its fields is added
  * over [body], the skeleton: by a shortcut, or by its name in [AddFieldSheet].
+ *
+ * On an object being edited ([CreateFormState.from]) only what was changed is checked, and
+ * Review waits for a change; [notice] stands over the buttons and holds Review back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<CreateForm.Field>, state: CreateFormState, onYaml: () -> Unit, onReview: () -> Unit, onClose: () -> Unit, body: SchemaSkeleton.Node.Fields = NO_FIELDS, schema: KindSchema? = null, offers: @Composable (CreateForm.Field) -> List<Offer> = { emptyList() }) {
+internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<CreateForm.Field>, state: CreateFormState, onYaml: () -> Unit, onReview: () -> Unit, onClose: () -> Unit, body: SchemaSkeleton.Node.Fields = NO_FIELDS, schema: KindSchema? = null, offers: @Composable (CreateForm.Field) -> List<Offer> = { emptyList() }, notice: (@Composable () -> Unit)? = null) {
   var leaving by remember { mutableStateOf(false) }
   var describing by remember { mutableStateOf<CreateForm.Field?>(null) }
   val close = { if (state.untouched) onClose() else leaving = true }
   val groups = state.added.groupBy { it.group }.mapNotNull { (group, held) -> group?.let { it to held } }
-  // What comes as one field stands on its own; the rest is a section by what it is (`env`, `ports`).
-  val (alone, together) = groups.partition { (_, held) -> held.size == 1 }
+  // What is added as one field stands on its own; the rest is a section by what it is (`env`, `ports`).
+  val had = remember(state.from) { state.from?.added.orEmpty().mapTo(mutableSetOf()) { it.group?.id } }
+  val (alone, together) = groups.partition { (group, held) -> held.size == 1 && group.id !in had }
   val sections = together.groupBy { (group, _) -> group.title }
   val order = remember(fields, state.added) { CreateForm.ordered(fields, alone.flatMap { it.second }) }
   val shown = order.first + order.rest + sections.values.flatten().flatMap { it.second }
@@ -190,16 +244,16 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
   val form =
     FormParts(
       state,
-      check = { f -> state.problem(f) ?: FormChecks.problem(type, f, state[f], schema?.let { described.getOrPut(f.id) { FormFields.entryOf(it, f) } })?.takeIf { it != CreateForm.Problem.EMPTY } },
+      check = { f -> if (state.from != null && !state.changed(f)) null else state.problem(f) ?: FormChecks.problem(type, f, state[f], schema?.let { described.getOrPut(f.id) { FormFields.entryOf(it, f) } })?.takeIf { it != CreateForm.Problem.EMPTY } },
       spot = { f -> spots.getOrPut(f.id) { Spot() } },
       offers = offers,
       shown = shown,
-      // The names of objects are long.
-      whole = { f -> wide(f) || FormNames.of(type, f).isNotEmpty() },
-      last = shown.last(),
+      // The names of objects are long, and so are some values an object holds already.
+      whole = { f -> wide(f) || FormNames.of(type, f).isNotEmpty() || f.label.length > HALF_MOST || state.from?.typed?.get(f.id).orEmpty().length > HALF_MOST },
+      last = shown.lastOrNull(),
       onDescribe = { describing = it },
     )
-  val folded = remember { mutableStateListOf<String>() }
+  val folded = remember { mutableStateListOf<String>().apply { addAll(state.from?.folded.orEmpty()) } }
   var added by remember { mutableStateOf<CreateForm.Field?>(null) }
   // The list or object to add to: its path in the object, empty for the whole object.
   var picking by remember { mutableStateOf<List<String>?>(null) }
@@ -238,7 +292,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
           order.first.forEach { draw(it, true) }
-          if (order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+          if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
           order.rest.forEach { draw(it, false) }
           sections.forEach { (title, items) ->
             key(title) {
@@ -271,12 +325,13 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        notice?.invoke()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
           OutlinedButton(onClick = onYaml, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_yaml)) }
-          Button(onClick = review, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
+          Button(onClick = review, enabled = notice == null && (state.from == null || !state.untouched), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
         }
       }
-      LaunchedEffect(Unit) { if (state.untouched) { val _ = runCatching { form.spot(shown.first()).focus.requestFocus() } } }
+      LaunchedEffect(Unit) { if (state.from == null && state.untouched) { val _ = runCatching { form.spot(shown.first()).focus.requestFocus() } } }
       LaunchedEffect(added) {
         added?.let {
           // A choice takes no focus on a touch screen: it is only brought in view.
@@ -319,7 +374,7 @@ private class FormParts(
   val shown: List<CreateForm.Field>,
   /** Whether a field takes a whole line of its card. */
   val whole: (CreateForm.Field) -> Boolean,
-  val last: CreateForm.Field,
+  val last: CreateForm.Field?,
   val onDescribe: (CreateForm.Field) -> Unit,
 )
 
@@ -375,6 +430,9 @@ private val NO_FIELDS = SchemaSkeleton.Node.Fields(emptyList())
 
 /** How many objects a menu lists at once: past it, typing narrows them. */
 private const val OFFERED_MOST = 50
+
+/** The characters half a line of a card shows. */
+private const val HALF_MOST = 16
 
 /** The width of a name beside its control, for one of the control. */
 private const val INLINE_NAME = 0.7f

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.VeleroLists
+import casa.nerds.lookout.integrations.VeleroModule
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -20,7 +22,7 @@ class AttentionVeleroTest {
   private data class Line(val kind: String, val name: String, val message: String, val failing: Boolean, val trouble: String)
 
   private fun velero(schedules: List<JsonObject>, backups: List<JsonObject>, locations: List<JsonObject>, restores: List<JsonObject>, now: Instant) =
-    Attention.velero(schedules, backups, locations, restores, now).map { (it as AttentionItem.Velero).let { v -> Line(v.kind, v.name, v.message.en(), v.failing, v.trouble) } }
+    VeleroModule.problems(VeleroLists(schedules, backups, locations, restores), now).map { Line(it.kind, it.name, it.message.en(), it.failing, it.trouble) }
 
   @Test
   fun theKindClusterAsVeleroLeftIt() {
@@ -87,15 +89,15 @@ class AttentionVeleroTest {
         """{"metadata":{"name":"hourly-20261208010001","namespace":"velero","creationTimestamp":"2026-12-08T01:00:01Z","labels":{"velero.io/schedule-name":"hourly"}},
         "status":{"phase":"Failed","failureReason":"upload failed","startTimestamp":"2026-12-08T01:00:01Z","completionTimestamp":"2026-12-08T01:10:00Z"}}"""
       )
-    val items = Attention.velero(listOf(hourly), listOf(failed), emptyList(), emptyList(), Instant.parse("2026-12-08T05:20:00Z"))
+    val items = VeleroModule.problems(VeleroLists(listOf(hourly), listOf(failed), emptyList(), emptyList()), Instant.parse("2026-12-08T05:20:00Z"))
     assertEquals(listOf(VeleroTrouble.BACKUP_FAILED, VeleroTrouble.SCHEDULE_LATE), items.map { it.trouble })
     assertEquals(listOf("Schedule|velero|hourly|velero", "Schedule|velero|hourly|velero|timing"), items.map { it.id.key })
   }
 
   @Test
   fun itemsGoBySchedule() {
-    val item = Attention.velero(emptyList(), list("backups"), emptyList(), emptyList(), Instant.parse("2026-12-08T05:20:00Z")).first { (it as AttentionItem.Velero).name == "daily" }
-    assertEquals(ItemId("Schedule", "velero", "daily", ReasonClass.VELERO), item.id)
+    val item = VeleroModule.problems(VeleroLists(emptyList(), list("backups"), emptyList(), emptyList()), Instant.parse("2026-12-08T05:20:00Z")).first { it.name == "daily" }
+    assertEquals(ItemId("Schedule", "velero", "daily", "velero"), item.id)
     assertEquals(VeleroTrouble.BACKUP_PARTIAL, item.trouble)
   }
 }

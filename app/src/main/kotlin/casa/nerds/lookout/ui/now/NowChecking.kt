@@ -79,9 +79,7 @@ data class NowChecking(
         is AttentionItem.TalosDrift -> NowPart.FLEET
         is AttentionItem.Etcd -> NowPart.ETCD
         is AttentionItem.Flux -> NowPart.FLUX
-        is AttentionItem.Velero -> NowPart.VELERO
         is AttentionItem.OfModule -> NowPart.of(item.integration)
-        is AttentionItem.Kopiur -> NowPart.KOPIUR
         is AttentionItem.HelmRelease -> NowPart.HELM
         is AttentionItem.GitOpsApp,
         is AttentionItem.ArgoUnderWay -> NowPart.GIT_OPS
@@ -164,8 +162,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         IntegrationKind.CLOUDNATIVE_PG to NowPart.DATABASES,
         IntegrationKind.VERTICAL_POD_AUTOSCALER to NowPart.VPAS,
         IntegrationKind.FLUX to NowPart.FLUX,
-        IntegrationKind.VELERO to NowPart.VELERO,
-        IntegrationKind.KOPIUR to NowPart.KOPIUR,
         IntegrationKind.KARPENTER to NowPart.KARPENTER,
         IntegrationKind.CLUSTER_AUTOSCALER to NowPart.AUTOSCALER,
         IntegrationKind.PROMETHEUS_OPERATOR to NowPart.SCRAPES,

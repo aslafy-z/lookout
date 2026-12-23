@@ -2248,6 +2248,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace (nodes, namespaces, storage classes) or one no namespace lets
   read, is refused, never empty: its read fails as not allowed, as any
   page that reads it says. Machines says once that nodes cannot be listed.
+  The cluster page lists, a row each, the namespaces read (the one of the
+  kubeconfig says so, the added ones have Remove), and names, a line each,
+  the lists refused across the cluster and the integrations Now cannot read.
   The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
   Job) or of a PodDisruptionBudget whose pods may not be listed shows the
   rest of what it read (the Services in front of its pods too) and the
@@ -2839,6 +2842,20 @@ own tool does:
   error colors and added ones in the OK colors, with a copy button.
   `generation` and `resourceVersion`, which every write moves, are left out
   of it, and a Secret's values stay hidden.
+- Any object but a Secret: All its fields, once the schema of its kind is
+  read: the form of a new object (`kube/EditForm.kt`), filled with what the
+  object sets; a field that holds its default is not shown, and Any field
+  adds it. Each item of a list and each entry of a map is a card that
+  can be removed, more are added as on a new object, and an optional field
+  left empty is taken out. Only what was changed is checked and sent, by the
+  same path as Edit YAML below; the rest stays as the cluster holds it. A
+  form nobody typed in follows the cluster, and so does one with changes
+  elsewhere; a change of a field being edited holds Review back until Start
+  over or Keep my change. Left out: `status`, the name and namespace, the
+  labels and annotations Kubernetes writes, credentials, and the fields set
+  once (the `selector` of a workload). A list whose texts hold a comma, and
+  what no control takes, are edited as YAML in their field. An object that
+  sets more than 400 values has Edit YAML only.
 - Any object but a Secret: Edit YAML, the whole object in an editor over the
   full screen, custom resources included. The text is the object as read
   without what the API server owns: `status`, and in `metadata`

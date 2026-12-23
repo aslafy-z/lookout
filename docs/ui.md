@@ -2271,6 +2271,11 @@ What stays out of the bar:
   several lines; the cards of one kind sit under a title that folds, with
   their count from two on.
   Edit as YAML and Review stay under the part that scrolls.
+- **The form of an object that exists** (`EditFlow`) is the same form, filled
+  with what the object sets. What holds its default is left out. Each part is
+  a section that folds, open while the form is short; past 16 fields only the
+  one with the image is open. Labels and annotations come last. Review waits
+  for a change.
 
 ## Content
 

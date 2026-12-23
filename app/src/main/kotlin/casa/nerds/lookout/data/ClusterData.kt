@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -41,8 +42,6 @@ import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.CertificatesRead
 import casa.nerds.lookout.kube.QuietNow
-import casa.nerds.lookout.kube.VeleroRead
-import casa.nerds.lookout.kube.KopiurRead
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -794,33 +793,13 @@ class ClusterData(
       withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
     }
 
-  /**
-   * What of Velero needs a person, and its Schedules, whose next backups "Coming up" tells.
-   * Backups run a few times a day at most, so the lists are read seldom.
-   */
-  val velero: Resource<VeleroRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
-      val read = IntegrationReads.velero(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { VeleroRead(Attention.velero(read.schedules, read.backups, read.locations, read.restores, Instant.now()), read.schedules) }
-    }
+  /** What each integration module tells. A module may make a list of each kind it finds, so they are read seldom. */
+  val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
-  /**
-   * What of Kopiur needs a person, and its SnapshotSchedules, whose next snapshots "Coming up"
-   * tells. Kopiur writes each next run on its schedule, so the lists are read seldom.
-   */
-  val kopiur: Resource<KopiurRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
-      val read = IntegrationReads.kopiur(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { KopiurRead(Attention.kopiur(read.schedules, read.snapshots, read.repositories, read.restores, read.maintenances, Instant.now()), read.schedules) }
-    }
-
-  /** What of each integration module needs a person. A module may make a list of each kind it finds, so they are read seldom. */
-  val moduleTrouble: Map<IntegrationKind, Resource<List<AttentionItem>>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
-
-  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<List<AttentionItem>> =
+  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val read = module.read(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { module.problems(read, Instant.now()) }
+      withContext(Dispatchers.Default) { ModuleRead(module.problems(read, Instant.now())) { now -> module.runsAhead(read, now) } }
     }
 
   /**
@@ -961,8 +940,6 @@ class ClusterData(
       IntegrationKind.CLOUDNATIVE_PG to databaseTrouble,
       IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
       IntegrationKind.FLUX to fluxTrouble,
-      IntegrationKind.VELERO to velero,
-      IntegrationKind.KOPIUR to kopiur,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.
