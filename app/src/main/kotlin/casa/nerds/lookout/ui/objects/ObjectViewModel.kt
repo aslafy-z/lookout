@@ -4,8 +4,7 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
-import casa.nerds.lookout.integrations.HelmModule
-import casa.nerds.lookout.integrations.RookCephModule
+import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.Replicas
@@ -15,8 +14,6 @@ import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.ui.integrations.DesignedPage
 import casa.nerds.lookout.ui.integrations.MadeOf
 import casa.nerds.lookout.ui.integrations.ModuleResources
-import casa.nerds.lookout.ui.integrations.cephRead
-import casa.nerds.lookout.ui.integrations.helmRead
 import kotlin.coroutines.EmptyCoroutineContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,7 +38,6 @@ import casa.nerds.lookout.integrations.ArgoProjectView
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
-import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
@@ -126,9 +122,7 @@ import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
-import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ExplainKey
-import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -180,8 +174,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
-/** A link from one object to another, shown as a chip. [target] null means "Machines". */
-data class Link(val label: Txt, val name: String, val target: NavKey)
+/** A link from one object to another, shown as a chip. One with [check] shows only once that integration's read holds its [target]. */
+data class Link(val label: Txt, val name: String, val target: NavKey, val check: IntegrationKind? = null)
 
 private fun linkOf(link: Pair<Txt, Ref>): Link = link.let { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) }
 
@@ -627,14 +621,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
           val detail =
             admitted(read.detail.copy(links = read.detail.links.toMutableList().apply { addAll(read.servicesAt, services(services.await(), key.namespace, read.podLabels.orEmpty())) }, versionNote = at.note), read.admissionObject, admission?.await() ?: heldAdmission, at.type, data.catalog.last.value.value, read.podLabels.takeIf { key.builtIn in WORKLOADS }.also { admissionPods = it }, read.creates.also { admissionCreates = it })
+          val moduleRead: suspend (IntegrationKind) -> ModuleRead? = { kind -> data.moduleTrouble.getValue(kind).let { it.last.value.value ?: it.current() } }
           // Who manages the object, whole with what its integration reads (the shared read, made here when no screen has):
           // the banner opens its page and says what becomes of a change.
-          val owner = detail.owner?.let { o -> IntegrationModules.settled(o) { kind -> data.moduleTrouble.getValue(kind).let { it.last.value.value ?: it.current() } } }
-          // A Helm release the annotations name is linked while Helm stores it (the shared list, read here when no screen has).
-          // The link of an object that stores a revision stays: that object is Helm's record of the release, which owns nothing of it.
-          val managing = Helm.managing(detail.annotations)?.let { (namespace, name) -> HelmReleaseKey(namespace, name) }
-          val helm = if (managing != null && detail.links.any { it.target == managing }) (data.helmRead.last.value.value ?: data.helmRead.current())?.of(HelmModule) else null
-          val links = detail.links.filter { l -> l.target != managing || Helm.stores(helm, managing.namespace, managing.name) }
+          val owner = detail.owner?.let { o -> IntegrationModules.settled(o, moduleRead) }
+          // What an integration's mark names is linked while its shared read holds it, made here when no screen has.
+          val links = detail.links.filter { l -> l.check == null || IntegrationModules.holds(l.check, l.target, moduleRead) }
           rolling.value = detail.rollout?.running == true
           servedType = at.type
           integrationPage.saw(detail.designed)
@@ -904,7 +896,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     val labels = raw.path("metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
     val annotations = raw.path("metadata", "annotations")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-    val ownerRead = async { IntegrationModules.owner(MarkedObject(raw, key.kind, ns, key.name, labels, annotations), ownerReads(client, versionOf)) }
+    val marked = MarkedObject(raw, key.kind, ns, key.name, labels, annotations)
+    val ownerRead = async { IntegrationModules.owner(marked, ownerReads(client, versionOf)) }
 
     // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
     val family =
@@ -944,15 +937,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     val owner = ownerRead.await()
+    val held = { of: IntegrationKind -> data?.moduleTrouble?.getValue(of)?.state?.value?.value }
+    links += IntegrationModules.marked(marked, type.group, { app.integrations.active(it) != null }, held).map { Link(it.said, it.name, it.target, it.check) }
     if (key.builtIn != "Pod" && managedBy == null && owner?.made != true) {
       ObjectFacts.controller(raw)?.takeIf { o -> links.none { l -> (l.target as? ObjectKey)?.let { it.kind == o.kind && it.name == o.name } == true } }?.let { o ->
         links.add(0, Link(raw(o.kind.lowercase()), o.name, ownerKey(o)))
       }
-    }
-    if (app.integrations.active(IntegrationKind.HELM) != null) {
-      Helm.managing(annotations)?.let { (namespace, name) -> links += Link(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name)) }
-      // A Secret or ConfigMap Helm keeps a revision in links to its release, whose page tells the revisions.
-      Helm.storedRevision(raw, key.kind, type.group)?.let { r -> links += Link(txt(R.string.link_helm), Helm.storedName(r), HelmReleaseKey(r.namespace, r.name)) }
     }
 
     val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
@@ -1372,14 +1362,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       designedObject?.headline?.let {
         headline = it
         health = designedObject?.health
-      }
-      when (val d = designedObject) {
-        // Rook keeps one CephCluster per namespace: a pool's is the one of its namespace, by name once the shared list has it.
-        is DesignedObject.CephPool -> {
-          val cluster = data?.cephRead?.state?.value?.value?.of(RookCephModule)?.firstOrNull { it.metadata.namespace == d.row.namespace }
-          links += Link(txt(R.string.ceph_pool_cluster), d.row.namespace, cluster?.let { ObjectKey("CephCluster", it.metadata.namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey)
-        }
-        else -> Unit
       }
     }
   }

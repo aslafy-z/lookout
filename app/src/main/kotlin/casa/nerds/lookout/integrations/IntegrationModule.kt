@@ -149,6 +149,16 @@ interface IntegrationModule<R> {
   /** What the page of a built-in object links to that this integration made or keeps for it. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
 
+  /**
+   * What the marks of [obj], an object of any kind in [group], link it to. [read] is what the
+   * module holds now, null before its first read: nothing is waited for. [on] tells whether an
+   * integration is found and not turned off.
+   */
+  fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: R?): List<ModuleLink> = emptyList()
+
+  /** Whether [read] holds what a link to check ([ModuleLink.check]) opens at [target]; null when it could not be read. */
+  fun holds(target: NavKey, read: R?): Boolean = true
+
   /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
 
@@ -167,6 +177,9 @@ interface IntegrationModule<R> {
 
 /** The object a page shows. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
 class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val json: suspend () -> JsonObject)
+
+/** A chip of an object's page: [name], said to be [said], opens [target]. With [check], it shows only once the read of that module holds its target ([IntegrationModule.holds]): the marks of an object may outlive what they name. */
+class ModuleLink(val said: Txt, val name: String, val target: NavKey, val check: IntegrationKind? = null)
 
 /** How often a module is read while Now shows: as the pods, as the counts of the workloads, or every five minutes. */
 enum class ReadPace {
@@ -264,6 +277,16 @@ object IntegrationModules {
 
   /** What the page of [of] links to, of every module. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = all.flatMap { it.links(of, kube, versionOf) }
+
+  /** What the marks of [obj], in [group], link it to, of every module; [read] gives what a module holds now. */
+  fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> = all.flatMap { marked(it, obj, group, on, read(it.kind)) }
+
+  private fun <R> marked(module: IntegrationModule<R>, obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: ModuleRead?): List<ModuleLink> = module.marked(obj, group, on, read?.of(module))
+
+  /** Whether the module of [kind] holds [target], once [read] brought back what it reads. */
+  suspend fun holds(kind: IntegrationKind, target: NavKey, read: suspend (IntegrationKind) -> ModuleRead?): Boolean = of(kind)?.let { holds(it, target, read(it.kind)) } ?: true
+
+  private fun <R> holds(module: IntegrationModule<R>, target: NavKey, read: ModuleRead?): Boolean = module.holds(target, read?.of(module))
 
   /** What a person can do to [obj]: the changes of the first module that has some for it. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = all.firstNotNullOfOrNull { it.actions(group, kind, obj, path).ifEmpty { null } }.orEmpty()

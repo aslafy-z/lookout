@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.navigation.CephKey
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -63,6 +64,14 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
         title = if (unchecked != null && health == OK) txt(R.string.now_ceph_unchecked_title) else txt(R.string.now_ceph_title, health),
       )
     }
+
+  /** A pool links to the CephCluster of its namespace, where Rook keeps one: by name once the list is read, else the Ceph screen. */
+  override fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: List<CephCluster>?): List<ModuleLink> {
+    val namespace = obj.namespace ?: return emptyList()
+    if (group != KnownVersions.CEPH || CephPoolKind.of(obj.kind) == null) return emptyList()
+    val cluster = read?.firstOrNull { it.metadata.namespace == namespace }
+    return listOf(ModuleLink(txt(R.string.ceph_pool_cluster), namespace, cluster?.let { ObjectKey(CLUSTER, namespace, it.metadata.name, KnownVersions.CEPH) } ?: CephKey))
+  }
 
   /** The health of the cluster that needs a look first, the one the Ceph screen opens on, and how full it is. */
   override fun tile(read: List<CephCluster>?): ModuleTile = tile(read, Instant.now())

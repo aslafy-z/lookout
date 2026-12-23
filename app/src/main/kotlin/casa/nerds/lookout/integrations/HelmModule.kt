@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.kube.AttentionItem
@@ -94,6 +95,20 @@ object HelmModule : IntegrationModule<HelmList> {
     ModuleTile(read?.releases?.let { all -> raw("${all.count { it.latest.status == Helm.DEPLOYED }}/${all.size}") }, plural(R.plurals.now_tile_helm, read?.releases?.size ?: 0))
 
   override val screen = HelmReleasesKey
+
+  /**
+   * The release the annotations of [obj] name, checked: they outlive it. And the release whose
+   * revision [obj] stores, which needs no check: the object is Helm's own record of it.
+   */
+  override fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: HelmList?): List<ModuleLink> {
+    if (!on(kind)) return emptyList()
+    return listOfNotNull(
+      Helm.managing(obj.annotations)?.let { (namespace, name) -> ModuleLink(txt(R.string.link_helm_release), name, HelmReleaseKey(namespace, name), check = kind) },
+      Helm.storedRevision(obj.raw, obj.kind, group)?.let { ModuleLink(txt(R.string.link_helm), Helm.storedName(it), HelmReleaseKey(it.namespace, it.name)) },
+    )
+  }
+
+  override fun holds(target: NavKey, read: HelmList?): Boolean = target is HelmReleaseKey && Helm.stores(read, target.namespace, target.name)
 
   /** The release the annotations of [obj] name. Helm puts nothing back between two upgrades. */
   override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? =
