@@ -2289,7 +2289,12 @@ What stays out of the bar:
   their count from two on.
   Edit as YAML and Review stay under the part that scrolls.
 - **The form of an object that exists** (`EditFlow`) is the same form, filled
-  with what the object sets. What holds its default is left out. Each part is
+  with what the object sets. What holds its default is left out. The fields
+  stand in the order of the manifest, under the path in `spec` of the object
+  that holds them (`syncPolicy.retry.backoff` over `duration`), those of `spec`
+  itself first, with no Optional part. An object with one field has no title:
+  its name goes in front of the field's (`retry.limit`). A name past 20
+  characters stands over its control. Each list or map is
   a section that folds, open while the form is short; past 16 fields only the
   one with the image is open. Labels and annotations come last. Review waits
   for a change.

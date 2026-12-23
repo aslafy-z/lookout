@@ -52,6 +52,30 @@ object EditForm {
     )
   }
 
+  /** The [fields] one object of the manifest holds, named from it; [under] is its path in `spec`, null for `spec` itself. */
+  class Part(val under: String?, val fields: List<Field>)
+
+  /**
+   * [fields] under the objects that hold them, in the order of the manifest: `duration` says
+   * nothing without `syncPolicy.retry.backoff` over it. An object with one field gives it to the
+   * one that holds it, with its name in front (`retry.limit`). Those of `spec` itself come first.
+   */
+  fun parts(fields: List<Field>): List<Part> {
+    val paths = fields.map { f -> if (f.path.size > 1 && f.path.first() == "spec") f.path.drop(1) else f.path }
+    val under = paths.mapTo(mutableListOf()) { it.dropLast(1) }
+    for (depth in (under.maxOfOrNull { it.size } ?: 0) downTo 1) {
+      under.withIndex().filter { it.value.size == depth }.groupBy { it.value }.values.filter { it.size == 1 }.forEach { (one) -> under[one.index] = one.value.dropLast(1) }
+    }
+    return fields.indices
+      .groupBy { under[it] }
+      .entries
+      // An object comes before those it holds.
+      .sortedWith(compareBy({ (holder, _) -> if (holder.isEmpty()) -1 else paths.indexOfFirst { it.take(holder.size) == holder } }, { (holder, _) -> holder.size }))
+      .map { (holder, held) -> Part(holder.takeIf { it.isNotEmpty() }?.let(::pathText), held.map { fields[it].copy(label = pathText(paths[it].drop(holder.size))) }) }
+  }
+
+  private fun pathText(path: List<String>) = path.joinToString(".").replace(".[", "[")
+
   /**
    * The title of the section each of the [groups] goes in: the shortest end of its path that no
    * other list or map has (`metadata.labels`, `template.metadata.labels`), and the name of the

@@ -130,4 +130,33 @@ class EditFormTest {
     assertEquals("""{"app":"web"}""", one.getValue("metadata").jsonObject.getValue("labels").toString())
     assertEquals(web.getValue("metadata").jsonObject["annotations"], one.getValue("metadata").jsonObject["annotations"])
   }
+
+  private fun parts(vararg paths: String) =
+    EditForm.parts(paths.map { CreateForm.Field(it.split('.'), it.substringAfterLast('.'), ValueType.TEXT) }).map { p -> p.under to p.fields.map { it.label } }
+
+  @Test
+  fun eachFieldStandsUnderTheObjectThatHoldsIt() {
+    assertEquals(
+      listOf(
+        null to listOf("project"),
+        "source" to listOf("repoURL", "path", "plugin.name"),
+        "destination" to listOf("namespace", "server"),
+        "syncPolicy" to listOf("retry.limit", "syncOptions"),
+        "syncPolicy.automated" to listOf("prune", "selfHeal"),
+        "syncPolicy.retry.backoff" to listOf("duration", "factor"),
+      ),
+      parts(
+        "spec.source.repoURL", "spec.source.path", "spec.source.plugin.name", "spec.destination.namespace", "spec.destination.server", "spec.project",
+        "spec.syncPolicy.automated.prune", "spec.syncPolicy.automated.selfHeal", "spec.syncPolicy.retry.backoff.duration", "spec.syncPolicy.retry.backoff.factor",
+        "spec.syncPolicy.retry.limit", "spec.syncPolicy.syncOptions",
+      ),
+    )
+  }
+
+  @Test
+  fun aFieldAloneHasItsWholePath() {
+    assertEquals(listOf(null to listOf("replicas", "strategy.type", "template.spec.restartPolicy")), parts("spec.replicas", "spec.strategy.type", "spec.template.spec.restartPolicy"))
+    assertEquals(listOf(null to listOf("rules[0].host", "immutable")), parts("spec.rules.[0].host", "immutable"))
+    assertEquals(emptyList<Any>(), parts())
+  }
 }

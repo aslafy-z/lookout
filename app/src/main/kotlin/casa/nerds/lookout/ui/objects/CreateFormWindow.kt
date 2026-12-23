@@ -243,7 +243,9 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
   val (alone, together) = groups.partition { (group, held) -> held.size == 1 && group.id !in had }
   val sections = together.groupBy { (group, _) -> group.title }
   val order = remember(fields, state.added) { CreateForm.ordered(fields, alone.flatMap { it.second }) }
-  val shown = order.first + order.rest + sections.values.flatten().flatMap { it.second }
+  // An object that exists has many fields: each stands under what holds it in the manifest.
+  val parts = remember(fields, state.added, state.from) { if (state.from == null) null else EditForm.parts(fields + alone.flatMap { it.second }) }
+  val shown = (parts?.flatMap { it.fields } ?: (order.first + order.rest)) + sections.values.flatten().flatMap { it.second }
   val spots = remember { mutableMapOf<String, Spot>() }
   val described = remember(schema) { mutableMapOf<String, SchemaEntry?>() }
   val form =
@@ -296,16 +298,20 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           }
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional, completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
-            CreateForm.runs(order.first).forEach { run ->
+            val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional && (parts == null || f.label.length <= INLINE_MOST), completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
+            parts?.forEach { part ->
+              part.under?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() }) }
+              part.fields.forEach { draw(it, false) }
+            }
+            if (parts == null) CreateForm.runs(order.first).forEach { run ->
               if (run.under == null) run.fields.forEach { draw(it, true) }
               else key(run.under, run.fields.first().id) {
                 Text(run.under, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
                 Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corners.inset).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { run.fields.forEach { draw(it, true) } }
               }
             }
-            if (order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            order.rest.forEach { draw(it, false) }
+            if (parts == null && order.first.isNotEmpty() && order.rest.any { it.optional }) Text(stringResource(R.string.create_form_optional), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            if (parts == null) order.rest.forEach { draw(it, false) }
             sections.forEach { (title, items) ->
               key(title) {
                 val open = title !in folded
@@ -450,6 +456,9 @@ private const val OFFERED_MOST = 50
 
 /** The characters half a line of a card shows. */
 private const val HALF_MOST = 16
+
+/** The characters of a name shown whole beside its control. */
+private const val INLINE_MOST = 20
 
 /** The width of a name beside its control, for one of the control. */
 private const val INLINE_NAME = 0.7f
