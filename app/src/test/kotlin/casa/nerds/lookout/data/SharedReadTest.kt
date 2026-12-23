@@ -31,6 +31,28 @@ class SharedReadTest {
   }
 
   @Test
+  fun whatIsMissingIsLookedForInANewerValueOnceInAWhile() = runTest {
+    val resource = Resource<String>(backgroundScope, FetchQueue(), clock = { now }) { "polled" }
+    var served = "apps"
+    val shared = SharedRead(resource, keptFor = 30 * 60_000, clock = { now }) { served.also { reads++ } }
+    suspend fun find(name: String) = shared.find(name) { v -> name.takeIf { it in v } }
+    assertEquals(null, find("argo"))
+    assertEquals("just read", 1, reads)
+    served = "apps argo"
+    now += SharedRead.MISSED_AFTER
+    assertEquals("argo", find("argo"))
+    assertEquals(2, reads)
+    now += SharedRead.MISSED_AFTER
+    assertEquals(listOf(null, null), listOf(find("flux"), find("flux")))
+    now += SharedRead.MISSED_AFTER
+    assertEquals(null, find("flux"))
+    assertEquals("asked again too soon", 3, reads)
+    now += SharedRead.MISSED_AGAIN
+    find("flux")
+    assertEquals(4, reads)
+  }
+
+  @Test
   fun thoseWhoAskTogetherShareOneRead() = runTest {
     val resource = Resource<String>(backgroundScope, FetchQueue(), clock = { now }) { "polled" }
     val shared =

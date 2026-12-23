@@ -9,7 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +33,8 @@ data class TalosEventsState(
 /**
  * The events of a cluster's Talos machines: one `Events` stream per machine, open only while a
  * screen collects [state]. Each stream starts with the last [TAIL] events the machine kept; one
- * that breaks is opened again after the last event it gave, so nothing shows twice. Events are
+ * that breaks is opened again after the last event it gave, so nothing shows twice; where that
+ * fails too, its tail is asked for, which takes the place of what was held once it comes. Events are
  * batched, and the newest [KEPT] of each machine are held. The first [MAX_MACHINES] machines
  * are followed: a stream each is a request held open on the one connection to the endpoint.
  */
@@ -67,32 +67,34 @@ class TalosEventsFeed(
         }
         followed.forEach { (name, node) ->
           launch {
-            var backoff = FIRST_RETRY
+            val retry = StreamRetry(FIRST_RETRY, MAX_RETRY)
+            var fromTail = false
             while (true) {
-              val after = kept[name]?.lastOrNull()?.event?.id
+              val after = if (fromTail) null else kept[name]?.lastOrNull()?.event?.id
+              var failed = false
               try {
                 stream(node, after).batched(batch).collect { events ->
+                  if (fromTail) kept.remove(name)
+                  fromTail = false
+                  retry.opened()
                   add(name, node, events)
                   problems.remove(name)
                   answered = true
-                  backoff = FIRST_RETRY
                   publish()
                 }
-                // A stream the machine ended is opened again, after its last event.
-                delay(FIRST_RETRY)
               } catch (e: CancellationException) {
                 throw e
               } catch (e: Exception) {
                 // The machine may no longer keep the event to resume after: its tail is asked for again.
-                if (after != null) kept.remove(name)
+                if (after != null) fromTail = true
+                failed = true
                 // One sentence a machine: its kind's, else what Talos said, in the few words of its calls.
                 val failure = ReadFailure.of(e)
                 problems[name] = if (failure.kind == FailureKind.OTHER && e is GrpcException) failure.copy(sentence = grpcFailure(e.code, e.message.orEmpty())) else failure
                 answered = true
                 publish()
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(MAX_RETRY)
               }
+              retry.again(failed)
             }
           }
         }

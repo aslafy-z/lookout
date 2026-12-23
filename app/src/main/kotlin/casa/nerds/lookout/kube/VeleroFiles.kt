@@ -55,6 +55,9 @@ object VeleroFiles {
   fun kept(files: Map<VeleroFile, VeleroFetched>, file: VeleroFile, read: VeleroFetched): Map<VeleroFile, VeleroFetched> =
     (files - file + (file to read)).entries.sortedByDescending { it.value.at }.take(KEPT).associate { it.key to it.value }
 
+  /** What a screen of [shown] keeps of [read]: with the files it had, as those held may be dropped when the phone runs short of memory. */
+  fun onScreen(before: Map<VeleroFile, VeleroFetched>, read: Map<VeleroFile, VeleroFetched>, shown: Set<VeleroFile>): Map<VeleroFile, VeleroFetched> = before + read.filterKeys { it in shown }
+
   /** A file read this long ago is read again rather than shown: Velero may have added to it. */
   const val FRESH_MS = 10 * 60 * 1000L
 

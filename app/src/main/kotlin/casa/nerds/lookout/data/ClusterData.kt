@@ -646,6 +646,7 @@ class ClusterData(
     skeletons.clear()
     openApi.clear()
     forgetHeld()
+    lokiForm.clear()
     scope.coroutineContext[ResourceRegistry]?.clearAll()
     _generation.update { it + 1 }
   }
@@ -1190,7 +1191,7 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.get().version(group, kind)
+  override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()
 
