@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.FormCustom
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
@@ -18,6 +19,8 @@ import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Named
+import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -268,6 +271,11 @@ object ArgoModule : IntegrationModule<ArgoLists> {
     ModuleTile(read?.apps?.let { apps -> raw("${apps.count { it.sync == "Synced" }}/${apps.size}") }, plural(R.plurals.now_tile_apps, read?.apps?.size ?: 0))
 
   override val screen = ArgoAppsKey
+
+  /** The projects of the cluster are offered for an app. */
+  private val inProject = Naming("spec.project" to listOf(Named(ArgoProjects.KIND, IntegrationPages.ARGO, Named.Reach.ANY)))
+
+  override fun form(group: String, kind: String): FormCustom? = inProject.takeIf { group == IntegrationPages.ARGO && kind == APP }
 
   override fun deletes(kind: String, group: String?): ModuleDelete? = ArgoDeletes.unread(kind, group)
 

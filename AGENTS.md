@@ -112,11 +112,12 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   workload (`guard`), what a node autoscaler says of pods and marks on nodes
   (`scaleUp`, `removalTaint`, `poolLabels`), what they have about a built-in
   object (`about`), the fields of theirs that may hold a credential in clear
-  (`credentials`), the versions of its kinds that its code knows (`known`)
-  and what Search knows of them (`searched`, `words`, `indexed`, `states`).
-  Shared code names no module: `IntegrationModulesTest` checks it. Argo CD,
-  Rook Ceph, Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler,
-  Flux, cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Helm,
+  (`credentials`), what the form of a new object of theirs adds (`form`),
+  the versions of its kinds that its code knows (`known`) and what Search
+  knows of them (`searched`, `words`, `indexed`, `states`). Shared code
+  names no module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph,
+  Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux,
+  cert-manager, CloudNativePG, the Vertical Pod Autoscaler, Helm,
   Alertmanager and the scrapes of the monitoring operators have theirs.
 
 ## Conventions

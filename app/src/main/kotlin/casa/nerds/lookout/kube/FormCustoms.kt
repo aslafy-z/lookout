@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.CreateForm.Field
 import casa.nerds.lookout.kube.CreateForm.Group
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
@@ -29,9 +30,17 @@ interface FormCustom {
   fun names(field: Field): List<Named> = emptyList()
 }
 
+/** A kind whose fields name other objects: [named] by the end of their path (`parentRefs.name`). */
+class Naming(private vararg val named: Pair<String, List<Named>>) : FormCustom {
+  override fun names(field: Field): List<Named> {
+    val path = field.keys.joinToString(".")
+    return named.firstOrNull { (end, _) -> path == end || path.endsWith(".$end") }?.second.orEmpty()
+  }
+}
+
 /** Finds the [FormCustom] of a kind. */
 object FormCustoms {
-  fun of(type: ResourceType): FormCustom = KINDS["${type.group}/${type.kind}"] ?: Plain
+  fun of(type: ResourceType): FormCustom = KINDS["${type.group}/${type.kind}"] ?: IntegrationModules.form(type.group, type.kind) ?: Plain
 
   /** [field] of a [type] as its form shows it: with the values the API server takes where a built-in kind's schema leaves them out, then as its [FormCustom] has it. */
   fun fit(type: ResourceType, field: Field): Field {
@@ -106,20 +115,9 @@ object FormCustoms {
     override fun field(field: Field) = if (field.path.first() in setOf("data", "stringData") && !field.isKey) field.copy(long = true) else field
   }
 
-  /** A kind whose fields name other objects: [named] by the end of their path (`parentRefs.name`). */
-  private class Naming(private vararg val named: Pair<String, List<Named>>) : FormCustom {
-    override fun names(field: Field): List<Named> {
-      val path = field.keys.joinToString(".")
-      return named.firstOrNull { (end, _) -> path == end || path.endsWith(".$end") }?.second.orEmpty()
-    }
-  }
-
   private const val GATEWAYS = "gateway.networking.k8s.io"
-  private const val CERTIFICATES = "cert-manager.io"
-  private const val ARGO = "argoproj.io"
 
   private val ROUTE = Naming("parentRefs.name" to listOf(Named("Gateway", GATEWAYS, Named.Reach.ACROSS)), "backendRefs.name" to listOf(Named("Service", reach = Named.Reach.ACROSS)))
-  private val ISSUED = Naming("issuerRef.name" to listOf("ClusterIssuer", "Issuer").map { Named(it, CERTIFICATES, sets = mapOf("kind" to it)) })
   private val SCALED = Naming("scaleTargetRef.name" to listOf("Deployment", "StatefulSet").map { Named(it, "apps", sets = mapOf("kind" to it, "apiVersion" to "apps/v1")) })
 
   private val KINDS: Map<String, FormCustom> =
@@ -141,9 +139,6 @@ object FormCustoms {
       "$GATEWAYS/TCPRoute" to ROUTE,
       "$GATEWAYS/UDPRoute" to ROUTE,
       "$GATEWAYS/Gateway" to Naming("gatewayClassName" to listOf(Named("GatewayClass", GATEWAYS)), "certificateRefs.name" to listOf(Named("Secret", reach = Named.Reach.ACROSS))),
-      "$CERTIFICATES/Certificate" to ISSUED,
-      "$CERTIFICATES/CertificateRequest" to ISSUED,
-      "$ARGO/Application" to Naming("spec.project" to listOf(Named("AppProject", ARGO, Named.Reach.ANY))),
     )
 
   /** The values the API server takes for a field of a built-in kind, by its name. */
