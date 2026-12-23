@@ -88,7 +88,7 @@ class ClusterAutoscalerTest {
     val item = ClusterAutoscalerModule.problems(readOf(structured), later).single()
     assertEquals("ClusterAutoscaler|kube-system|cluster-autoscaler|autoscaler", item.id.key)
     assertEquals(Severity.FAIL, item.severity)
-    assertEquals("Silent" to "2026-12-08T05:10:25Z", item.event!!.said.en() to item.event!!.at)
+    assertEquals("Silent" to "2026-12-08T05:10:25Z", item.event!!.said.en() to item.event.at)
     assertEquals("Its status is not written: it does not run", item.message.en())
     assertEquals("kube-system", whereOf(item)?.en())
     assertEquals(ObjectKey("ConfigMap", "kube-system", ClusterAutoscaler.STATUS, ""), item.target(null))
