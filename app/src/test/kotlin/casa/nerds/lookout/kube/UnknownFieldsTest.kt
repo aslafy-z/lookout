@@ -155,7 +155,7 @@ class UnknownFieldsTest {
       "syncWindows":[{"kind":"deny","schedule":"0 22 * * *","duration":"1h","applications":["*"],"manualSync":true}],
       "orphanedResources":{"warn":true,"ignore":[{"kind":"ConfigMap"}]},"signatureKeys":[{"keyID":"4AEE18F83AFDEB23"}]}}"""
     samePage(ArgoProjects.GROUP, ArgoProjects.KIND, text)
-    assertEquals(ArgoProjects.view(json(text), withApps = true), ArgoProjects.view(extended(json(text)), withApps = true))
+    assertEquals(ArgoProjects.view(json(text)), ArgoProjects.view(extended(json(text))))
   }
 
   @Test

@@ -51,6 +51,14 @@ class DesignedObjectsTest {
   }
 
   @Test
+  fun anAppProjectIsReadWithWhatTellsItsApps() {
+    val project = DesignedObjects.of("argoproj.io", "AppProject", json("""{"apiVersion":"argoproj.io/v1alpha1","metadata":{"namespace":"argocd","name":"media"},"spec":{"roles":[{"name":"ci"}]}}""")) as DesignedObject.Project
+    assertEquals(ArgoProjectScope("media", "argocd", emptyList()), project.view.scope)
+    assertEquals(listOf("ci"), project.view.roles.map { it.title })
+    assertNull("at a version the page does not know", DesignedObjects.of("argoproj.io", "AppProject", json("""{"apiVersion":"argoproj.io/v9","metadata":{"namespace":"argocd","name":"media"}}""")))
+  }
+
+  @Test
   fun otherKindsAndGroupsHaveNone() {
     assertNull(DesignedObjects.of("app.k8s.io", "Application", app))
     assertNull(DesignedObjects.of("argoproj.io", "ApplicationSet", app))

@@ -84,7 +84,7 @@ class ArgoProjectsTest {
 
   @Test
   fun rolesNameTheirPoliciesAndGroupsButNoToken() {
-    val view = ArgoProjects.view(tenants, withApps = true)!!
+    val view = ArgoProjects.view(tenants)!!
     assertEquals(listOf("ci", "readers"), view.roles.map { it.title })
     assertEquals("Syncs from the pipeline", view.roles[0].detail?.en())
     assertEquals(listOf("Policies" to "2 policies"), view.roles[0].facts.map { (k, v) -> k.en() to v.en() })
@@ -93,7 +93,6 @@ class ArgoProjectsTest {
     assertFalse(said.contains("0b6e7f2a"))
     assertFalse(said.contains("1765000000"))
     assertEquals(ArgoProjectScope("tenants", "lk-appproj", listOf("lookout-argo", "team-*")), view.scope)
-    assertNull(ArgoProjects.view(tenants, withApps = false)!!.scope)
   }
 
   @Test
@@ -108,7 +107,7 @@ class ArgoProjectsTest {
     val grownTenants = (Json.parseToJsonElement(grown).jsonObject["items"] as JsonArray).map { it.jsonObject }.first { it["metadata"]!!.jsonObject["name"] == JsonPrimitive("tenants") }
     assertTrue(grownTenants.toString().contains("futureWindowField"))
     assertEquals(page(tenants, now), page(grownTenants, now))
-    assertEquals(ArgoProjects.view(tenants, true), ArgoProjects.view(grownTenants, true))
+    assertEquals(ArgoProjects.view(tenants), ArgoProjects.view(grownTenants))
   }
 
   @Test
@@ -119,14 +118,14 @@ class ArgoProjectsTest {
     assertEquals("none", rows["Destinations"])
     assertEquals("May create no cluster-scoped kind", rows["Cluster-scoped kinds"])
     assertEquals("May create any namespaced kind", rows["Namespaced kinds"])
-    assertEquals(emptyList<Any>(), ArgoProjects.view(bare, true)!!.roles)
+    assertEquals(emptyList<Any>(), ArgoProjects.view(bare)!!.roles)
   }
 
   @Test
   fun aVersionThePageDoesNotKnowFallsBackToTheGenericPage() = kotlinx.coroutines.test.runTest {
     val newer = JsonObject(tenants + ("apiVersion" to JsonPrimitive("argoproj.io/v1beta1")))
     assertNull(ArgoProjects.page(newer, now))
-    assertNull(ArgoProjects.view(newer, true))
+    assertNull(ArgoProjects.view(newer))
     assertNull(ArgoProjects.forApp(app("shop", "tenants"), newer, now)?.block)
     // Served only at that version, the object page reads it as served, on the generic page with a line that says so.
     val served = ResourceType(ArgoProjects.KIND, ArgoProjects.GROUP, "v1beta1", "appprojects", namespaced = true)
@@ -160,7 +159,7 @@ class ArgoProjectsTest {
 
   @Test
   fun theAppsOfAProjectAreThoseBesideItOrInItsSourceNamespaces() {
-    val scope = ArgoProjects.view(tenants, true)!!.scope!!
+    val scope = ArgoProjects.view(tenants)!!.scope!!
     val apps = listOf(app("b", "tenants"), app("a", "tenants", namespace = "team-shop"), app("c", "tenants", namespace = "elsewhere"), app("d", "open"))
     assertEquals(listOf("a", "b"), ArgoProjects.apps(apps, scope).map { it.metadata.name })
   }
