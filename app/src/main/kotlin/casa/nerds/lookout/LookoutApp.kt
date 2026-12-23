@@ -4,12 +4,6 @@ import casa.nerds.lookout.ui.components.PageFrames
 import casa.nerds.lookout.ui.components.PageFrame
 import casa.nerds.lookout.ui.components.OWN_PAGE_FRAMES
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,14 +59,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.scene.NavigationBackHandler
-import androidx.navigation3.scene.rememberNavigationEventState
-import androidx.navigation3.scene.rememberSceneState
-import androidx.navigation3.ui.NavDisplay
-import casa.nerds.lookout.navigation.BackGesture
-import casa.nerds.lookout.navigation.BackPreviewScenes
-import casa.nerds.lookout.navigation.FollowBackGesture
-import casa.nerds.lookout.navigation.previewPop
+import casa.nerds.lookout.navigation.PageDisplay
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.AlertsKey
@@ -508,23 +495,7 @@ fun LookoutApp() {
             // (Search after a cluster switch, say) starts fresh.
             listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator(), reopened, OpaqueScreen, PageFrames),
           ) { key -> LargeScreenSceneStrategy.withPane(key, screens(key)) }
-        // The back gesture is followed here so the page it leaves stays under the finger.
-        val gesture = remember { BackGesture() }
-        val previewScenes = remember(gesture) { BackPreviewScenes(gesture) }
-        val sceneState = rememberSceneState(entries, listOf(strategy), listOf(previewScenes), onBack = back)
-        val navigationState = rememberNavigationEventState(sceneState)
-        FollowBackGesture(gesture, navigationState)
-        NavigationBackHandler(sceneState, navigationState, onBackCancelled = gesture::cancelled, onBackCompleted = {
-          gesture.completed()
-          back()
-        })
-        NavDisplay(
-          sceneState,
-          navigationState,
-          transitionSpec = { push() },
-          popTransitionSpec = { pop() },
-          predictivePopTransitionSpec = { previewPop() },
-        )
+        PageDisplay(entries, strategy, onBack = back)
         // Above the tab bar, so it covers no header and no action. Settings says the same in its
         // Updates section, so the toast leaves it alone there.
         if (backStack.lastOrNull() != SettingsKey) {
@@ -630,17 +601,6 @@ private class ShellExit(val shell: ShellKey, val switchTo: StoredCluster?, val a
  */
 private val OpaqueScreen =
   NavEntryDecorator<NavKey>(decorate = { entry -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { entry.Content() } })
-
-// A screen opened slides in from the right over the one it leaves, which drifts left and dims.
-// Going back plays it in reverse, and the back gesture drives the same slide under the finger.
-private fun push(): ContentTransform =
-  (slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 } + fadeOut(targetAlpha = DIMMED))
-
-private fun pop(): ContentTransform =
-  // The screen leaving stays on top while the one behind comes back from under it.
-  ContentTransform(slideInHorizontally { -it / 4 } + fadeIn(initialAlpha = DIMMED), slideOutHorizontally { it }, targetContentZIndex = -1f)
-
-private const val DIMMED = 0.5f
 
 /** A tab label stays on one line at any font size: it shrinks to fit instead of wrapping. */
 @Composable

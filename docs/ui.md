@@ -784,7 +784,8 @@ the list at once; beside a compact list, Back gives it the right pane.
 ### Back shows where it goes
 
 The system's back gesture shows what Back is about to do
-(`navigation/BackPreview.kt`, values in `ui/theme/Motion.kt`, `BackMotion`):
+(`navigation/BackPreview.kt`, values in `ui/theme/Motion.kt`, `BackMotion`;
+the pages themselves in `navigation/PageTurn.kt`):
 
 - **A page** stays under the finger: full size, it moves exactly as far as
   the finger does and uncovers the page Back goes to, which comes from a
@@ -798,6 +799,11 @@ The system's back gesture shows what Back is about to do
   Let go, the page goes on out to the right; the finger going back puts
   both where they were. Logs, a shell and Search opened over a
   tab are pages like any other.
+- **One turn at a time**: a page is moved by `PageTurn.kt` alone, never by
+  an animation of NavDisplay's, and each turn starts where the last one left
+  the page. A swipe that starts while the pages still turn is shown once
+  they are at rest, the page joining the finger in 120 ms; let go before
+  that, it goes back as a button does.
 - **Two panes**: Back that leaves the list where it is plays in the right
   pane alone: its page follows the finger the same way within the pane,
   over what Back shows there (the page under, or the list's page at rest),

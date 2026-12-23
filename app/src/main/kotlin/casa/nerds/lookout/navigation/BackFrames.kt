@@ -5,9 +5,9 @@ import kotlin.math.min
 
 /**
  * How a page is drawn while Back previews: shifted by [x] px, [lift] (0 to 1) of the way raised
- * over the page beneath, over a scrim at [scrim] (0 to 1) of the theme's.
+ * over the page beneath, over a scrim at [scrim] (0 to 1) of the theme's, and itself at [alpha].
  */
-data class BackLook(val x: Float = 0f, val lift: Float = 0f, val scrim: Float = 0f)
+data class BackLook(val x: Float = 0f, val lift: Float = 0f, val scrim: Float = 0f, val alpha: Float = 1f)
 
 /**
  * The box a page fills, [width] px wide: it is raised after [rise] px of the finger's travel, and

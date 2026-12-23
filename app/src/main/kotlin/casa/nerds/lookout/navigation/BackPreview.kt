@@ -2,14 +2,8 @@ package casa.nerds.lookout.navigation
 
 import android.os.Build
 import android.view.RoundedCorner
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,13 +30,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
-import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.scene.Scene
-import androidx.navigation3.scene.SceneDecoratorStrategy
-import androidx.navigation3.scene.SceneDecoratorStrategyScope
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
@@ -69,7 +60,28 @@ class BackGesture {
   /** Where the finger first touched, px across the screen; null between gestures. */
   internal var startX: Float? = null
   private var lastProgress = 0f
-  private var lastDistance = 0f
+  private var lastTravel = 0f
+
+  /** The pages in the window by their scene, and whether Navigation says they are settled. */
+  internal val shown = mutableStateMapOf<Any, Boolean>()
+
+  /** Whether [scene] is alone in the window, in its place: a page that comes in can still move once the one it follows is gone. */
+  internal fun atRest(scene: Any): Boolean = shown.size == 1 && shown[scene] == true
+
+  /**
+   * Whether the pages follow the gesture now under way. They do once they are at rest: NavDisplay
+   * freezes a turn that a gesture lands on.
+   */
+  internal var taken by mutableStateOf(false)
+    private set
+
+  /** Which gesture this is: one that starts within a frame of the last is another one. */
+  internal var round by mutableIntStateOf(0)
+    private set
+
+  /** How far the page was from where the finger wants it when the pages took the gesture, px, and how much of that is made up. */
+  private var behind = 0f
+  private val caughtUp = Animatable(1f)
 
   /** Whether the gesture now under way moved at all: a button press or a key has no progress. */
   internal var moved = false
@@ -87,35 +99,50 @@ class BackGesture {
     get() = (state?.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent
 
   /** How far the page Back leaves went for where the finger is ([BackFrames.distance]), in px. */
-  fun distance(event: NavigationEvent): Float {
+  fun distance(event: NavigationEvent): Float = joined(travel(event))
+
+  private fun travel(event: NavigationEvent): Float {
     val across = event.touchX - (startX ?: event.touchX)
     return BackFrames.distance(if (event.fromRight) -across else across, event.fromRight)
   }
 
-  internal fun track(event: NavigationEvent?) {
+  private fun joined(travel: Float): Float = (travel - behind * (1f - caughtUp.value)).coerceAtLeast(0f)
+
+  /** The pages are at rest: they follow the finger from here, and join it first if it is already on its way. */
+  internal suspend fun take() {
+    ending = null
+    behind = event?.let(::travel) ?: 0f
+    caughtUp.snapTo(0f)
+    taken = true
+    caughtUp.animateTo(1f, tween(BackMotion.JOIN_MS))
+  }
+
+  /** [event] as the finger moves, in a window [width] px wide; null when it is off. */
+  internal fun track(event: NavigationEvent?, width: Float) {
     if (event == null) {
       startX = null
       return
     }
     if (startX == null) {
-      startX = event.touchX
+      // A busy app reads its first event once the finger is on its way: it came from the edge.
+      startX = if (event.progress == 0f) event.touchX else if (event.fromRight) width else 0f
       if (!holding) ending = null
       moved = false
     }
     lastProgress = event.progress
-    lastDistance = distance(event)
+    lastTravel = travel(event)
     if (event.progress > 0f) moved = true
   }
 
   /** Back was let go past the point of no return: the pages settle on the one under. */
   fun completed() {
-    ending = BackEnding(true, lastProgress, lastDistance)
+    ending = BackEnding(true, lastProgress, joined(lastTravel))
     over()
   }
 
   /** The finger went back: the pages return to where they were. */
   fun cancelled() {
-    ending = BackEnding(false, lastProgress, lastDistance)
+    ending = BackEnding(false, lastProgress, joined(lastTravel))
     over()
   }
 
@@ -123,6 +150,8 @@ class BackGesture {
   internal fun over() {
     startX = null
     moved = false
+    taken = false
+    round++
   }
 }
 
@@ -132,72 +161,10 @@ internal val NavigationEvent.fromRight: Boolean
 /** [gesture] follows what [state] tells: the event while the finger moves and where it started. */
 @Composable
 fun FollowBackGesture(gesture: BackGesture, state: NavigationEventState<*>) {
+  val width by rememberUpdatedState(LocalWindowInfo.current.containerSize.width.toFloat())
   SideEffect { gesture.state = state }
-  LaunchedEffect(gesture) { snapshotFlow { gesture.event }.collect { gesture.track(it) } }
-}
-
-/**
- * What NavDisplay plays while the gesture previews the page under: both pages stay as they are,
- * and [BackPreviewScenes] draws them as the finger moves. Let go, they settle over what is left of
- * [BackMotion.SEEK_MS].
- */
-fun previewPop(): ContentTransform = ContentTransform(EnterTransition.None, ExitTransition.None)
-
-/** Every scene of NavDisplay drawn as the back gesture moves it ([PreviewedPage]). */
-class BackPreviewScenes(private val gesture: BackGesture) : SceneDecoratorStrategy<NavKey> {
-  override fun SceneDecoratorStrategyScope<NavKey>.decorateScene(scene: Scene<NavKey>): Scene<NavKey> = PreviewedScene(scene, gesture)
-}
-
-private class PreviewedScene(val scene: Scene<NavKey>, val gesture: BackGesture) : Scene<NavKey> {
-  override val key: Any = scene::class to scene.key
-  override val entries: List<NavEntry<NavKey>> get() = scene.entries
-  override val previousEntries: List<NavEntry<NavKey>> get() = scene.previousEntries
-  override val metadata: Map<String, Any> get() = scene.metadata
-  override val content: @Composable () -> Unit = { PreviewedPage(gesture) { scene.content() } }
-
-  override fun equals(other: Any?): Boolean = other is PreviewedScene && other.scene == scene
-
-  override fun hashCode(): Int = scene.hashCode()
-}
-
-/**
- * A scene of NavDisplay while the back gesture seeks its transition: the one leaving follows
- * the finger ([BackFrames]) and uncovers the one under. Let go, the transition goes on to its end (or back to its
- * start) and the pages follow it.
- */
-@Composable
-private fun PreviewedPage(gesture: BackGesture, content: @Composable () -> Unit) {
-  val transition = LocalNavAnimatedContentScope.current.transition
-  val inGesture by remember(gesture) { derivedStateOf { gesture.event != null } }
-  val current = transition.currentState
-  val target = transition.targetState
-  // Decided when this page's transition starts: only one the gesture started is drawn this way.
-  val previewed = remember(current, target) { inGesture && current != target }
-  val leaving = target == EnterExitState.PostExit
-  // How far the transition went, 0 to 1, whether the finger or the settling moves it.
-  val fraction by
-    transition.animateFloat(transitionSpec = { if (previewed) tween(BackMotion.SEEK_MS, easing = LinearEasing) else snap() }, label = "back") { state ->
-      when (state) {
-        EnterExitState.PreEnter -> 0f
-        EnterExitState.Visible -> if (leaving) 0f else 1f
-        EnterExitState.PostExit -> 1f
-      }
-    }
-  BackLayer(
-    look = { size ->
-      if (!previewed) return@BackLayer null
-      val event = gesture.event
-      if (event != null) return@BackLayer backLook(size, leaving, gesture.distance(event))
-      val ending = gesture.ending ?: return@BackLayer null
-      val settled =
-        if (ending.committed) (1f - ending.progress).let { left -> if (left > 0f) (fraction - ending.progress) / left else 1f }
-        else if (ending.progress > 0f) 1f - fraction / ending.progress
-        else 1f
-      val distance = BackFrames.settled(ending, size.width, BackMotion.Settle.transform(settled.coerceIn(0f, 1f)))
-      backLook(size, leaving, distance)
-    },
-    content = content,
-  )
+  // The event as it is now, not as the flow told it: a gesture right after another would start from the last one's.
+  LaunchedEffect(gesture) { snapshotFlow { gesture.event }.collect { gesture.track(gesture.event, width) } }
 }
 
 /** The look of the page Back leaves ([leaving]) or of the one under it in a [size] px box, the first [distance] px from its place. */
@@ -225,7 +192,8 @@ internal fun BackLayer(look: Density.(Size) -> BackLook?, content: @Composable (
     Box(
       Modifier.matchParentSize().graphicsLayer {
         val l = look(size) ?: return@graphicsLayer
-        translationX = l.x
+            translationX = l.x
+        alpha = l.alpha
         raisePage(l.lift, radius)
       }
     ) {
