@@ -148,7 +148,8 @@ object IntegrationWrites {
   fun argoWindow(current: JsonObject, project: JsonObject, now: Instant) {
     val app = KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), current)
     val block = SyncWindows.block(SyncWindow.of(project), app, now) ?: return
-    checkTxt(block.manual) { txt(if (block.byDeny) R.string.write_argo_window_deny else R.string.write_argo_window_outside, project.text("metadata", "name").orEmpty()) }
+    val why = if (block.unreadable) R.string.write_argo_window_unreadable else if (block.byDeny) R.string.write_argo_window_deny else R.string.write_argo_window_outside
+    checkTxt(block.manual) { txt(why, project.text("metadata", "name").orEmpty()) }
   }
 
   /** The project of [current], an Application: an app that names none is in Argo CD's own, `default`. */

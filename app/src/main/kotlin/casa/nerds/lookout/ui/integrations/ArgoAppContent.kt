@@ -170,6 +170,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
 /** Why the project's sync windows keep the app from syncing now, in a sentence. */
 private fun wordsOf(block: SyncBlock): Int =
   when {
+    block.unreadable -> R.string.argo_app_window_unreadable
     block.byDeny && block.manual -> R.string.argo_app_window_deny_manual
     block.byDeny -> R.string.argo_app_window_deny
     block.manual -> R.string.argo_app_window_outside_manual

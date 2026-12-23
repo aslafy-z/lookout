@@ -1621,7 +1621,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:
   a deny window wins, manual syncs pass a deny only when every open deny
-  window allows them).
+  window allows them, and a window whose schedule or duration does not read
+  holds every sync; a time zone that does not is UTC).
   A Sync or a Rollback asked while no manual sync may run is refused before
   it is sent, as the Argo CD server does: written on the app, it would wait
   as Running and run by itself when a window lets it. With credentials that

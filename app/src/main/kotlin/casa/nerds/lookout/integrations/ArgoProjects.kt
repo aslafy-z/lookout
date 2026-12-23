@@ -112,6 +112,7 @@ object ArgoProjects {
     val open = windows.filter { it.active(now) }
     val headline =
       when {
+        windows.any { !it.readable } -> txt(R.string.argo_project_unreadable)
         open.any { it.deny } -> txt(R.string.argo_project_deny_open)
         windows.any { !it.deny } && open.none { !it.deny } -> txt(R.string.argo_project_outside_allow)
         else -> null

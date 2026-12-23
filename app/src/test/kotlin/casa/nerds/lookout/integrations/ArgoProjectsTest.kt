@@ -207,7 +207,45 @@ class ArgoProjectsTest {
     assertTrue(paris.active(Instant.parse("2026-12-12T03:00:00Z")))
     assertFalse(paris.active(Instant.parse("2026-12-12T21:30:00Z")))
     assertFalse(SyncWindow(false, "allow", "@daily", "1h", null, listOf("*"), emptyList(), emptyList(), false, false, null).readable)
-    assertFalse(SyncWindow(false, "allow", "0 22 * * *", "1h", "Mars/Olympus", listOf("*"), emptyList(), emptyList(), false, false, null).readable)
+  }
+
+  private fun every(schedule: String, duration: String, zone: String?, kind: String = "deny", manual: Boolean = false) =
+    SyncWindow(kind == "deny", kind, schedule, duration, zone, listOf("*"), emptyList(), emptyList(), false, manual, null)
+
+  @Test
+  fun aZoneArgoCdDoesNotKnowIsUtc() {
+    val window = every("0 18 * * *", "12h", "Europe/Pari")
+    assertTrue(window.readable)
+    assertTrue(window.active(Instant.parse("2026-12-08T20:00:00Z")))
+    assertFalse(window.active(Instant.parse("2026-12-08T17:30:00Z")))
+    assertFalse("an offset is no zone to it", every("0 18 * * *", "1h", "+02:00").active(Instant.parse("2026-12-08T16:30:00Z")))
+    // The zone in front of the schedule wins, and has to exist.
+    assertTrue(every("TZ=Europe/Paris 0 18 * * *", "1h", "Asia/Tokyo").active(Instant.parse("2026-12-08T17:30:00Z")))
+    assertFalse(every("CRON_TZ=Europe/Pari 0 18 * * *", "1h", null).readable)
+  }
+
+  @Test
+  fun aWindowArgoCdCannotReadHoldsEverySync() {
+    val shop = app("shop", "tenants")
+    val held = SyncBlock(byDeny = false, manual = false, unreadable = true)
+    for (w in listOf(every("0 18 * * *", "8hours", null), every("@daily", "1h", null), every("0 18 * * *", "", null, kind = "allow", manual = true))) {
+      assertEquals(held, SyncWindows.block(listOf(every("* * * * *", "1h", null, kind = "allow"), w), shop, now))
+      assertNull("it applies to other apps", SyncWindows.block(listOf(w.copy(applications = listOf("billing-*"))), shop, now))
+    }
+  }
+
+  @Test
+  fun aWindowOpensOnTheDaysTheClocksChange() {
+    // The day before starts at 01:00 in Beirut: the clocks went forward at midnight.
+    assertTrue(every("0 0 * * 1", "24h", "Asia/Beirut").active(Instant.parse("2026-03-30T10:00:00Z")))
+    // The first of the month after such a day.
+    assertEquals(Instant.parse("2026-04-30T21:00:00Z"), every("0 0 1 5 *", "1h", "Asia/Beirut").nextStart(Instant.parse("2026-03-29T10:00:00Z")))
+  }
+
+  /** The clocks go back by half an hour there: an hour cut to its start came back to where it was. */
+  @Test(timeout = 10_000)
+  fun theScheduleAlwaysGoesForward() {
+    assertEquals(Instant.parse("2026-04-05T11:30:00Z"), every("0 22 * * *", "1h", "Australia/Lord_Howe").nextStart(Instant.parse("2026-04-04T12:00:00Z")))
   }
 
   @Test
