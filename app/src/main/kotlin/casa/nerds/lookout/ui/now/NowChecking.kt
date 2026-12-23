@@ -4,7 +4,6 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integrations
-import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.ui.integrations.Views
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -137,8 +136,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
     val TALOS = setOf(NowPart.TALOS, NowPart.FLEET, NowPart.ETCD)
 
     val PARTS =
-      mapOf(
-        IntegrationKind.ALERTMANAGER to NowPart.ALERTS,
-      ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }
+      IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }.toMap()
   }
 }

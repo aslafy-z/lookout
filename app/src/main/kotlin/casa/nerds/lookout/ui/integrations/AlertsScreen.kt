@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.AlertmanagerModule
+import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -68,6 +72,10 @@ import java.time.Instant
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 
+/** The alerts as Now reads them: Now, Machines and the pages that tell of alerts share one read. */
+internal val ClusterData.alertsRead: Resource<ModuleRead>
+  get() = moduleTrouble.getValue(IntegrationKind.ALERTMANAGER)
+
 /** How many alerts of a group show before it is opened whole. */
 private const val SHOWN = 3
 
@@ -95,18 +103,19 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
       // The list kept from before may be older than the alert a notification just told about.
       LaunchedEffect(wanted) {
         if (wanted == null || looked) return@LaunchedEffect
-        data.refresh(data.alerts)
-        val read = data.alerts.state.value
+        data.refresh(data.alertsRead)
+        val read = data.alertsRead.state.value
         looked = true
         when {
-          read.value?.second.orEmpty().any { it.fingerprint == wanted } -> navigate(AlertKey(wanted))
+          read.value?.of(AlertmanagerModule)?.second.orEmpty().any { it.fingerprint == wanted } -> navigate(AlertKey(wanted))
           // A read that failed tells nothing about the alert: the list shows the failure.
           read.error == null && read.value != null -> gone = true
         }
       }
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.alerts, navigate) { (am, alerts) ->
+          LoadContent(data.alertsRead, navigate) { read ->
+            val (am, alerts) = read.of(AlertmanagerModule)
             val counts = remember(alerts) { AlertGroups.counts(alerts) }
             val inState = remember(alerts, state) { AlertGroups.filter(alerts, state, emptySet()) }
             val present = remember(inState) { AlertGroups.severities(inState) }
@@ -170,7 +179,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 silencing = null
                 if (message != null) {
                   notice = message
-                  scope.launch { data.refresh(data.alerts, data.silences) }
+                  scope.launch { data.refresh(data.alertsRead, data.silences) }
                 }
               }
             }

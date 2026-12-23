@@ -172,7 +172,7 @@ object NowWidgetViews {
     }
   }
 
-  /** The three tiles of Now: nodes, pods, and the alerts firing, or the warnings of the last hour without Alertmanager. */
+  /** The three tiles of Now: nodes, pods, and the alerts firing, or the warnings of the last hour when nothing in use tells of alerts. */
   private fun tiles(res: Resources, views: RemoteViews, m: NowSummary) {
     val alerts = m.firingAlerts
     val tiles =

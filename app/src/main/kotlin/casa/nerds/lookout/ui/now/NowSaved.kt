@@ -9,7 +9,7 @@ enum class NowPart(val module: IntegrationKind? = null) {
   CLAIMS,
   TALOS,
   ETCD,
-  ALERTS,
+  ALERTS(IntegrationKind.ALERTMANAGER),
   FLEET,
   WEBHOOKS,
   ARGO_CD(IntegrationKind.ARGO_CD),

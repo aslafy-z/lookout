@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.Reading
@@ -84,9 +85,9 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
   val off = rememberActionsOff()
   val readOnly = off != null
-  val loaded by data.alerts.collectOnPage()
-  val alerts = loaded.value?.second.orEmpty()
-  val alertmanager = loaded.value?.first?.service?.toString().orEmpty()
+  val loaded by data.alertsRead.collectOnPage()
+  val alerts = loaded.value?.of(AlertmanagerModule)?.second.orEmpty()
+  val alertmanager = loaded.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
   val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
   var silencing by remember { mutableStateOf(false) }
   var expiring by remember { mutableStateOf<AmSilence?>(null) }
@@ -106,7 +107,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-          LoadContent(data.alerts, navigate) {
+          LoadContent(data.alertsRead, navigate) {
             if (alert == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
@@ -137,7 +138,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     expiring = null
     if (message != null) {
       notice = message
-      scope.launch { data.refresh(data.alerts, data.silences) }
+      scope.launch { data.refresh(data.alertsRead, data.silences) }
     }
   }
   if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, data::alertWrite, done)

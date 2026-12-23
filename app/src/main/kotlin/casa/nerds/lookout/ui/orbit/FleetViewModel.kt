@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.ui.integrations.AlertTargets
+import casa.nerds.lookout.ui.integrations.alertsRead
 import kotlinx.coroutines.flow.filterNotNull
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
@@ -361,10 +363,10 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
         .filterNotNull()
         .distinctUntilChanged()
         .collectLatest { inUse ->
-          followed -= data.alerts
+          followed -= data.alertsRead
           if (!inUse) return@collectLatest update { it.withAlerts(emptyMap()) }
-          followed += data.alerts
-          data.alerts.state.mapNotNull { it.value?.second }.distinctUntilChanged { a, b -> a === b }.collect { alerts ->
+          followed += data.alertsRead
+          data.alertsRead.state.mapNotNull { it.value?.of(AlertmanagerModule)?.second }.distinctUntilChanged { a, b -> a === b }.collect { alerts ->
             val byHost = withContext(Dispatchers.Default) { AlertTargets.criticalByHost(alerts) }
             update { it.withAlerts(byHost) }
           }

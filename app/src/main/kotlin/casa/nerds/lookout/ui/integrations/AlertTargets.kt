@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -102,7 +103,7 @@ fun rememberAlertsAbout(key: ObjectKey, hosts: Set<String> = emptySet()): List<A
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
   if (found.orEmpty().none { it.kind == IntegrationKind.ALERTMANAGER && it.id !in disabled }) return emptyList()
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
-  val loaded by app.data(cluster).alerts.collectOnPage()
-  val alerts = loaded.value?.second ?: return emptyList()
+  val loaded by app.data(cluster).alertsRead.collectOnPage()
+  val alerts = loaded.value?.of(AlertmanagerModule)?.second ?: return emptyList()
   return remember(alerts, key, hosts) { AlertTargets.about(alerts, key, hosts) }
 }

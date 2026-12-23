@@ -17,7 +17,6 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
-import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
@@ -203,7 +202,6 @@ object NowRefresh {
         data.refresh(resource, priority = Priority.BACKGROUND)
         resource.fresh(at)
       }
-    val alerts = async { on(IntegrationKind.ALERTMANAGER)?.let { am -> part(IntegrationKind.ALERTMANAGER) { data.call(Priority.BACKGROUND) { Integrations.alerts(it, am) } } } }
     // A module of several integrations is read once, under the first one found.
     val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
     // Not an integration: a failed read keeps what the last snapshot said of the webhooks.
@@ -216,7 +214,6 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
-    alerts.await()
     val told = modules.awaitAll().filterNotNull().toMap()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
@@ -227,7 +224,7 @@ object NowRefresh {
       warnings = warned.events,
       claims = data.pendingClaims.state.value.value.orEmpty(),
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
-      alerts = alerts.await(),
+      firing = told.values.firstNotNullOfOrNull { it.firing },
       admission = admission.await(),
       modules = told.mapValues { it.value.trouble },
       tiles = told.mapNotNull { (kind, read) -> read.tile?.let { kind to it } }.toMap(),
