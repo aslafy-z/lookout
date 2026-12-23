@@ -140,8 +140,11 @@ interface IntegrationModule<R> {
   /** The page of [obj], a [kind] of [group], from the object alone; null for a kind without a page of its own. */
   fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = null
 
-  /** The same with what the page lists beside the object, for a module that reads more. */
-  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = page(of.group, of.kind, of.json(), Instant.now())
+  /**
+   * The same with what the page lists beside the object, for a kind that has more to read. Null
+   * for any other kind, told before [PageObject.json] is waited for: every module is asked in turn.
+   */
+  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = null
 
   /** What the page of a built-in object links to that this integration made or keeps for it. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
@@ -253,7 +256,8 @@ object IntegrationModules {
   fun ownerAt(key: ObjectKey): Owner? = all.firstNotNullOfOrNull { it.ownerAt(key) }
 
   /** The page of the object [of]: that of the first module, in the order of [all], that has one for it. */
-  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = all.firstNotNullOfOrNull { it.page(of, kube, versionOf) }
+  suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? =
+    all.firstNotNullOfOrNull { it.page(of, kube, versionOf) } ?: page(of.group, of.kind, of.json(), Instant.now())
 
   /** The same from the object alone. */
   fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = all.firstNotNullOfOrNull { it.page(group, kind, obj, now) }

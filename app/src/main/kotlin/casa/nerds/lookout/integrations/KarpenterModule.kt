@@ -126,7 +126,7 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
 
   /** A pool lists its claims, which its name is enough to ask for: they are read with it, not after it. */
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
-    if (of.group != Karpenter.GROUP || of.kind != POOL) return@coroutineScope page(of.group, of.kind, of.json(), Instant.now())
+    if (of.group != Karpenter.GROUP || of.kind != POOL) return@coroutineScope null
     val claims = async { claimsOf(of.name, kube, versionOf) }
     Karpenter.nodePool(of.json(), claims.await())
   }
