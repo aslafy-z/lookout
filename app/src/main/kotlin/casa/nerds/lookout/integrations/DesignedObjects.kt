@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.page.PageHealth
@@ -58,10 +57,10 @@ object DesignedObjects {
   fun of(group: String, kind: String, obj: JsonObject): DesignedObject? =
     try {
       when {
-        group == IntegrationPages.ARGO && kind == "Application" -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj).let { DesignedObject.Application(it, Argo.view(it)) }
+        group == Argo.GROUP && kind == "Application" -> KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj).let { DesignedObject.Application(it, Argo.view(it)) }
         group == ArgoProjects.GROUP && kind == ArgoProjects.KIND -> ArgoProjects.view(obj)?.let { DesignedObject.Project(it) }
-        group == IntegrationPages.CEPH && kind == "CephCluster" -> DesignedObject.CephClusterObject(KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), obj))
-        group == IntegrationPages.CEPH -> CephPoolKind.of(kind)?.let { DesignedObject.CephPool(it, obj, CephPools.row(it, obj)) }
+        group == Ceph.GROUP && kind == "CephCluster" -> DesignedObject.CephClusterObject(KubeClient.json.decodeFromJsonElement(CephCluster.serializer(), obj))
+        group == Ceph.GROUP -> CephPoolKind.of(kind)?.let { DesignedObject.CephPool(it, obj, CephPools.row(it, obj)) }
         else -> null
       }
     } catch (_: SerializationException) {

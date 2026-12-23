@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.EntryList
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -37,10 +36,10 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
 
   /** As the Prometheus operator v0.95 and the VictoriaMetrics operator v0.75 serve them, checked on kind. */
   override val known =
-    Known.each(IntegrationPages.PROMETHEUS, listOf("v1"), "PrometheusRule", "ServiceMonitor", "PodMonitor", "Probe", "Prometheus", "Alertmanager", "ThanosRuler") +
-      Known.each(IntegrationPages.PROMETHEUS, listOf("v1alpha1"), "ScrapeConfig", "PrometheusAgent", "AlertmanagerConfig") +
+    Known.each(Monitoring.PROMETHEUS, listOf("v1"), "PrometheusRule", "ServiceMonitor", "PodMonitor", "Probe", "Prometheus", "Alertmanager", "ThanosRuler") +
+      Known.each(Monitoring.PROMETHEUS, listOf("v1alpha1"), "ScrapeConfig", "PrometheusAgent", "AlertmanagerConfig") +
       Known.each(
-        IntegrationPages.VICTORIA_METRICS, listOf("v1beta1"), "VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMRule", "VMServiceScrape", "VMPodScrape", "VMNodeScrape", "VMProbe",
+        Monitoring.VM, listOf("v1beta1"), "VMSingle", "VMCluster", "VMAgent", "VMAlert", "VMRule", "VMServiceScrape", "VMPodScrape", "VMNodeScrape", "VMProbe",
         "VMScrapeConfig", "VMAlertmanager", "VMAlertmanagerConfig", "VMAuth", "VMUser",
       )
 
@@ -54,7 +53,7 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
   /** The password and the bearer token of a VMUser, and the license key of a server. */
   override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> =
     when {
-      group != IntegrationPages.VICTORIA_METRICS -> emptyList()
+      group != Monitoring.VM -> emptyList()
       kind == USER -> listOf(listOf("spec", "password"), listOf("spec", "bearerToken"))
       kind in LICENSED -> listOf(listOf("spec", "license", "key"))
       else -> emptyList()
@@ -142,8 +141,8 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
   /** The rules and the other servers of either operator. */
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
-      group == Monitoring.VM && kind in SERVERS -> IntegrationPages.metricsComponent(obj, kind)
-      (group == Monitoring.VM && kind == "VMRule") || (group == Monitoring.PROMETHEUS && kind == "PrometheusRule") -> IntegrationPages.rules(obj)
+      group == Monitoring.VM && kind in SERVERS -> MetricsPages.metricsComponent(obj, kind)
+      (group == Monitoring.VM && kind == "VMRule") || (group == Monitoring.PROMETHEUS && kind == "PrometheusRule") -> MetricsPages.rules(obj)
       else -> null
     }
 

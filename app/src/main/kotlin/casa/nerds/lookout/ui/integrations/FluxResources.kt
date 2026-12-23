@@ -3,8 +3,8 @@ package casa.nerds.lookout.ui.integrations
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import casa.nerds.lookout.integrations.FluxPages
 import casa.nerds.lookout.integrations.ManagedIndex
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.objectKeyOf
@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** The Resources tab of a Flux Kustomization: its inventory, each object with what Search's index holds of it. */
 object FluxResources : ModuleResources {
-  override fun has(group: String, kind: String, obj: JsonObject): Boolean = group == IntegrationPages.FLUX_KUSTOMIZE && kind == "Kustomization"
+  override fun has(group: String, kind: String, obj: JsonObject): Boolean = group == FluxPages.KUSTOMIZE && kind == "Kustomization"
 
   override val withOwned = false
 

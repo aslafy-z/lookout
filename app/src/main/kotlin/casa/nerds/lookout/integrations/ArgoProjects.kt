@@ -1,6 +1,5 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
@@ -51,7 +50,7 @@ data class OrphanIgnore(val group: String, val kind: String, val name: String) {
  * AppProject of another version gets no designed page.
  */
 object ArgoProjects {
-  const val GROUP = IntegrationPages.ARGO
+  const val GROUP = Argo.GROUP
   const val KIND = "AppProject"
 
   /** Whether [obj] is at a version this page knows; one without `apiVersion` was read at such a version. */

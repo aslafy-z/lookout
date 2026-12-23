@@ -3,7 +3,6 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.LabelSelectors
@@ -290,7 +289,7 @@ object MonitoringPages {
 
   /**
    * Why a scrape object needs a person: targets down (failing when all are), or a selector that
-   * picks nothing past [IntegrationPages.SETUP_GRACE] after its creation. [picked] is how many
+   * picks nothing past [Conditions.SETUP_GRACE] after its creation. [picked] is how many
    * objects its selector picks, null when not known.
    */
   fun scrapeTrouble(obj: JsonObject, group: String, kind: String, picked: Int?, targets: List<ScrapeTarget>, now: Instant): ScrapeTrouble? {
@@ -306,7 +305,7 @@ object MonitoringPages {
     val selects = Monitoring.selects(kind) ?: return null
     if (picked != 0) return null
     val created = obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    if (created != null && Duration.between(created, now) < IntegrationPages.SETUP_GRACE) return null
+    if (created != null && Duration.between(created, now) < Conditions.SETUP_GRACE) return null
     return ScrapeTrouble(nothingText(selects, Monitoring.scope(obj), obj.at("spec", "selector")), failing = false, subjects = emptyList())
   }
 

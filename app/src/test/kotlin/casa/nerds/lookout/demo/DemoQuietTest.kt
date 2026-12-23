@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.ArgoLists
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.CertManagerPages
 import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.HelmReads
@@ -15,7 +16,6 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.CronRuns
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.QuietNow
@@ -69,7 +69,7 @@ class DemoQuietTest {
 
   @Test
   fun aCertificateAndAVolumeAreComingUp() = runBlocking {
-    val certificates = (kube.raw("/apis/${IntegrationPages.CERT_MANAGER}/v1/certificates")["items"] as JsonArray).map { it as JsonObject }
+    val certificates = (kube.raw("/apis/${CertManagerPages.GROUP}/v1/certificates")["items"] as JsonArray).map { it as JsonObject }
     assertTrue(CertManagerModule.problems(CertManagerLists(certificates), now).isEmpty())
     assertEquals(listOf("mqtt"), CertManagerModule.endsAhead(CertManagerLists(certificates), now).map { it.name })
     val claims = kube.get("/api/v1/persistentvolumeclaims", ClaimList.serializer()).items

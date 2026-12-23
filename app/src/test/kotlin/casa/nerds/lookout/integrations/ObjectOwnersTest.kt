@@ -1,6 +1,5 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ResourceType
@@ -68,7 +67,7 @@ class ObjectOwnersTest {
     val owner = owner(annotations = argoMark)!!
     assertEquals("not read yet, or not held by the list", ArgoAppsKey, ArgoOwners.settled(owner, null).target)
     assertEquals(ArgoAppsKey, ArgoOwners.settled(owner, listOf(app("media", "argocd"))).target)
-    assertEquals(ObjectKey("Application", "argocd", "shop", IntegrationPages.ARGO), ArgoOwners.settled(owner, listOf(app("shop", "argocd"))).target)
+    assertEquals(ObjectKey("Application", "argocd", "shop", Argo.GROUP), ArgoOwners.settled(owner, listOf(app("shop", "argocd"))).target)
     val off = owner(annotations = argoMark, on = false)!!
     assertNull("without the Argo CD screens the owner is named with nothing to open", off.target)
     assertEquals("and its apps are not read", off, IntegrationModules.settled(off) { error("read") })
@@ -113,8 +112,8 @@ class ObjectOwnersTest {
 
   @Test
   fun aFluxObjectOpensItsPageWhenItsLabelsSayItsNamespace() {
-    assertEquals(ObjectKey("Kustomization", "flux-system", "apps", IntegrationPages.FLUX_KUSTOMIZE), FluxOwners.owner(FluxMark("Kustomization", "flux-system", "apps"), true, null).target)
-    assertEquals(ObjectKey("HelmRelease", "apps", "podinfo", IntegrationPages.FLUX_HELM), FluxOwners.owner(FluxMark("HelmRelease", "apps", "podinfo"), true, null).target)
+    assertEquals(ObjectKey("Kustomization", "flux-system", "apps", FluxPages.KUSTOMIZE), FluxOwners.owner(FluxMark("Kustomization", "flux-system", "apps"), true, null).target)
+    assertEquals(ObjectKey("HelmRelease", "apps", "podinfo", FluxPages.HELM), FluxOwners.owner(FluxMark("HelmRelease", "apps", "podinfo"), true, null).target)
     assertNull(FluxOwners.owner(FluxMark("Kustomization", null, "apps"), true, null).target)
     assertNull(FluxOwners.owner(FluxMark("Kustomization", "flux-system", "apps"), false, null).target)
   }
@@ -162,7 +161,7 @@ class ObjectOwnersTest {
 
   @Test
   fun anOwnerKeptFromAnEarlierRunIsFoundByItsPage() {
-    val app = ObjectKey("Application", "argocd", "shop", IntegrationPages.ARGO)
+    val app = ObjectKey("Application", "argocd", "shop", Argo.GROUP)
     assertEquals("Argo CD app shop", IntegrationModules.ownerAt(app)?.label?.en())
     assertEquals(app, IntegrationModules.ownerAt(app)?.target)
     assertNull(IntegrationModules.ownerAt(ObjectKey("Application", "shop", "shop", "app.k8s.io")))
@@ -178,7 +177,7 @@ class ObjectOwnersTest {
           app("other", ArgoResource("apps", "Deployment", "shop", "web"), ArgoResource("apps", "StatefulSet", "db", "postgres")),
         )
       )
-    assertEquals(ObjectKey("Application", "argocd", "shop", IntegrationPages.ARGO), owners[WorkloadRef("Deployment", "shop", "web")]?.target)
+    assertEquals(ObjectKey("Application", "argocd", "shop", Argo.GROUP), owners[WorkloadRef("Deployment", "shop", "web")]?.target)
     assertEquals("other", owners[WorkloadRef("StatefulSet", "db", "postgres")]?.name)
     // A Service is no workload, and a hook is run by the sync, not kept by the app.
     assertEquals(2, owners.size)

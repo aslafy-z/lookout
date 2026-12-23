@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -123,7 +122,7 @@ object Discovery {
     }
 
   /** The groups whose kinds an integration found by its group reads, beyond that group. */
-  private val alsoReads = mapOf(IntegrationKind.FLUX to listOf(IntegrationPages.FLUX_HELM), IntegrationKind.KARPENTER to listOf(Karpenter.AWS, Karpenter.AZURE))
+  private val alsoReads = mapOf(IntegrationKind.FLUX to listOf(FluxPages.HELM), IntegrationKind.KARPENTER to listOf(Karpenter.AWS, Karpenter.AZURE))
 
   /**
    * Cluster Autoscaler, by the status it publishes ([statuses], the namespaces that hold

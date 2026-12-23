@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.data.Resource
+import casa.nerds.lookout.integrations.FluxPages
 import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.helmObjectKey
@@ -56,7 +57,6 @@ import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
@@ -262,7 +262,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
     // No action bar: the tabs end above the navigation bar themselves.
     bottom = { Spacer(Modifier.navigationBarsPadding()) },
     links = {
-      val flux = payload?.flux?.let { (namespace, name) -> Link(txt(R.string.helm_link_flux), name, ObjectKey("HelmRelease", namespace, name, IntegrationPages.FLUX_HELM)) }
+      val flux = payload?.flux?.let { (namespace, name) -> Link(txt(R.string.helm_link_flux), name, ObjectKey("HelmRelease", namespace, name, FluxPages.HELM)) }
       val stored = Link(txt(R.string.helm_link_stored), latest.storedAs, ObjectKey(latest.storage.kind, latest.namespace, latest.storedAs))
       LinksRow(withNamespace(release.namespace, listOfNotNull(flux, stored)), navigate)
     },

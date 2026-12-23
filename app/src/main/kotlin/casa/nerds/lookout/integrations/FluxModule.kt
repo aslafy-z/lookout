@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -44,22 +43,22 @@ object FluxModule : IntegrationModule<FluxLists> {
    * at v2beta1: its page reads the last applied revision there.
    */
   override val known =
-    listOf(Known(IntegrationPages.FLUX_KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(IntegrationPages.FLUX_HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
-      Known.each(IntegrationPages.FLUX_SOURCE, listOf("v1", "v1beta2"), "GitRepository", "OCIRepository", "Bucket", "HelmRepository", HELM_CHART)
+    listOf(Known(FluxPages.KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(FluxPages.HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
+      Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), "GitRepository", "OCIRepository", "Bucket", "HelmRepository", HELM_CHART)
 
   override val searched =
     listOf(
-      ResourceType("Kustomization", IntegrationPages.FLUX_KUSTOMIZE, "v1", "kustomizations", namespaced = true),
-      ResourceType("HelmRelease", IntegrationPages.FLUX_HELM, "v2", "helmreleases", namespaced = true),
-      ResourceType("GitRepository", IntegrationPages.FLUX_SOURCE, "v1", "gitrepositories", namespaced = true),
-      ResourceType("OCIRepository", IntegrationPages.FLUX_SOURCE, "v1", "ocirepositories", namespaced = true),
-      ResourceType("Bucket", IntegrationPages.FLUX_SOURCE, "v1", "buckets", namespaced = true),
-      ResourceType("HelmRepository", IntegrationPages.FLUX_SOURCE, "v1", "helmrepositories", namespaced = true),
+      ResourceType("Kustomization", FluxPages.KUSTOMIZE, "v1", "kustomizations", namespaced = true),
+      ResourceType("HelmRelease", FluxPages.HELM, "v2", "helmreleases", namespaced = true),
+      ResourceType("GitRepository", FluxPages.SOURCE, "v1", "gitrepositories", namespaced = true),
+      ResourceType("OCIRepository", FluxPages.SOURCE, "v1", "ocirepositories", namespaced = true),
+      ResourceType("Bucket", FluxPages.SOURCE, "v1", "buckets", namespaced = true),
+      ResourceType("HelmRepository", FluxPages.SOURCE, "v1", "helmrepositories", namespaced = true),
     )
 
-  override val lists = setOf(Listed(IntegrationPages.FLUX_KUSTOMIZE, "kustomizations"), Listed(IntegrationPages.FLUX_HELM, "helmreleases")) + SOURCES.map { Listed(IntegrationPages.FLUX_SOURCE, it.second) }
+  override val lists = setOf(Listed(FluxPages.KUSTOMIZE, "kustomizations"), Listed(FluxPages.HELM, "helmreleases")) + SOURCES.map { Listed(FluxPages.SOURCE, it.second) }
 
-  override val watched = mapOf(IntegrationPages.FLUX_KUSTOMIZE to setOf(KUSTOMIZATION), IntegrationPages.FLUX_HELM to setOf(RELEASE), IntegrationPages.FLUX_SOURCE to SOURCES.map { it.first }.toSet())
+  override val watched = mapOf(FluxPages.KUSTOMIZE to setOf(KUSTOMIZATION), FluxPages.HELM to setOf(RELEASE), FluxPages.SOURCE to SOURCES.map { it.first }.toSet())
 
   /** A deployment is followed as it goes. */
   override val pace = ReadPace.PODS
@@ -72,9 +71,9 @@ object FluxModule : IntegrationModule<FluxLists> {
    */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): FluxLists = coroutineScope {
     val kinds = IntegrationReads.Kinds()
-    val kustomizations = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_KUSTOMIZE, KUSTOMIZATION, "kustomizations") }
-    val releases = async { kept(kinds, kube, versionOf, IntegrationPages.FLUX_HELM, RELEASE, "helmreleases") }
-    val sources = SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, IntegrationPages.FLUX_SOURCE, kind, plural) } }
+    val kustomizations = async { kept(kinds, kube, versionOf, FluxPages.KUSTOMIZE, KUSTOMIZATION, "kustomizations") }
+    val releases = async { kept(kinds, kube, versionOf, FluxPages.HELM, RELEASE, "helmreleases") }
+    val sources = SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, FluxPages.SOURCE, kind, plural) } }
     FluxLists(kustomizations.await(), releases.await(), sources.awaitAll()).also { kinds.check() }
   }
 
@@ -105,17 +104,17 @@ object FluxModule : IntegrationModule<FluxLists> {
     // The chart a release names, and the source of that chart.
     val sources =
       deployed.mapValues { (_, o) ->
-        val from = IntegrationPages.fluxReads(o)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) } ?: return@mapValues emptyList<Subject>()
-        listOf(from) + listOfNotNull(charts[from]?.let(IntegrationPages::chartSource)?.let { (kind, name) -> Subject(kind, from.namespace, name) })
+        val from = FluxPages.fluxReads(o)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) } ?: return@mapValues emptyList<Subject>()
+        listOf(from) + listOfNotNull(charts[from]?.let(FluxPages::chartSource)?.let { (kind, name) -> Subject(kind, from.namespace, name) })
       }
     val failing = items.filter { it.failing && it.kind != KUSTOMIZATION && it.kind != RELEASE }.mapTo(HashSet()) { it.subject() }
-    val stopped = items.map { it.subject() }.filterTo(HashSet()) { s -> deployed[s]?.let(IntegrationPages::fluxLacksSource) == true && sources[s].orEmpty().any { it in failing } }
+    val stopped = items.map { it.subject() }.filterTo(HashSet()) { s -> deployed[s]?.let(FluxPages::fluxLacksSource) == true && sources[s].orEmpty().any { it in failing } }
     val kept = items.filter { it.subject() !in stopped }
     val own = kept.mapTo(HashSet()) { it.subject() }
     val waiting = HashMap<Subject, MutableList<Subject>>()
     for ((s, o) in deployed) {
-      if (s in own || IntegrationPages.fluxSuspended(o)) continue
-      val on = if (IntegrationPages.fluxWaits(o)) IntegrationPages.fluxDependsOn(o).map { (namespace, name) -> Subject(s.kind, namespace, name) } else emptyList()
+      if (s in own || FluxPages.fluxSuspended(o)) continue
+      val on = if (FluxPages.fluxWaits(o)) FluxPages.fluxDependsOn(o).map { (namespace, name) -> Subject(s.kind, namespace, name) } else emptyList()
       (on + sources[s].orEmpty()).forEach { waiting.getOrPut(it) { mutableListOf() } += s }
     }
     return kept.map { item ->
@@ -127,7 +126,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   }
 
   internal fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean) =
-    AttentionItem.OfModule(this.kind, kind, IntegrationPages.fluxGroup(kind), namespace, name, message, failing, if (failing) Reason.FAILING else Reason.SUSPENDED)
+    AttentionItem.OfModule(this.kind, kind, FluxPages.fluxGroup(kind), namespace, name, message, failing, if (failing) Reason.FAILING else Reason.SUSPENDED)
 
   /**
    * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
@@ -137,11 +136,11 @@ object FluxModule : IntegrationModule<FluxLists> {
    */
   internal fun of(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): List<AttentionItem.OfModule> {
     val failed = before.filter { it.kind == kind && it.failing }.associateBy { it.namespace to it.name }
-    val trying = if (failed.isEmpty()) emptyList() else items.filter(IntegrationPages::fluxReconciling).mapNotNull { failed[Attention.named(it)] }
+    val trying = if (failed.isEmpty()) emptyList() else items.filter(FluxPages::fluxReconciling).mapNotNull { failed[Attention.named(it)] }
     val held = trying.mapTo(HashSet()) { it.namespace to it.name }
-    val troubles = items.filter { IntegrationPages.fluxWaits(it) || (Attention.named(it) !in held && IntegrationPages.fluxTrouble(it, now) != null) }.mapTo(HashSet(), Attention::named) + held
-    val told = items.filter { IntegrationPages.fluxWaits(it) && IntegrationPages.fluxDependsOn(it).any { on -> on in troubles } }.mapTo(HashSet(), Attention::named)
-    val found = Attention.troubled(items.filter { Attention.named(it) !in held && Attention.named(it) !in told }) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing) }
+    val troubles = items.filter { FluxPages.fluxWaits(it) || (Attention.named(it) !in held && FluxPages.fluxTrouble(it, now) != null) }.mapTo(HashSet(), Attention::named) + held
+    val told = items.filter { FluxPages.fluxWaits(it) && FluxPages.fluxDependsOn(it).any { on -> on in troubles } }.mapTo(HashSet(), Attention::named)
+    val found = Attention.troubled(items.filter { Attention.named(it) !in held && Attention.named(it) !in told }) { FluxPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing) }
     return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
   }
 
@@ -160,7 +159,7 @@ object FluxModule : IntegrationModule<FluxLists> {
     val own =
       charts.flatMap { it.second }.filter { chart ->
         val (namespace, name) = Attention.named(chart)
-        name !in releases && IntegrationPages.chartSource(chart)?.let { (kind, source) -> Triple(kind, namespace, source) in told } != true
+        name !in releases && FluxPages.chartSource(chart)?.let { (kind, source) -> Triple(kind, namespace, source) in told } != true
       }
     return listed + of(HELM_CHART, own, now, before)
   }
@@ -172,15 +171,15 @@ object FluxModule : IntegrationModule<FluxLists> {
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
     when (group to kind) {
-      IntegrationPages.FLUX_KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, helm = false)
-      IntegrationPages.FLUX_HELM to "HelmRelease" -> FluxWrites.actions(obj, path, helm = true)
+      FluxPages.KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, helm = false)
+      FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, helm = true)
       else -> emptyList()
     }
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when (group to kind) {
-      IntegrationPages.FLUX_KUSTOMIZE to "Kustomization" -> IntegrationPages.kustomization(obj)
-      IntegrationPages.FLUX_HELM to "HelmRelease" -> IntegrationPages.helmRelease(obj)
+      FluxPages.KUSTOMIZE to "Kustomization" -> FluxPages.kustomization(obj)
+      FluxPages.HELM to "HelmRelease" -> FluxPages.helmRelease(obj)
       else -> null
     }
 

@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.text.Txt
@@ -74,8 +73,8 @@ sealed interface NamespaceScope {
  * they come from. Pure, for the pages and for Now.
  */
 object Monitoring {
-  const val PROMETHEUS = IntegrationPages.PROMETHEUS
-  const val VM = IntegrationPages.VICTORIA_METRICS
+  const val PROMETHEUS = "monitoring.coreos.com"
+  const val VM = "operator.victoriametrics.com"
 
   /** The kinds that tell a scraper what to scrape, by group. */
   val SCRAPE_KINDS: Map<String, List<String>> =

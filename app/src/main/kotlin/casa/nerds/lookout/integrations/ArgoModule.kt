@@ -10,7 +10,6 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.FormCustom
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -59,17 +58,17 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   override val kind = IntegrationKind.ARGO_CD
 
-  override val known = Known.each(IntegrationPages.ARGO, listOf("v1alpha1"), APP, ArgoSets.KIND, ArgoProjects.KIND)
+  override val known = Known.each(Argo.GROUP, listOf("v1alpha1"), APP, ArgoSets.KIND, ArgoProjects.KIND)
 
   override val searched =
     listOf(
-      ResourceType("Application", IntegrationPages.ARGO, "v1alpha1", "applications", namespaced = true),
-      ResourceType("ApplicationSet", IntegrationPages.ARGO, "v1alpha1", "applicationsets", namespaced = true),
+      ResourceType("Application", Argo.GROUP, "v1alpha1", "applications", namespaced = true),
+      ResourceType("ApplicationSet", Argo.GROUP, "v1alpha1", "applicationsets", namespaced = true),
     )
 
-  override val lists = setOf(Listed(IntegrationPages.ARGO, "applications"), Listed(IntegrationPages.ARGO, ArgoSets.PLURAL))
+  override val lists = setOf(Listed(Argo.GROUP, "applications"), Listed(Argo.GROUP, ArgoSets.PLURAL))
 
-  override val watched = mapOf(IntegrationPages.ARGO to setOf(APP, ArgoSets.KIND))
+  override val watched = mapOf(Argo.GROUP to setOf(APP, ArgoSets.KIND))
 
   /** Its screen shows the same read. */
   override val pace = ReadPace.PODS
@@ -85,9 +84,9 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   /** The ApplicationSets are read on their own: credentials that may not list them still get the apps. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): ArgoLists = coroutineScope {
-    val sets = async { kept(IntegrationReads.Kinds(), kube, versionOf, IntegrationPages.ARGO, ArgoSets.KIND, ArgoSets.PLURAL) }
-    val version = versionOf(IntegrationPages.ARGO, APP)
-    val apps = if (version == null) emptyList() else kube.access.list(Listed(IntegrationPages.ARGO, "applications")) { Integrations.argoApps(kube, version, it) }
+    val sets = async { kept(IntegrationReads.Kinds(), kube, versionOf, Argo.GROUP, ArgoSets.KIND, ArgoSets.PLURAL) }
+    val version = versionOf(Argo.GROUP, APP)
+    val apps = if (version == null) emptyList() else kube.access.list(Listed(Argo.GROUP, "applications")) { Integrations.argoApps(kube, version, it) }
     ArgoLists(apps, sets.await())
   }
 
@@ -102,8 +101,8 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   /** The app [app] as its watch tells it ([followObject]), while it is under way; a null when it is gone or cannot be watched. */
   private fun watched(app: ArgoApp, objects: LiveObjects): Flow<ArgoApp?> = flow {
-    val version = objects.versionOf(IntegrationPages.ARGO, APP) ?: return@flow emit(null)
-    val type = ResourceType(APP, IntegrationPages.ARGO, version, "applications", true)
+    val version = objects.versionOf(Argo.GROUP, APP) ?: return@flow emit(null)
+    val type = ResourceType(APP, Argo.GROUP, version, "applications", true)
     val decode = { obj: JsonObject -> runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() }
     emitAll(followObject({ objects.watch(type, app.metadata.namespace, app.metadata.name) }, decode, { ArgoProgress.followed(it, Instant.now()) }))
   }
@@ -128,7 +127,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   /** An ApplicationSet Argo CD reports an error on, as [message] says. */
   internal fun set(name: String, namespace: String, message: Txt) =
-    AttentionItem.OfModule(kind, ArgoSets.KIND, IntegrationPages.ARGO, namespace, name, message, failing = false, trouble = Reason.GENERATOR)
+    AttentionItem.OfModule(kind, ArgoSets.KIND, Argo.GROUP, namespace, name, message, failing = false, trouble = Reason.GENERATOR)
 
   private fun troubled(apps: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> =
     apps
@@ -164,7 +163,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
     return AttentionItem.OfModule(
       kind,
       APP,
-      IntegrationPages.ARGO,
+      Argo.GROUP,
       namespace,
       name,
       message = if (lines.isEmpty()) raw("") else lines.joined("\n"),
@@ -222,7 +221,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   }
 
   private fun moving(app: ArgoApp, said: Txt, since: String?, trouble: String) =
-    AttentionItem.OfModule(kind, APP, IntegrationPages.ARGO, app.metadata.namespace, app.metadata.name, message = said, failing = false, trouble = trouble, event = since?.let { ModuleEvent(said, it, lasting = true) }, underWay = true)
+    AttentionItem.OfModule(kind, APP, Argo.GROUP, app.metadata.namespace, app.metadata.name, message = said, failing = false, trouble = trouble, event = since?.let { ModuleEvent(said, it, lasting = true) }, underWay = true)
 
   /** The stage of an operation, then how far it is: the hooks it runs, what it synced of all, the wave. */
   private fun syncLine(sync: ArgoSyncProgress): Txt =
@@ -250,7 +249,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
       val written = app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt
       val at = written?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { QuietNow.recent(it, now) } ?: return@mapNotNull null
       val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
-      Change(APP, IntegrationPages.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+      Change(APP, Argo.GROUP, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
     }
 
   /** A Git commit as its first seven characters; a tag, a branch or a chart version as it is. */
@@ -273,19 +272,19 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   override val screen = ArgoAppsKey
 
   /** The projects of the cluster are offered for an app. */
-  private val inProject = Naming("spec.project" to listOf(Named(ArgoProjects.KIND, IntegrationPages.ARGO, Named.Reach.ANY)))
+  private val inProject = Naming("spec.project" to listOf(Named(ArgoProjects.KIND, Argo.GROUP, Named.Reach.ANY)))
 
-  override fun form(group: String, kind: String): FormCustom? = inProject.takeIf { group == IntegrationPages.ARGO && kind == APP }
+  override fun form(group: String, kind: String): FormCustom? = inProject.takeIf { group == Argo.GROUP && kind == APP }
 
   override fun deletes(kind: String, group: String?): ModuleDelete? = ArgoDeletes.unread(kind, group)
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
 
-  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.ARGO && kind == "Application") ArgoWrites.actions(obj) else emptyList()
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == Argo.GROUP && kind == "Application") ArgoWrites.actions(obj) else emptyList()
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
-      group != IntegrationPages.ARGO -> null
+      group != Argo.GROUP -> null
       kind == ArgoProjects.KIND -> ArgoProjects.page(obj, now)
       kind == ArgoSets.KIND -> ArgoSets.page(obj)
       else -> null

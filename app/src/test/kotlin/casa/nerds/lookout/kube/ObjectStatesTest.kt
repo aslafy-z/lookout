@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.CertManagerPages
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import java.time.Instant
@@ -140,8 +141,8 @@ class ObjectStatesTest {
   fun aTroubleGivesItsPageTheSeverityNowGivesIt() {
     // Ends in 2 days, its renewal overdue.
     val certificate = json("""{"metadata":{"name":"tv","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"2026-12-24T08:00:00Z","renewalTime":"2026-12-01T00:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""")
-    assertEquals(PageHealth.WARN, IntegrationPages.certificate(certificate, now).health)
+    assertEquals(PageHealth.WARN, CertManagerPages.certificate(certificate, now).health)
     val ended = json("""{"metadata":{"name":"tv","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"2026-12-20T08:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""")
-    assertEquals(PageHealth.FAIL, IntegrationPages.certificate(ended, now).health)
+    assertEquals(PageHealth.FAIL, CertManagerPages.certificate(ended, now).health)
   }
 }

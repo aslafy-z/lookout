@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.FormCustom
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -43,29 +42,29 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
 
   override val kind = IntegrationKind.CERT_MANAGER
 
-  override val known = Known.each(IntegrationPages.CERT_MANAGER, listOf("v1"), CERTIFICATE, ISSUER, CLUSTER_ISSUER, REQUEST)
+  override val known = Known.each(CertManagerPages.GROUP, listOf("v1"), CERTIFICATE, ISSUER, CLUSTER_ISSUER, REQUEST)
 
-  override val searched = listOf(ResourceType(CERTIFICATE, IntegrationPages.CERT_MANAGER, "v1", PLURAL, namespaced = true))
+  override val searched = listOf(ResourceType(CERTIFICATE, CertManagerPages.GROUP, "v1", PLURAL, namespaced = true))
 
-  override val lists = setOf(Listed(IntegrationPages.CERT_MANAGER, PLURAL), Listed(IntegrationPages.CERT_MANAGER, "issuers"), Listed(IntegrationPages.CERT_MANAGER, "clusterissuers", namespaced = false))
+  override val lists = setOf(Listed(CertManagerPages.GROUP, PLURAL), Listed(CertManagerPages.GROUP, "issuers"), Listed(CertManagerPages.GROUP, "clusterissuers", namespaced = false))
 
-  override val watched = mapOf(IntegrationPages.CERT_MANAGER to setOf(CERTIFICATE, ISSUER, CLUSTER_ISSUER))
+  override val watched = mapOf(CertManagerPages.GROUP to setOf(CERTIFICATE, ISSUER, CLUSTER_ISSUER))
 
   override val reasonClass = ReasonClass.CERTIFICATE
 
   /** The issuers of the cluster are offered for what they sign, each with its kind. */
-  private val issued = Naming("issuerRef.name" to listOf(CLUSTER_ISSUER, ISSUER).map { Named(it, IntegrationPages.CERT_MANAGER, sets = mapOf("kind" to it)) })
+  private val issued = Naming("issuerRef.name" to listOf(CLUSTER_ISSUER, ISSUER).map { Named(it, CertManagerPages.GROUP, sets = mapOf("kind" to it)) })
 
-  override fun form(group: String, kind: String): FormCustom? = issued.takeIf { group == IntegrationPages.CERT_MANAGER && (kind == CERTIFICATE || kind == REQUEST) }
+  override fun form(group: String, kind: String): FormCustom? = issued.takeIf { group == CertManagerPages.GROUP && (kind == CERTIFICATE || kind == REQUEST) }
 
   /** Each kind is read on its own: credentials of one namespace may not list the ClusterIssuers. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): CertManagerLists = coroutineScope {
     val kinds = IntegrationReads.Kinds()
-    val certificates = async { kept(kinds, kube, versionOf, IntegrationPages.CERT_MANAGER, CERTIFICATE, PLURAL) }
+    val certificates = async { kept(kinds, kube, versionOf, CertManagerPages.GROUP, CERTIFICATE, PLURAL) }
     val issuers =
       listOf(
-        async { ISSUER to kept(kinds, kube, versionOf, IntegrationPages.CERT_MANAGER, ISSUER, "issuers") },
-        async { CLUSTER_ISSUER to kept(kinds, kube, versionOf, IntegrationPages.CERT_MANAGER, CLUSTER_ISSUER, "clusterissuers", namespaced = false) },
+        async { ISSUER to kept(kinds, kube, versionOf, CertManagerPages.GROUP, ISSUER, "issuers") },
+        async { CLUSTER_ISSUER to kept(kinds, kube, versionOf, CertManagerPages.GROUP, CLUSTER_ISSUER, "clusterissuers", namespaced = false) },
       )
     CertManagerLists(certificates.await(), issuers.awaitAll()).also { kinds.check() }
   }
@@ -76,44 +75,44 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
    * cert-manager says of those only that they are being issued.
    */
   override fun problems(read: CertManagerLists, now: Instant): List<AttentionItem.OfModule> {
-    val issuers = read.issuers.flatMap { (kind, items) -> Attention.troubled(items) { IntegrationPages.issuerTrouble(it, now) }.map { (namespace, name, t) -> issuer(kind, namespace, name, t.message) } }
-    val waiting = read.certificates.groupBy(IntegrationPages::certificateWaitsFor) { o -> Attention.named(o).let { (namespace, name) -> Subject(CERTIFICATE, namespace, name) } }
+    val issuers = read.issuers.flatMap { (kind, items) -> Attention.troubled(items) { CertManagerPages.issuerTrouble(it, now) }.map { (namespace, name, t) -> issuer(kind, namespace, name, t.message) } }
+    val waiting = read.certificates.groupBy(CertManagerPages::certificateWaitsFor) { o -> Attention.named(o).let { (namespace, name) -> Subject(CERTIFICATE, namespace, name) } }
     val listed = issuers.map { item -> waiting[Subject(item.kind, item.namespace, item.name)].orEmpty().let { item.copy(holds = it.size, standsFor = it) } }
     val told = listed.flatMapTo(HashSet()) { it.standsFor }
     val certificates =
-      Attention.troubled(read.certificates) { IntegrationPages.certificateTrouble(it, now) }
+      Attention.troubled(read.certificates) { CertManagerPages.certificateTrouble(it, now) }
         .filter { (namespace, name) -> Subject(CERTIFICATE, namespace, name) !in told }
         .map { (namespace, name, t) -> item(namespace, name, t.message, t.failing) }
     return (listed + certificates).sortedBy { it.severity }
   }
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
-    AttentionItem.OfModule(kind, CERTIFICATE, IntegrationPages.CERT_MANAGER, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.EXPIRING)
+    AttentionItem.OfModule(kind, CERTIFICATE, CertManagerPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.EXPIRING)
 
   /** An issuer of [kind], a ClusterIssuer in no [namespace]. */
   internal fun issuer(kind: String, namespace: String, name: String, message: Txt) =
-    AttentionItem.OfModule(this.kind, kind, IntegrationPages.CERT_MANAGER, namespace, name, message, failing = true, Reason.ISSUER)
+    AttentionItem.OfModule(this.kind, kind, CertManagerPages.GROUP, namespace, name, message, failing = true, Reason.ISSUER)
 
   override fun endsAhead(read: CertManagerLists, now: Instant): List<ComingUp.Certificate> =
     read.certificates
       .mapNotNull { c ->
         val ends = time(c, "notAfter") ?: return@mapNotNull null
-        if (Duration.between(now, ends) > QuietNow.CERTIFICATE_AHEAD || IntegrationPages.certificateTrouble(c, now) != null) return@mapNotNull null
+        if (Duration.between(now, ends) > QuietNow.CERTIFICATE_AHEAD || CertManagerPages.certificateTrouble(c, now) != null) return@mapNotNull null
         val (namespace, name) = Attention.named(c)
-        ComingUp.Certificate(namespace, name, ends, time(c, "renewalTime")?.takeIf { it.isAfter(now) }, IntegrationPages.CERT_MANAGER)
+        ComingUp.Certificate(namespace, name, ends, time(c, "renewalTime")?.takeIf { it.isAfter(now) }, CertManagerPages.GROUP)
       }
       .sortedWith(compareBy({ it.ends }, { it.namespace }, { it.name }))
 
   private fun time(certificate: JsonObject, field: String): Instant? = certificate.at("status", field)?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
-  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == IntegrationPages.CERT_MANAGER && kind == CERTIFICATE) CertManagerWrites.actions(obj, path) else emptyList()
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == CertManagerPages.GROUP && kind == CERTIFICATE) CertManagerWrites.actions(obj, path) else emptyList()
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
-      group != IntegrationPages.CERT_MANAGER -> null
-      kind == CERTIFICATE -> IntegrationPages.certificate(obj, now)
-      kind == "Issuer" || kind == "ClusterIssuer" -> IntegrationPages.issuer(obj)
-      kind == "CertificateRequest" -> IntegrationPages.certificateRequest(obj)
+      group != CertManagerPages.GROUP -> null
+      kind == CERTIFICATE -> CertManagerPages.certificate(obj, now)
+      kind == "Issuer" || kind == "ClusterIssuer" -> CertManagerPages.issuer(obj)
+      kind == "CertificateRequest" -> CertManagerPages.certificateRequest(obj)
       else -> null
     }
 

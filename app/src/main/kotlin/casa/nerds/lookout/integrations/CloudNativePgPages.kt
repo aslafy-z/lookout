@@ -1,0 +1,197 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.condition
+import casa.nerds.lookout.integrations.Conditions.int
+import casa.nerds.lookout.integrations.Conditions.isTrue
+import casa.nerds.lookout.integrations.Conditions.namespace
+import casa.nerds.lookout.integrations.Conditions.settingUp
+import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.integrations.Conditions.why
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Trouble
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.stat
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/** The pages of CloudNativePG's Cluster and Backup and what is wrong with a Cluster, each read from one object's JSON. */
+object CloudNativePgPages {
+  const val GROUP = "postgresql.cnpg.io"
+
+  /** WAL that could not be archived for less than this may be one failed upload. */
+  val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
+
+  /**
+   * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
+   * fewer instances are ready than asked for, its WAL has not been archived for over
+   * [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or its last backup
+   * failed. A hibernated cluster is stopped on purpose.
+   */
+  fun databaseTrouble(obj: JsonObject, now: Instant): Trouble? {
+    if (hibernated(obj) || settingUp(obj, now)) return null
+    val status = obj.at("status")
+    val phase = status?.at("phase")?.text()
+    val primary = status?.at("currentPrimary")?.text().orEmpty()
+    if (primary.isEmpty()) return Trouble(txt(R.string.state_no_primary) + phase?.let { ": $it" }.orEmpty(), failing = true)
+    val target = status?.at("targetPrimary")?.text().orEmpty()
+    // The operator writes "pending" as the target while it picks the replica to promote.
+    if (target == "pending") return Trouble(txt(R.string.intg_primary_lost, primary), failing = true)
+    if (target.isNotEmpty() && target != primary) return Trouble(txt(R.string.intg_primary_moving, primary, target), failing = false)
+    val want = obj.at("spec").int("instances") ?: status.int("instances") ?: 0
+    val ready = status.int("readyInstances") ?: 0
+    if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
+    val archiving = obj.condition("ContinuousArchiving")
+    if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
+    val failedBackup = failedBackup(obj) ?: return null
+    return Trouble(txt(R.string.intg_last_backup_failed, ObjectFacts.ago(failedBackup, now)), failing = false)
+  }
+
+  private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
+
+  /**
+   * When the last backup of a CloudNativePG Cluster failed; null when one succeeded since. Its
+   * status tells it only of the backups set in the cluster itself: what it says once they moved
+   * to a plugin is the past.
+   */
+  private fun failedBackup(obj: JsonObject): Instant? {
+    if (obj.at("spec", "backup") == null) return null
+    val failed = time(obj.at("status", "lastFailedBackup")) ?: return null
+    return failed.takeIf { time(obj.at("status", "lastSuccessfulBackup"))?.let { ok -> it > ok } != false }
+  }
+
+  /** A CloudNativePG Cluster: its primary, how many instances are ready, its last backup, and each instance. */
+  fun database(obj: JsonObject, now: Instant = Instant.now()): KindPage {
+    val ns = obj.namespace()
+    val spec = obj.at("spec")
+    val status = obj.at("status")
+    val primary = status?.at("currentPrimary")?.text()?.ifEmpty { null }
+    val target = status?.at("targetPrimary")?.text()?.ifEmpty { null }
+    val want = spec.int("instances") ?: status.int("instances") ?: 0
+    val ready = status.int("readyInstances") ?: 0
+    val trouble = databaseTrouble(obj, now)
+    val asleep = hibernated(obj)
+    val backup = time(status?.at("lastSuccessfulBackup"))
+    val failedBackup = time(status?.at("lastFailedBackup"))
+    val archiving = obj.condition("ContinuousArchiving")
+    val archivingFails = archiving?.takeIf { !it.isTrue() }?.let { notArchiving(it) }
+    val stats =
+      listOfNotNull(
+        stat("$ready/$want", R.string.stat_instances_ready, ready < want && !asleep),
+        stat(primary?.let(::raw) ?: txt(R.string.word_none), R.string.stat_primary, primary == null && !asleep),
+        when {
+          backup != null -> stat(ObjectFacts.ago(backup, now), R.string.stat_last_backup, failedBackup != null && failedBackup.isAfter(backup))
+          // The status only tells about backups to an object store set in the cluster itself.
+          spec?.at("backup", "barmanObjectStore") != null -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
+          else -> null
+        },
+      )
+    val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
+    val rows =
+      listOfNotNull(
+        status?.at("phase")?.text()?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
+        primary?.let { p -> row(R.string.label_current_primary, listOfNotNull(raw(p), time(status.at("currentPrimaryTimestamp"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }).joined(" · ")) },
+        target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
+        backup?.let { row(R.string.label_last_successful_backup, it.toString()) },
+        failedBackup?.let { row(R.string.label_last_failed_backup, it.toString()) },
+        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, it.toString()) },
+        archiving?.let { c -> row(R.string.label_wal_archiving, if (c.isTrue()) txt(R.string.intg_working) else txt(R.string.intg_failing) + why(c)?.let { " · $it" }.orEmpty()) },
+        (status?.at("image")?.text() ?: spec?.at("imageName")?.text())?.let { row(R.string.label_image, it) },
+        storage.takeIf { it.isNotEmpty() }?.let { row(R.string.label_storage, it) },
+        status?.at("timelineID")?.text()?.let { row(R.string.label_timeline, it) },
+      )
+    val states = (status?.at("instancesStatus") as? JsonObject).orEmpty().flatMap { (state, names) -> (names as? JsonArray).orEmpty().mapNotNull { it.text() }.map { it to state } }.toMap()
+    val instances = status.list("instanceNames").mapNotNull { it.text() }.ifEmpty { states.keys.sorted() }
+    val entries =
+      instances.map { name ->
+        val state = states[name]
+        Entry(
+          name,
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), state?.let(::raw)).joined(" · "),
+          ok = when (state) {
+            "healthy" -> true
+            "failed" -> false
+            else -> null
+          },
+          target = Ref("Pod", ns, name),
+        )
+      }
+    return KindPage(
+      stats,
+      rows,
+      txt(R.string.list_instances),
+      entries,
+      headline =
+        txt(
+          when {
+            asleep -> R.string.state_hibernated
+            primary == null && trouble != null -> R.string.state_no_primary
+            trouble != null || archivingFails != null -> R.string.state_degraded
+            primary == null -> R.string.state_setting_up
+            else -> R.string.state_healthy
+          }
+        ),
+      problem = trouble?.message ?: archivingFails,
+      health = trouble?.health ?: PageHealth.WARN.takeIf { archivingFails != null },
+      links =
+        listOfNotNull(
+          status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
+          status?.at("readService")?.text()?.let { txt(R.string.link_read_only) to Ref("Service", ns, it) },
+        ),
+    )
+  }
+
+  /** A CloudNativePG Backup: how it went, when, how long it took, and where it was written. */
+  fun databaseBackup(obj: JsonObject, now: Instant = Instant.now()): KindPage {
+    val ns = obj.namespace()
+    val status = obj.at("status")
+    val phase = status?.at("phase")?.text()
+    val failed = phase == "failed" || phase == "walArchivingFailing"
+    val started = time(status?.at("startedAt"))
+    val stopped = time(status?.at("stoppedAt"))
+    val cluster = obj.at("spec", "cluster", "name")?.text()
+    val pod = status?.at("instanceID", "podName")?.text()
+    val wal = listOfNotNull(status?.at("beginWal")?.text(), status?.at("endWal")?.text()).joinToString(" → ")
+    val stats =
+      listOfNotNull(
+        stat(phase?.let(::raw) ?: txt(R.string.word_pending), R.string.stat_phase, failed),
+        started?.let { stat(ObjectFacts.age(Duration.between(it, stopped ?: now)), if (stopped != null) R.string.stat_took else R.string.stat_running_for) },
+        (status?.at("method")?.text() ?: obj.at("spec", "method")?.text())?.let { stat(it, R.string.stat_method) },
+      )
+    val rows =
+      listOfNotNull(
+        cluster?.let { row(R.string.label_cluster, it) },
+        started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
+        stopped?.let { row(R.string.label_stopped, ObjectFacts.ago(it, now) + " · $it") },
+        status?.at("destinationPath")?.text()?.let { row(R.string.label_destination, it) },
+        (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { row(R.string.label_backup_id, it) },
+        wal.takeIf { it.isNotEmpty() }?.let { row(R.string.label_wal, it) },
+        pod?.let { row(R.string.label_taken_from, it) },
+        obj.at("spec", "target")?.text()?.let { row(R.string.label_target, it) },
+      )
+    return KindPage(
+      stats,
+      rows,
+      headline = phase?.replaceFirstChar { it.uppercase() }?.let(::raw) ?: txt(R.string.state_pending),
+      problem = if (failed) status.at("error")?.text()?.let(::raw) ?: txt(R.string.intg_backup_failed) else null,
+      links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", ns, it, GROUP) }, pod?.let { txt(R.string.link_pod) to Ref("Pod", ns, it) }),
+    )
+  }
+
+  private fun hibernated(obj: JsonObject) = obj.at("metadata", "annotations", "cnpg.io/hibernation")?.text() == "on"
+}

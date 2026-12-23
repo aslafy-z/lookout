@@ -2,7 +2,6 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -30,19 +29,19 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
 
   override val kind = IntegrationKind.ROOK_CEPH
 
-  override val known = Known.each(IntegrationPages.CEPH, listOf("v1"), CLUSTER, "CephBlockPool", "CephFilesystem", "CephObjectStore")
+  override val known = Known.each(Ceph.GROUP, listOf("v1"), CLUSTER, "CephBlockPool", "CephFilesystem", "CephObjectStore")
 
   override val searched =
     listOf(
-      ResourceType("CephCluster", IntegrationPages.CEPH, "v1", "cephclusters", namespaced = true),
-      ResourceType("CephBlockPool", IntegrationPages.CEPH, "v1", "cephblockpools", namespaced = true),
-      ResourceType("CephFilesystem", IntegrationPages.CEPH, "v1", "cephfilesystems", namespaced = true),
-      ResourceType("CephObjectStore", IntegrationPages.CEPH, "v1", "cephobjectstores", namespaced = true),
+      ResourceType("CephCluster", Ceph.GROUP, "v1", "cephclusters", namespaced = true),
+      ResourceType("CephBlockPool", Ceph.GROUP, "v1", "cephblockpools", namespaced = true),
+      ResourceType("CephFilesystem", Ceph.GROUP, "v1", "cephfilesystems", namespaced = true),
+      ResourceType("CephObjectStore", Ceph.GROUP, "v1", "cephobjectstores", namespaced = true),
     )
 
-  override val lists = setOf(Listed(IntegrationPages.CEPH, "cephclusters"))
+  override val lists = setOf(Listed(Ceph.GROUP, "cephclusters"))
 
-  override val watched = mapOf(IntegrationPages.CEPH to setOf(CLUSTER))
+  override val watched = mapOf(Ceph.GROUP to setOf(CLUSTER))
 
   /** Its screen shows the same read. */
   override val pace = ReadPace.PODS
@@ -50,8 +49,8 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
   override val reasonClass = "storage"
 
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<CephCluster> {
-    val version = versionOf(IntegrationPages.CEPH, CLUSTER) ?: return emptyList()
-    return kube.access.list(Listed(IntegrationPages.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) }
+    val version = versionOf(Ceph.GROUP, CLUSTER) ?: return emptyList()
+    return kube.access.list(Listed(Ceph.GROUP, "cephclusters")) { Integrations.cephClusters(kube, version, it) }
   }
 
   /** Each with the check that threatens the most, and which cluster it is when there are several. */
@@ -66,7 +65,7 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
       AttentionItem.OfModule(
         kind,
         CLUSTER,
-        IntegrationPages.CEPH,
+        Ceph.GROUP,
         c.metadata.namespace,
         c.metadata.name,
         message = listOfNotNull(unchecked?.let { txt(R.string.now_ceph_operator) }, said?.let(::raw)).ifEmpty { listOf(raw("")) }.joined("\n"),
@@ -80,9 +79,9 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
   /** A pool links to the CephCluster of its namespace, where Rook keeps one: by name once the list is read, else the Ceph screen. */
   override fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: List<CephCluster>?): List<ModuleLink> {
     val namespace = obj.namespace ?: return emptyList()
-    if (group != IntegrationPages.CEPH || CephPoolKind.of(obj.kind) == null) return emptyList()
+    if (group != Ceph.GROUP || CephPoolKind.of(obj.kind) == null) return emptyList()
     val cluster = read?.firstOrNull { it.metadata.namespace == namespace }
-    return listOf(ModuleLink(txt(R.string.ceph_pool_cluster), namespace, cluster?.let { ObjectKey(CLUSTER, namespace, it.metadata.name, IntegrationPages.CEPH) } ?: CephKey))
+    return listOf(ModuleLink(txt(R.string.ceph_pool_cluster), namespace, cluster?.let { ObjectKey(CLUSTER, namespace, it.metadata.name, Ceph.GROUP) } ?: CephKey))
   }
 
   /** The health of the cluster that needs a look first, the one the Ceph screen opens on, and how full it is. */
@@ -101,7 +100,7 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
 
   override fun target(item: AttentionItem.OfModule) = CephKey
 
-  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == IntegrationPages.CEPH) CephPoolKind.of(kind)?.let { CephPools.page(it, obj) } else null
+  override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == Ceph.GROUP) CephPoolKind.of(kind)?.let { CephPools.page(it, obj) } else null
 
   /** Each cluster has its own checks. */
   override fun groupTitle(trouble: String): Int? = null
