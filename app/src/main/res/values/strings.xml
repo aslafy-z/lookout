@@ -1168,7 +1168,6 @@
     <string name="search_kind_namespaced">namespaced</string>
     <string name="search_kind_cluster">cluster-wide</string>
     <string name="search_namespaces">Namespaces</string>
-    <string name="search_cluster_wide">cluster-wide</string>
     <string name="search_narrow_node">Search the pods on %1$s</string>
     <string name="search_narrow_namespace">Search in %1$s</string>
     <string name="search_more">Show more (%1$d left)</string>

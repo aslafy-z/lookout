@@ -70,8 +70,8 @@ data class SearchUiState(
   val closeTo: String? = null,
   /** Matches past [hits], shown on request. */
   val more: Int = 0,
-  /** How [hits] are grouped under headers while browsing; null for a ranked list. */
-  val groupBy: Grouping? = null,
+  /** Whether the query names the namespace of [hits]: their rows do not say it again. */
+  val inNamespace: Boolean = false,
   val completions: List<String> = emptyList(),
   /** The label keys the word being typed may start, as `key=`. */
   val labelKeys: List<String> = emptyList(),
@@ -156,11 +156,6 @@ internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, 
 
 /** The pods (`namespace/name`) that read what `uses:` names once read, or why they could not be. */
 internal class UsesRead(val users: Set<String>?, val error: Txt?)
-
-enum class Grouping {
-  NAMESPACE,
-  KIND,
-}
 
 /**
  * Searches the selected cluster's object names as the user types. The index is built from the
@@ -491,13 +486,7 @@ internal fun searchUiState(
     hits = all.take(limit),
     closeTo = parsed.text.takeIf { all.firstOrNull()?.close == true },
     more = (all.size - limit).coerceAtLeast(0),
-    groupBy =
-      when {
-        parsed.text.isNotEmpty() -> null
-        parsed.kind != null && parsed.namespace == null -> Grouping.NAMESPACE
-        parsed.namespace != null && parsed.kind == null -> Grouping.KIND
-        else -> null
-      },
+    inNamespace = parsed.namespace != null,
     completions = if (typeCompletions.isEmpty()) completions + labelValues else (completions + typeCompletions).distinct().take(BAR),
     labelKeys = labelKeys,
     kinds = if (blank) idx.orEmpty().groupingBy { it.kind }.eachCount().toList().sortedByDescending { it.second } else emptyList(),
