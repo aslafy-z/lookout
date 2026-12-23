@@ -1,5 +1,6 @@
 package casa.nerds.lookout.talos
 
+import java.io.IOException
 import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -137,15 +138,20 @@ class TalosEndpointsTest {
     unreachable.set(true)
     assertArrayEquals(byteArrayOf(2), grpc.unary("machine.MachineService/Version", byteArrayOf()))
     assertEquals(1, endpoints.current)
-    moved.countDown()
-    stream.await()
+    // A message that comes while the connection is being cut can still be read: the one that ends
+    // the stream waits until it is cut, or until the server has waited long enough.
+    if (!reopens) moved.countDown()
+    stream.await().also { moved.countDown() }
   }
 
   @Test
   fun aSnapshotGoesOnThroughAMoveToAnotherEndpoint() = runTest { assertEquals(listOf(1, 1), openThroughAMove(reopens = false).getOrThrow()) }
 
   @Test
-  fun aFollowedLogEndsToBeOpenedAgainOnTheOther() = runTest { assertTrue(openThroughAMove(reopens = true).exceptionOrNull() is java.io.IOException) }
+  fun aFollowedLogEndsToBeOpenedAgainOnTheOther() = runTest {
+    val stream = openThroughAMove(reopens = true)
+    assertTrue("ended with $stream", stream.exceptionOrNull() is IOException)
+  }
 
   @Test
   fun noneReachedIsToldAsTheFirst() = runTest {
