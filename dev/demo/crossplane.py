@@ -19,6 +19,7 @@ PACKAGES = "pkg.crossplane.io"
 KUBERNETES = "kubernetes.m.crossplane.io"
 CLIENTS = "openidclient.keycloak.m.crossplane.io"
 ROUTES = "gateway.networking.k8s.io/v1/httproutes"
+CRDS = "apiextensions.k8s.io/v1/customresourcedefinitions"
 
 VERBS = ["delete", "deletecollection", "get", "list", "patch", "create", "update", "watch"]
 # The kinds the demo serves: group, version, kind, plural, whether they are in a namespace.
@@ -257,6 +258,50 @@ def definition():
     }
 
 
+def crd(group, version, kind, plural, namespaced):
+    """The CRD of a kind of [KINDS]. Crossplane writes that of the composites from their definition; schemas.py has the schemas of the others."""
+    names = {"kind": kind, "listKind": f"{kind}List", "plural": plural, "singular": kind.lower()}
+    served = {"name": version, "served": True, "storage": True}
+    if group == GROUP:
+        served["schema"] = {"openAPIV3Schema": composite_schema()}
+    return {
+        "apiVersion": "apiextensions.k8s.io/v1",
+        "kind": "CustomResourceDefinition",
+        "metadata": meta("CustomResourceDefinition", f"{plural}.{group}", created=INSTALLED),
+        "spec": {"group": group, "names": names, "scope": "Namespaced" if namespaced else "Cluster", "versions": [served]},
+        "status": {
+            "acceptedNames": names,
+            "conditions": [
+                condition("NamesAccepted", "NoConflicts", INSTALLED, message="no conflicts found"),
+                condition("Established", "InitialNamesAccepted", INSTALLED, message="the initial names have been accepted"),
+            ],
+            "storedVersions": [version],
+        },
+    }
+
+
+def composite_schema():
+    """The schema of a PublishedApp: that of its definition, with the fields Crossplane adds to every composite."""
+    schema = json.loads(json.dumps(definition()["spec"]["versions"][0]["schema"]["openAPIV3Schema"]))
+    name = {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}
+    ref = {"type": "object", "required": ["apiVersion", "kind"], "properties": {k: {"type": "string"} for k in ("apiVersion", "kind", "name", "namespace")}}
+    schema["properties"]["spec"]["properties"]["crossplane"] = {
+        "type": "object",
+        "description": "Configures how Crossplane will reconcile this composite resource",
+        "properties": {
+            "compositionRef": name,
+            "compositionRevisionRef": name,
+            "compositionUpdatePolicy": {"type": "string", "enum": ["Automatic", "Manual"]},
+            "resourceRefs": {"type": "array", "items": ref},
+        },
+    }
+    texts = {k: {"type": "string"} for k in ("lastTransitionTime", "message", "reason", "status", "type")}
+    texts["lastTransitionTime"]["format"] = "date-time"
+    said = {"type": "object", "required": ["lastTransitionTime", "reason", "status", "type"], "properties": texts}
+    schema["properties"]["status"] = {"type": "object", "properties": {"conditions": {"type": "array", "description": "Conditions of the resource.", "items": said}}}
+    return schema
+
+
 def discovery(data):
     """The groups of [KINDS] in both discovery documents, the preferred version first."""
     aggregated = data["aggregated"]["/apis"]["items"]
@@ -314,5 +359,8 @@ def add(data):
             keep(obj)
     keep(client("argocd", "argocd"))
     lists.update(json.loads(json.dumps(held)))
+    made = [crd(*k) for k in KINDS]
+    names = {c["metadata"]["name"] for c in made}
+    lists[CRDS] = sorted([c for c in lists[CRDS] if c["metadata"]["name"] not in names] + made, key=lambda c: c["metadata"]["name"])
     discovery(data)
     return data
