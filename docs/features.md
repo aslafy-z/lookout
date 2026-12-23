@@ -2877,8 +2877,10 @@ own tool does:
   the cluster by itself. Closing an editor with unsent text asks first. A
   text typed and not sent outlives the app: it is kept encrypted on the
   device for a day after it was last typed in, and Edit (or the same Create)
-  opens on it, saying when it was typed. Sending it, discarding it or
-  removing the cluster deletes it. One that names a kind that may hold a
+  opens on it, saying when it was typed. The page of an object deleted
+  meanwhile offers to copy it. A creation that stopped on the way keeps its
+  text too, for the next Create from the same place. Sending it, discarding
+  it or removing the cluster deletes it. One that names a kind that may hold a
   credential in clear (a Secret, a VMUser) is kept in memory only. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.

@@ -87,6 +87,7 @@ class CreateBatchTest {
     assertEquals(listOf("a" to false, "b" to false), cluster.sent.filter { !it.second })
     assertEquals(2, b.failed)
     assertEquals(1, b.createdCount)
+    org.junit.Assert.assertFalse("the text is not done with", b.all)
     assertTrue(b.done)
   }
 

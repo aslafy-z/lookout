@@ -147,6 +147,12 @@ class ObjectEditsTest {
   }
 
   @Test
+  fun theDiffOfASecretSaysWhenAValueIsEmptied() {
+    val after = obj("""{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","namespace":"web","resourceVersion":"42"},"type":"Opaque","data":{"user":"YWRtaW4=","pass":"","blob":""}}""")
+    assertTrue(ObjectEdits.diff(secret, after).contains(DiffLine(DiffMark.ADDED, "  pass: \"<empty>\"")))
+  }
+
+  @Test
   fun theLastAppliedCopyOfASecretIsNeverShown() {
     val applied = obj(
       """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"db","resourceVersion":"41","annotations":{"note":"kept","kubectl.kubernetes.io/last-applied-configuration":"{\"stringData\":{\"pass\":\"s3cr3t\"}}"}},"data":{"pass":"czNjcjN0"}}"""

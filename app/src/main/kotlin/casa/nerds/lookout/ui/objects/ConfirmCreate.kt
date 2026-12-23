@@ -65,7 +65,8 @@ import casa.nerds.lookout.ui.components.SheetTitle
  * request, then one screen lock for all, then each request in order with its result. Nothing is
  * sent unless every dry run passed, and the first request that fails stops the rest; what was
  * created stays. Before anything is sent, leaving goes back to the text ([onBack]); after, the
- * sheet closes with its button only ([onDone]), and a created object opens with [onOpen].
+ * sheet closes with its button only ([onDone]), and a created object opens with [onOpen]: both
+ * are told whether every document was created.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,8 +78,8 @@ fun ConfirmCreate(
   /** The cluster [write] and [confirm] go to, which the sheet names. */
   cluster: StoredCluster?,
   onBack: () -> Unit,
-  onOpen: (ObjectKey) -> Unit,
-  onDone: () -> Unit,
+  onOpen: (ObjectKey, all: Boolean) -> Unit,
+  onDone: (all: Boolean) -> Unit,
 ) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
@@ -106,7 +107,7 @@ fun ConfirmCreate(
           OnCluster(target)
           Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.create_detail)))
-          objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let(onOpen) } }
+          objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let { onOpen(it, batch.all) } } }
         }
       }
       val status =
@@ -148,7 +149,8 @@ fun ConfirmCreate(
         }
         TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       } else if (batch.done) {
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        if (stopped) Text(stringResource(R.string.create_text_kept), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { onDone(batch.all) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
         // The documents created are in the text too.
         if (stopped) TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       }

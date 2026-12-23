@@ -71,7 +71,8 @@ data class CreateStart(val id: String, val namespace: String?, val kind: String?
  * Creating objects from YAML on the cluster in use: the YAML editor over the screen, then
  * [ConfirmCreate] on top of it. Each document goes to the collection of its kind; a namespaced
  * one without a namespace goes to the one [start] names, else `default`. Leaving the
- * confirmation before anything was sent comes back to the text; [navigate] opens an object
+ * confirmation before anything was sent comes back to the text, and leaving it when not all was
+ * created keeps the text for the next time; [navigate] opens an object
  * that was created; [onDone] closes it all.
  */
 @Composable
@@ -140,6 +141,8 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     YamlDrafts.drop(id)
     onDone()
   }
+  // A creation that stopped on the way leaves its text for the next Create from here: closing the sheet is how one looks at the cluster.
+  val leave = { all: Boolean -> if (all) close() else onDone() }
   YamlEditorWindow(
     draft,
     stringResource(R.string.create_yaml),
@@ -177,10 +180,10 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
     }
   }
   review?.let { list ->
-    ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { review = null }, onOpen = { key ->
-      close()
+    ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { review = null }, onOpen = { key, all ->
+      leave(all)
       navigate(key)
-    }, onDone = close)
+    }, onDone = leave)
   }
 }
 

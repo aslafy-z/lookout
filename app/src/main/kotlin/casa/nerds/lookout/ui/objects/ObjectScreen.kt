@@ -78,6 +78,9 @@ import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.components.TextButton
+import casa.nerds.lookout.ui.components.copyToClipboard
+import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
@@ -240,6 +243,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           LinksRow(withNamespace(key.namespace, s.ways), navigate)
+          s.typed?.let { TypedAndGone(it) }
         }
         // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
         val logsOffOf = rememberLogsOff()
@@ -958,4 +962,24 @@ private fun rememberFluxManaged(obj: JsonObject): Managed? {
   val catalog = data.catalog.collectOnPage().value.value
   val managed by produceState<Managed?>(null, obj, index, catalog) { value = withContext(Dispatchers.Default) { ManagedIndex.flux(obj, { group, kind, namespace, name -> objectKeyOf(group, kind, namespace, name, catalog) }, index) } }
   return managed
+}
+
+/** The edit [id] of an object that left the cluster before it was sent: its text to copy, or to throw away. */
+@Composable
+private fun TypedAndGone(id: DraftId) {
+  val context = LocalContext.current
+  var there by remember(id) { mutableStateOf(true) }
+  if (!there) return
+  Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+      Text(stringResource(R.string.object_gone_typed), style = MaterialTheme.typography.bodyMedium)
+      Row(Modifier.align(Alignment.End)) {
+        TextButton(onClick = {
+          YamlDrafts.drop(id)
+          there = false
+        }) { Text(stringResource(R.string.yaml_leave_discard)) }
+        TextButton(onClick = { YamlDrafts.typed(id)?.let { copyToClipboard(context, "YAML", it) } }) { Text(stringResource(R.string.yaml_gone_copy)) }
+      }
+    }
+  }
 }

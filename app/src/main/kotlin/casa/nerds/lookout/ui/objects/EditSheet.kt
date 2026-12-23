@@ -157,6 +157,16 @@ fun EditSheet(source: ObjectEdits.Source, yaml: Boolean, schema: SchemaRead, onC
     base = markOf(form)
   }
 
+  // A form restored after the process ended has its key and not its value, which may be a credential: it starts again from the
+  // object, rather than empty and ready to be sent.
+  LaunchedEffect(Unit) {
+    val restored = kind
+    if (sensitive && restored != null && value.text.isEmpty()) {
+      fill(restored)
+      touched = false
+    }
+  }
+
   Sheet(onDismissRequest = onCancel, sheetState = rememberSheetState()) {
     // The buttons stay in view under the part that scrolls, on top of the keyboard.
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

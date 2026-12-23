@@ -147,6 +147,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.StoredCluster
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -361,9 +362,10 @@ sealed interface ObjectUiState {
    * The object is not in the cluster any more, [deleted] from this page or some other way.
    * [logged] tells a pod or a workload, whose lines a log store may have kept: [logs] opens them
    * in the store named [store], both null without one. [ways] lead to what is there: the one that
-   * took its place, what made it, the others of its kind.
+   * took its place, what made it, the others of its kind. [typed] is an edit of its YAML that was
+   * typed and not sent, still kept.
    */
-  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false, val ways: List<Link> = emptyList()) : ObjectUiState
+  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false, val ways: List<Link> = emptyList(), val typed: DraftId? = null) : ObjectUiState
 
   /**
    * [problem] is why the last read failed while [detail], read at [since], stays on the page.
@@ -593,6 +595,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       readAt = System.currentTimeMillis()
       val startedAt = readAt
       var follow: (() -> Unit)? = null
+      var draft: DraftId? = null
       _state.value =
         try {
           app.clusters.awaitLoaded()
@@ -608,6 +611,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
           val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
           val at = KnownVersions.pageRead(served, data::versionOf)
+          draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
           val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
@@ -654,7 +658,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) _state.value.goneWith(gone()) else _state.value.failedWith(app.failure(e))
+          if (e.code == 404) _state.value.goneWith(gone().copy(typed = draft?.takeIf { withContext(Dispatchers.IO) { YamlDrafts.typed(it) != null } })) else _state.value.failedWith(app.failure(e))
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }

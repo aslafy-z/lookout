@@ -51,6 +51,9 @@ object YamlDrafts {
   fun start(id: DraftId, start: () -> YamlDraft): YamlDraft =
     drafts.getOrPut(id) { store?.read(id)?.let { (d, at) -> YamlDraft(d.base, d.opened, d.hints?.let(::YamlGhosts), typed = d.text, keptAt = at) } ?: start() }
 
+  /** The text typed for [id] and not sent; null when there is none. */
+  @Synchronized fun typed(id: DraftId): String? = drafts[id]?.let { it.kept()?.text } ?: store?.read(id)?.first?.text
+
   /** Has [store] hold [kept], what [draft] is now; or nothing, when it is null or may hold a credential. Not once the draft was dropped. Blocks. */
   fun keep(id: DraftId, draft: YamlDraft, kept: KeptDraft?) {
     val store = store ?: return
