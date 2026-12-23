@@ -100,7 +100,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   through their module (`page`, with what it reads beside the object, from
   `kube/IntegrationPages.kt` and its neighbours), and a richer designed
   Overview on the object page through `integrations/DesignedObjects.kt` and
-  `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph).
+  `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph). An object that
+  names what it is made of (a Kustomization, a Crossplane composite) fills
+  its Resources tab through `ui/integrations/ModuleResources.kt`.
 - What Now, the widget, the snapshot and the pins need of an integration
   comes from its module (`integrations/IntegrationModule.kt`: its lists, its
   read, its problems, its tile, what it runs soon, the titles of its

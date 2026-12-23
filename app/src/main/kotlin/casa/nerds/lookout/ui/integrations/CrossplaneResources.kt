@@ -1,4 +1,4 @@
-package casa.nerds.lookout.ui.objects
+package casa.nerds.lookout.ui.integrations
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,25 +28,31 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * What the Crossplane composite [obj] of [key] is made of, for its Resources tab: each part read
- * for its state, then what those parts made in turn ([owned]: the pods of a Deployment the
- * composition makes). Null while it is read, or for a composite made of nothing yet.
+ * The Resources tab of a Crossplane composite: each part it names read for its state, then what
+ * those parts made in turn (the pods of a Deployment the composition makes), which the composite
+ * owns too. A composite made of nothing yet lists what it owns.
  */
-@Composable
-fun rememberComposite(key: ObjectKey, uid: String, obj: JsonObject, owned: Managed?): Managed? {
-  val data = rememberClusterData() ?: return null
-  val refs = remember(obj) { Crossplane.parts(obj) }
-  if (refs.isEmpty()) return owned
-  val catalog = data.catalog.collectOnPage().value.value
-  val parts = rememberRead("composite|$uid|${refs.hashCode()}") { parts(data, refs, key.namespace) }?.collectOnPage()?.value?.value
-  val made by
-    produceState<Managed?>(null, parts, catalog) {
-      value = parts?.let { withContext(Dispatchers.Default) { Crossplane.managed(it, { ref -> objectKeyOf(ref.group.orEmpty(), ref.kind, ref.namespace, ref.name, catalog) }, Instant.now()) } }
-    }
-  return remember(made, owned) {
-    made?.let { m ->
-      val named = m.rows.mapTo(HashSet()) { it.id }
-      m.copy(rows = Managed.sorted(m.rows + owned?.rows.orEmpty().filter { it.id !in named }))
+object CrossplaneResources : ModuleResources {
+  override fun has(group: String, kind: String, obj: JsonObject): Boolean = Crossplane.isComposite(obj)
+
+  override val withOwned = true
+
+  @Composable
+  override fun resources(key: ObjectKey, uid: String, obj: JsonObject, owned: Managed?): Managed? {
+    val data = rememberClusterData() ?: return null
+    val refs = remember(obj) { Crossplane.parts(obj) }
+    if (refs.isEmpty()) return owned
+    val catalog = data.catalog.collectOnPage().value.value
+    val parts = rememberRead("composite|$uid|${refs.hashCode()}") { parts(data, refs, key.namespace) }?.collectOnPage()?.value?.value
+    val made by
+      produceState<Managed?>(null, parts, catalog) {
+        value = parts?.let { withContext(Dispatchers.Default) { Crossplane.managed(it, { ref -> objectKeyOf(ref.group.orEmpty(), ref.kind, ref.namespace, ref.name, catalog) }, Instant.now()) } }
+      }
+    return remember(made, owned) {
+      made?.let { m ->
+        val named = m.rows.mapTo(HashSet()) { it.id }
+        m.copy(rows = Managed.sorted(m.rows + owned?.rows.orEmpty().filter { it.id !in named }))
+      }
     }
   }
 }
