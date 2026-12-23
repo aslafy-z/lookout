@@ -276,7 +276,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       }
       .flowOn(Dispatchers.Default)
 
-  private val talos: Flow<Boolean> = clusterData.map { it?.hasTalos() == true }.distinctUntilChanged()
+  private val talos: Flow<Boolean> = clusterData.flatMapLatest { it?.talosPaired ?: flowOf(false) }.distinctUntilChanged()
 
   /**
    * The Talos types are asked of the Talos API only while the query may name one: a word, or a

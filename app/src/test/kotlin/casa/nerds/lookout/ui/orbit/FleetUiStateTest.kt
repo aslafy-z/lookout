@@ -53,6 +53,14 @@ class FleetUiStateTest {
   }
 
   @Test
+  fun aTalosconfigRemovedTakesWhatTheTalosApiTold() {
+    val paired = FleetUiState.Ready("demo", "demo").withRows(rows("cp-1", "w-1")).withTalos("cp-1") { it.copy(version = "v1.11.5", error = raw("silent")) }
+    val without = paired.withoutTalos()
+    assertEquals(listOf(null, null), without.machines!!.map { it.talosVersion })
+    assertEquals(listOf(null, null), without.withRows(rows("cp-1", "w-1")).machines!!.map { it.talosError })
+  }
+
+  @Test
   fun aFailedReadKeepsTheVersionAndAnAnswerClearsTheFailure() {
     val failed = FleetUiState.Ready("demo", "demo").withRows(rows("cp-1")).withTalos("cp-1") { it.copy(version = "v1.11.5") }.withTalos("cp-1") { it.copy(error = raw("silent")) }
     assertEquals("v1.11.5", failed.machines!!.single().talosVersion)

@@ -32,9 +32,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -97,14 +95,8 @@ object Views {
 @OptIn(ExperimentalCoroutinesApi::class)
 fun viewsOf(app: LookoutApplication, cluster: StoredCluster): Flow<List<View>> {
   val data = app.data(cluster)
-  val paired =
-    flow {
-        app.talos.awaitLoaded()
-        emitAll(combine(app.talos.pairs, app.talos.configs) { _, _ -> data.hasTalos() })
-      }
-      .distinctUntilChanged()
   val etcd =
-    paired
+    data.talosPaired
       .flatMapLatest { talos -> if (!talos) flowOf(null) else data.nodes.state.map { Views.etcdKey(true, it.value, unread = it.error != null) } }
       .distinctUntilChanged()
   return combine(app.integrations.found, app.integrations.disabled, etcd) { found, disabled, key -> Views.list(found.orEmpty(), disabled, key) }.distinctUntilChanged().flowOn(Dispatchers.Default)

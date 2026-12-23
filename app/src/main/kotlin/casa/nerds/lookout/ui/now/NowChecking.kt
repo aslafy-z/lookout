@@ -133,20 +133,18 @@ internal class NowChecks(private val data: ClusterData, private val integrations
       }
 
   /** What the Talos API tells, with a talosconfig paired: of each machine, known once the nodes are read, and of etcd. */
-  private fun ofTalos(): Flow<Set<NowPart>> = flow {
-    if (!data.hasTalos()) return@flow emit(emptySet())
-    val told =
-      data.nodes.last
-        .map { l -> if (l.value == null && l.error == null) null else l.value.orEmpty().filter { it.runsTalos && it.address != null }.map { it.address } to Views.etcdKey(true, l.value, unread = l.error != null) }
-        .distinctUntilChanged()
-        .flatMapLatest { known ->
-          val (machines, etcd) = known ?: return@flatMapLatest flowOf(TALOS)
-          waiting(
-            machines.flatMap { listOf(NowPart.TALOS to data.talosNode(it), NowPart.FLEET to data.talosNode(it), NowPart.FLEET to data.talosHealth(it)) } +
-              etcd?.let { listOf(NowPart.ETCD to data.etcdMembers(it.node), NowPart.ETCD to data.etcdAlarms(it.node)) }.orEmpty()
-          )
-        }
-    told.collect { emit(it) }
+  private fun ofTalos(): Flow<Set<NowPart>> = data.talosPaired.flatMapLatest { paired ->
+    if (!paired) return@flatMapLatest flowOf(emptySet())
+    data.nodes.last
+      .map { l -> if (l.value == null && l.error == null) null else l.value.orEmpty().filter { it.runsTalos && it.address != null }.map { it.address } to Views.etcdKey(true, l.value, unread = l.error != null) }
+      .distinctUntilChanged()
+      .flatMapLatest told@{ known ->
+        val (machines, etcd) = known ?: return@told flowOf(TALOS)
+        waiting(
+          machines.flatMap { listOf(NowPart.TALOS to data.talosNode(it), NowPart.FLEET to data.talosNode(it), NowPart.FLEET to data.talosHealth(it)) } +
+            etcd?.let { listOf(NowPart.ETCD to data.etcdMembers(it.node), NowPart.ETCD to data.etcdAlarms(it.node)) }.orEmpty()
+        )
+      }
   }
 
   private companion object {

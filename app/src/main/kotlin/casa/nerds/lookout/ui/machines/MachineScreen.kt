@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -159,7 +160,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   // The machine is read through Talos when a talosconfig is paired and either the screen that
   // opened the page read it there already, or its Node says it runs Talos.
-  val paired by produceState<Boolean?>(null, data) { value = data?.hasTalos() == true }
+  val paired by produceState<Boolean?>(null, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
   val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
   val address = key.node ?: kubeNode?.address
   // Without an address its calls would be answered by the endpoint's machine, so the page offers none of them.

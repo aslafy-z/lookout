@@ -137,7 +137,7 @@ class LookoutApplication : Application() {
       // Every call of the cluster's client tells whether its API server answers; the demo needs no network.
       val reach = Reach(if (cluster.demo) MutableStateFlow(true) else deviceOnline, scope)
       val active = combine(foreground, clusters.selected) { shown, selected -> shown && selected?.key == cluster.key }.stateIn(scope, SharingStarted.Eagerly, false)
-      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active)
+      ClusterData(scope, fetches.of(cluster.key), cluster.key, eventSnapshots, helmSnapshots, integrations, { kubeClient(cluster, reach.interceptor(diagnosis::of)) }, { talosContext(cluster) }, { cluster.key in clusters.readOnly.value }, shell, demo = cluster.demo, demoPlays = { demoStory != null || demoDown != null }, makeTalos = if (cluster.demo) { _ -> TalosClient(DemoHttp.talos(baseHttp) { demoTalos }) } else { context -> TalosClient(context) }, objectStoreHttp = baseHttp, heldLists = heldLists.takeUnless { cluster.demo }, reach = reach, active = active, talosChanges = combine(talos.pairs, talos.configs) { _, _ -> })
     }
 
   /**
