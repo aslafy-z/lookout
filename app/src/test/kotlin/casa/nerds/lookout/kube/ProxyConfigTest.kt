@@ -51,6 +51,14 @@ class ProxyConfigTest {
   }
 
   @Test
+  fun aPortHasToExist() {
+    assertEquals(65535, ProxyConfig.parse("http://proxy.corp:65535")?.port)
+    assertNull(ProxyConfig.parse("http://proxy.corp:65536"))
+    assertNull(ProxyConfig.parse("socks5://proxy.corp:80080"))
+    assertEquals(80, ProxyConfig.parse("http://proxy.corp:0")?.port)
+  }
+
+  @Test
   fun neverPrintsThePassword() {
     val proxy = ProxyConfig.parse("https://jo:hunter2@proxy.corp:8443")!!
     assertEquals("https://jo:•••@proxy.corp:8443", proxy.shown)

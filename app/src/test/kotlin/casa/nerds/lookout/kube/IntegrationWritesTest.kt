@@ -278,6 +278,8 @@ class IntegrationWritesTest {
     }
     val rollback = apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), inShop, project("deny", open = true, manual = false)).exceptionOrNull()
     assertTrue(rollback!!.en(), rollback.en().contains("deny sync window"))
+    val unread = apply(WriteAction.ArgoSync("argocd", "shop", "main"), app, project("deny", open = false, manual = true).replace("\"1h\"", "\"8hours\"")).exceptionOrNull()
+    assertTrue(unread!!.en(), unread.en().contains("cannot read a sync window of the project shop"))
   }
 
   @Test

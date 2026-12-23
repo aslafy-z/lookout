@@ -121,6 +121,7 @@ class YamlViewTest {
         "5." to "\"5.\"",
         "1.5e3" to "\"1.5e3\"",
         "1_000" to "\"1_000\"",
+        "5e_7" to "\"5e_7\"",
         "1,000" to "\"1,000\"",
         "1:30" to "\"1:30\"",
         "4180:4180" to "\"4180:4180\"",
@@ -148,6 +149,8 @@ class YamlViewTest {
         "\u00a0nbsp" to "\"\u00a0nbsp\"",
         "bom\ufeff" to "\"bom\\ufeff\"",
         "del\u007f" to "\"del\\u007f\"",
+        "end\uffff" to "\"end\\uffff\"",
+        "\tall:\n\techo\n" to "\"\\tall:\\n\\techo\\n\"",
       )
     for ((s, expected) in quoted) assertEquals(s, "k: $expected\n", shown(s))
   }

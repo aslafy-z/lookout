@@ -85,6 +85,12 @@ class VeleroFilesTest {
   }
 
   @Test
+  fun aLinkDoesNotLeaveTheProxy() {
+    for (path in listOf("/../../x", "/b/%2e%2e/%2E%2e/x", "/b/..%2f..%2fx", "/b/./x", "/..")) assertNull(path, VeleroFiles.proxyPath("http://minio.velero.svc:9000$path?s=1"))
+    assertEquals("/api/v1/namespaces/velero/services/http:minio:9000/proxy/b/a..b/.hidden", VeleroFiles.proxyPath("http://minio.velero.svc:9000/b/a..b/.hidden"))
+  }
+
+  @Test
   fun overAPortForwardTheLinkKeepsTheHostItWasSignedFor() {
     val request = String(VeleroFiles.httpGet("http://minio.velero.svc:9000/velero/backups/b/b-logs.gz?X-Amz-Signature=ab%2Fcd"), Charsets.ISO_8859_1)
     assertEquals("GET /velero/backups/b/b-logs.gz?X-Amz-Signature=ab%2Fcd HTTP/1.1\r\nHost: minio.velero.svc:9000\r\nAccept-Encoding: identity\r\nConnection: close\r\nUser-Agent: lookout\r\n\r\n", request)

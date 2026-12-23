@@ -114,12 +114,14 @@ object VeleroFiles {
   /**
    * The link [url] through the API server's service proxy, when its host names a Service of the
    * cluster (`<service>.<namespace>.svc`, with or without `.cluster.local`), which a phone cannot
-   * resolve: the path and the signed query are kept as they are. Null for any other host.
+   * resolve: the path and the signed query are kept as they are. Null for any other host, and for
+   * a path with a `.` or `..` in it, which would leave the proxy for another path of the API server.
    */
   fun proxyPath(url: String): String? {
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     val host = uri.host ?: return null
     val match = SERVICE_HOST.matchEntire(host) ?: return null
+    if (uri.path.split('/').any { it == "." || it == ".." }) return null
     val (service, namespace) = match.destructured
     val scheme = uri.scheme ?: "http"
     val port = if (uri.port > 0) uri.port else if (scheme == "https") 443 else 80

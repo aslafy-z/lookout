@@ -1507,6 +1507,7 @@
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
+    <string name="argo_app_window_unreadable">Argo CD cannot read a sync window of the project, so it holds every sync until the window is corrected.</string>
     <string name="argo_app_window_outside">Outside the project\'s allow windows: syncs wait for the next one.</string>
     <string name="argo_app_window_outside_manual">Outside the project\'s allow windows: only manual syncs run until the next one.</string>
     <string name="argo_project_deny_open">Deny window open</string>
@@ -1541,6 +1542,7 @@
         <item quantity="one">Commits signed with %1$d key</item>
         <item quantity="other">Commits signed with one of %1$d keys</item>
     </plurals>
+    <string name="argo_project_unreadable">Sync window unreadable</string>
     <string name="argo_project_windows">Sync windows %1$d</string>
     <string name="argo_project_roles">Roles %1$d</string>
     <string name="argo_project_policies">Policies</string>
@@ -1554,7 +1556,7 @@
     <string name="argo_window_open_until">Open now, closes in %1$s</string>
     <string name="argo_window_opens_in">Opens in %1$s</string>
     <string name="argo_window_closed">Closed</string>
-    <string name="argo_window_unreadable">Argo CD cannot read its schedule</string>
+    <string name="argo_window_unreadable">Argo CD cannot read it, and holds every sync it applies to</string>
     <string name="argo_window_note">Note</string>
     <string name="argo_window_lasts">Lasts</string>
     <string name="argo_window_apps">Apps</string>
@@ -1870,6 +1872,7 @@
     <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
     <string name="create_reading">Reading the kinds this cluster serves…</string>
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>
+    <string name="create_bad_not_text">Line %1$d: %2$s has to be text. Put its value in quotes.</string>
     <string name="create_bad_kind">Line %1$d: this cluster serves no %2$s in %3$s.</string>
     <string name="create_bad_twice">Line %1$d: document %2$d creates this object already.</string>
     <string name="create_empty_hint">Line %1$d: fill the values shown in gray, then Review.</string>
@@ -3226,6 +3229,7 @@
     <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
     <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
     <string name="write_argo_window_deny">A deny sync window of the project %1$s is open and allows no manual sync. Argo CD would hold this operation and run it by itself when the window closes.</string>
+    <string name="write_argo_window_unreadable">Argo CD cannot read a sync window of the project %1$s: its schedule or its duration. It would hold this operation and run it by itself once the window is corrected.</string>
     <string name="write_argo_window_outside">The project %1$s has no allow window open, and none allows a manual sync. Argo CD would hold this operation and run it by itself when one opens.</string>
     <string name="write_argo_window_unknown">The project of this application cannot be read. If its sync windows allow no manual sync now, Argo CD holds the operation and runs it by itself later.</string>
     <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>

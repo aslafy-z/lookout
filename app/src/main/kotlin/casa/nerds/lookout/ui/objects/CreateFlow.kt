@@ -190,6 +190,7 @@ private fun said(b: CreateRead.Bad): String =
     is CreateProblem.Yaml -> yamlProblemText(p.problem, b.line)
     is CreateProblem.Missing -> stringResource(R.string.create_bad_missing, b.line ?: 1, p.field)
     is CreateProblem.UnknownKind -> stringResource(R.string.create_bad_kind, b.line ?: 1, p.kind, p.apiVersion)
+    is CreateProblem.NotText -> stringResource(R.string.create_bad_not_text, b.line ?: 1, p.field)
     is CreateProblem.Twice -> stringResource(R.string.create_bad_twice, b.line ?: 1, p.document)
   }
 

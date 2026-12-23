@@ -24,7 +24,7 @@ in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 The SDK names the platform `android-37.2`, so `app/build.gradle.kts` declares
 `compileSdk` with `release(37) { minorApiLevel = 2 }`; a plain
-`compileSdk = 37` does not find it. `targetSdk` is 37 and `minSdk` 29.
+`compileSdk = 37` does not find it. `targetSdk` is 37 and `minSdk` 30.
 
 ## Testing against a local cluster
 
@@ -1499,9 +1499,7 @@ then "Install without scanning", goes on without sending it, and asks for
 the screen lock when one is set.
 
 Only adb writes that file: it is in the app's own external files dir, which
-no other app can write from Android 11. On Android 10 an app with the
-storage permission could, so Lookout ignores the file there. Plain
-HTTP is allowed to the device's loopback only
+no other app can write. Plain HTTP is allowed to the device's loopback only
 (`res/xml/network_security_config.xml`). Whatever the source serves, Android
 installs an APK only when the installed build's key signed it: a local or CI
 build (`dev/debug.keystore`) takes the APK served, a published build refuses

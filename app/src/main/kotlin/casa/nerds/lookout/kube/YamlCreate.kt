@@ -28,6 +28,9 @@ sealed interface CreateProblem {
   /** [field] (`apiVersion`, `kind`, `metadata.name`) is not there. */
   data class Missing(val field: String) : CreateProblem
 
+  /** [field] is there without the quotes that make it text: YAML reads `no` as a boolean and `123` as a number. */
+  data class NotText(val field: String) : CreateProblem
+
   /** The cluster serves no [kind] in the group of [apiVersion]. */
   data class UnknownKind(val apiVersion: String, val kind: String) : CreateProblem
 
@@ -92,9 +95,12 @@ object YamlCreate {
       val at = doc.line - 1
       val problem: CreateRead.Bad? =
         YamlEdit.parse(doc.text, { CreateRead.Bad(it.line?.plus(at), document, CreateProblem.Yaml(it.problem)) }) { obj, line ->
+          val metadata = obj["metadata"] as? JsonObject
+          // Told before what is missing: the API server takes text only there, and a namespace left aside would send the object to another one.
+          val notText = listOf("apiVersion", "kind").filter { obj.notText(it) } + listOf("name", "generateName", "namespace").filter { metadata?.notText(it) == true }.map { "metadata.$it" }
+          notText.firstOrNull()?.let { return@parse CreateRead.Bad(line(it) + at, document, CreateProblem.NotText(it)) }
           val apiVersion = obj.text("apiVersion") ?: return@parse CreateRead.Bad(line("apiVersion") + at, document, CreateProblem.Missing("apiVersion"))
           val kind = obj.text("kind") ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.Missing("kind"))
-          val metadata = obj["metadata"] as? JsonObject
           val name = metadata?.text("name")
           val generateName = metadata?.text("generateName")
           if (name == null && generateName == null) return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Missing("metadata.name"))
@@ -211,6 +217,8 @@ object YamlCreate {
   }
 
   private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
+
+  private fun JsonObject.notText(key: String): Boolean = this[key].let { it != null && it !is JsonNull && (it as? JsonPrimitive)?.isString != true }
 
   @OptIn(ExperimentalSerializationApi::class)
   private val PRETTY = Json {

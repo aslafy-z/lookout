@@ -431,7 +431,13 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   typed starts first (`n` puts `ns:` first). What is picked takes the place
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
-  goes after it. The arrow at the end of a machine or a namespace found
+  goes after it. A label, `key=value`, completes from those the found
+  objects carry: the keys the word starts, by their domain
+  (`app.kubernetes`) or by what follows it (`inst`), then the values of the
+  key, the most common first, in the namespace or of the kind the query
+  already names. Not offered: the keys that name one object or one revision
+  (`pod-template-hash`, `controller-uid`, one with a value of its own on
+  each object); typed by hand, they filter like the others. The arrow at the end of a machine or a namespace found
   searches in it (`on:<machine>`, `ns:<namespace>`) in place of the query,
   which Back gives again. A finished `key:value` is followed by a space, a bare
   `kind:` is not. An empty search is the Browse page: the namespaces on one
@@ -1145,7 +1151,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   write as levels show as their words, `50` as error), the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
-  line's when the API's is not there. Errors only, and the fill of an
+  line's when the API's is not there. A logfmt line over 32,000 characters
+  stays as written. Errors only, and the fill of an
   error line, take a line that says error, fatal, panic, exception or traceback; one that
   names what was thrown (`RuntimeException:`, `[ONNXRuntimeError]`); one that
   starts, within its first three words, with a level word of a console
@@ -1614,7 +1621,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   now: an open deny window that applies to it, or allow windows that apply
   to it all closed, and whether manual syncs still run (Argo CD's rule:
   a deny window wins, manual syncs pass a deny only when every open deny
-  window allows them).
+  window allows them, and a window whose schedule or duration does not read
+  holds every sync; a time zone that does not is UTC).
   A Sync or a Rollback asked while no manual sync may run is refused before
   it is sent, as the Argo CD server does: written on the app, it would wait
   as Running and run by itself when a window lets it. With credentials that

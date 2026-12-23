@@ -21,7 +21,8 @@ sealed interface YamlTree {
   val line: Int
   val column: Int
 
-  data class Scalar(val content: String, override val line: Int, override val column: Int) : YamlTree
+  /** [plain] is without quotes and not a block: only then may its text be a number or a boolean. */
+  data class Scalar(val content: String, override val line: Int, override val column: Int, val plain: Boolean = true) : YamlTree
 
   data class Null(override val line: Int, override val column: Int) : YamlTree
 
@@ -95,7 +96,7 @@ private class YamlEvents(private val events: Iterator<Event>) {
     if (event.eventId == Event.ID.Alias) throw anchored(event, path)
     val node =
       when (event.eventId) {
-        Event.ID.Scalar -> (event as ScalarEvent).let { if (it.plain && it.value in NULLS) YamlTree.Null(line, column) else YamlTree.Scalar(it.value, line, column) }
+        Event.ID.Scalar -> (event as ScalarEvent).let { if (it.plain && it.value in NULLS) YamlTree.Null(line, column) else YamlTree.Scalar(it.value, line, column, it.plain) }
         Event.ID.SequenceStart -> YamlTree.Sequence(sequence(path), line, column)
         Event.ID.MappingStart -> YamlTree.Mapping(mapping(path), line, column)
         else -> throw syntax("Unexpected ${event.eventId}", event)
@@ -133,7 +134,7 @@ private class YamlEvents(private val events: Iterator<Event>) {
   private fun key(event: Event): YamlTree.Scalar {
     if (event !is ScalarEvent || event.tag != null || event.plain && (event.value == "null" || event.value == "~"))
       throw syntax("Property name must not be a list, map, null or tagged value. (To use 'null' as a property name, enclose it in quotes.)", event)
-    return YamlTree.Scalar(event.value, event.line, event.column)
+    return YamlTree.Scalar(event.value, event.line, event.column, event.plain)
   }
 
   private fun expect(event: Event, id: Event.ID) {

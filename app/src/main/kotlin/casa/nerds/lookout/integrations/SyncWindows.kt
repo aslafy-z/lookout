@@ -30,15 +30,19 @@ class Cron private constructor(
   /** A day matches on both day fields when either leaves every day to the other ([cronStar]), on either of them otherwise. */
   private val anyDay: Boolean,
 ) {
-  /** The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within five years. */
+  /**
+   * The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within
+   * five years. A day is stepped to by its date and an hour by its instant: where the clocks
+   * change, a day may start at 01:00 and an hour may come twice.
+   */
   fun next(after: ZonedDateTime): ZonedDateTime? {
     var t = after.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
     val end = after.plusYears(5)
     while (t.isBefore(end)) {
       when {
-        t.monthValue !in months -> t = t.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).plusMonths(1)
-        !dayMatches(t) -> t = t.truncatedTo(ChronoUnit.DAYS).plusDays(1)
-        t.hour !in hours -> t = t.truncatedTo(ChronoUnit.HOURS).plusHours(1)
+        t.monthValue !in months -> t = t.toLocalDate().withDayOfMonth(1).plusMonths(1).atStartOfDay(t.zone)
+        !dayMatches(t) -> t = t.toLocalDate().plusDays(1).atStartOfDay(t.zone)
+        t.hour !in hours -> t = t.plusMinutes(60L - t.minute)
         t.minute !in minutes -> t = t.plusMinutes(1)
         else -> return t
       }
@@ -188,7 +192,7 @@ private fun alternatives(body: String): List<String> {
  * [duration], in [zone]. It applies to the apps whose name, destination namespace or destination
  * cluster (server or name) matches one of its patterns, or all of the lists it has when [all]
  * (`andOperator`). [manualSync] lets a person sync while it denies. [cron] and [length] are null
- * when Argo CD could not read them either: such a window is never active.
+ * when Argo CD could not read them either: such a window holds every sync ([SyncWindows.block]).
  */
 data class SyncWindow(
   val deny: Boolean,
@@ -203,13 +207,17 @@ data class SyncWindow(
   val manualSync: Boolean,
   val description: String?,
 ) {
-  private val cron: Cron? = Cron.parse(schedule)
+  /** A zone written in front of the schedule, which wins over [zone] and has to exist. */
+  private val prefix: MatchResult? = ZONE_PREFIX.find(schedule)
   private val length: Duration? = goDuration(duration)
-  private val zoneId: ZoneId? = if (zone.isNullOrEmpty()) ZoneOffset.UTC else try { ZoneId.of(zone) } catch (_: DateTimeException) { null }
 
-  /** Whether Argo CD can read the schedule, the duration and the time zone. */
+  /** Argo CD takes a [zone] it does not know for UTC, and says so in its log only. */
+  private val zoneId: ZoneId = (prefix?.groupValues?.get(1) ?: zone)?.let(::zoneOf) ?: ZoneOffset.UTC
+  private val cron: Cron? = if (prefix != null && zoneOf(prefix.groupValues[1]) == null) null else Cron.parse(prefix?.groupValues?.get(2) ?: schedule)
+
+  /** Whether Argo CD can read the schedule and the duration. */
   val readable: Boolean
-    get() = cron != null && length != null && zoneId != null
+    get() = cron != null && length != null
 
   /**
    * Whether the window is open at [now]: as Argo CD decides it, the schedule fires within the
@@ -229,14 +237,13 @@ data class SyncWindow(
   /** When the window next opens after [now]. */
   fun nextStart(now: Instant): Instant? {
     val cron = cron ?: return null
-    return cron.next(now.atZone(zoneId ?: return null))?.toInstant()
+    return cron.next(now.atZone(zoneId))?.toInstant()
   }
 
   /** The last time the schedule fired within the duration before [now], or null. */
   private fun lastStart(now: Instant): Instant? {
     val cron = cron ?: return null
     val length = length ?: return null
-    val zoneId = zoneId ?: return null
     var start = cron.next(now.minus(length).atZone(zoneId)) ?: return null
     if (!start.toInstant().isBefore(now)) return null
     while (true) {
@@ -259,6 +266,11 @@ data class SyncWindow(
   }
 
   companion object {
+    private val ZONE_PREFIX = Regex("^(?:CRON_TZ|TZ)=(\\S*)\\s+(.*)$")
+
+    /** The zone [name] names in the zone database, the one Argo CD reads; not an offset, which it does not take. */
+    private fun zoneOf(name: String): ZoneId? = if (name in ZoneId.getAvailableZoneIds()) try { ZoneId.of(name) } catch (_: DateTimeException) { null } else null
+
     /** The windows of an AppProject's JSON; one without a kind Argo CD knows is left out. */
     fun of(project: JsonObject): List<SyncWindow> =
       (project.at("spec", "syncWindows") as? JsonArray).orEmpty().mapNotNull { e ->
@@ -292,19 +304,25 @@ data class SyncWindow(
   }
 }
 
-/** Why an app cannot be synced now: an open deny window, or allow windows all closed. [manual] tells whether a person still may. */
-data class SyncBlock(val byDeny: Boolean, val manual: Boolean)
+/**
+ * Why an app cannot be synced now: an open deny window, allow windows all closed, or a window
+ * Argo CD cannot read ([unreadable]). [manual] tells whether a person still may.
+ */
+data class SyncBlock(val byDeny: Boolean, val manual: Boolean, val unreadable: Boolean = false)
 
 object SyncWindows {
   /**
    * Whether the windows of a project keep [app] from syncing at [now], as Argo CD decides it:
    * an open deny window that applies to it blocks every sync, and a manual one too unless each
    * of those windows allows manual syncs; else, when allow windows apply to it and none is open,
-   * syncs wait for one, and a person may sync when one of them allows manual syncs.
+   * syncs wait for one, and a person may sync when one of them allows manual syncs. A window
+   * that applies to it with a schedule or a duration that does not read holds every sync, until
+   * someone mends the project.
    */
   fun block(windows: List<SyncWindow>, app: ArgoApp, now: Instant): SyncBlock? {
     val applying = windows.filter { it.matches(app) }
     if (applying.isEmpty()) return null
+    if (applying.any { !it.readable }) return SyncBlock(byDeny = false, manual = false, unreadable = true)
     val open = applying.filter { it.active(now) }
     val denying = open.filter { it.deny }
     if (denying.isNotEmpty()) return SyncBlock(byDeny = true, manual = denying.all { it.manualSync })
