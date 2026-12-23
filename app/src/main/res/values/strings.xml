@@ -2321,6 +2321,7 @@
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
     <string name="drain_continue">Unlock and continue</string>
     <string name="drain_close">Close</string>
+    <string name="drain_asks_again">Held pods are asked again every %1$d s, until none has moved for %2$d min.</string>
     <string name="drain_retry">Retry</string>
     <string name="drain_step_waiting">Waiting its turn</string>
     <string name="drain_step_evicting">Evicting…</string>

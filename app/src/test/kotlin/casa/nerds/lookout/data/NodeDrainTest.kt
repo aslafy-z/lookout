@@ -42,7 +42,8 @@ class NodeDrainTest {
   private var rereads = 0
   private val gate = WriteGate { readOnly }
 
-  private fun drain() =
+  /** [patience]: none by default, so that a held pod ends the run at once. */
+  private fun drain(patience: Int = 0, pause: suspend (Long) -> Unit = {}) =
     NodeDrain(
       "n1",
       readPlan = { plan },
@@ -60,7 +61,8 @@ class NodeDrainTest {
         }
       },
       confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
-      pause = {},
+      patience = patience,
+      pause = pause,
     )
 
   private fun evictions(real: Boolean) = sent.filter { it.first is WriteAction.Evict && it.second != real }.map { it.first.name }
@@ -255,6 +257,50 @@ class NodeDrainTest {
   }
 
   @Test
+  fun aHeldPodIsAskedAgainWithinTheRunUntilItsBudgetLetsItGo() = runTest {
+    refuse["u-api"] = 429
+    busy += "u-web"
+    var pauses = 0
+    val shown = mutableListOf<DrainStep>()
+    lateinit var d: NodeDrain
+    d =
+      drain(patience = 30) {
+        shown += d.state.value.step(api)
+        if (++pauses == 2 * NodeDrain.HELD_EVERY) {
+          refuse.clear()
+          busy.clear()
+        }
+      }
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertTrue(d.state.value.complete(withBare = false))
+    // Once at first, then every HELD_EVERY looks at the node, and never while it waits in between.
+    assertEquals(3, evictions(real = true).count { it == api.name })
+    assertEquals(List(2 * NodeDrain.HELD_EVERY) { DrainStep.BLOCKED }, shown.take(2 * NodeDrain.HELD_EVERY))
+  }
+
+  @Test
+  fun aRunLeavesWhatIsHeldOnceNoPodMovesForLongEnough() = runTest {
+    refuse["u-api"] = 429
+    val d = drain(patience = 2 * NodeDrain.HELD_EVERY)
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(DrainStep.BLOCKED, d.state.value.step(api))
+    assertEquals(DrainOutcome.Kind.HELD, d.state.value.outcome(withBare = false, said = null).kind)
+    assertEquals(3, evictions(real = true).count { it == api.name })
+  }
+
+  @Test
+  fun aRunStoppedWhileItAsksAgainKeepsWhatHeldThePod() = runTest {
+    refuse["u-api"] = 429
+    var pauses = 0
+    val d = drain(patience = 30) { if (++pauses == NodeDrain.HELD_EVERY + 1) throw CancellationException("stopped") }
+    d.plan()
+    launch { d.run(withBare = false, freshProof()) }.join()
+    assertEquals(DrainStep.BLOCKED, d.state.value.step(api))
+  }
+
+  @Test
   fun aPodAlreadyGoneOrReplacedCountsAsGoneAndAnotherFailureIsKept() = runTest {
     refuse["u-web"] = 404
     refuse["u-api"] = 409
@@ -311,7 +357,8 @@ class NodeDrainTest {
           }
         },
         { proof, operation -> gate.confirmed(proof) { operation(it) } },
-        {},
+        patience = 0,
+        pause = {},
       )
     d.plan()
     assertTrue(runCatching { d.run(withBare = false, freshProof()) }.exceptionOrNull() is ReadOnlyException)
