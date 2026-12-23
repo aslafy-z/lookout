@@ -1228,7 +1228,11 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   of 24 pods, failing and newest first, 30 containers at most"). The pods of a
   workload are listed once and then watched for the ones that join, leave or
   restart; where the credentials may list pods and not watch them, they are
-  listed again every 5 s, 15 s past 50 pods, 30 s past 200. Previous reads the run before of every container read that
+  listed again every 5 s, 15 s past 50 pods, 30 s past 200. In a rollout the
+  new pods take the slots of the old ones as these go, failing and newest
+  first, and the count of pods is of the ones that stream. A container the
+  release adds is offered, and read with All containers; one it renames gives
+  way, once in no pod, to what the log would open on. Previous reads the run before of every container read that
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.

@@ -97,9 +97,9 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
   // More pods than are followed: which ones are, why, and how to read another, in the list of pods.
   val capped =
     when {
-      state.history || state.allPods.size <= state.pods.size -> null
-      state.streamCapped -> stringResource(R.string.logs_following_streams, state.pods.size, state.allPods.size, PodLogs.MAX_STREAMS)
-      else -> stringResource(R.string.logs_following_some, state.pods.size, state.allPods.size)
+      state.history || state.allPods.size <= state.followedPods -> null
+      state.streamCapped -> stringResource(R.string.logs_following_streams, state.followedPods, state.allPods.size, PodLogs.MAX_STREAMS)
+      else -> stringResource(R.string.logs_following_some, state.followedPods, state.allPods.size)
     }
   // Why there is no live log to go back to.
   val gone = if (state.gone) stringResource(if (key.kind == "Pod") R.string.logs_gone_pod else R.string.logs_gone_workload, state.store.orEmpty()) else null
