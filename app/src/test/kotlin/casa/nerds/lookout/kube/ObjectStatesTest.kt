@@ -102,6 +102,40 @@ class ObjectStatesTest {
     assertNull(ObjectStates.unscheduled(listOf(KubePod(status = PodStatus(phase = "Running"))), now))
   }
 
+  private fun web(phase: String, vararg conditions: PodCondition) =
+    KubePod(PodMeta(name = "web-1", namespace = "shop", creationTimestamp = "2026-12-22T06:00:00Z"), PodSpec(nodeName = "worker-1"), PodStatus(phase = phase, startTime = "2026-12-22T06:00:00Z", conditions = conditions.toList()))
+
+  private fun unready(since: String) = web("Running", PodCondition("Ready", "False", lastTransitionTime = since))
+
+  private fun lasting(vararg pods: KubePod, count: ReplicaCount? = null, events: List<KubeEvent> = emptyList()) = ObjectStates.lasting(pods.toList(), count, events, now)?.let { it.problem?.en() to it.health }
+
+  @Test
+  fun whatLastsAsksForALookAsOnNow() {
+    assertEquals("Not ready for 1 h" to PageHealth.WARN, lasting(unready("2026-12-22T07:00:00Z")))
+    assertNull("within its grace", lasting(unready("2026-12-22T07:55:00Z")))
+    assertEquals("Starting for 2 h" to PageHealth.WARN, lasting(web("Pending")))
+    assertEquals("0/3 nodes are available: 3 Insufficient cpu." to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
+  }
+
+  @Test
+  fun aWorkloadShortOfPodsWithACauseHasTheSeverityOfNow() {
+    fun deployment(available: Int) =
+      Replicas.of("Deployment", json("""{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":3},"status":{"availableReplicas":$available,"updatedReplicas":0,"conditions":[{"type":"ReplicaFailure","status":"True","reason":"FailedCreate","message":"exceeded quota: small","lastTransitionTime":"2026-12-22T07:00:00Z"}]}}"""))
+    assertEquals("exceeded quota: small" to PageHealth.FAIL, lasting(count = deployment(0)))
+    assertEquals("exceeded quota: small" to PageHealth.WARN, lasting(count = deployment(3)))
+    assertNull("a pod says why", lasting(unready("2026-12-22T07:59:00Z"), count = deployment(0).copy(workload = unready("2026-12-22T07:59:00Z").workload)))
+  }
+
+  @Test
+  fun aClaimPendingPastItsGraceAsksForALook() {
+    fun claim(created: String) = Claim(ClaimMeta("data", "shop", created), ClaimSpec("fast"), ClaimStatus("Pending"))
+    val old = claim("2026-12-21T08:00:00Z")
+    assertEquals("its class was not read", PageHealth.PENDING, ObjectStates.pending(old, null, now))
+    assertEquals(PageHealth.WARN, ObjectStates.pending(old, listOf(AttentionItem.PendingClaim("shop", "data", "2026-12-21T08:00:00Z", "fast", classMissing = true)), now))
+    assertEquals("no class", PageHealth.WARN, ObjectStates.pending(old.copy(spec = ClaimSpec()), null, now))
+    assertEquals(PageHealth.PENDING, ObjectStates.pending(claim("2026-12-22T07:58:00Z").copy(spec = ClaimSpec()), null, now))
+  }
+
   @Test
   fun aTroubleGivesItsPageTheSeverityNowGivesIt() {
     // Ends in 2 days, its renewal overdue.

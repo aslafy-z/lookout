@@ -41,9 +41,16 @@ class PinStateTest {
   @Test
   fun anAlertOfTheNodeExporterIsAboutItsMachine() {
     val disk = list(AttentionItem.Alert("NodeFilesystemAlmostOutOfSpace", listOf(AlertInstance("a2", target = Subject("Pod", "monitoring", "node-exporter-1"), machine = "10.7.0.21"))))
-    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21"), NowPart.entries.toSet()))
-    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22"), NowPart.entries.toSet()))
+    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21"), read = NowPart.entries.toSet()))
+    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22"), read = NowPart.entries.toSet()))
     assertEquals("the pod that measured it is fine", PinState.CALM, PinState.of(ObjectKey("Namespace", null, "monitoring"), disk, read = NowPart.entries.toSet()))
+  }
+
+  @Test
+  fun aMachineAmberInMachinesIsAmberAsAPin() {
+    val pin = ObjectKey("Node", null, "worker-1")
+    assertEquals(PinState.LOOK, PinState.of(pin, now, look = true, read = emptySet()))
+    assertEquals("not ready is worse", PinState.FAIL, PinState.of(pin, list(AttentionItem.Alert("NodeDown", listOf(AlertInstance("a3", target = Subject("Node", "", "worker-1"))))), look = true, read = emptySet()))
   }
 
   @Test
