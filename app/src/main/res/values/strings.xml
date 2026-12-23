@@ -2987,6 +2987,8 @@
     <string name="res_pods_ask_of">pods ask for %1$s of the %2$s they may have</string>
     <string name="res_asked_by">asked for by %1$s</string>
     <string name="res_asked_by_more">asked for by %1$s and %2$d more</string>
+    <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
+    <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
     <string name="dra_not_made">claim not made yet</string>
     <string name="dra_not_read">not read</string>
@@ -2997,6 +2999,8 @@
     <string name="dra_shared">shared with %1$s</string>
     <string name="dra_shared_more">shared with %1$s and %2$d more</string>
     <string name="dra_held_by">held by %1$s</string>
+    <string name="dra_watched_by">watched by %1$s</string>
+    <string name="dra_admin">watches it, does not hold it</string>
     <string name="dra_free">free</string>
     <string name="dra_tainted">tainted: %1$s</string>
     <string name="label_dra_pool">Pool</string>

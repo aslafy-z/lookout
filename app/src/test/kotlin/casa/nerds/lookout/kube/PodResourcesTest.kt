@@ -69,4 +69,16 @@ class PodResourcesTest {
     val running = podOf(container(""""cpu":"100m"""", """"cpu":"200m""""))
     assertEquals(ResourceLevels(0.1, 0.2, 0, 1), PodResources.cpu(listOf(done, failed, running)))
   }
+
+
+  @Test
+  fun theOverheadCountsAndTheInitStepIsKeptByTheScheduler() {
+    val init = container(""""cpu":"2"""")
+    val pod = podOf(container(""""cpu":"100m"""", """"cpu":"300m""""), more = ""","overhead":{"cpu":"250m"},"initContainers":[$init]""")
+    val levels = PodResources.cpu(listOf(pod))
+    assertEquals(0.35, levels.request!!, 1e-9)
+    assertEquals(0.55, levels.limit!!, 1e-9)
+    assertEquals(4.5, PodResources.cpuKept(listOf(pod, pod))!!, 1e-9)
+    assertNull(PodResources.memoryKept(emptyList()))
+  }
 }
