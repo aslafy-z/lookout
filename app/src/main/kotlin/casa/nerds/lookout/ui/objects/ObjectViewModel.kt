@@ -1,6 +1,5 @@
 package casa.nerds.lookout.ui.objects
 
-import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
@@ -13,6 +12,8 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
+import casa.nerds.lookout.ui.integrations.MadeOf
+import casa.nerds.lookout.ui.integrations.ModuleResources
 import casa.nerds.lookout.ui.integrations.cephRead
 import casa.nerds.lookout.ui.integrations.helmRead
 import kotlin.coroutines.EmptyCoroutineContext
@@ -84,7 +85,6 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.ScaleUpEvents
@@ -255,10 +255,8 @@ data class ObjectDetail(
   val actions: List<WriteAction> = emptyList(),
   /** What the targeted edits start from; null when the object has no version to hold them to. */
   val edits: ObjectEdits.Source? = null,
-  /** A Crossplane composite as read, which names what it is made of, for its Resources tab; null on any other page. */
-  val composite: JsonObject? = null,
-  /** A Flux Kustomization as read, whose inventory lists what it applied, for its Resources tab; null on any other page. */
-  val kustomization: JsonObject? = null,
+  /** The object as read when it names what it is made of, with the module that fills its Resources tab; null for any other. */
+  val madeOf: MadeOf? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
@@ -1028,8 +1026,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
         },
-      composite = raw.takeIf { Crossplane.isComposite(it) },
-      kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
+      madeOf = ModuleResources.of(type.group, key.kind, raw),
     )
     Read(detail, family.podLabels, family.servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates = TemplateRefs.createsPods(raw, key.kind))
   }

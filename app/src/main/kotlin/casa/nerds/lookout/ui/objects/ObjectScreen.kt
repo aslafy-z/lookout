@@ -6,12 +6,7 @@ import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.navigation.LiveEdit
 import casa.nerds.lookout.navigation.ExplainKey
-import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.ui.components.collectOnPage
-import casa.nerds.lookout.ui.machines.rememberClusterData
-import casa.nerds.lookout.ui.integrations.rememberManagedIndex
-import casa.nerds.lookout.navigation.objectKeyOf
-import casa.nerds.lookout.integrations.ManagedIndex
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
@@ -299,13 +294,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           tab = PageTab.RESOURCES
         }
         val designed = designedOverview(shownObject, readOnly, navigate, argoFollow, argoManaged, openResources) { pending = it }
-        // What a Flux Kustomization applied, from its inventory, each with what Lookout's index holds of it.
-        val fluxManaged = d.kustomization?.let { rememberFluxManaged(it) }
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
-        val owned = if (argoApp == null && d.kustomization == null) rememberOwned(key, d.uid) else null
-        // A Crossplane composite names what it is made of: each part with its own state.
-        val composite = d.composite?.let { rememberComposite(key, d.uid, it, owned) }
-        val resources = argoManaged?.takeIf { designed != null } ?: fluxManaged ?: composite ?: owned
+        val owned = if (argoApp == null && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
+        // An object of an integration may name what it is made of: its module reads each part.
+        val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned) } ?: owned
+        val resources = argoManaged?.takeIf { designed != null } ?: madeOf
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
         val replicas = d.replicas
@@ -393,7 +386,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val crashLine = rememberCrashLine(d.failingPod)
         val model = remember(d, context, crashLine) { d.model(context, crashLine) }
         // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
-        val ways = if ((fluxManaged ?: composite ?: owned)?.let { it.look > 0 } == true) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
+        val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
         val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
@@ -465,7 +458,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             designed?.items?.invoke(this)
-            (fluxManaged ?: composite ?: owned)?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
+            madeOf?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),
@@ -902,16 +895,6 @@ internal fun heldInGit(action: WriteAction): Boolean =
  * to confirm, with what to do instead.
  */
 internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit.title, edit.body, tone = Tone.CAUTION, scope = Scope.SECTION)
-
-/** The Resources tab of a Flux Kustomization [obj]: its inventory, each object with what Search's index holds of it; null while it is worked out, or without an inventory. */
-@Composable
-private fun rememberFluxManaged(obj: JsonObject): Managed? {
-  val data = rememberClusterData() ?: return null
-  val index = rememberManagedIndex(data)
-  val catalog = data.catalog.collectOnPage().value.value
-  val managed by produceState<Managed?>(null, obj, index, catalog) { value = withContext(Dispatchers.Default) { ManagedIndex.flux(obj, { group, kind, namespace, name -> objectKeyOf(group, kind, namespace, name, catalog) }, index) } }
-  return managed
-}
 
 /** The edit [id] of an object that left the cluster before it was sent: its text to copy, or to throw away. */
 @Composable
