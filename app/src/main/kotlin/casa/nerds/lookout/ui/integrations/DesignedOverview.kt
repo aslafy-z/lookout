@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoFollow
+import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Managed
@@ -32,7 +33,7 @@ fun designedOverview(designed: DesignedObject?, readOnly: Boolean, navigate: (Na
       if (!integrationOn(IntegrationKind.ARGO_CD)) null
       else
         argoAppOverview(designed.app, designed.view, readOnly, argo, navigate, managed, openResources) { entry ->
-          onWrite(WriteAction.ArgoRollback(designed.app.metadata.namespace, designed.app.metadata.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }))
+          onWrite(ArgoWrites.Rollback(designed.app.metadata.namespace, designed.app.metadata.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }))
         }
     is DesignedObject.CephClusterObject -> if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterOverview(designed.cluster, navigate) else null
     is DesignedObject.CephPool -> if (integrationOn(IntegrationKind.ROOK_CEPH)) cephPoolOverview(designed, navigate) else null

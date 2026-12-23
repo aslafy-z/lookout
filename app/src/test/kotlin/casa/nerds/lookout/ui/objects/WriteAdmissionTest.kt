@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.integrations.ArgoWrites
+import casa.nerds.lookout.integrations.CertManagerWrites
+import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.ObjectEdit
@@ -27,7 +30,11 @@ class WriteAdmissionTest {
     // The autoscaler of the same name is another object; a renewal writes the status.
     assertNull(opBefore(WriteAction.AutoscalerRange("shop", "web", 1, 3, 2, 4), web))
     val cert = AdmissionTarget("cert-manager.io", "v1", "certificates", true, "shop", "web")
-    assertEquals(AdmissionOp("UPDATE", "status"), opBefore(WriteAction.RenewCertificate("/apis/cert-manager.io/v1/namespaces/shop/certificates/web", "shop", "web"), cert))
+    assertEquals(AdmissionOp("UPDATE", "status"), opBefore(CertManagerWrites.Renew("/apis/cert-manager.io/v1/namespaces/shop/certificates/web", "shop", "web"), cert))
+    // A rollback writes the app itself; a restore makes another object.
+    val app = AdmissionTarget("argoproj.io", "v1alpha1", "applications", true, "argocd", "shop")
+    assertEquals(AdmissionOp("UPDATE"), opBefore(ArgoWrites.Rollback("argocd", "shop", 7, "aaaaaaa"), app))
+    assertNull(opBefore(VeleroWrites.Restore("shop", "web", "web-1"), web))
   }
 
   @Test

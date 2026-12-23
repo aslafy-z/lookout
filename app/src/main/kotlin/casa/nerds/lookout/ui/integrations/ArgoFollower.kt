@@ -8,9 +8,8 @@ import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoOpStage
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.ArgoRefreshState
+import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.DesignedObject
-import casa.nerds.lookout.kube.IntegrationWrites
-import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.WriteAction
 import java.time.Duration
@@ -46,7 +45,7 @@ class ArgoLive(val designed: DesignedObject.Application, val actions: List<Write
  * read every [gap] ms instead while something is in flight.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<WorkloadLive>?, private val path: (JsonObject) -> String?, private val reread: suspend (soon: Boolean) -> Unit, private val gap: Long, private val clock: () -> Instant = Instant::now) {
+class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<WorkloadLive>?, private val reread: suspend (soon: Boolean) -> Unit, private val gap: Long, private val clock: () -> Instant = Instant::now) {
 
   private val _follow = MutableStateFlow(ArgoFollow())
 
@@ -110,7 +109,7 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
 
   private fun readLive(obj: JsonObject): ArgoLive? {
     val app = runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() ?: return null
-    val actions = path(obj)?.let { IntegrationWrites.actions(KnownVersions.ARGO, "Application", obj, it) }.orEmpty()
+    val actions = ArgoWrites.actions(obj)
     return ArgoLive(DesignedObject.Application(app, Argo.view(app)), actions)
   }
 

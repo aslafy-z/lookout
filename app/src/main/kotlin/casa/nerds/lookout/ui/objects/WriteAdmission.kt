@@ -20,6 +20,7 @@ import casa.nerds.lookout.kube.AdmissionRow
 import casa.nerds.lookout.kube.AdmissionState
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.WriteAction
@@ -45,24 +46,14 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
   return when (action) {
     is WriteAction.Delete, is WriteAction.DeleteNodeShell -> AdmissionOp("DELETE")
     is WriteAction.Scale -> AdmissionOp("UPDATE", "scale")
-    // Written to the object's status.
-    is WriteAction.RenewCertificate, is WriteAction.DatabasePromote -> AdmissionOp("UPDATE", "status")
+    is ModuleWrite -> action.admission
     is WriteAction.Restart,
     is WriteAction.Rollback,
     is WriteAction.RolloutPause,
     is WriteAction.CronSuspend,
     is WriteAction.Cordon,
     is WriteAction.Edit,
-    is WriteAction.EditYaml,
-    is WriteAction.ArgoRefresh,
-    is WriteAction.ArgoSync,
-    is WriteAction.ArgoTerminate,
-    is WriteAction.FluxReconcile,
-    is WriteAction.FluxSuspend,
-    is WriteAction.CrossplanePause,
-    is WriteAction.VeleroPause,
-    is WriteAction.KopiurSuspend,
-    is WriteAction.DatabaseRestart -> AdmissionOp("UPDATE")
+    is WriteAction.EditYaml -> AdmissionOp("UPDATE")
     else -> null
   }
 }

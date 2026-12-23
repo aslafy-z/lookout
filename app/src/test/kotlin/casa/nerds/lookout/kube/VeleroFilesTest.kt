@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.text.en
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -42,7 +43,7 @@ class VeleroFilesTest {
     assertEquals("media-ok-1b4e28ba-2fa1-11d2-883f-0016d3cca427", VeleroFiles.requestName("media-ok", "1b4e28ba-2fa1-11d2-883f-0016d3cca427"))
     server.enqueue(MockResponse(body = "{}"))
     val writes = KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient())
-    writes.apply(WriteAction.VeleroDownload("velero", "media-ok", "Backup", listOf(VeleroFiles.BACKUP_LOG), "media-ok-1b4e"), dryRun = true) { _, _ -> "v1" }
+    writes.apply(VeleroWrites.Download("velero", "media-ok", "Backup", listOf(VeleroFiles.BACKUP_LOG), "media-ok-1b4e"), dryRun = true) { _, _ -> "v1" }
     val r = server.takeRequest()
     assertEquals("POST", r.method)
     assertEquals("/apis/velero.io/v1/namespaces/velero/downloadrequests?fieldManager=lookout&dryRun=All", r.target)
@@ -182,7 +183,7 @@ class VeleroFilesTest {
   @Test
   fun aBackupOffersItsFilesOnceItRan() {
     fun targets(phase: String, errors: Int = 0) =
-      VeleroWrites.actions("Backup", json("""{"metadata":{"name":"b","namespace":"velero","uid":"u"},"status":{"phase":"$phase","errors":$errors}}"""), "/p").filterIsInstance<WriteAction.VeleroDownload>().map { it.targets }
+      VeleroWrites.actions("Backup", json("""{"metadata":{"name":"b","namespace":"velero","uid":"u"},"status":{"phase":"$phase","errors":$errors}}"""), "/p").filterIsInstance<VeleroWrites.Download>().map { it.targets }
     assertEquals(listOf(listOf("BackupLog"), listOf("BackupResourceList", "BackupVolumeInfos")), targets("Completed"))
     assertEquals(listOf(listOf("BackupLog"), listOf("BackupResults"), listOf("BackupResourceList", "BackupVolumeInfos")), targets("PartiallyFailed", 2))
     assertEquals(listOf(listOf("BackupLog")), targets("Failed"))

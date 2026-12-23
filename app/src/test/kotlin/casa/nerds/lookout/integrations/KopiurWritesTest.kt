@@ -1,5 +1,9 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KopiurPages
+import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.WriteAction
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -39,23 +43,23 @@ class KopiurWritesTest {
   @Test
   fun actionsFollowTheState() {
     assertEquals(
-      listOf(WriteAction.KopiurBackupNow("media", "photos", ""), WriteAction.KopiurSuspend("/p", "media", "photos-hourly", "SnapshotSchedule", suspend = true)),
+      listOf(KopiurWrites.BackupNow("media", "photos", ""), KopiurWrites.Suspend("/p", "media", "photos-hourly", "SnapshotSchedule", suspend = true)),
       KopiurWrites.actions("SnapshotSchedule", named("snapshotschedules", "photos-hourly"), "/p"),
     )
     // A suspended schedule resumes.
-    assertEquals(WriteAction.KopiurSuspend("/p", "media", "archive-weekly", "SnapshotSchedule", suspend = false), KopiurWrites.actions("SnapshotSchedule", named("snapshotschedules", "archive-weekly"), "/p").last())
-    assertEquals(listOf(WriteAction.KopiurBackupNow("media", "photos", ""), WriteAction.KopiurSuspend("/p", "media", "photos", "SnapshotPolicy", suspend = true)), KopiurWrites.actions("SnapshotPolicy", named("snapshotpolicies", "photos"), "/p"))
+    assertEquals(KopiurWrites.Suspend("/p", "media", "archive-weekly", "SnapshotSchedule", suspend = false), KopiurWrites.actions("SnapshotSchedule", named("snapshotschedules", "archive-weekly"), "/p").last())
+    assertEquals(listOf(KopiurWrites.BackupNow("media", "photos", ""), KopiurWrites.Suspend("/p", "media", "photos", "SnapshotPolicy", suspend = true)), KopiurWrites.actions("SnapshotPolicy", named("snapshotpolicies", "photos"), "/p"))
     // A snapshot that saved one claim restores into a new one; one that failed or waits does not.
-    assertEquals(listOf(WriteAction.KopiurRestore("media", "photos-hourly-20261209010959", "", "photos-data", "")), KopiurWrites.actions("Snapshot", named("snapshots", "photos-hourly-20261209010959"), "/p"))
+    assertEquals(listOf(KopiurWrites.Restore("media", "photos-hourly-20261209010959", "", "photos-data", "")), KopiurWrites.actions("Snapshot", named("snapshots", "photos-hourly-20261209010959"), "/p"))
     assertEquals(emptyList<WriteAction>(), KopiurWrites.actions("Snapshot", named("snapshots", "notes-often-20261209012201"), "/p"))
     assertEquals(emptyList<WriteAction>(), KopiurWrites.actions("Snapshot", named("snapshots", "database-nightly-20261209010959"), "/p"))
-    assertEquals(listOf(WriteAction.KopiurRun("/p", "media", "primary", "Maintenance", full = false, at = "")), KopiurWrites.actions("Maintenance", named("maintenances", "primary"), "/p"))
+    assertEquals(listOf(KopiurWrites.Run("/p", "media", "primary", "Maintenance", full = false, at = "")), KopiurWrites.actions("Maintenance", named("maintenances", "primary"), "/p"))
     assertEquals(
-      listOf(WriteAction.KopiurRun("/p", "media", "primary-mirror", "RepositoryReplication", full = false, at = ""), WriteAction.KopiurSuspend("/p", "media", "primary-mirror", "RepositoryReplication", suspend = true)),
+      listOf(KopiurWrites.Run("/p", "media", "primary-mirror", "RepositoryReplication", full = false, at = ""), KopiurWrites.Suspend("/p", "media", "primary-mirror", "RepositoryReplication", suspend = true)),
       KopiurWrites.actions("RepositoryReplication", named("repositoryreplications", "primary-mirror"), "/p"),
     )
     // A ClusterRepository has no namespace and still suspends.
-    assertEquals(listOf(WriteAction.KopiurSuspend("/p", "", "shared", "ClusterRepository", suspend = true)), IntegrationWrites.actions(KopiurPages.GROUP, "ClusterRepository", named("clusterrepositories", "shared"), "/p"))
+    assertEquals(listOf(KopiurWrites.Suspend("/p", "", "shared", "ClusterRepository", suspend = true)), IntegrationModules.actions(KopiurPages.GROUP, "ClusterRepository", named("clusterrepositories", "shared"), "/p"))
   }
 
   @Test
@@ -71,7 +75,7 @@ class KopiurWritesTest {
   @Test
   fun backUpNowPostsASnapshotByHand() = runTest {
     server.enqueue(MockResponse(body = "{}"))
-    val sent = writes().apply(WriteAction.KopiurBackupNow("media", "photos", "photos-manual-20261209011500"), dryRun = true, versionOf = versions)
+    val sent = writes().apply(KopiurWrites.BackupNow("media", "photos", "photos-manual-20261209011500"), dryRun = true, versionOf = versions)
     val post = server.takeRequest()
     assertEquals("POST", post.method)
     assertEquals("/apis/kopiur.home-operations.com/v1alpha1/namespaces/media/snapshots?fieldManager=lookout&dryRun=All", post.target)
@@ -88,8 +92,8 @@ class KopiurWritesTest {
   fun suspendIsAMergePatchWhereThePluginSetsIt() = runTest {
     server.enqueue(MockResponse(body = "{}"))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.KopiurSuspend("/s", "media", "photos-hourly", "SnapshotSchedule", suspend = true), dryRun = false, versionOf = versions)
-    writes().apply(WriteAction.KopiurSuspend("/r", "", "shared", "ClusterRepository", suspend = false), dryRun = false, versionOf = versions)
+    writes().apply(KopiurWrites.Suspend("/s", "media", "photos-hourly", "SnapshotSchedule", suspend = true), dryRun = false, versionOf = versions)
+    writes().apply(KopiurWrites.Suspend("/r", "", "shared", "ClusterRepository", suspend = false), dryRun = false, versionOf = versions)
     val schedule = server.takeRequest()
     assertEquals("PATCH", schedule.method)
     assertEquals("application/merge-patch+json; charset=utf-8", schedule.headers["Content-Type"])
@@ -101,8 +105,8 @@ class KopiurWritesTest {
   fun aRunIsTheRunRequestedAnnotation() = runTest {
     server.enqueue(MockResponse(body = "{}"))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.KopiurRun("/m", "media", "primary", "Maintenance", full = true, at = "2026-12-09T01:30:00Z"), dryRun = true, versionOf = versions)
-    writes().apply(WriteAction.KopiurRun("/r", "media", "primary-mirror", "RepositoryReplication", full = false, at = "2026-12-09T01:30:00Z"), dryRun = false, versionOf = versions)
+    writes().apply(KopiurWrites.Run("/m", "media", "primary", "Maintenance", full = true, at = "2026-12-09T01:30:00Z"), dryRun = true, versionOf = versions)
+    writes().apply(KopiurWrites.Run("/r", "media", "primary-mirror", "RepositoryReplication", full = false, at = "2026-12-09T01:30:00Z"), dryRun = false, versionOf = versions)
     val maintenance = server.takeRequest()
     assertEquals("/m?fieldManager=lookout&dryRun=All", maintenance.target)
     assertEquals(json("""{"metadata":{"annotations":{"kopiur.home-operations.com/run-requested":"2026-12-09T01:30:00Z","kopiur.home-operations.com/run-mode":"full"}}}"""), json(maintenance.body!!.utf8()))
@@ -113,7 +117,7 @@ class KopiurWritesTest {
   fun aRestoreReadsTheClaimThenMakesANewOneLikeIt() = runTest {
     server.enqueue(MockResponse(body = """{"spec":{"accessModes":["ReadWriteOnce"],"storageClassName":"standard","resources":{"requests":{"storage":"1Gi"}}},"status":{"capacity":{"storage":"1Gi"}}}"""))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.KopiurRestore("media", "photos-hourly-20261209010959", "restore-photos-hourly-20261209010959-20261209011500", "photos-data", "photos-data-restored-20261209011500"), dryRun = true, versionOf = versions)
+    writes().apply(KopiurWrites.Restore("media", "photos-hourly-20261209010959", "restore-photos-hourly-20261209010959-20261209011500", "photos-data", "photos-data-restored-20261209011500"), dryRun = true, versionOf = versions)
     assertEquals("/api/v1/namespaces/media/persistentvolumeclaims/photos-data", server.takeRequest().target)
     val post = server.takeRequest()
     assertEquals("/apis/kopiur.home-operations.com/v1alpha1/namespaces/media/restores?fieldManager=lookout&dryRun=All", post.target)
@@ -131,7 +135,7 @@ class KopiurWritesTest {
 
   @Test
   fun aClusterThatServesNoKnownVersionIsRefusedBeforeAnyRequest() = runTest {
-    val error = runCatching { writes().apply(WriteAction.KopiurBackupNow("media", "photos", "p-1"), dryRun = true, versionOf = { _, _ -> null }) }.exceptionOrNull()
+    val error = runCatching { writes().apply(KopiurWrites.BackupNow("media", "photos", "p-1"), dryRun = true, versionOf = { _, _ -> null }) }.exceptionOrNull()
     assertEquals(true, error is casa.nerds.lookout.text.TxtException)
     assertEquals(0, server.requestCount)
   }

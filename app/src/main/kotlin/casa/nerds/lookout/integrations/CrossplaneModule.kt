@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
@@ -70,6 +71,8 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
       .sortedBy { it.severity }
 
   override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = runCatching { CrossplaneOwners.of(obj, reads) }.getOrNull()
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = CrossplaneWrites.actions(obj, path)
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

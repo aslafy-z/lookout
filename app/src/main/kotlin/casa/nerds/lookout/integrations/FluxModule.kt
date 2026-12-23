@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
@@ -147,6 +148,13 @@ object FluxModule : IntegrationModule<FluxLists> {
   fun release(item: AttentionItem): Boolean = item is AttentionItem.OfModule && item.integration == kind && item.kind == RELEASE
 
   override suspend fun owner(obj: MarkedObject, reads: OwnerReads): Owner? = FluxOwners.of(obj, reads)
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
+    when (group to kind) {
+      IntegrationPages.FLUX_KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, helm = false)
+      IntegrationPages.FLUX_HELM to "HelmRelease" -> FluxWrites.actions(obj, path, helm = true)
+      else -> emptyList()
+    }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended
 }

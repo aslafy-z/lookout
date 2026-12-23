@@ -142,7 +142,7 @@ class IntegrationModulesTest {
   @Test
   fun sharedCodeNamesNoModule() {
     val root = File("src/main/kotlin/casa/nerds/lookout")
-    val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "ui/objects/ConfirmDelete.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
+    val shared = listOf("ui/now", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)

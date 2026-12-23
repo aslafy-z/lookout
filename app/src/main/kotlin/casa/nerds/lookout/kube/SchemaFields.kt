@@ -70,7 +70,8 @@ object SchemaFields {
   fun taken(actions: List<WriteAction>, group: String, kind: String): Set<String> =
     actions.mapNotNullTo(mutableSetOf()) { a ->
       when (a) {
-        is WriteAction.FluxSuspend, is WriteAction.CronSuspend -> "suspend"
+        is ModuleWrite -> a.specField
+        is WriteAction.CronSuspend -> "suspend"
         is WriteAction.RolloutPause -> "paused"
         is WriteAction.Cordon -> "unschedulable"
         else -> null

@@ -1,0 +1,300 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.KnownVersions
+import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.WriteApi
+import casa.nerds.lookout.kube.WritePart
+import casa.nerds.lookout.kube.annotationsPatch
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.lock
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.kube.version
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.refuse
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/** The changes Lookout asks of Argo CD, each as the patch its own server writes. Bodies are built apart from the sending, so they can be read and tested. */
+object ArgoWrites {
+
+  /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
+  data class Refresh(override val namespace: String, override val name: String, val hard: Boolean) : ModuleWrite {
+    override val label
+      get() = if (hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
+
+    override val title
+      get() = if (hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
+
+    override val effect
+      get() = if (hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(pathOf(api, namespace, name), refresh(hard))
+  }
+
+  /**
+   * An Argo CD sync to [revision] (the app's target revision; null leaves it to Argo CD), with
+   * [appOptions], the sync options of the app's own policy. [preview] is Argo CD's dry run: it
+   * works out the sync without applying anything.
+   */
+  data class Sync(
+    override val namespace: String,
+    override val name: String,
+    val revision: String?,
+    val appOptions: List<String> = emptyList(),
+    val prune: Boolean = false,
+    val preview: Boolean = false,
+    val outOfSyncOnly: Boolean = false,
+    val force: Boolean = false,
+  ) : ModuleWrite {
+    override val label
+      get() = R.string.write_argo_sync
+
+    override val title
+      get() = R.string.write_argo_sync_title
+
+    override val effect
+      get() = R.string.write_argo_sync_effect
+
+    override val detail
+      get() = R.string.write_argo_sync_detail
+
+    override val parts
+      get() =
+        listOf(
+          WritePart.Options(
+            listOf(
+              WritePart.Option(R.string.write_option_prune, prune, copy(prune = !prune)),
+              WritePart.Option(R.string.write_option_preview, preview, copy(preview = !preview)),
+              WritePart.Option(R.string.write_option_out_of_sync, outOfSyncOnly, copy(outOfSyncOnly = !outOfSyncOnly)),
+              WritePart.Option(R.string.write_option_force, force, copy(force = !force)),
+            )
+          )
+        )
+
+    override val leads
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = operate(api, namespace, name) { sync(this, it) }
+  }
+
+  /**
+   * An Argo CD rollback to the entry [id] of the app's history, which deployed [revision] (what
+   * the sheet shows; the request takes the entry as the app holds it when it is sent).
+   * [preview] is Argo CD's dry run.
+   */
+  data class Rollback(
+    override val namespace: String,
+    override val name: String,
+    val id: Long,
+    val revision: String,
+    val prune: Boolean = false,
+    val preview: Boolean = false,
+  ) : ModuleWrite {
+    override val label
+      get() = R.string.write_rollback
+
+    override val title
+      get() = R.string.write_argo_rollback_title
+
+    override val effect
+      get() = R.string.write_argo_rollback_effect
+
+    override val detail
+      get() = R.string.write_argo_rollback_detail
+
+    override val parts
+      get() =
+        listOf(
+          WritePart.Names(txt(R.string.write_argo_rollback_to, id, revision)),
+          WritePart.Options(
+            listOf(
+              WritePart.Option(R.string.write_option_prune, prune, copy(prune = !prune)),
+              WritePart.Option(R.string.write_option_preview, preview, copy(preview = !preview)),
+            )
+          ),
+        )
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = operate(api, namespace, name) { rollback(this, it) }
+  }
+
+  /** Stops the operation running on an Argo CD application. */
+  data class Terminate(override val namespace: String, override val name: String) : ModuleWrite {
+    override val label
+      get() = R.string.write_argo_terminate
+
+    override val title
+      get() = R.string.write_argo_terminate_title
+
+    override val effect
+      get() = R.string.write_argo_terminate_effect
+
+    override val leads
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent {
+      val path = pathOf(api, namespace, name)
+      return api.patch(path, terminate(api.get(path)))
+    }
+  }
+
+  /** What a person can do to the Application [obj], given its state. */
+  fun actions(obj: JsonObject): List<ModuleWrite> {
+    val namespace = obj.text("metadata", "namespace") ?: return emptyList()
+    val name = obj.text("metadata", "name") ?: return emptyList()
+    val app = runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() ?: return emptyList()
+    // An app with several sources has a revision per source: Argo CD takes each source's own.
+    val revision = if (app.spec.sources.isEmpty()) app.spec.source?.targetRevision else null
+    // While an operation runs no other can start: the one change left is to stop it.
+    val main = if (app.busy) Terminate(namespace, name) else Sync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
+    return listOf(main, Refresh(namespace, name, hard = false), Refresh(namespace, name, hard = true))
+  }
+
+  /** An Argo CD Application at [version], the one [KnownVersions] picks for the cluster. */
+  fun path(version: String, namespace: String, name: String) = "/apis/${KnownVersions.ARGO}/$version/namespaces/$namespace/applications/$name"
+
+  /** What the Argo CD UI sends for Refresh: the controller compares again and removes the annotation. */
+  fun refresh(hard: Boolean): String = annotationsPatch("argocd.argoproj.io/refresh" to if (hard) "hard" else "normal")
+
+  /**
+   * The operation the Argo CD server writes for `argocd app sync`, on [current], the Application
+   * as it is now: refused while another operation is on it, as the server does.
+   */
+  fun sync(action: Sync, current: JsonObject): String {
+    checkTxt(current["operation"] == null) { txt(R.string.write_argo_operation_running) }
+    val options = (action.appOptions + listOfNotNull(if (action.outOfSyncOnly) "ApplyOutOfSyncOnly=true" else null)).distinct()
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("operation") {
+        putJsonObject("initiatedBy") { put("username", "lookout") }
+        putJsonObject("sync") {
+          action.revision?.let { put("revision", it) }
+          if (action.prune) put("prune", true)
+          if (action.preview) put("dryRun", true)
+          putJsonObject("syncStrategy") { putJsonObject("hook") { if (action.force) put("force", true) } }
+          if (options.isNotEmpty()) put("syncOptions", JsonArray(options.map { JsonPrimitive(it) }))
+        }
+      }
+    }.toString()
+  }
+
+  /**
+   * The operation the Argo CD server writes for `argocd app rollback`, on [current], the
+   * Application as it is now: a sync to the revision and source of the history entry, applied
+   * without hooks, with the app's own sync options. Refused as the server refuses it: while
+   * auto-sync is on (it would undo the rollback), while another operation is on the app, and
+   * for an entry that kept no source.
+   */
+  fun rollback(action: Rollback, current: JsonObject): String {
+    val automated = current.at("spec", "syncPolicy", "automated") as? JsonObject
+    checkTxt(automated == null || automated.text("enabled") == "false") { txt(R.string.write_argo_rollback_auto_sync) }
+    checkTxt(current["operation"] == null) { txt(R.string.write_argo_operation_running) }
+    val entry = (current.at("status", "history") as? JsonArray).orEmpty().firstOrNull { it.text("id") == action.id.toString() } as? JsonObject
+    if (entry == null) refuse(txt(R.string.write_argo_no_deployment, action.id))
+    val source = entry["source"] as? JsonObject
+    val sources = (entry["sources"] as? JsonArray).orEmpty()
+    checkTxt(source != null || sources.isNotEmpty()) { txt(R.string.write_argo_no_source) }
+    val options = (current.at("spec", "syncPolicy", "syncOptions") as? JsonArray).orEmpty()
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("operation") {
+        putJsonObject("initiatedBy") { put("username", "lookout") }
+        putJsonObject("sync") {
+          if (sources.isEmpty()) {
+            entry.text("revision")?.let { put("revision", it) }
+            source?.let { put("source", it) }
+          } else {
+            entry["revisions"]?.let { put("revisions", it) }
+            put("sources", JsonArray(sources))
+          }
+          if (action.prune) put("prune", true)
+          if (action.preview) put("dryRun", true)
+          putJsonObject("syncStrategy") { putJsonObject("apply") {} }
+          if (options.isNotEmpty()) put("syncOptions", JsonArray(options))
+        }
+      }
+    }.toString()
+  }
+
+  /**
+   * Refuses a sync or a rollback of [current], the Application as it is now, while the sync windows of its [project]
+   * let no manual sync through, as the Argo CD server does. The controller, which reads the operation written here,
+   * would keep it running instead and apply it by itself once the windows allow it.
+   */
+  fun window(current: JsonObject, project: JsonObject, now: Instant) {
+    val app = KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), current)
+    val block = SyncWindows.block(SyncWindow.of(project), app, now) ?: return
+    val why = if (block.unreadable) R.string.write_argo_window_unreadable else if (block.byDeny) R.string.write_argo_window_deny else R.string.write_argo_window_outside
+    checkTxt(block.manual) { txt(why, project.text("metadata", "name").orEmpty()) }
+  }
+
+  /** The project of [current], an Application: an app that names none is in Argo CD's own, `default`. */
+  fun projectOf(current: JsonObject): String = current.text("spec", "project")?.ifEmpty { null } ?: "default"
+
+  /** What `argocd app terminate-op` makes the server write: the running operation's phase set to Terminating. */
+  fun terminate(current: JsonObject): String {
+    checkTxt(current["operation"] != null && current.at("status", "operationState") != null) { txt(R.string.write_argo_no_operation) }
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("status") { putJsonObject("operationState") { put("phase", "Terminating") } }
+    }.toString()
+  }
+
+  private suspend fun pathOf(api: WriteApi, namespace: String, name: String): String = path(api.version(KnownVersions.ARGO, "Application"), namespace, name)
+
+  /** Writes the operation [body] makes of the app as it is now, unless a sync window holds it. */
+  private suspend fun operate(api: WriteApi, namespace: String, name: String, body: (JsonObject) -> String): Sent {
+    val path = pathOf(api, namespace, name)
+    val app = api.get(path)
+    val operation = body(app)
+    val caution = held(app, namespace, api)
+    return api.patch(path, operation).copy(caution = caution)
+  }
+
+  /**
+   * Refuses an operation on [app] while its project's sync windows hold manual syncs ([window]).
+   * Gives what to say when these credentials cannot read the project: whether a window holds the operation is then unknown.
+   */
+  private suspend fun held(app: JsonObject, namespace: String, api: WriteApi): Txt? {
+    val unknown = txt(R.string.write_argo_window_unknown)
+    val version = api.versionOf(KnownVersions.ARGO, ArgoProjects.KIND) ?: return unknown
+    val name = projectOf(app)
+    val project =
+      try {
+        // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
+        ArgoProjects.pick(api.get(ArgoProjects.namedPath(version, name)), name, namespace)
+      } catch (e: KubeApiException) {
+        // Credentials for one namespace may still read it there.
+        try {
+          api.get(ArgoProjects.path(version, namespace, name))
+        } catch (e: KubeApiException) {
+          return unknown
+        }
+      } ?: return null
+    window(app, project, Instant.now())
+    return null
+  }
+}

@@ -1,5 +1,7 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -31,36 +33,36 @@ class IntegrationWritesTest {
 
   @Test
   fun argoRefreshSetsTheAnnotationTheControllerWatches() {
-    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}""", IntegrationWrites.argoRefresh(hard = false))
-    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"}}}""", IntegrationWrites.argoRefresh(hard = true))
+    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"normal"}}}""", ArgoWrites.refresh(hard = false))
+    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"}}}""", ArgoWrites.refresh(hard = true))
   }
 
   @Test
   fun aPlainArgoSyncAsksForTheTargetRevision() {
-    val body = IntegrationWrites.argoSync(WriteAction.ArgoSync("argo-system", "media", "main"), json("""{"metadata":{"resourceVersion":"812"}}"""))
+    val body = ArgoWrites.sync(ArgoWrites.Sync("argo-system", "media", "main"), json("""{"metadata":{"resourceVersion":"812"}}"""))
     assertEquals("""{"metadata":{"resourceVersion":"812"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"main","syncStrategy":{"hook":{}}}}}""", body)
   }
 
   @Test
   fun anArgoSyncWithEveryOptionKeepsTheAppsOwnOptions() {
-    val action = WriteAction.ArgoSync("argo-system", "media", null, appOptions = listOf("CreateNamespace=true"), prune = true, preview = true, outOfSyncOnly = true, force = true)
+    val action = ArgoWrites.Sync("argo-system", "media", null, appOptions = listOf("CreateNamespace=true"), prune = true, preview = true, outOfSyncOnly = true, force = true)
     assertEquals(
       """{"operation":{"initiatedBy":{"username":"lookout"},"sync":{"prune":true,"dryRun":true,"syncStrategy":{"hook":{"force":true}},"syncOptions":["CreateNamespace=true","ApplyOutOfSyncOnly=true"]}}}""",
-      IntegrationWrites.argoSync(action, json("{}")),
+      ArgoWrites.sync(action, json("{}")),
     )
   }
 
   @Test
   fun argoSyncIsRefusedWhileAnOperationRuns() {
-    val error = runCatching { IntegrationWrites.argoSync(WriteAction.ArgoSync("a", "b", "main"), json("""{"operation":{"sync":{}}}""")) }.exceptionOrNull()
+    val error = runCatching { ArgoWrites.sync(ArgoWrites.Sync("a", "b", "main"), json("""{"operation":{"sync":{}}}""")) }.exceptionOrNull()
     assertEquals("Another operation is already in progress on this application", error?.en())
   }
 
   @Test
   fun argoTerminateMarksTheRunningOperation() {
     val running = json("""{"metadata":{"resourceVersion":"9"},"operation":{"sync":{}},"status":{"operationState":{"phase":"Running"}}}""")
-    assertEquals("""{"metadata":{"resourceVersion":"9"},"status":{"operationState":{"phase":"Terminating"}}}""", IntegrationWrites.argoTerminate(running))
-    val error = runCatching { IntegrationWrites.argoTerminate(json("""{"status":{"operationState":{"phase":"Succeeded"}}}""")) }.exceptionOrNull()
+    assertEquals("""{"metadata":{"resourceVersion":"9"},"status":{"operationState":{"phase":"Terminating"}}}""", ArgoWrites.terminate(running))
+    val error = runCatching { ArgoWrites.terminate(json("""{"status":{"operationState":{"phase":"Succeeded"}}}""")) }.exceptionOrNull()
     assertEquals("No operation is in progress on this application", error?.en())
   }
 
@@ -75,13 +77,13 @@ class IntegrationWritesTest {
       """{"metadata":{"resourceVersion":"77"},"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revision":"aaaaaaa",""" +
         """"source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main","helm":{"valueFiles":["prod.yaml"]}},""" +
         """"syncStrategy":{"apply":{}},"syncOptions":["CreateNamespace=true"]}}}""",
-      IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 7, "aaaaaaa"), json(rolledOut)),
+      ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "shop", 7, "aaaaaaa"), json(rolledOut)),
     )
   }
 
   @Test
   fun anArgoRollbackCarriesPruneAndDryRun() {
-    val body = IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb", prune = true, preview = true), json(rolledOut))
+    val body = ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "shop", 8, "bbbbbbb", prune = true, preview = true), json(rolledOut))
     assertTrue(body, """"revision":"bbbbbbb"""" in body && """"prune":true,"dryRun":true,"syncStrategy":{"apply":{}}""" in body)
   }
 
@@ -96,13 +98,13 @@ class IntegrationWritesTest {
       """{"operation":{"initiatedBy":{"username":"lookout"},"sync":{"revisions":["1.4.1","fedcba9"],"sources":[""" +
         """{"repoURL":"https://charts.example.com","chart":"metrics","targetRevision":"1.4.1"},{"repoURL":"https://git.example.com/values.git","targetRevision":"main","ref":"values"}],""" +
         """"syncStrategy":{"apply":{}}}}}""",
-      IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "stack", 3, "1.4.1 fedcba9"), current),
+      ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "stack", 3, "1.4.1 fedcba9"), current),
     )
   }
 
   @Test
   fun anArgoRollbackIsRefusedAsTheServerRefusesIt() {
-    fun refusal(current: String, id: Long = 7) = runCatching { IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.en()
+    fun refusal(current: String, id: Long = 7) = runCatching { ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "shop", id, "aaaaaaa"), json(current)) }.exceptionOrNull()?.en()
     assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("Rollback cannot be initiated when auto-sync is enabled", refusal("""{"spec":{"syncPolicy":{"automated":{"enabled":true}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
     assertEquals("Another operation is already in progress on this application", refusal("""{"operation":{"sync":{}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""))
@@ -113,18 +115,18 @@ class IntegrationWritesTest {
   @Test
   fun anArgoRollbackGoesThroughWhenArgoCd3TurnedAutoSyncOff() {
     val off = """{"spec":{"syncPolicy":{"automated":{"enabled":false,"selfHeal":true}}},"status":{"history":[{"id":7,"revision":"a","source":{"repoURL":"r"}}]}}"""
-    assertTrue(IntegrationWrites.argoRollback(WriteAction.ArgoRollback("argocd", "shop", 7, "a"), json(off)).contains(""""revision":"a""""))
+    assertTrue(ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "shop", 7, "a"), json(off)).contains(""""revision":"a""""))
   }
 
   @Test
   fun fluxReconcileAndForceCarryTheSameTime() {
-    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", IntegrationWrites.fluxReconcile(force = false, now))
+    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", FluxWrites.reconcile(force = false, now))
     assertEquals(
       """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z","reconcile.fluxcd.io/forceAt":"2026-12-05T12:00:00.123456789Z"}}}""",
-      IntegrationWrites.fluxReconcile(force = true, now),
+      FluxWrites.reconcile(force = true, now),
     )
-    assertEquals("""{"spec":{"suspend":true}}""", IntegrationWrites.fluxSuspend(true))
-    assertEquals("""{"spec":{"suspend":false}}""", IntegrationWrites.fluxSuspend(false))
+    assertEquals("""{"spec":{"suspend":true}}""", FluxWrites.suspend(true))
+    assertEquals("""{"spec":{"suspend":false}}""", FluxWrites.suspend(false))
   }
 
   @Test
@@ -137,40 +139,40 @@ class IntegrationWritesTest {
     assertEquals(
       """{"metadata":{"resourceVersion":"41"},"status":{"conditions":[{"type":"Ready","status":"True","reason":"Ready"},""" +
         """{"type":"Issuing","status":"True","reason":"ManuallyTriggered","message":"Certificate re-issuance manually triggered","lastTransitionTime":"2026-12-05T12:00:00Z","observedGeneration":3}]}}""",
-      IntegrationWrites.renewCertificate(cert, now),
+      CertManagerWrites.renew(cert, now),
     )
   }
 
   @Test
   fun renewKeepsTheTimeOfAnIssuanceAlreadyUnderWay() {
     val cert = json("""{"status":{"conditions":[{"type":"Issuing","status":"True","lastTransitionTime":"2026-12-05T11:59:00Z"}]}}""")
-    assertTrue(IntegrationWrites.renewCertificate(cert, now).contains(""""lastTransitionTime":"2026-12-05T11:59:00Z""""))
+    assertTrue(CertManagerWrites.renew(cert, now).contains(""""lastTransitionTime":"2026-12-05T11:59:00Z""""))
   }
 
   @Test
   fun databaseRestartAndPromote() {
-    assertEquals("""{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-05T12:00:00Z"}}}""", IntegrationWrites.databaseRestart(now))
+    assertEquals("""{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-05T12:00:00Z"}}}""", CloudNativePgWrites.restart(now))
     val cluster = json("""{"metadata":{"resourceVersion":"77"},"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-1"}}""")
     assertEquals(
       """{"metadata":{"resourceVersion":"77"},"status":{"targetPrimary":"pg-app-2","targetPrimaryTimestamp":"2026-12-05T12:00:00.123456Z","phase":"Switchover in progress","phaseReason":"Switching over to pg-app-2"}}""",
-      IntegrationWrites.databasePromote(cluster, "pg-app-2", now),
+      CloudNativePgWrites.promote(cluster, "pg-app-2", now),
     )
-    assertEquals("pg-app-1 is already the primary", runCatching { IntegrationWrites.databasePromote(cluster, "pg-app-1", now) }.exceptionOrNull()?.en())
+    assertEquals("pg-app-1 is already the primary", runCatching { CloudNativePgWrites.promote(cluster, "pg-app-1", now) }.exceptionOrNull()?.en())
     val moving = json("""{"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-2"}}""")
-    assertEquals("The primary is already changing; wait for it to settle", runCatching { IntegrationWrites.databasePromote(moving, "pg-app-3", now) }.exceptionOrNull()?.en())
+    assertEquals("The primary is already changing; wait for it to settle", runCatching { CloudNativePgWrites.promote(moving, "pg-app-3", now) }.exceptionOrNull()?.en())
   }
 
   @Test
   fun crossplaneIsPausedByAnAnnotationAndResumedWithoutIt() {
-    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":"true"}}}""", IntegrationWrites.crossplanePause(true))
-    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":null}}}""", IntegrationWrites.crossplanePause(false))
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":"true"}}}""", CrossplaneWrites.pause(true))
+    assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":null}}}""", CrossplaneWrites.pause(false))
     val path = "/apis/platform.example.com/v1/namespaces/web/websites/shop"
     assertEquals(
-      listOf(WriteAction.CrossplanePause(path, "web", "shop", pause = true)),
-      IntegrationWrites.actions("platform.example.com", "Website", json("""{"metadata":{"namespace":"web","name":"shop"},"spec":{"crossplane":{}}}"""), path),
+      listOf(CrossplaneWrites.Pause(path, "web", "shop", pause = true)),
+      IntegrationModules.actions("platform.example.com", "Website", json("""{"metadata":{"namespace":"web","name":"shop"},"spec":{"crossplane":{}}}"""), path),
     )
     val bucket = """{"metadata":{"name":"media","annotations":{"crossplane.io/paused":"true"}},"spec":{"forProvider":{},"providerConfigRef":{"name":"aws"}}}"""
-    assertEquals("one of the whole cluster", listOf(WriteAction.CrossplanePause(path, "", "media", pause = false)), IntegrationWrites.actions("s3.aws.upbound.io", "Bucket", json(bucket), path))
+    assertEquals("one of the whole cluster", listOf(CrossplaneWrites.Pause(path, "", "media", pause = false)), IntegrationModules.actions("s3.aws.upbound.io", "Bucket", json(bucket), path))
   }
 
   @Test
@@ -178,45 +180,45 @@ class IntegrationWritesTest {
     val path = "/apis/x/v1/namespaces/media/things/a"
     fun meta(extra: String = "") = """"metadata":{"namespace":"media","name":"a"$extra}"""
     assertEquals(
-      listOf(WriteAction.FluxReconcile(path, "media", "a", helm = true), WriteAction.FluxSuspend(path, "media", "a", suspend = true)),
-      IntegrationWrites.actions("helm.toolkit.fluxcd.io", "HelmRelease", json("""{${meta()},"spec":{}}"""), path),
+      listOf(FluxWrites.Reconcile(path, "media", "a", helm = true), FluxWrites.Suspend(path, "media", "a", suspend = true)),
+      IntegrationModules.actions("helm.toolkit.fluxcd.io", "HelmRelease", json("""{${meta()},"spec":{}}"""), path),
     )
     assertEquals(
-      listOf(WriteAction.FluxSuspend(path, "media", "a", suspend = false)),
-      IntegrationWrites.actions("kustomize.toolkit.fluxcd.io", "Kustomization", json("""{${meta()},"spec":{"suspend":true}}"""), path),
+      listOf(FluxWrites.Suspend(path, "media", "a", suspend = false)),
+      IntegrationModules.actions("kustomize.toolkit.fluxcd.io", "Kustomization", json("""{${meta()},"spec":{"suspend":true}}"""), path),
     )
-    assertEquals(listOf(WriteAction.RenewCertificate(path, "media", "a")), IntegrationWrites.actions("cert-manager.io", "Certificate", json("""{${meta()}}"""), path))
+    assertEquals(listOf(CertManagerWrites.Renew(path, "media", "a")), IntegrationModules.actions("cert-manager.io", "Certificate", json("""{${meta()}}"""), path))
     val healthy = """{${meta()},"status":{"currentPrimary":"a-1","targetPrimary":"a-1","instancesStatus":{"healthy":["a-1","a-2","a-3"],"failed":["a-4"]}}}"""
     assertEquals(
-      listOf(WriteAction.DatabaseRestart(path, "media", "a"), WriteAction.DatabasePromote(path, "media", "a", "a-1", listOf("a-2", "a-3"), "a-2")),
-      IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(healthy), path),
+      listOf(CloudNativePgWrites.Restart(path, "media", "a"), CloudNativePgWrites.Promote(path, "media", "a", "a-1", listOf("a-2", "a-3"), "a-2")),
+      IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(healthy), path),
     )
     val failingOver = """{${meta()},"status":{"currentPrimary":"a-1","targetPrimary":"pending","instancesStatus":{"healthy":["a-2"]}}}"""
-    assertEquals(listOf(WriteAction.DatabaseRestart(path, "media", "a")), IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(failingOver), path))
+    assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "a")), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(failingOver), path))
     val asleep = """{${meta(""","annotations":{"cnpg.io/hibernation":"on"}""")},"status":{"currentPrimary":"a-1","targetPrimary":"a-1"}}"""
-    assertTrue(IntegrationWrites.actions("postgresql.cnpg.io", "Cluster", json(asleep), path).isEmpty())
-    assertTrue(IntegrationWrites.actions("cluster.x-k8s.io", "Cluster", json(healthy), path).isEmpty())
+    assertTrue(IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(asleep), path).isEmpty())
+    assertTrue(IntegrationModules.actions("cluster.x-k8s.io", "Cluster", json(healthy), path).isEmpty())
   }
 
   @Test
   fun anArgoAppSyncsOrStopsTheOperationThatRuns() {
     val path = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop"
-    val refresh = listOf(WriteAction.ArgoRefresh("argocd", "shop", hard = false), WriteAction.ArgoRefresh("argocd", "shop", hard = true))
+    val refresh = listOf(ArgoWrites.Refresh("argocd", "shop", hard = false), ArgoWrites.Refresh("argocd", "shop", hard = true))
     val idle = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{"source":{"repoURL":"https://git.example/shop","targetRevision":"main"},"syncPolicy":{"syncOptions":["CreateNamespace=true"]}}}"""
-    assertEquals(listOf(WriteAction.ArgoSync("argocd", "shop", "main", listOf("CreateNamespace=true"))) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(idle), path))
+    assertEquals(listOf(ArgoWrites.Sync("argocd", "shop", "main", listOf("CreateNamespace=true"))) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(idle), path))
     // Each source of an app with several keeps its own revision.
     val sources = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{"sources":[{"repoURL":"https://git.example/a","targetRevision":"v1"},{"repoURL":"https://git.example/b","targetRevision":"v2"}]}}"""
-    assertEquals(listOf(WriteAction.ArgoSync("argocd", "shop", null)) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(sources), path))
+    assertEquals(listOf(ArgoWrites.Sync("argocd", "shop", null)) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(sources), path))
     val running = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{},"status":{"operationState":{"phase":"Running"}}}"""
-    assertEquals(listOf(WriteAction.ArgoTerminate("argocd", "shop")) + refresh, IntegrationWrites.actions("argoproj.io", "Application", json(running), path))
-    assertTrue(IntegrationWrites.actions("app.k8s.io", "Application", json(idle), path).isEmpty())
+    assertEquals(listOf(ArgoWrites.Terminate("argocd", "shop")) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(running), path))
+    assertTrue(IntegrationModules.actions("app.k8s.io", "Application", json(idle), path).isEmpty())
   }
 
   @Test
   fun renewReadsTheCertificateThenPatchesItsStatus() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"41"},"status":{"conditions":[]}}"""))
     server.enqueue(MockResponse(body = "{}"))
-    val sent = writes().apply(WriteAction.RenewCertificate("/apis/cert-manager.io/v1/namespaces/media/certificates/tv", "media", "tv"), dryRun = true)
+    val sent = writes().apply(CertManagerWrites.Renew("/apis/cert-manager.io/v1/namespaces/media/certificates/tv", "media", "tv"), dryRun = true)
     assertEquals("GET", server.takeRequest().method)
     val patch = server.takeRequest()
     assertEquals("PATCH", patch.method)
@@ -231,7 +233,7 @@ class IntegrationWritesTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"5"}}"""))
     server.enqueue(MockResponse(body = """{"items":[]}"""))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.ArgoSync("argo-system", "media", "main", prune = true), dryRun = false)
+    writes().apply(ArgoWrites.Sync("argo-system", "media", "main", prune = true), dryRun = false)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argo-system/applications/media", server.takeRequest().target)
     // An app that names no project is in "default".
     assertEquals("/apis/argoproj.io/v1alpha1/appprojects?fieldSelector=metadata.name%3Ddefault", server.takeRequest().target)
@@ -245,7 +247,7 @@ class IntegrationWritesTest {
     server.enqueue(MockResponse(body = rolledOut))
     server.enqueue(MockResponse(body = """{"items":[]}"""))
     server.enqueue(MockResponse(body = "{}"))
-    val sent = writes().apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), dryRun = true)
+    val sent = writes().apply(ArgoWrites.Rollback("argocd", "shop", 8, "bbbbbbb"), dryRun = true)
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/shop", server.takeRequest().target)
     server.takeRequest()
     val patch = server.takeRequest()
@@ -272,13 +274,13 @@ class IntegrationWritesTest {
     val app = """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"project":"shop"}}"""
     for ((kind, open) in listOf("deny" to true, "allow" to false)) {
       val before = server.requestCount
-      val error = apply(WriteAction.ArgoSync("argocd", "shop", "main"), app, project(kind, open, manual = false)).exceptionOrNull()
+      val error = apply(ArgoWrites.Sync("argocd", "shop", "main"), app, project(kind, open, manual = false)).exceptionOrNull()
       assertTrue(kind, error!!.en().contains("project shop"))
       assertEquals("$kind: nothing is sent", 2, server.requestCount - before)
     }
-    val rollback = apply(WriteAction.ArgoRollback("argocd", "shop", 8, "bbbbbbb"), inShop, project("deny", open = true, manual = false)).exceptionOrNull()
+    val rollback = apply(ArgoWrites.Rollback("argocd", "shop", 8, "bbbbbbb"), inShop, project("deny", open = true, manual = false)).exceptionOrNull()
     assertTrue(rollback!!.en(), rollback.en().contains("deny sync window"))
-    val unread = apply(WriteAction.ArgoSync("argocd", "shop", "main"), app, project("deny", open = false, manual = true).replace("\"1h\"", "\"8hours\"")).exceptionOrNull()
+    val unread = apply(ArgoWrites.Sync("argocd", "shop", "main"), app, project("deny", open = false, manual = true).replace("\"1h\"", "\"8hours\"")).exceptionOrNull()
     assertTrue(unread!!.en(), unread.en().contains("cannot read a sync window of the project shop"))
   }
 
@@ -289,7 +291,7 @@ class IntegrationWritesTest {
       server.enqueue(MockResponse(body = app))
       server.enqueue(MockResponse(body = """{"items":[$p]}"""))
       server.enqueue(MockResponse(body = "{}"))
-      assertNull(writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true).caution)
+      assertNull(writes().apply(ArgoWrites.Sync("argocd", "shop", "main"), dryRun = true).caution)
     }
   }
 
@@ -300,7 +302,7 @@ class IntegrationWritesTest {
     server.enqueue(MockResponse(body = app))
     server.enqueue(refused)
     server.enqueue(MockResponse(body = project("deny", open = true, manual = false)))
-    assertTrue(runCatching { writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true) }.exceptionOrNull()!!.en().contains("deny"))
+    assertTrue(runCatching { writes().apply(ArgoWrites.Sync("argocd", "shop", "main"), dryRun = true) }.exceptionOrNull()!!.en().contains("deny"))
     server.takeRequest()
     server.takeRequest()
     assertEquals("/apis/argoproj.io/v1alpha1/namespaces/argocd/appprojects/shop", server.takeRequest().target)
@@ -309,13 +311,13 @@ class IntegrationWritesTest {
     server.enqueue(refused)
     server.enqueue(refused)
     server.enqueue(MockResponse(body = "{}"))
-    assertTrue(writes().apply(WriteAction.ArgoSync("argocd", "shop", "main"), dryRun = true).caution!!.en().contains("cannot be read"))
+    assertTrue(writes().apply(ArgoWrites.Sync("argocd", "shop", "main"), dryRun = true).caution!!.en().contains("cannot be read"))
   }
 
   @Test
   fun aSyncRefusedBeforeSendingNeverPatches() = runTest {
     server.enqueue(MockResponse(body = """{"operation":{"sync":{}}}"""))
-    val error = runCatching { writes().apply(WriteAction.ArgoSync("argo-system", "media", "main"), dryRun = false) }.exceptionOrNull()
+    val error = runCatching { writes().apply(ArgoWrites.Sync("argo-system", "media", "main"), dryRun = false) }.exceptionOrNull()
     assertTrue(error is IllegalStateException)
     assertEquals(1, server.requestCount)
   }
