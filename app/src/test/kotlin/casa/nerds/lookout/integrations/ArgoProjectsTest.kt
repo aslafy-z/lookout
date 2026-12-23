@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.ResourceType
@@ -251,17 +252,17 @@ class ArgoProjectsTest {
   @Test
   fun cronReadsWhatArgoCdReads() {
     val zone = java.time.ZoneOffset.UTC
-    fun next(schedule: String, after: String) = Cron.parse(schedule)!!.next(Instant.parse(after).atZone(zone))!!.toInstant()
+    fun next(schedule: String, after: String) = CronSchedule.ofFields(schedule, zone)!!.next(Instant.parse(after), java.time.Duration.ofDays(400))!!
     assertEquals(Instant.parse("2026-12-08T09:15:00Z"), next("*/15 9-17 * * mon-fri", "2026-12-08T09:00:00Z"))
     assertEquals(Instant.parse("2026-12-14T09:00:00Z"), next("*/15 9-17 * * mon-fri", "2026-12-12T10:00:00Z"))
     assertEquals(Instant.parse("2027-01-01T00:00:00Z"), next("0 0 1 * *", "2026-12-08T00:00:00Z"))
     // Both day fields set: either one fires.
     assertEquals(Instant.parse("2026-12-14T00:00:00Z"), next("0 0 1 * 1", "2026-12-08T00:00:00Z"))
     assertEquals(Instant.parse("2026-12-08T10:05:00Z"), next("5/30 * * * *", "2026-12-08T09:40:00Z"))
-    assertNull(Cron.parse("61 * * * *"))
-    assertNull(Cron.parse("@daily"))
-    assertNull(Cron.parse("0 0 * * * *"))
-    assertNull(Cron.parse("0 0 * * 7"))
+    assertNull(CronSchedule.ofFields("61 * * * *", zone))
+    assertNull(CronSchedule.ofFields("@daily", zone))
+    assertNull(CronSchedule.ofFields("0 0 * * * *", zone))
+    assertNull(CronSchedule.ofFields("0 0 * * 7", zone))
   }
 
   @Test

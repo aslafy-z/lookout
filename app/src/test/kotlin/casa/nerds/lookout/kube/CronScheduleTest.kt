@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -12,6 +15,7 @@ import org.junit.Test
 class CronScheduleTest {
   private val hour = Duration.ofHours(1)
   private val week = Duration.ofDays(7)
+  private val days = Duration.ofDays(3)
 
   private fun next(schedule: String, after: String, within: Duration = hour, zone: String? = null) = CronSchedule.parse(schedule, zone)?.next(Instant.parse(after), within)?.toString()
 
@@ -94,6 +98,18 @@ class CronScheduleTest {
     assertEquals("2026-03-29T01:30:00Z", next("30 3 * * *", "2026-03-28T12:00:00Z", week, zone = "Europe/Paris"))
     // It moves back from 03:00 to 02:00 on 2026-10-25: 02:30 comes twice, the first at 00:30 UTC.
     assertEquals("2026-10-25T00:30:00Z", next("30 2 * * *", "2026-10-24T12:00:00Z", week, zone = "Europe/Paris"))
+  }
+
+  /** Each run found is the first minute, walked one by one over a change of clocks, that shows the time asked. */
+  @Test
+  fun noRunIsMissedWhereTheClocksChange() {
+    fun walked(from: Instant, zone: String, shows: (ZonedDateTime) -> Boolean) = generateSequence(from.plusSeconds(60)) { it.plusSeconds(60) }.takeWhile { it <= from.plus(days) }.firstOrNull { shows(it.atZone(ZoneId.of(zone))) }
+    val changes = listOf("Europe/Paris" to "2026-03-28", "Europe/Paris" to "2026-10-24", "Australia/Lord_Howe" to "2026-04-03", "Australia/Lord_Howe" to "2026-10-02", "Asia/Beirut" to "2026-03-28", "Atlantic/Azores" to "2026-10-24", "America/Havana" to "2026-10-31")
+    for ((zone, day) in changes) for (hour in 0..3) for (half in 0..71 step 5) {
+      val from = Instant.parse("${day}T00:00:00Z").plusSeconds(half * 1800L)
+      assertEquals("$hour:15 $zone after $from", walked(from, zone) { it.hour == hour && it.minute == 15 }, CronSchedule.parse("15 $hour * * *", zone)!!.next(from, days))
+      assertEquals("Sunday $hour:45 $zone after $from", walked(from, zone) { it.dayOfWeek == DayOfWeek.SUNDAY && it.hour == hour && it.minute == 45 }, CronSchedule.parse("45 $hour * * 0", zone)!!.next(from, days))
+    }
   }
 
   @Test

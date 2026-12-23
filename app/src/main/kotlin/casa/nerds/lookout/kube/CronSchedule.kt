@@ -4,13 +4,15 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * When a CronJob runs, as its controller reads `spec.schedule`: five fields (minute, hour, day
+ * When a cron schedule fires, read as robfig/cron reads it for Kubernetes, Velero, Karpenter and
+ * Argo CD. [parse] takes what a CronJob holds in `spec.schedule`: five fields (minute, hour, day
  * of the month, month, day of the week) with lists, ranges, steps and the names of months and
  * days, or a macro (`@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`, `@yearly`,
  * `@annually`), in [zone]. `@every` is not read: it counts from the start of the controller,
@@ -28,28 +30,32 @@ private constructor(
   val zone: ZoneId,
 ) {
 
-  /** Whether a run starts in the minute of [at]. A day matches on either of its two fields when both narrow it, as cron has it. */
-  fun matches(at: Instant): Boolean {
-    val t = at.atZone(zone)
-    if (t.minute !in minutes || t.hour !in hours || t.monthValue !in months) return false
-    val day = t.dayOfMonth in days
-    val weekday = t.dayOfWeek.value % 7 in weekdays
-    return if (anyDay) day && weekday else day || weekday
-  }
-
   /**
    * The first run after [after] and no later than [within] from it, or null when there is none.
-   * Each minute is looked at as an instant, so a time of day that a change of clocks skips does
-   * not run that day, and one it repeats is found at its first passage.
+   * A day is stepped to by its date and an hour by its instant, so a time of day that a change of
+   * clocks skips does not run that day, and one it repeats is found at its first passage.
    */
   fun next(after: Instant, within: Duration): Instant? {
-    var at = after.truncatedTo(ChronoUnit.MINUTES).plus(1, ChronoUnit.MINUTES)
+    var t = after.atZone(zone).truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
     val end = after.plus(within)
-    while (!at.isAfter(end)) {
-      if (matches(at)) return at
-      at = at.plus(1, ChronoUnit.MINUTES)
+    while (!t.toInstant().isAfter(end)) {
+      when {
+        t.monthValue !in months -> t = t.toLocalDate().withDayOfMonth(1).plusMonths(1).atStartOfDay(zone)
+        !dayMatches(t) -> t = t.toLocalDate().plusDays(1).atStartOfDay(zone)
+        t.hour !in hours -> t = t.plusMinutes(60L - t.minute)
+        t.minute !in minutes -> t = t.plusMinutes(1)
+        else -> return t.toInstant()
+      }
     }
     return null
+  }
+
+  /** A day matches on either of its two fields when both narrow it, as cron has it. */
+  private fun dayMatches(t: ZonedDateTime): Boolean {
+    val day = t.dayOfMonth in days
+    // java.time counts Monday as 1 and Sunday as 7; cron counts Sunday as 0.
+    val weekday = t.dayOfWeek.value % 7 in weekdays
+    return if (anyDay) day && weekday else day || weekday
   }
 
   /**
@@ -57,18 +63,10 @@ private constructor(
    * less [length] and no later than [now]. Karpenter reads the schedule and duration of a
    * disruption budget so.
    */
-  fun opened(now: Instant, length: Duration): Boolean {
-    val start = now.minus(length)
-    var at = now.truncatedTo(ChronoUnit.MINUTES)
-    while (at.isAfter(start)) {
-      if (matches(at)) return true
-      at = at.minus(1, ChronoUnit.MINUTES)
-    }
-    return false
-  }
+  fun opened(now: Instant, length: Duration): Boolean = next(now.minus(length), length) != null
 
   companion object {
-    private val MACROS =
+    internal val MACROS =
       mapOf("@yearly" to "0 0 1 1 *", "@annually" to "0 0 1 1 *", "@monthly" to "0 0 1 * *", "@weekly" to "0 0 * * 0", "@daily" to "0 0 * * *", "@midnight" to "0 0 * * *", "@hourly" to "0 * * * *")
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val WEEKDAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
@@ -83,14 +81,24 @@ private constructor(
       val prefixed = ZONE_PREFIX.find(schedule.trim())
       val zone = runCatching { (timeZone?.takeIf { it.isNotBlank() } ?: prefixed?.groupValues?.get(1))?.let(ZoneId::of) ?: ZoneOffset.UTC }.getOrNull() ?: return null
       val text = (prefixed?.groupValues?.get(2) ?: schedule).trim()
-      val fields = (MACROS[text.lowercase()] ?: text).split(Regex("\\s+"))
+      return read(MACROS[text.lowercase()] ?: text, zone, lastWeekday = 7)
+    }
+
+    /**
+     * [text] in [zone] when it is five fields and nothing else, as Argo CD reads a sync window: no
+     * macro, no zone in front, and Sunday is 0 only. Null when Argo CD would refuse it too.
+     */
+    fun ofFields(text: String, zone: ZoneId): CronSchedule? = read(text.trim(), zone, lastWeekday = 6)
+
+    private fun read(text: String, zone: ZoneId, lastWeekday: Int): CronSchedule? {
+      val fields = text.split(Regex("\\s+"))
       if (fields.size != 5) return null
       val minutes = field(fields[0], 0, 59) ?: return null
       val hours = field(fields[1], 0, 23) ?: return null
       val days = field(fields[2], 1, 31) ?: return null
       val months = field(fields[3], 1, 12, MONTHS, 1) ?: return null
-      // Sunday is 0, and 7 as well.
-      val weekdays = field(fields[4], 0, 7, WEEKDAYS, 0, last = 6)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
+      // Sunday is 0, and 7 as well where [lastWeekday] is 7.
+      val weekdays = field(fields[4], 0, lastWeekday, WEEKDAYS, 0, last = 6)?.mapTo(mutableSetOf()) { it % 7 } ?: return null
       return CronSchedule(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]), zone)
     }
 
@@ -121,7 +129,7 @@ private constructor(
  * Velero, Karpenter and Argo CD: one of its parts is `*` or `?`, without a step or with a step of
  * 1. A larger step narrows it: every other day is no every day.
  */
-internal fun cronStar(field: String): Boolean = field.split(',').any { it.substringBefore('/') in setOf("*", "?") && ('/' !in it || it.substringAfter('/').toIntOrNull() == 1) }
+private fun cronStar(field: String): Boolean = field.split(',').any { it.substringBefore('/') in setOf("*", "?") && ('/' !in it || it.substringAfter('/').toIntOrNull() == 1) }
 
 /** The CronJobs that run soon, for "Coming up" on a quiet Now. */
 object CronRuns {

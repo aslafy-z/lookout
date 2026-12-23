@@ -1,13 +1,11 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.cronStar
+import casa.nerds.lookout.kube.CronSchedule
 import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.temporal.ChronoUnit
 import java.util.regex.PatternSyntaxException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,85 +13,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-
-/**
- * A schedule of five fields (minute, hour, day of month, month, day of week), read as Argo CD
- * reads a sync window's: robfig/cron's parser with those five fields, names of months and days
- * allowed, no descriptor (`@daily`). Each field holds the values it fires on.
- */
-class Cron private constructor(
-  private val minutes: Set<Int>,
-  private val hours: Set<Int>,
-  private val days: Set<Int>,
-  private val months: Set<Int>,
-  private val weekdays: Set<Int>,
-  /** A day matches on both day fields when either leaves every day to the other ([cronStar]), on either of them otherwise. */
-  private val anyDay: Boolean,
-) {
-  /**
-   * The first minute strictly after [after] the schedule fires on, in [after]'s zone; null within
-   * five years. A day is stepped to by its date and an hour by its instant: where the clocks
-   * change, a day may start at 01:00 and an hour may come twice.
-   */
-  fun next(after: ZonedDateTime): ZonedDateTime? {
-    var t = after.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
-    val end = after.plusYears(5)
-    while (t.isBefore(end)) {
-      when {
-        t.monthValue !in months -> t = t.toLocalDate().withDayOfMonth(1).plusMonths(1).atStartOfDay(t.zone)
-        !dayMatches(t) -> t = t.toLocalDate().plusDays(1).atStartOfDay(t.zone)
-        t.hour !in hours -> t = t.plusMinutes(60L - t.minute)
-        t.minute !in minutes -> t = t.plusMinutes(1)
-        else -> return t
-      }
-    }
-    return null
-  }
-
-  private fun dayMatches(t: ZonedDateTime): Boolean {
-    val dom = t.dayOfMonth in days
-    // java.time counts Monday as 1 and Sunday as 7; cron counts Sunday as 0.
-    val dow = t.dayOfWeek.value % 7 in weekdays
-    return if (anyDay) dom && dow else dom || dow
-  }
-
-  companion object {
-    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec").withIndex().associate { it.value to it.index + 1 }
-    private val WEEKDAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat").withIndex().associate { it.value to it.index }
-
-    /** [text] as a schedule, or null when Argo CD would refuse it too. */
-    fun parse(text: String): Cron? {
-      val fields = text.trim().split(Regex("\\s+"))
-      if (fields.size != 5) return null
-      val minutes = field(fields[0], 0, 59) ?: return null
-      val hours = field(fields[1], 0, 23) ?: return null
-      val days = field(fields[2], 1, 31) ?: return null
-      val months = field(fields[3], 1, 12, MONTHS) ?: return null
-      val weekdays = field(fields[4], 0, 6, WEEKDAYS) ?: return null
-      return Cron(minutes, hours, days, months, weekdays, anyDay = cronStar(fields[2]) || cronStar(fields[4]))
-    }
-
-    private fun field(text: String, min: Int, max: Int, names: Map<String, Int> = emptyMap()): Set<Int>? {
-      val values = mutableSetOf<Int>()
-      for (part in text.split(',')) {
-        val range = part.substringBefore('/')
-        val step = if ('/' in part) part.substringAfter('/').toIntOrNull()?.takeIf { it > 0 } ?: return null else 1
-        val value = { s: String -> s.toIntOrNull() ?: names[s.lowercase()] }
-        val (from, to) =
-          when {
-            range == "*" || range == "?" -> min to max
-            '-' in range -> (value(range.substringBefore('-')) ?: return null) to (value(range.substringAfter('-')) ?: return null)
-            // `5/15` runs from 5 to the end of the range.
-            '/' in part -> (value(range) ?: return null) to max
-            else -> (value(range) ?: return null).let { it to it }
-          }
-        if (from < min || to > max || from > to) return null
-        values += (from..to step step)
-      }
-      return values
-    }
-  }
-}
 
 /** A duration as Go writes it (`1h`, `90m`, `1h30m`, `1.5h`), or null when it is not one. */
 fun goDuration(text: String): Duration? {
@@ -213,7 +132,7 @@ data class SyncWindow(
 
   /** Argo CD takes a [zone] it does not know for UTC, and says so in its log only. */
   private val zoneId: ZoneId = (prefix?.groupValues?.get(1) ?: zone)?.let(::zoneOf) ?: ZoneOffset.UTC
-  private val cron: Cron? = if (prefix != null && zoneOf(prefix.groupValues[1]) == null) null else Cron.parse(prefix?.groupValues?.get(2) ?: schedule)
+  private val cron: CronSchedule? = if (prefix != null && zoneOf(prefix.groupValues[1]) == null) null else CronSchedule.ofFields(prefix?.groupValues?.get(2) ?: schedule, zoneId)
 
   /** Whether Argo CD can read the schedule and the duration. */
   val readable: Boolean
@@ -235,23 +154,14 @@ data class SyncWindow(
   }
 
   /** When the window next opens after [now]. */
-  fun nextStart(now: Instant): Instant? {
-    val cron = cron ?: return null
-    return cron.next(now.atZone(zoneId))?.toInstant()
-  }
+  fun nextStart(now: Instant): Instant? = cron?.next(now, LOOK_AHEAD)
 
   /** The last time the schedule fired within the duration before [now], or null. */
   private fun lastStart(now: Instant): Instant? {
     val cron = cron ?: return null
     val length = length ?: return null
-    var start = cron.next(now.minus(length).atZone(zoneId)) ?: return null
-    if (!start.toInstant().isBefore(now)) return null
-    while (true) {
-      val later = cron.next(start) ?: break
-      if (!later.toInstant().isBefore(now)) break
-      start = later
-    }
-    return start.toInstant()
+    fun startAfter(t: Instant) = cron.next(t, LOOK_AHEAD)?.takeIf { it.isBefore(now) }
+    return generateSequence(startAfter(now.minus(length)), ::startAfter).lastOrNull()
   }
 
   /** Whether the window applies to [app], by its name and its destination. */
@@ -266,6 +176,9 @@ data class SyncWindow(
   }
 
   companion object {
+    /** Five years: a window on February 29 is found from any day. */
+    private val LOOK_AHEAD: Duration = Duration.ofDays(5 * 366)
+
     private val ZONE_PREFIX = Regex("^(?:CRON_TZ|TZ)=(\\S*)\\s+(.*)$")
 
     /** The zone [name] names in the zone database, the one Argo CD reads; not an offset, which it does not take. */
