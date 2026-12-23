@@ -32,7 +32,17 @@ sealed interface AttentionItem {
       get() = Severity.FAIL
   }
 
-  /** A CronJob with runs (its Jobs) whose pods failed, and when the last of them did. */
+  /** A Job no CronJob started that failed and left no pod to tell of it, and when it was made: its line does not say when it failed. */
+  @Serializable
+  data class FailedJob(val namespace: String, val name: String, val started: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
+  /**
+   * A CronJob with runs (its Jobs) that failed or whose pods did, and when the last of them did:
+   * for a run without a pod left, when it began.
+   */
   @Serializable
   data class FailingCronJob(val namespace: String, val name: String, val failedRuns: Int, val reason: String, val lastFailure: String?) : AttentionItem {
     override val severity: Severity
@@ -487,7 +497,8 @@ object Attention {
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
    * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
-   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]).
+   * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]), and
+   * [failedJobs] the ones that failed ([JobHistory.failed]), told where no pod of theirs is.
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
    * told on a pod the scheduler cannot place. A pod in trouble on a node a node autoscaler is
    * taking away ([NodeRemovals]) says so on its item.
@@ -502,6 +513,7 @@ object Attention {
     workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap(),
     scaleUps: Map<Pair<String, String>, String> = emptyMap(),
     jobsOver: Set<Pair<String, String>> = emptySet(),
+    failedJobs: List<JobRun> = emptyList(),
   ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val removing = NodeRemovals.of(nodes)
@@ -513,12 +525,18 @@ object Attention {
           AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group))
         }
         .sortedByDescending { it.restarts }
+    val told = (runs + others).mapTo(HashSet()) { it.key }
+    val (runsAlone, jobsAlone) = failedJobs.filter { WorkloadRef("Job", it.namespace, it.name) !in told }.partition { it.cronJob != null }
+    val failedJobItems = jobsAlone.sortedWith(compareBy({ it.namespace }, { it.name })).map { AttentionItem.FailedJob(it.namespace, it.name, it.created?.toString()) }
+    val byPods = runs.groupBy { (job, _) -> job.namespace to cronJobOf(job)!! }
+    val byRun = runsAlone.groupBy { it.namespace to it.cronJob!! }
     val failingCronJobs =
-      runs
-        .groupBy { (job, _) -> job.namespace to cronJobOf(job)!! }
-        .map { (cronJob, jobs) ->
-          val last = jobs.flatMap { it.value }.maxBy { failedAt(it) ?: Instant.MIN }
-          AttentionItem.FailingCronJob(cronJob.first, cronJob.second, jobs.size, last.problem!!, failedAt(last)?.toString())
+      (byPods.keys + byRun.keys)
+        .map { cronJob ->
+          val jobs = byPods[cronJob].orEmpty()
+          val alone = byRun[cronJob].orEmpty()
+          val (reason, at) = (jobs.flatMap { it.value }.map { it.problem!! to failedAt(it) } + alone.map { Jobs.FAILED to it.created }).maxBy { it.second ?: Instant.MIN }
+          AttentionItem.FailingCronJob(cronJob.first, cronJob.second, jobs.size + alone.size, reason, at?.toString())
         }
         .sortedWith(compareBy({ it.namespace }, { it.name }))
     val unschedulable =
@@ -535,7 +553,7 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failingCronJobs + notReady + pressure + unschedulable + shortWorkloads(replicas, pods, workloadWarnings, now) + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortWorkloads(replicas, pods, workloadWarnings, now) + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
   }
 
   /**
@@ -722,6 +740,7 @@ object Attention {
         is AttentionItem.StuckStarting -> subjects(workload, pods)
         is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
+        is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))

@@ -58,6 +58,7 @@ object ReasonClass {
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
 object Reason {
   const val CRASH = "crash"
+  const val JOB = "job"
   const val IMAGE = "image"
   const val CONFIG = "config"
   const val FAILING = "failing"
@@ -97,6 +98,7 @@ val AttentionItem.id: ItemId
   get() =
     when (this) {
       is AttentionItem.FailingWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.FAILING)
+      is AttentionItem.FailedJob -> ItemId("Job", namespace, name, ReasonClass.FAILING)
       is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
@@ -143,6 +145,7 @@ val AttentionItem.trouble: String
   get() =
     when (this) {
       is AttentionItem.FailingWorkload -> Reason.ofFailure(reason)
+      is AttentionItem.FailedJob -> Reason.JOB
       is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY

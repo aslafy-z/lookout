@@ -195,6 +195,7 @@ object NowWidgetModels {
     when (item) {
       is AttentionItem.FailingWorkload -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
       is AttentionItem.Unschedulable -> obj(item.workload.kind, item.workload.namespace, item.workload.name)
+      is AttentionItem.FailedJob -> obj("Job", item.namespace, item.name)
       is AttentionItem.FailingCronJob -> obj("CronJob", item.namespace, item.name)
       is AttentionItem.StuckDeletion -> obj("Pod", item.workload.namespace, item.pods.first())
       is AttentionItem.StuckStarting -> obj("Pod", item.workload.namespace, item.pods.first())

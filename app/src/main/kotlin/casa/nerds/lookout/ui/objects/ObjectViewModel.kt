@@ -1125,7 +1125,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
         latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
         page = KindPages.cronJob(raw, jobs)
-        ObjectStates.cronJob(raw, jobs, java.time.Instant.now()).let { state ->
+        ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }).let { state ->
           headline = state.headline ?: headline
           problem = state.problem
           health = state.health

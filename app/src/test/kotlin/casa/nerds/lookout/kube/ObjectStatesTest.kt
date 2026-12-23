@@ -70,6 +70,20 @@ class ObjectStatesTest {
     assertEquals("Suspended", cron(emptyList(), spec = ""","suspend":true""").first)
   }
 
+  @Test
+  fun aCronJobWhoseRunUnderWayKeepsCrashingSaysSo() {
+    val job = json("""{"metadata":{"name":"backup-1","namespace":"shop"},"status":{"active":1}}""")
+    fun state(jobName: String) =
+      ObjectStates.cronJob(
+        json("""{"spec":{"schedule":"0 11 * * *"},"status":{"active":[{"name":"backup-1"}]}}"""),
+        listOf(job),
+        now,
+        listOf(KubePod(PodMeta(name = "p", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", jobName, controller = true))), status = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("c", state = ContainerState(waiting = StateWaiting("CrashLoopBackOff"))))))),
+      )
+    assertEquals("The run under way is failing" to PageHealth.FAIL, state("backup-1").let { it.problem?.en() to it.health })
+    assertNull(state("another").health)
+  }
+
   private fun waiting(created: String) =
     KubePod(PodMeta(name = "web-1", creationTimestamp = created), status = PodStatus(phase = "Pending", conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/3 nodes are available: 3 Insufficient cpu."))))
 

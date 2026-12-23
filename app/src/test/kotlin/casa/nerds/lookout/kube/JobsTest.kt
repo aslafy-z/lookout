@@ -38,6 +38,7 @@ class JobsTest {
         )
       )
     assertEquals(setOf("backup-1", "backup-2", "migrate"), runs.over.map { it.second }.toSet())
+    assertEquals(listOf("backup-3", "import"), runs.failed.map { it.name })
     assertEquals(setOf("backup-1", "backup-2", "backup-3"), runs.cronJobs.keys.map { it.second }.toSet())
   }
 
@@ -62,6 +63,24 @@ class JobsTest {
       PodMeta(name = "$job-x", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", job, controller = true))),
       status = PodStatus(phase = "Failed", containerStatuses = listOf(ContainerStatus("main", state = ContainerState(terminated = StateTerminated("Error", 1, finishedAt = "2026-12-01T02:01:00Z"))))),
     )
+
+  @Test
+  fun aFailedJobIsToldOnceWithOrWithoutItsPod() {
+    fun run(name: String, cronJob: String?, at: String) = JobRun("shop", name, cronJob, java.time.Instant.parse(at), complete = false, failed = true)
+    val jobs = listOf(run("import", null, "2026-12-01T01:00:00Z"), run("migrate", null, "2026-12-01T01:00:00Z"), run("backup-1", "backup", "2026-12-01T02:00:00Z"), run("backup-2", "backup", "2026-12-02T02:00:00Z"))
+    val items = Attention.items(listOf(failed("import"), failed("backup-1")), emptyList(), now, cronJobs = mapOf(("shop" to "backup-1") to "backup"), failedJobs = jobs)
+    assertEquals(listOf("import"), items.filterIsInstance<AttentionItem.FailingWorkload>().map { it.workload.name })
+    assertEquals(listOf(AttentionItem.FailedJob("shop", "migrate", "2026-12-01T01:00:00Z")), items.filterIsInstance<AttentionItem.FailedJob>())
+    assertEquals(listOf(AttentionItem.FailingCronJob("shop", "backup", 2, "Failed", "2026-12-02T02:00:00Z")), items.filterIsInstance<AttentionItem.FailingCronJob>())
+    assertEquals(3, items.map { it.id }.toSet().size)
+  }
+
+  @Test
+  fun searchFindsAFailedJobAndItsCronJobWithoutAPod() {
+    val job = JobRun("shop", "backup-1", "backup", null, complete = false, failed = true)
+    val index = Search.index(emptyList(), listOf(IndexedObject("Job", "shop", "backup-1", uid = "a"), IndexedObject("CronJob", "shop", "backup", uid = "b"), IndexedObject("CronJob", "shop", "other", uid = "c")), emptyMap(), failedJobs = listOf(job))
+    assertEquals(listOf("Failed", "Failed", null), index.map { it.problem })
+  }
 
   @Test
   fun aFailedPodOfAJobThatIsOverIsNoTrouble() {

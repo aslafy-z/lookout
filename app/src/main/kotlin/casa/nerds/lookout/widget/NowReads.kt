@@ -110,17 +110,19 @@ data class NowReads(
   /**
    * The items of the nodes, pods and workloads. A workload short of pods is told by its counts
    * and, for most kinds, by its last warning: with either unread, one [previous] told stays
-   * unless its counts, when read, say it is whole, or an item of this read tells of it.
+   * unless its counts, when read, say it is whole, or an item of this read tells of it. So does
+   * a failed Job, or a CronJob with failed runs, while the Jobs are unread.
    */
   private fun core(previous: NowSnapshot?, now: Instant): List<AttentionItem> {
     val cronJobs = if (CoreList.CRON_JOBS in unread) jobsByName() else jobs.cronJobs
-    val items = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings), jobs.over)
+    val items = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings), jobs.over, jobs.failed)
     val short = previous?.core.orEmpty().filterIsInstance<AttentionItem.ShortWorkload>()
+    val failed = if (CoreList.CRON_JOBS in unread) previous?.core.orEmpty().filter { it is AttentionItem.FailedJob || it is AttentionItem.FailingCronJob } else emptyList()
     val held =
-      when {
+      failed + when {
         CoreList.WORKLOADS in unread -> short
         CoreList.WARNINGS in unread -> short.filter { s -> replicas.any { it.workload == s.workload && it.wants } }
-        else -> return items
+        else -> emptyList()
       }
     val told = items.mapTo(HashSet()) { it.id.let { id -> Triple(id.kind, id.namespace, id.name) } }
     return items + held.filter { it.id.let { id -> Triple(id.kind, id.namespace, id.name) } !in told }
