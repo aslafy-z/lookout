@@ -430,7 +430,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   typed starts first (`n` puts `ns:` first). What is picked takes the place
   of that word (`kin` then `kind:` gives `kind:`, `ns:mon` then
   `ns:monitoring` gives `ns:monitoring`); a filter the word does not start
-  goes after it. A finished `key:value` is followed by a space, a bare
+  goes after it. The arrow at the end of a machine or a namespace found
+  searches in it (`on:<machine>`, `ns:<namespace>`) in place of the query,
+  which Back gives again. A finished `key:value` is followed by a space, a bare
   `kind:` is not. An empty search is the Browse page: the namespaces on one
   line that scrolls sideways ("See all (N)" unfolds it; a long press on one
   pins it to Now or takes the pin off), the pinned then the

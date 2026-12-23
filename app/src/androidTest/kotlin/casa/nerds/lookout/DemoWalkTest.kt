@@ -4,12 +4,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -74,6 +78,20 @@ class DemoWalkTest {
     scrolls("Fold repeats")
     open("Browse")
     scrolls("Workloads")
+  }
+
+  @Test
+  fun theArrowOfAMachineSearchesOnItAndBackReturns() {
+    open("Browse")
+    waitFor("Workloads")
+    rule.onNode(hasSetTextAction() and hasText(app.getString(R.string.search_placeholder))).performTextInput("kind:node worker")
+    waitFor("worker-1")
+    rule.onNodeWithContentDescription(app.getString(R.string.search_narrow_node, "worker-1")).performClick()
+    waitFor("on worker-1")
+    rule.onNode(hasSetTextAction() and hasText("on:worker-1 ")).assertExists()
+    rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    rule.waitForIdle()
+    rule.onNode(hasSetTextAction() and hasText("kind:node worker")).assertExists()
   }
 
   @Test

@@ -217,7 +217,15 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       }
       .flowOn(Dispatchers.Default)
 
-  val query = MutableStateFlow("")
+  private val steps = QuerySteps()
+  val query: StateFlow<String> = steps.query
+  val replaced: StateFlow<List<String>> = steps.replaced
+
+  fun ask(query: String) = steps.ask(query)
+
+  fun narrow(query: String) = steps.narrow(query)
+
+  fun back(): Boolean = steps.back()
 
   private val catalog: Flow<ApiCatalog?> = clusterData.flatMapLatest { it?.catalog?.state?.map { l -> l.value } ?: flowOf(null) }.distinctUntilChanged { a, b -> a === b }
 

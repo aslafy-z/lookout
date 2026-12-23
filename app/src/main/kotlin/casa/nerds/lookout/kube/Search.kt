@@ -117,6 +117,15 @@ object Search {
     return COMPLETABLE.firstOrNull { last.startsWith(it) }?.let { it to last.removePrefix(it) }
   }
 
+  /** The query of what [o] holds, ready for more: the pods on a machine, the objects of a namespace; null for any other object. */
+  fun within(o: IndexedObject): String? =
+    when {
+      o.group != null -> null
+      o.kind == "Node" -> "on:${o.name} "
+      o.kind == "Namespace" -> "ns:${o.name} "
+      else -> null
+    }
+
   /** [input] with its last word replaced by [token] and a space to keep typing. */
   fun complete(input: String, token: String): String = input.substringBeforeLast(' ', "").let { if (it.isEmpty()) "$token " else "$it $token " }
 

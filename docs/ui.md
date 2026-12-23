@@ -758,7 +758,11 @@ them. A docked log is the top of that stack ("Large screens"). A page
 that belongs to another gives the way there as a link forward instead: the
 owner banner of an object. Predictable Back matters more than a shorter path.
 Browse is a page and its lists in one: Back clears the search first, then
-leaves the tab; beside another page it is that page's.
+leaves the tab; beside another page it is that page's. A query put in the
+field by the arrow of a found machine or namespace is one step:
+Back gives the query it replaced again, before it clears the search or
+leaves the page. Typing and the chips are no steps, and an emptied field
+forgets them.
 
 Logs are the one exception: Back from a log lands on what it belongs to.
 A log opened from a list rather than a page (Logs on an item of Now, a
@@ -868,6 +872,15 @@ size less than a small one. A screen reader reads the whole kind.
 A list of one kind (a `kind:` search, the jobs of a CronJob) leaves the
 column out: its title or its query names the kind. Talos resource types
 take the column too, with "Talos" in it.
+
+A machine or a namespace found by Search ends its row with an arrow to the
+upper left, as a browser's suggestions do: it replaces the query with
+`on:<machine>` or `ns:<namespace>`, the cursor after it, and the rest of the
+row still opens the page. It replaces rather than adds, as `pool:` finds
+machines and `on:` the pods on them: both together find nothing. No other
+kind has it, since nothing is searched in them, and a compact list has no
+room for it. Its 48 dp target reaches over the padding of the row, which
+stays as tall as the others.
 
 The resources an owner manages (the Resources tab of an Argo CD app, of a
 Helm release, of a Flux Kustomization, of a Crossplane composite and of an
@@ -2191,7 +2204,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Machines ready | Machines (summary line, rows; in a large cluster the header of each group counts its own) | Now tile, opens Machines |
 | The pool of a node, and the label that names the pools of a cluster | Machines (its groups when it groups by pool; while the chosen label groups it, the summary line counts the label's values); the label is chosen on the cluster's page, under Machines | Search narrows to a pool with `pool:<name>` |
 | One machine: whether it is ready and why not, its Talos version, what it uses now, what Kubernetes knows of it, its services, disks and mounts | The machine's page, one for the Node and the Talos machine. Each is told once on it: Ready in the headline (the conditions list leaves it out), the Talos version, or for any other node its distribution, kubelet version and system, under the headline (the details leave out the OS row, and the kubelet row but for Talos), what it uses of what it has in "Resources", as on the page of a pod: CPU and memory with a dashed mark where the requests of its pods stand, its pods, and each resource that is counted (a GPU) with how many are asked for and by which pods, the devices each driver offers with how many are held, a line each when the page opens; a tap adds the words (the share, what the pods may have when the machine keeps some for itself), the memory's cache and swap where the machine has some when Talos counts them, and the load, which shows folded too once tasks wait (CPU and memory from the metrics store where it read the machine, so they agree with the Metrics tab, else from Talos, else metrics-server, never two at once; the Metrics tab holds charts over time only: CPU, load, memory, pressure stall, disk IO, filesystems, network, pods, temperature, each where the store has its series) | A card of Machines carries what sorts and flags the fleet and opens the page on a tap (of the store's figures beyond CPU and memory, only warning lines, which give the row its amber "!" circle: memory pressure from 10 %, a filesystem from 85 % full); a Node opens the same page from Search, a pod's chip, Now, Events and links |
-| The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab |
+| The pods on a machine | The Pods tab of the machine's page, troubled first | Machines counts them per machine, on a card; a row of a large cluster names only those in trouble; Search narrows them with `on:<machine>`, opened from that tab or from the arrow of a machine found |
 | The pods of a workload or a Job | Its page, worst first, 5 rows | Search lists all of them with `kind:pod of:<kind>/<name>`, opened from See all on the page |
 | Pods running, of how many | Now tile, opens Search on the failing ones, or on every pod when none fails | Machines counts pods per machine only |
 | Alerts firing, of this cluster only | Alerts, those of other clusters under a chip of their own | Now tile, which says how many are critical and is red then, gray otherwise; an object's or a machine's page shows the critical alerts about it under its headline, in the Overview, and counts the others on a chip there; one that is critical puts the red glyph beside the name. The Machines list names the critical ones on their machine, red there too |
