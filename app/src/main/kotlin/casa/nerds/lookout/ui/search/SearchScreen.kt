@@ -222,8 +222,11 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           value = field,
           onValueChange = {
             val typed = if (compact) oneLine(it) else it
+            // The keyboard may only move the cursor or end a word it was composing, a moment after an arrow or a chip
+            // changed the query: the text it hands over is then the one before, and nobody typed it.
+            val changed = typed.text != field.text
             field = typed
-            viewModel.ask(typed.text)
+            if (changed) viewModel.ask(typed.text)
           },
           // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
           placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
