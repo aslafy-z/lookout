@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
