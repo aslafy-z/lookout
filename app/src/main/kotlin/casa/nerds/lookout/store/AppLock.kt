@@ -49,6 +49,12 @@ class AppLock(context: Context) {
   /** The prompt announced with [ownTrip] answered; [confirmed] when the owner proved to be there. */
   fun tripOver(confirmed: Boolean) = trips.over(confirmed)
 
+  /** Something covers the app without taking it off the screen yet. */
+  fun onCovered() = trips.onCovered()
+
+  /** The app has the screen to itself again. */
+  fun onUncovered() = trips.onUncovered()
+
   fun onLeave() {
     leftAt = SystemClock.elapsedRealtime()
     trips.onLeave()
@@ -98,11 +104,12 @@ internal data class LockReturn(val locked: Boolean, val ask: Boolean) {
 /**
  * The trips the app makes itself. One is announced before it starts and excuses the absence
  * that follows, once, when that absence is no longer than the limit given on return. A prompt
- * the system draws over the app never takes the app off the screen: it ends with [over], so it
- * excuses no later absence.
+ * the system draws over the app never takes the app off the screen: it ends with [over], and a
+ * share sheet closed there with [onUncovered], so neither excuses a later absence.
  */
 internal class OwnTrips {
   private var announced = false
+  private var covered = false
   private var away = false
 
   fun announce() {
@@ -113,6 +120,16 @@ internal class OwnTrips {
   fun over(confirmed: Boolean) {
     announced = false
     if (!confirmed) away = false
+  }
+
+  fun onCovered() {
+    covered = true
+  }
+
+  /** Back from under what covered the app, which never left the screen: the trip is over. One announced since the app came to the front has yet to start. */
+  fun onUncovered() {
+    if (covered) announced = false
+    covered = false
   }
 
   fun onLeave() {

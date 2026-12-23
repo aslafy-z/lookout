@@ -94,7 +94,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
   var stuck by remember { mutableStateOf<NodeShellPod?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   // Looked up once: the node shell pod that already runs on this node, or that none does. A cluster that refuses the list has none to show.
-  val running by produceState<Result<NodeShellPod?>?>(null, node) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running } } }
+  val running by produceState<Result<NodeShellPod?>?>(null, node) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running && it.built } } }
   val reuse = running?.getOrNull()
   val unlocked by app.shell.open.collectAsStateWithLifecycle()
   val filled = namespace.isNotBlank() && image.isNotBlank()

@@ -99,7 +99,6 @@ private val LocalSensitiveCopies = staticCompositionLocalOf { false }
  */
 @Composable
 fun SensitiveCopies(on: Boolean = true, content: @Composable () -> Unit) {
-  if (!on) return content()
   val clipboard = LocalClipboard.current
   val flagging =
     remember(clipboard) {
@@ -107,7 +106,8 @@ fun SensitiveCopies(on: Boolean = true, content: @Composable () -> Unit) {
         override suspend fun setClipEntry(clipEntry: ClipEntry?) = clipboard.setClipEntry(clipEntry?.also { flagSensitive(it.clipData) })
       }
     }
-  CompositionLocalProvider(LocalSensitiveCopies provides true, LocalClipboard provides flagging, content = content)
+  // One call of the content for both: it keeps its state, a text being typed, when [on] changes.
+  CompositionLocalProvider(LocalSensitiveCopies provides (on || LocalSensitiveCopies.current), LocalClipboard provides if (on) flagging else clipboard, content = content)
 }
 
 /**

@@ -167,6 +167,16 @@ class MainActivity : FragmentActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    app.lock.onUncovered()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    app.lock.onCovered()
+  }
+
   override fun onStop() {
     super.onStop()
     app.lock.onLeave()

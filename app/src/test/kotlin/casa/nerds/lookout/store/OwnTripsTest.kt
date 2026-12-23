@@ -42,6 +42,25 @@ class OwnTripsTest {
   }
 
   @Test
+  fun aShareSheetClosedOverTheAppExcusesNoLaterAbsence() {
+    trips.announce()
+    trips.onCovered()
+    trips.onUncovered()
+    trips.onCovered()
+    trips.onLeave()
+    assertFalse(trips.onReturn(SHORT, LIMIT))
+  }
+
+  @Test
+  fun aTripAnnouncedAsTheAppComesToTheFrontIsExcused() {
+    trips.announce()
+    trips.onUncovered()
+    trips.onCovered()
+    trips.onLeave()
+    assertTrue(trips.onReturn(SHORT, LIMIT))
+  }
+
+  @Test
   fun aTripLongerThanTheLimitIsNotExcused() {
     trips.announce()
     trips.onLeave()
