@@ -94,7 +94,7 @@ class DemoWalkTest {
     rule.onNode(hasSetTextAction() and hasText("kind:node worker")).assertExists()
   }
 
-  /** One page of each integration the demo holds, by what only its own code writes there. */
+  /** One page of each integration the demo holds, by what its own code writes there: the YAML tab next to the Overview is laid out too, and holds every field of the object. */
   @Test
   fun thePagesOfIntegrationsScroll() {
     val pages =
@@ -102,14 +102,14 @@ class DemoWalkTest {
         "alerts" to "KubePodCrashLooping",
         "object/Application.argoproj.io/argocd/media" to "media",
         "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0",
-        "object/Certificate.cert-manager.io/gateway/lab-wildcard" to "letsencrypt",
-        "object/Cluster.postgresql.cnpg.io/databases/pg-main" to "pg-main-1",
-        "object/HTTPRoute.gateway.networking.k8s.io/home/homepage" to "dash.lab.example.com",
-        "object/PublishedApp.platform.example.com/media/radarr" to "publishedapp",
+        "object/Certificate.cert-manager.io/gateway/lab-wildcard" to app.getString(R.string.stat_to_renewal),
+        "object/Cluster.postgresql.cnpg.io/databases/pg-main" to app.getString(R.string.stat_instances_ready),
+        "object/HTTPRoute.gateway.networking.k8s.io/home/homepage" to app.getString(R.string.stat_gateways_ok),
+        "object/PublishedApp.platform.example.com/media/radarr" to app.getString(R.string.crossplane_revision_follows, "publishedapp-5f1c9d2"),
         "object/Release.helm.sh/home/homepage" to "Rollback to 2",
-        "object/Schedule.velero.io/velero/nightly" to "databases",
-        "object/VMRule.operator.victoriametrics.com/monitoring/kubernetes-apps" to "KubePodCrashLooping",
-        "object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server" to "750m",
+        "object/Schedule.velero.io/velero/nightly" to app.getString(R.string.stat_velero_next_run),
+        "object/VMRule.operator.victoriametrics.com/monitoring/kubernetes-apps" to app.resources.getQuantityString(R.plurals.intg_rules, 3, 3),
+        "object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server" to app.getString(R.string.label_updates),
       )
     for ((link, shows) in pages) {
       app.links.send("lookout://$link")
