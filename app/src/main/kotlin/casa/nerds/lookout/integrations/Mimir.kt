@@ -50,6 +50,16 @@ object MetricsStores {
   /** What answers `/api/v1/rules`: vmalert, the ruler behind a Mimir, or Prometheus itself. */
   val RULE_ENGINES = listOf(IntegrationKind.VMALERT, IntegrationKind.MIMIR, IntegrationKind.PROMETHEUS)
 
+  /**
+   * All of [found] that evaluates alerting rules, by the order of [RULE_ENGINES]: those not in
+   * [disabled], and a Prometheus that starts off next to a store ([offAtFirst]). Its switch says
+   * where charts are read; with a `remoteWrite` it is still the one that evaluates the rules.
+   */
+  fun ruleEngines(found: List<Integration>, disabled: Set<String>): List<Integration> {
+    val asked = found.filter { it.service != null && it.id !in disabled } + offAtFirst(found).filter { it.service != null && it.id in disabled }
+    return RULE_ENGINES.flatMap { k -> asked.filter { it.kind == k } }
+  }
+
   /** The store charts read: one a person named comes before all that was found. */
   fun store(found: List<Integration>, disabled: Set<String>): Integration? = pick(found.filter { it.given != null }, disabled) ?: pick(found, disabled)
 

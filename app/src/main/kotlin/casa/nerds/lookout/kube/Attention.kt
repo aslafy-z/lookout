@@ -15,6 +15,7 @@ import casa.nerds.lookout.integrations.CrossplaneLists
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -296,9 +297,16 @@ sealed interface AttentionItem {
       get() = Severity.UNDER_WAY
   }
 
-  /** A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most. */
+  /**
+   * A Ceph cluster that does not report HEALTH_OK, with the check that threatens the most, or
+   * whose health nobody has checked [uncheckedSince]: [health] is then what it was.
+   */
   @Serializable
-  data class Storage(val health: String, val message: String?, val namespace: String = "", val name: String = "") : AttentionItem {
+  data class Storage(val health: String, val message: String?, val namespace: String = "", val name: String = "", val uncheckedSince: String? = null) : AttentionItem {
+    /** What the item goes by: the health, unless it was fine when last checked. */
+    val title: Txt
+      get() = if (uncheckedSince != null && health == "HEALTH_OK") txt(R.string.now_ceph_unchecked_title) else txt(R.string.now_ceph_title, health)
+
     override val severity: Severity
       get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
@@ -670,6 +678,13 @@ object Attention {
     if (failing.isEmpty()) return null
     return AttentionItem.AlertRules(engine, failing.size, rules.size, failing.firstNotNullOfOrNull { it.lastError.trim().ifEmpty { null } })
   }
+
+  /** The one item for what several engines say of their rules: an engine with no rule evaluated first, else the failures of all together. */
+  fun alertRules(items: List<AttentionItem.AlertRules>): AttentionItem.AlertRules? =
+    if (items.size < 2) items.firstOrNull()
+    else
+      items.firstOrNull { it.blind }
+        ?: AttentionItem.AlertRules(items.map { it.engine }.distinct().joinToString(), items.sumOf { it.failing }, items.sumOf { it.total }, items.firstNotNullOfOrNull { it.error })
 
   /** The [AmAlert.critical] ones of [alerts], one item per alert name, by name, its instances the oldest first. The others stay behind the alerts tile. */
   fun alerts(alerts: List<AmAlert>): List<AttentionItem.Alert> =

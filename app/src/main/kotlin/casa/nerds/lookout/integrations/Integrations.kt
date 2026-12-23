@@ -226,8 +226,8 @@ class Integrations(context: Context) {
   /** Whether the store in use was never asked which clusters it holds, or not since its tenant changed: a discovery asks it. */
   fun storeUnasked(): Boolean = metricsStore()?.let { it.id != _storeClusters.value?.store } == true
 
-  /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
-  fun ruleEngine(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value, MetricsStores.RULE_ENGINES)
+  /** What reports on the alerting rules, by [MetricsStores.ruleEngines]. */
+  fun ruleEngines(): List<Integration> = MetricsStores.ruleEngines(_found.value.orEmpty(), _disabled.value)
 
   /** The first enabled integration of these kinds: one a person named, else in the order of [kinds]. */
   fun active(vararg kinds: IntegrationKind): Integration? {
@@ -301,7 +301,8 @@ class Integrations(context: Context) {
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
     val all = integrationsOf(seen, given)
-    if (_disabled.value.isEmpty() && cluster != null) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
+    // Switches are kept from the first one set, so a Prometheus a person turned on again stays on.
+    if (cluster != null && !prefs.contains(cluster)) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
     publish()
     metricsStore()?.let { store ->

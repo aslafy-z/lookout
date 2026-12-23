@@ -240,7 +240,7 @@ object NowWidgetModels {
   /** What an item goes by on Now: its object's name, or the title Now gives what has none. */
   private fun name(item: AttentionItem): Txt =
     when (item) {
-      is AttentionItem.Storage -> txt(R.string.now_ceph_title, item.health)
+      is AttentionItem.Storage -> item.title
       is AttentionItem.TalosDrift -> txt(R.string.now_talos_drift_title)
       is AttentionItem.AlertRules -> txt(R.string.now_rules_title)
       is AttentionItem.KubeconfigCertificate -> txt(R.string.now_kubeconfig_certificate_title)

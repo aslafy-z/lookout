@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.ui.components.GlyphRoom
+import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.data.Fix
@@ -191,6 +192,8 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
   val unfolded = rememberSaveable { mutableStateOf(false) }
   val status = c.status
   val capacity = status.ceph.capacity
+  val now = rememberNow()
+  val unchecked = Ceph.uncheckedSince(c, now)
   return DesignedOverview(
     items = {
       item(key = "ceph-identity") {
@@ -204,6 +207,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
           // The operator's phase and message, never amber text: the first text color when it explains a pill that is not OK, else the second, as an under-way line.
           val stateColor = if (status.ceph.health?.let { it != HEALTH_OK } == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
           Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = stateColor) } }
+          unchecked?.let { Text(stringResource(R.string.now_ceph_unchecked, agoPhrase(Instant.parse(it), now)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
         }
       }
       rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
