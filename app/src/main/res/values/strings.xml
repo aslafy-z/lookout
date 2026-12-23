@@ -3228,7 +3228,6 @@
     <string name="vpa_allowed_up_to">%1$s up to %2$s</string>
     <string name="vpa_requests_only">requests only</string>
     <string name="vpa_requests_and_limits">requests and limits</string>
-    <string name="now_vpa_oom">%1$s OOMKilled %2$s</string>
     <string name="now_vpa_oom_limit">Memory limit %1$s, VPA targets %2$s</string>
     <string name="now_vpa_oom_request">Memory request %1$s, VPA targets %2$s</string>
     <string name="now_group_oom_below_target">%1$d workloads killed for memory below their VPA target</string>

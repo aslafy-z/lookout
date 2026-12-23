@@ -13,7 +13,6 @@ import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Replicas
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.store.NowSummary
 
 /**
@@ -56,8 +55,6 @@ object NowRefusals {
     when (kind) {
       IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
       IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
-      // Its pods come from the shared pod list, which Now reads anyway.
-      IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
       IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()

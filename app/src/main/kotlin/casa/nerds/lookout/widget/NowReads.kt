@@ -54,7 +54,6 @@ data class NowReads(
   val alerts: List<AmAlert>? = null,
   val apps: List<ArgoApp>? = null,
   val ceph: List<CephCluster>? = null,
-  val vpas: List<AttentionItem>? = null,
   val karpenter: Karpenter.Read? = null,
   val autoscaler: ClusterAutoscaler.Read? = null,
   val scrapes: List<AttentionItem>? = null,
@@ -88,7 +87,6 @@ data class NowReads(
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
-    if (IntegrationKind.VERTICAL_POD_AUTOSCALER in failed) s = s.copy(vpas = previous.vpas)
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in failed })
     if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
@@ -172,7 +170,6 @@ data class NowReads(
       modules = modules,
       karpenter = karpenter?.items.orEmpty(),
       autoscaler = autoscaler?.items.orEmpty(),
-      vpas = vpas.orEmpty(),
       scrapes = scrapes.orEmpty(),
       volumes = previous?.volumes.orEmpty(),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),

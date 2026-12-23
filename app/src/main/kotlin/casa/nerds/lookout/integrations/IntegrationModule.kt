@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -36,6 +37,9 @@ interface IntegrationModule<R> {
   /** Reads what [problems] is worked out from. */
   suspend fun read(kube: KubeClient, versionOf: VersionOf): R
 
+  /** The same with the lists Lookout already holds, for a read that need not make them again. */
+  suspend fun read(kube: KubeClient, versionOf: VersionOf, shared: SharedLists): R = read(kube, versionOf)
+
   /** What of [read] needs a person at [now], the worst first. */
   fun problems(read: R, now: Instant): List<AttentionItem.OfModule>
 
@@ -58,12 +62,15 @@ interface IntegrationModule<R> {
   @StringRes fun groupTitle(trouble: String): Int
 }
 
+/** What the shared lists of the cluster hold when a module reads; a list not read yet is null. */
+class SharedLists(val pods: List<PodSummary>? = null)
+
 /** One read of a module as Now takes it: what needs a person ([trouble]), the certificates close to their end ([endsAhead]), and what runs soon after an instant, null when it schedules nothing. */
 class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val runsAhead: (Instant) -> List<ComingUp.Run>?)
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(VpaModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { it.kind == kind }
 

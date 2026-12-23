@@ -90,7 +90,6 @@ data class NowChecking(
         is AttentionItem.NodeClaim -> NowPart.KARPENTER
         is AttentionItem.ClusterAutoscaler,
         is AttentionItem.NodeGroupBackoff -> NowPart.AUTOSCALER
-        is AttentionItem.OomBelowTarget -> NowPart.VPAS
         is AttentionItem.Scrape -> NowPart.SCRAPES
         is AttentionItem.Webhook -> NowPart.WEBHOOKS
       }
@@ -151,7 +150,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         IntegrationKind.ALERTMANAGER to NowPart.ALERTS,
         IntegrationKind.ARGO_CD to NowPart.GIT_OPS,
         IntegrationKind.ROOK_CEPH to NowPart.STORAGE,
-        IntegrationKind.VERTICAL_POD_AUTOSCALER to NowPart.VPAS,
         IntegrationKind.KARPENTER to NowPart.KARPENTER,
         IntegrationKind.CLUSTER_AUTOSCALER to NowPart.AUTOSCALER,
         IntegrationKind.PROMETHEUS_OPERATOR to NowPart.SCRAPES,

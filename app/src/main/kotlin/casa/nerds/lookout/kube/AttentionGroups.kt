@@ -40,7 +40,6 @@ object ReasonClass {
   const val STORAGE = "storage"
   const val CERTIFICATE = "certificate"
   const val DATABASE = "database"
-  const val OOM_BELOW_TARGET = "oom-below-target"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val NODE_POOL = "node-pool"
@@ -117,7 +116,6 @@ val AttentionItem.id: ItemId
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
-      is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.NodePool -> ItemId("NodePool", "", name, ReasonClass.NODE_POOL)
@@ -177,7 +175,6 @@ val AttentionItem.trouble: String
           else -> sync
         }
       is AttentionItem.Storage -> if (uncheckedSince != null) "$health unchecked" else health
-      is AttentionItem.OomBelowTarget -> ReasonClass.OOM_BELOW_TARGET
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
