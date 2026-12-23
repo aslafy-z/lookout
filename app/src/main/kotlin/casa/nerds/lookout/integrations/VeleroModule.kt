@@ -91,6 +91,9 @@ object VeleroModule : IntegrationModule<VeleroLists> {
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == VeleroPages.GROUP) VeleroWrites.actions(kind, obj, path) else emptyList()
 
+  // A backup goes through a DeleteBackupRequest, among its actions: a delete of the object alone leaves its files.
+  override fun deletable(kind: String, group: String?): Boolean = kind != "Backup" || group != VeleroPages.GROUP
+
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == VeleroPages.GROUP) VeleroPages.of(kind, obj, now) else null
 
   /**

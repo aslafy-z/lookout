@@ -1,7 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.ui.components.EmptyNote
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,12 +14,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import casa.nerds.lookout.ui.components.Sheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,17 +36,14 @@ import casa.nerds.lookout.kube.VeleroFetched
 import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.navigation.VeleroFileKey
-import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.text
 import kotlinx.coroutines.Dispatchers
@@ -188,28 +180,6 @@ private fun VeleroResults(fetched: VeleroFetched, modifier: Modifier) {
           }
         }
         Hairline()
-      }
-    }
-  }
-}
-
-/**
- * What a read-only cluster offers in place of reading a file of Velero: Lookout creates nothing
- * there, and the velero command line reads the same file.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VeleroCommandSheet(file: VeleroFile, onDone: () -> Unit) {
-  val command = VeleroFiles.command(file)
-  Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      SheetTitle(stringResource(R.string.velero_command_title))
-      Text(stringResource(R.string.velero_command_read_only), style = MaterialTheme.typography.bodyMedium)
-      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-          Selectable(Modifier.weight(1f)) { Text(command, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-          CopyButton(stringResource(R.string.velero_command_copy)) { command }
-        }
       }
     }
   }

@@ -85,8 +85,6 @@ import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.VeleroFile
-import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
@@ -443,8 +441,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return sent
   }
 
-  /** Whether [file] was read lately enough to be shown again without a new request. */
-  fun veleroFresh(file: VeleroFile): Boolean = data?.veleroFiles?.value?.get(file)?.let { System.currentTimeMillis() - it.at < VeleroFiles.FRESH_MS } == true
+  /** Whether what [screen] shows was read lately enough to be shown without a new request. */
+  fun holds(screen: NavKey): Boolean = data?.holds(screen) == true
 
   /** What a delete of this object takes with it, for its sheet; a failed read throws it put in its kind. */
   suspend fun deleteScope(d: ObjectDetail): DeleteScope {

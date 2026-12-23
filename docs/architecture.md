@@ -166,8 +166,9 @@ package `casa.nerds.lookout`).
   by `ClusterData.schemaFields`) are `Edit`s sent as that same JSON Patch.
   What an integration can do is a `ModuleWrite` (`kube/ModuleWrite.kt`),
   one more `WriteAction` on that path, written beside its module
-  (`integrations/*Writes.kt`): it brings its words, its switches and its
-  request, and sends with the `WriteApi` it is handed by `KubeWrites.apply`
+  (`integrations/*Writes.kt`): it brings its words, its switches, its
+  request, and the object it creates (`Made`) or the file it only asks for
+  (`Fetch`), which the page then opens, and sends with the `WriteApi` it is handed by `KubeWrites.apply`
   only, whose every request is a dry run until the proof is taken.
   A change
   to an Alertmanager (a silence, its expiry) goes through

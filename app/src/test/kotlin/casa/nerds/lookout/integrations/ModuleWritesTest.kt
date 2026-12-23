@@ -3,10 +3,12 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.VeleroFile
 import casa.nerds.lookout.kube.VeleroFiles
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.VeleroFileKey
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -60,16 +62,34 @@ class ModuleWritesTest {
     val backup = VeleroWrites.BackupNow("velero", "daily", "").askedAt(now)
     assertEquals("daily-20261209011500", backup.backup)
     assertTrue(backup.names().single().contains("daily-20261209011500"))
-    assertEquals(ObjectKey("Backup", "velero", "daily-20261209011500", VeleroPages.GROUP), backup.made)
-    assertEquals(ObjectKey("Restore", "velero", "b-20261209011500", VeleroPages.GROUP), VeleroWrites.Restore("velero", "b", "").askedAt(now).made)
-    assertEquals(ObjectKey("Snapshot", "media", "photos-manual-20261209011500", KopiurPages.GROUP), KopiurWrites.BackupNow("media", "photos", "").askedAt(now).made)
+    assertEquals(ObjectKey("Backup", "velero", "daily-20261209011500", VeleroPages.GROUP), backup.made.key)
+    assertEquals(ObjectKey("Restore", "velero", "b-20261209011500", VeleroPages.GROUP), VeleroWrites.Restore("velero", "b", "").askedAt(now).made.key)
+    assertEquals(ObjectKey("Snapshot", "media", "photos-manual-20261209011500", KopiurPages.GROUP), KopiurWrites.BackupNow("media", "photos", "").askedAt(now).made.key)
     val restore = KopiurWrites.Restore("media", "s", "", "photos-data", "").askedAt(now)
     assertEquals("photos-data-restored-20261209011500", restore.target)
-    assertEquals(ObjectKey("Restore", "media", "restore-s-20261209011500", KopiurPages.GROUP), restore.made)
+    assertEquals(ObjectKey("Restore", "media", "restore-s-20261209011500", KopiurPages.GROUP), restore.made.key)
     assertEquals("2026-12-09T01:15:00Z", KopiurWrites.Run("/p", "media", "primary", "Maintenance", full = false, at = "").askedAt(now).at)
     val sync = ArgoWrites.Sync("argocd", "shop", "main")
     assertEquals("a change that makes nothing keeps its names", sync, sync.askedAt(now))
     assertNull(sync.made)
+  }
+
+  @Test
+  fun theFilesOfABackupAreFetchedNotChanged() {
+    val log = VeleroWrites.Download("velero", "daily", "Backup", listOf(VeleroFiles.BACKUP_LOG, VeleroFiles.BACKUP_VOLUME_INFOS), "")
+    assertEquals(VeleroFileKey(VeleroFile("velero", "daily", "Backup", VeleroFiles.BACKUP_LOG)), log.fetch.screen)
+    assertEquals("velero backup logs daily", log.fetch.command.text)
+    assertTrue(log.askedAt(now).request.startsWith("daily-"))
+    assertNull(log.made)
+    assertNull(VeleroWrites.BackupNow("velero", "daily", "").fetch)
+  }
+
+  @Test
+  fun aBackupOfVeleroIsNotDeletedAsAnyObjectIs() {
+    assertFalse(IntegrationModules.deletable("Backup", VeleroPages.GROUP))
+    assertTrue(IntegrationModules.deletable("Restore", VeleroPages.GROUP))
+    assertTrue(IntegrationModules.deletable("Backup", "postgresql.cnpg.io"))
+    assertTrue(IntegrationModules.deletable("Pod", null))
   }
 
   @Test

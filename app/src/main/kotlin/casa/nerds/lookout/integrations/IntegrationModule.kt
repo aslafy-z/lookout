@@ -152,6 +152,9 @@ interface IntegrationModule<R> {
   /** What a person can do to [obj], a [kind] of [group] served at [path], given its state. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = emptyList()
 
+  /** Whether a [kind] of [group] is deleted as any object is; false for one that one of its [actions] deletes with what it holds outside the cluster. */
+  fun deletable(kind: String, group: String?): Boolean = true
+
   /** What is said of the delete of a [kind] of [group] until [deleted] answers, or when it fails; null for a kind whose delete is like any other. A null group is one not known. */
   fun deletes(kind: String, group: String?): ModuleDelete? = null
 
@@ -264,6 +267,9 @@ object IntegrationModules {
 
   /** What a person can do to [obj]: the changes of the first module that has some for it. */
   fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = all.firstNotNullOfOrNull { it.actions(group, kind, obj, path).ifEmpty { null } }.orEmpty()
+
+  /** Whether the page of a [kind] of [group] offers the delete every object has. */
+  fun deletable(kind: String, group: String?): Boolean = all.all { it.deletable(kind, group) }
 
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }
