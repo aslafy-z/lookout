@@ -29,7 +29,7 @@ class SchemaSkeletonTest {
     return SchemaSkeleton.fromOpenApi(resource("/openapi/$file.json"), type.group, type.version, type.kind)
   }
 
-  private fun skeleton(type: ResourceType, namespace: String? = "shop"): SchemaSkeleton.Skeleton = SchemaSkeleton.text(type, namespace, body(type)!!, English::of)
+  private fun skeleton(type: ResourceType, namespace: String? = "shop"): SchemaSkeleton.Skeleton = SchemaSkeleton.text(type, namespace, body(type)!!, say = English::of)
 
   /** The skeleton of [type] as the editor draws it, each hint in «» after its key. */
   private fun text(type: ResourceType, namespace: String? = "shop"): String = drawn(skeleton(type, namespace))
@@ -124,7 +124,7 @@ class SchemaSkeletonTest {
     assertEquals(expected, text(backup, namespace = null))
     // A cluster that does not serve the OpenAPI document: the CRD gives the same skeleton.
     val fromCrd = SchemaSkeleton.fromCrd(resource("/crd/backups.skeleton.lookout.test.json"), "v1")!!
-    assertEquals(expected, drawn(SchemaSkeleton.text(backup, null, fromCrd, English::of)))
+    assertEquals(expected, drawn(SchemaSkeleton.text(backup, null, fromCrd, say = English::of)))
   }
 
   @Test
@@ -173,7 +173,7 @@ class SchemaSkeletonTest {
     val body = SchemaSkeleton.fromOpenApi(doc, "t.test", "v1", "Tree")!!
     assertEquals(
       "apiVersion: t.test/v1\nkind: Tree\nmetadata:\n  name: «<name>»\nspec:\n  label: «<label>»\n  child: {}\n",
-      drawn(SchemaSkeleton.text(ResourceType("Tree", "t.test", "v1", "trees", false), "shop", body, English::of)),
+      drawn(SchemaSkeleton.text(ResourceType("Tree", "t.test", "v1", "trees", false), "shop", body, say = English::of)),
     )
   }
 

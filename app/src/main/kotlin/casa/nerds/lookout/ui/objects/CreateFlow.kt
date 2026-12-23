@@ -22,6 +22,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.CreateForm
 import casa.nerds.lookout.kube.CreateProblem
 import casa.nerds.lookout.kube.CreateRead
 import casa.nerds.lookout.kube.NewObject
@@ -68,10 +70,11 @@ data class CreateStart(val id: String, val namespace: String?, val kind: String?
 }
 
 /**
- * Creating objects from YAML on the cluster in use: the YAML editor over the screen, then
+ * Creating objects on the cluster in use: the form of a new object of one kind ([CreateForm]),
+ * or the YAML editor for the rest and once the person asks for it, over the screen, then
  * [ConfirmCreate] on top of it. Each document goes to the collection of its kind; a namespaced
  * one without a namespace goes to the one [start] names, else `default`. Leaving the
- * confirmation before anything was sent comes back to the text, and leaving it when not all was
+ * confirmation before anything was sent comes back to the form or the text, and leaving it when not all was
  * created keeps the text for the next time; [navigate] opens an object
  * that was created; [onDone] closes it all.
  */
@@ -113,10 +116,51 @@ fun CreateFlow(start: CreateStart, navigate: (NavKey) -> Unit, onDone: () -> Uni
   val resources = LocalContext.current.resources
   // The credentials a copy leaves out ([YamlCreate.duplicate]), for the person to set.
   val unset = remember(start.from) { start.from?.let(InlineCredentials::held).orEmpty() }
+  val body = (schema as? SkeletonRead.Ready)?.fields
+  val fields = remember(type, body) { if (type != null && body != null) CreateForm.of(type, body) else null }
+  // Once the YAML is open it stays: a text edited by hand does not go back into the fields.
+  var asYaml by rememberSaveable { mutableStateOf(false) }
+  if (type != null && body != null && fields != null && !asYaml && !YamlDrafts.has(id)) {
+    val form = rememberSaveable(saver = CreateFormState.Saver) { CreateFormState() }
+    var made by remember { mutableStateOf<List<NewObject>?>(null) }
+    val skeleton = { SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } }
+    val written = { CreateForm.text(type, start.namespace, body, fields, form.typed) { it.resolve(resources) } }
+    // The text opens as typed in the form, over an empty skeleton: closing it asks first, and its hints are those left.
+    val toYaml = {
+      val opened = skeleton()
+      val _ = YamlDrafts.start(id) { YamlDraft(JsonObject(emptyMap()), opened.text, YamlGhosts(opened.hints), typed = written().text) }
+      asYaml = true
+    }
+    CreateFormWindow(
+      type,
+      listOfNotNull(start.namespace.takeIf { type.namespaced }, named).joinToString(" · "),
+      fields,
+      form,
+      onYaml = toYaml,
+      onReview = {
+        when (val r = YamlCreate.read(written().text, catalog.value, namespace)) {
+          is CreateRead.Ok -> made = r.objects
+          // The form cannot say what is wrong with a text: the editor points at it.
+          is CreateRead.Bad -> toYaml()
+        }
+      },
+      onClose = onDone,
+    )
+    made?.let { list ->
+      ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { made = null }, onOpen = { key, _ ->
+        onDone()
+        navigate(key)
+      }, onDone = { all ->
+        // What did not go through is kept as text, for the next Create from here.
+        if (!all) toYaml()
+        onDone()
+      })
+    }
+    return
+  }
   val draft =
     remember(id) {
       YamlDrafts.start(id) {
-        val body = (schema as? SkeletonRead.Ready)?.fields
         val copy = start.from?.let { YamlCreate.duplicate(it) }?.let(YamlEdit::write)
         val skeleton = if (copy == null && type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else null
         YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
