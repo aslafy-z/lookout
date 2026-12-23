@@ -2629,7 +2629,8 @@ own tool does:
   that has finished is evicted like the others. The cordon and every
   eviction (`POST .../pods/<name>/eviction`, the dry run asked for in the
   query and in the Eviction's `deleteOptions`) pass a server-side dry run,
-  which already tells which evictions a budget holds; one a busy API server
+  which already tells which evictions a budget holds (when they do not all
+  pass, a row for each answer with its count); one a busy API server
   turned away (a 429 that names no budget) is told apart and does not stop
   the drain. After one screen lock the node is cordoned and the pods are
   evicted one after the other, each with its own line: evicting, stopping,
@@ -2704,23 +2705,24 @@ own tool does:
   a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
   change), built-in or custom: Delete, last in the menu of the bar, in the
   error color; on a pod it is Delete pod and keeps its button. The sheet
-  says what goes with it: the objects it owns at any depth, counted by kind
-  from the index Search follows `of:` through (read again when the sheet
-  opens; custom kinds are not in it); for a Namespace what it holds,
-  counted the same way; for a CustomResourceDefinition how many objects of
-  its kind go too (listed in its stored version, "more than 500" past
-  that); for a PersistentVolumeClaim the pods that still mount it (the claim
-  then stays until they are gone) and what becomes of its volume by its
-  reclaim policy; credentials that may not list the pods of its namespace
-  get the volume line all the same, and a gray notice saying these
-  credentials may not list the pods in that namespace. For an Argo CD Application with the
-  `resources-finalizer.argocd.argoproj.io` finalizer (or its `/background`
-  or `/foreground` form), the sheet says first, in red, that Argo CD will
-  also delete the resources the app deployed, counted from its status with
-  the largest kinds named ("Argo CD will also delete the 8 resources this
-  app deployed: 3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds."), and
-  asks for the app's name to be typed; without the finalizer it says those
-  resources stay. A Namespace or a CRD asks for its name to be typed too
+  lists what becomes of the things around it, a group for each and a row a
+  kind or an object. "Deleted with it": the objects it owns at any depth, by
+  kind with their count, from the index Search follows `of:` through (read
+  again when the sheet opens); for a Namespace what it holds; for a
+  CustomResourceDefinition how many objects of its kind go too (listed in
+  its stored version, `> 500` past that). "Not counted": custom kinds,
+  which are not in the index, and the kinds the credentials may not list or
+  whose read failed. For a PersistentVolumeClaim, its volume with its
+  `reclaimPolicy`, under what the policy does with it (with Delete, a red
+  line says that the data is lost), and "Holds it until gone", the pods
+  that still mount it; credentials that may not list the pods of its
+  namespace get the volume all the same, and a gray notice saying so. For
+  an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
+  finalizer (or its `/background` or `/foreground` form), the sheet says
+  first, in red, that Argo CD also deletes what the app deployed, counts it
+  by kind from its status, and asks for the app's name to be typed; without
+  the finalizer those kinds are under "Stays in the cluster", with why.
+  A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app until its read says
   it has no such finalizer. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and

@@ -309,8 +309,9 @@ private fun Stepper(enabled: Boolean, shown: String, fewer: String, more: String
 private fun AutoscalerOwns(hold: AutoscalerHold, enabled: Boolean, edit: () -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
-    Text(stringResource(R.string.write_scale_autoscaled, hold.name, hold.min, hold.max), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.write_scale_autoscaled), style = MaterialTheme.typography.bodyMedium)
   }
+  ValueRow(hold.name, "${hold.min} – ${hold.max}", fontFamily = Mono)
   TextButton(onClick = edit, enabled = enabled) { Text(stringResource(R.string.write_scale_edit_range)) }
 }
 

@@ -1,9 +1,9 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -49,6 +49,18 @@ data class DeleteScope(
   /** Why nothing was counted: a list the index is made of was never read. [owned] and [held] then say nothing. */
   val uncounted: ReadFailure? = null,
 )
+
+/** What becomes of the things around a deleted object, in the order its sheet lists them. */
+enum class Fate(@StringRes val title: Int) {
+  DELETED(R.string.delete_fate_deleted),
+  STAYS(R.string.delete_fate_stays),
+  POLICY(R.string.delete_fate_policy),
+  HOLDS(R.string.delete_fate_holds),
+  NOT_COUNTED(R.string.delete_fate_not_counted),
+}
+
+/** One thing around a deleted object: [name] (a kind, `pod/db-0`), and what is said of it (how many, its policy), if anything. */
+data class FateRow(val name: Txt, val value: Txt? = null)
 
 /** The requests and the words of a delete of any kind. */
 object Deletes {
@@ -112,22 +124,8 @@ object Deletes {
   /** The finalizer with which Argo CD deletes what an Application deployed before the Application goes. */
   const val ARGO_FINALIZER = "resources-finalizer.argocd.argoproj.io"
 
-  /** The kinds a line names in full; the others are counted. */
-  private const val NAMED_KINDS = 3
-
-  /** The warning a delete sheet shows first, in the error color: Argo CD deletes what the app deployed with it. Null when it does not. */
-  fun argoWarning(scope: DeleteScope): Txt? {
-    val resources = scope.argoResources ?: return null
-    if (!scope.argoCascade) return null
-    return plural(R.plurals.delete_argo_cascade, resources.total, resources.total, kinds(resources))
-  }
-
-  /** "3 Deployment, 2 Service, 1 ConfigMap, 2 more kinds": the largest kinds named with their counts, the rest counted. */
-  private fun kinds(counts: List<KindCount>): Txt {
-    val named = counts.take(NAMED_KINDS).listed
-    val more = counts.size - NAMED_KINDS
-    return if (more > 0) plural(R.plurals.delete_argo_more_kinds, more, named, more) else raw(named)
-  }
+  /** Whether the sheet warns first, in the error color, that Argo CD deletes what the app deployed with it. */
+  fun argoWarns(scope: DeleteScope): Boolean = scope.argoCascade && !scope.argoResources.isNullOrEmpty()
 
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
@@ -172,49 +170,41 @@ object Deletes {
   /** The kind a CustomResourceDefinition [crd] defines. */
   fun customKind(crd: JsonObject): String? = (((crd["spec"] as? JsonObject)?.get("names") as? JsonObject)?.get("kind") as? JsonPrimitive)?.contentOrNull
 
-  /** The lines the sheet says about what goes with a delete of [kind], the first one about what it owns or holds, left out when that was not counted ([DeleteScope.uncounted]). */
-  fun summary(kind: String, group: String?, scope: DeleteScope): List<Txt> = buildList {
+  /**
+   * What a delete of [kind] does to the things around the object, by [Fate]. [Fate.DELETED] with
+   * no row says that nothing counted goes with it; it is left out when that was not counted
+   * ([DeleteScope.uncounted]). A CRD's objects are counted by listing them, what a namespace
+   * holds and what an object owns from the index of Search, which has gaps ([Fate.NOT_COUNTED]).
+   */
+  fun fates(kind: String, group: String?, scope: DeleteScope): Map<Fate, List<FateRow>> {
     val namespace = kind == "Namespace" && group.isNullOrEmpty()
     val crd = typed(kind, group) && !namespace
-    when {
-      !crd && scope.uncounted != null -> Unit
-      namespace -> scope.held.orEmpty().let { held -> add(if (held.isEmpty()) txt(R.string.delete_namespace_empty) else plural(R.plurals.delete_namespace_holds, held.total, held.total, held.listed)) }
-      crd -> scope.custom?.let { n ->
-          val what = scope.customKind ?: kind
-          add(
-            when {
-              !scope.customExact -> txt(R.string.delete_crd_objects_more, n, what)
-              n == 0 -> txt(R.string.delete_crd_none, what)
-              else -> plural(R.plurals.delete_crd_objects, n, n, what)
-            }
-          )
-        }
-      scope.owned.isNotEmpty() -> add(plural(R.plurals.delete_owned, scope.owned.total, scope.owned.total, scope.owned.listed))
-      else -> add(txt(R.string.delete_owned_none))
+    val argo = scope.argoResources.orEmpty()
+    val volume = scope.volume?.let { FateRow(raw("pv/$it"), scope.reclaimPolicy?.let { p -> raw("reclaimPolicy: $p") } ?: txt(R.string.delete_policy_unread)) }
+    val counted = crd || scope.uncounted == null
+    val deleted = buildList {
+      if (crd) scope.custom?.takeIf { it > 0 }?.let { n -> add(FateRow(raw(scope.customKind ?: kind), raw(if (scope.customExact) "$n" else "> $n"))) }
+      else if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
+      if (scope.argoCascade) addAll(rows(argo))
+      if (scope.reclaimPolicy == "Delete") volume?.let(::add)
     }
-    // With the finalizer the sheet warns apart, in the error color; without it, what was deployed stays.
-    scope.argoResources?.takeIf { !scope.argoCascade }?.let { resources ->
-      add(if (resources.isEmpty()) txt(R.string.delete_argo_keeps_none) else plural(R.plurals.delete_argo_keeps, resources.total, resources.total, kinds(resources)))
-    }
-    scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { add(plural(R.plurals.delete_claim_mounted, it.size, it.joinToString())) }
-    scope.volume?.let { pv ->
-      add(
-        when (scope.reclaimPolicy) {
-          "Delete" -> txt(R.string.delete_claim_volume_delete, pv)
-          "Retain" -> txt(R.string.delete_claim_volume_retain, pv)
-          null -> txt(R.string.delete_claim_volume_unknown, pv)
-          else -> txt(R.string.delete_claim_volume_policy, pv, scope.reclaimPolicy)
-        }
-      )
+    return buildMap {
+      if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
+      val stays = buildList {
+        if (!scope.argoCascade) addAll(rows(argo))
+        if (scope.reclaimPolicy == "Retain") volume?.let(::add)
+      }
+      if (stays.isNotEmpty()) put(Fate.STAYS, stays)
+      if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
+      scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
+      if (!crd && counted) {
+        val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + scope.unread.map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
+        put(Fate.NOT_COUNTED, gaps + FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
+      }
     }
   }
 
+  private fun rows(counts: List<KindCount>): List<FateRow> = counts.map { FateRow(raw(it.kind), raw("${it.count}")) }
+
   private fun counts(objects: List<IndexedObject>): List<KindCount> = objects.groupingBy { it.kind }.eachCount().map { KindCount(it.key, it.value) }.sortedWith(compareByDescending<KindCount> { it.count }.thenBy { it.kind })
-
-  private val List<KindCount>.total: Int
-    get() = sumOf { it.count }
-
-  /** "2 Pod, 1 ReplicaSet": kinds as the cluster names them, with their counts. */
-  private val List<KindCount>.listed: String
-    get() = joinToString { "${it.count} ${it.kind}" }
 }
