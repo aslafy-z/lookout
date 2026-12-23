@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
+import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.id
@@ -67,8 +68,18 @@ class IntegrationModulesTest {
   @Test
   fun aSnoozeHoldsByItsStoredId() {
     assertEquals("HelmRelease|media|web|flux", FluxModule.item("HelmRelease", "media", "web", raw("said"), failing = true).id.key)
+    assertEquals("Deployment|media|worker|oom-below-target", VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")).id.key)
     assertEquals("Certificate|edge|site|certificate", CertManagerModule.item("edge", "site", raw("said"), failing = false).id.key)
     assertEquals("Cluster|media|pg|database", CloudNativePgModule.item("media", "pg", raw("said"), failing = true).id.key)
+  }
+
+  @Test
+  fun aKillIsAboutTheWorkloadAndOpensItsVpa() {
+    val killed = VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z"))
+    assertEquals(ObjectKey("VerticalPodAutoscaler", "media", "worker-vpa", "autoscaling.k8s.io"), killed.target(null))
+    assertEquals("Deployment · media", whereOf(killed)?.en())
+    assertEquals("app OOMKilled" to "2026-12-08T00:59:21Z", killed.event?.let { it.said.en() to it.at })
+    assertEquals("Memory limit 48 MiB, VPA targets 250 MiB", killed.message.en())
   }
 
   @Test

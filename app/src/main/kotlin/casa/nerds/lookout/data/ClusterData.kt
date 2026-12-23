@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.integrations.SharedLists
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import casa.nerds.lookout.R
@@ -21,7 +22,6 @@ import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
@@ -51,7 +51,6 @@ import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Karpenter
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
@@ -785,7 +784,7 @@ class ClusterData(
   private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
     val told = AtomicReference(emptyList<AttentionItem.OfModule>())
     return Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
-      val read = module.read(kube(), ::versionOf)
+      val read = module.read(kube(), ::versionOf, SharedLists(pods.state.value.value))
       withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
     }
   }
@@ -820,22 +819,6 @@ class ClusterData(
         val status = ClusterAutoscaler.status(cm)
         ClusterAutoscaler.read(ns, status, ClusterAutoscaler.written(cm, status), Instant.now())
       }
-    }
-
-  /**
-   * The workloads with a container killed for memory below the target of their
-   * VerticalPodAutoscaler. Pods are read whole only in the namespaces of a VPA, and of those only
-   * where the shared pod lines, when read, show a restart.
-   */
-  val vpaTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue, poll = SLOW_POLL) {
-      val kube = kube()
-      val vpas = IntegrationReads.listed(kube, ::versionOf, Vpas.GROUP, Vpas.KIND, Vpas.PLURAL)
-      val restarted = pods.state.value.value?.filter { it.restarts > 0 }?.mapTo(HashSet()) { it.namespace }
-      val namespaces = vpas.mapNotNull { ((it["metadata"] as? JsonObject)?.get("namespace") as? JsonPrimitive)?.contentOrNull }.distinct().filter { restarted == null || it in restarted }
-      // A namespace refuses its pods only where the pods are refused across the cluster, which already keeps Now from calling the cluster quiet.
-      val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
-      withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
     }
 
   /**
@@ -908,7 +891,6 @@ class ClusterData(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
-      IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.

@@ -17,6 +17,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
+/**
+ * A container of a workload killed for memory within [Vpas.OOM_WINDOW] whose memory limit
+ * ([limit] true) or else request, [below], is under the [target] of the VerticalPodAutoscaler
+ * [vpa] that sizes the workload ([kind] [workload]): the VPA asks for more than it got.
+ * [killedAt] is when it was killed last.
+ */
+data class OomKill(val namespace: String, val kind: String, val workload: String, val container: String, val vpa: String, val target: String, val below: String, val limit: Boolean, val killedAt: String)
+
 /** One resource of one container: what its pods request now against what a VPA targets, in cores or bytes. */
 data class VpaGap(val container: String, val resource: String, val request: Double?, val target: Double) {
   /** How far apart the two are, as a factor either way; a resource with no request is the farthest. */
@@ -318,7 +326,7 @@ object Vpas {
    * else request, is below the target of the VPA of [vpas] that sizes their workload: one item per
    * workload, on the container killed last. A workload with no VPA has none.
    */
-  fun oomKilled(vpas: List<JsonObject>, pods: List<KubePod>, now: Instant): List<AttentionItem.OomBelowTarget> {
+  fun oomKilled(vpas: List<JsonObject>, pods: List<KubePod>, now: Instant): List<OomKill> {
     val byTarget = vpas.filter(::known).mapNotNull { v -> target(v)?.let { (it.namespace.orEmpty() to it.kind + "/" + it.name) to v } }.toMap()
     if (byTarget.isEmpty()) return emptyList()
     return pods
@@ -338,7 +346,7 @@ object Vpas {
           val request = spec.resources.requests["memory"]?.let { amount("memory", it) }?.takeIf { it < target }
           // A container with neither is not held back by what the VPA would set.
           val below = limit ?: request ?: return@mapNotNull null
-          AttentionItem.OomBelowTarget(w.namespace, w.kind, w.name, s.name, vpa.at("metadata", "name")?.text().orEmpty(), memory(target), memory(below), limit != null, killed.toString())
+          OomKill(w.namespace, w.kind, w.name, s.name, vpa.at("metadata", "name")?.text().orEmpty(), memory(target), memory(below), limit != null, killed.toString())
         }
       }
       .groupBy { Triple(it.namespace, it.kind, it.workload) }

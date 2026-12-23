@@ -16,9 +16,9 @@ enum class NowPart(val module: IntegrationKind? = null) {
   HELM,
   KARPENTER,
   AUTOSCALER,
-  VPAS,
   SCRAPES,
   WEBHOOKS,
+  VERTICAL_POD_AUTOSCALER(IntegrationKind.VERTICAL_POD_AUTOSCALER),
   CLOUDNATIVE_PG(IntegrationKind.CLOUDNATIVE_PG),
   FLUX(IntegrationKind.FLUX),
   CERT_MANAGER(IntegrationKind.CERT_MANAGER),
@@ -66,9 +66,9 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.KARPENTER -> s.copy(karpenter = emptyList(), summary = m.copy(nodePoolsOk = null, nodePools = null))
       NowPart.AUTOSCALER -> s.copy(autoscaler = emptyList(), summary = m.copy(autoscalerState = null, autoscalerGroups = null, autoscalerGroupsOk = null))
-      NowPart.VPAS -> s.copy(vpas = emptyList())
       NowPart.SCRAPES -> s.copy(scrapes = emptyList())
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.VERTICAL_POD_AUTOSCALER,
       NowPart.CLOUDNATIVE_PG,
       NowPart.FLUX,
       NowPart.CERT_MANAGER,

@@ -124,7 +124,6 @@ import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
@@ -930,10 +929,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OfModule ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
+    is AttentionItem.OfModule -> {
+      val happened = item.event?.let { "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(happened, item.message.text()).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.HelmRelease -> {
       val detail =
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.revision)
@@ -944,11 +943,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.Storage -> {
       val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.OomBelowTarget -> {
-      val killed = stringResource(R.string.now_vpa_oom, item.container, agoPhrase(instant(item.killedAt), now))
-      val gap = stringResource(if (item.limit) R.string.now_vpa_oom_limit else R.string.now_vpa_oom_request, item.below, item.target)
-      SimpleRow(health, nested, where, item.workload, "$killed\n$gap", note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Scrape ->
       SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
@@ -1083,7 +1077,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
     ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
-    ReasonClass.OOM_BELOW_TARGET -> stringResource(R.string.now_group_oom_below_target, n)
     ReasonClass.SCRAPE ->
       stringResource(
         when (group.trouble) {

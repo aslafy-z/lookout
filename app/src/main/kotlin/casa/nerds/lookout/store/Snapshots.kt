@@ -103,7 +103,6 @@ data class NowSnapshot(
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val karpenter: List<AttentionItem> = emptyList(),
   val autoscaler: List<AttentionItem> = emptyList(),
-  val vpas: List<AttentionItem> = emptyList(),
   val scrapes: List<AttentionItem> = emptyList(),
   /** The admission webhook configurations down past their grace, and when each one down was first read so, by `kind|name`. */
   val webhooks: List<AttentionItem> = emptyList(),
