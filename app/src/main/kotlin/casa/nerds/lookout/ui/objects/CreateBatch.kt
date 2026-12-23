@@ -53,6 +53,9 @@ class CreateBatch(val objects: List<NewObject>) {
 
   val createdCount: Int get() = steps.count { it == CreateStep.CREATED }
 
+  /** Whether every document was created: nothing of the text is left to send. */
+  val all: Boolean get() = createdCount == steps.size
+
   /** The document, counted from 1, whose request failed. */
   val failed: Int? get() = steps.indexOf(CreateStep.FAILED).takeIf { it >= 0 }?.plus(1)
 

@@ -424,11 +424,11 @@ object ObjectEdits {
     if (secret(before)) LineDiff.of(YamlView.render(settled(hidden(before, before)), redact = false), YamlView.render(settled(hidden(after, before)), redact = false))
     else LineDiff.of(YamlView.render(settled(before)), YamlView.render(settled(after)))
 
-  /** The Secret [obj] with every value replaced by a word: [HIDDEN], or [HIDDEN_NEW] where it is not the value [before] holds. */
+  /** The Secret [obj] with every value replaced by a word: [HIDDEN], or where it is not the value [before] holds [HIDDEN_NEW], [HIDDEN_EMPTY] for one with nothing in it. */
   private fun hidden(obj: JsonObject, before: JsonObject): JsonObject =
     JsonObject(
       YamlView.withoutApplied(obj).mapValues { (field, value) ->
-        if (field in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { (key, v) -> JsonPrimitive(if ((before[field] as? JsonObject)?.get(key) == v) HIDDEN else HIDDEN_NEW) }) else value
+        if (field in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { (key, v) -> JsonPrimitive(if ((before[field] as? JsonObject)?.get(key) == v) HIDDEN else if ((v as? JsonPrimitive)?.contentOrNull.isNullOrEmpty()) HIDDEN_EMPTY else HIDDEN_NEW) }) else value
       }
     )
 
@@ -496,6 +496,7 @@ object ObjectEdits {
   private val SECRET_VALUES = setOf("data", "stringData")
   private const val HIDDEN = YamlView.HIDDEN
   private const val HIDDEN_NEW = "<hidden, new value>"
+  private const val HIDDEN_EMPTY = "<empty>"
   private val WITH_DATA = setOf("ConfigMap", "Secret")
   private val BOOLEANS = setOf("true", "false")
   private const val DATA_KEY_MAX = 253

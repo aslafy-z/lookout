@@ -62,6 +62,18 @@ class YamlDraftsTest {
   }
 
   @Test
+  fun aTextKeptIsReadWithoutOpeningIt() {
+    assertNull(YamlDrafts.typed(id))
+    type("kind: ConfigMap\ndata: {}\n")
+    assertEquals("kind: ConfigMap\ndata: {}\n", YamlDrafts.typed(id))
+    restart()
+    assertEquals("kind: ConfigMap\ndata: {}\n", YamlDrafts.typed(id))
+    YamlDrafts.drop(id)
+    YamlDrafts.of(id, live)
+    assertNull("opened and nothing typed", YamlDrafts.typed(id))
+  }
+
+  @Test
   fun aTextSentOrGivenUpIsGone() {
     val draft = type("kind: ConfigMap\ndata: {}\n")
     val late = draft.kept()
