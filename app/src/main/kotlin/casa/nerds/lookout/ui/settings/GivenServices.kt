@@ -49,7 +49,7 @@ internal fun GivenRow(service: GivenService, onRemove: (GivenService) -> Unit) {
 
 /** Runs a discovery for the cluster in use, whatever becomes of the screen that asked. */
 internal fun LookoutApplication.discoverAgain() {
-  appScope.launch { val _ = runCatching { currentData()?.call(Priority.USER) { integrations.discover(it) } } }
+  appScope.launch { val _ = runCatching { currentData()?.discover(Priority.USER) } }
 }
 
 /** The way to name a service discovery did not find, after those it did. */

@@ -342,7 +342,7 @@ class LookoutApplication : Application() {
       val _ = runCatching { data.refresh(data.nodes, data.pods) }
       data.retryRefused()
       if (clusters.selected.value?.key == clusterKey) {
-        val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+        val _ = runCatching { data.discover(Priority.BACKGROUND) }
       }
     }
   }
@@ -451,14 +451,14 @@ class LookoutApplication : Application() {
                 val answer = combine(data.nodes.last, data.pods.last) { n, p -> answering(n, p) }
                 val failed = integrations.known.map { it.cluster == cluster.key && it.problem != null }
                 combine(answer, failed) { a, d -> a && d }.distinctUntilChanged().filter { it }.collect {
-                  val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                  val _ = runCatching { data.discover(Priority.BACKGROUND) }
                 }
               }
-              val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+              val _ = runCatching { data.discover(Priority.BACKGROUND) }
               // An app opened again after a while may find what was installed meanwhile.
               var discoveredAt = System.currentTimeMillis()
               foreground.filter { shown -> shown && System.currentTimeMillis() - discoveredAt >= DISCOVER_AGAIN }.collect {
-                val _ = runCatching { data.call(Priority.BACKGROUND) { client -> integrations.discover(client) } }
+                val _ = runCatching { data.discover(Priority.BACKGROUND) }
                 discoveredAt = System.currentTimeMillis()
               }
             }
@@ -526,7 +526,7 @@ class LookoutApplication : Application() {
     // After the reads forgot their values: a list written by a read on its way is forgotten too.
     heldLists.forget(one)
     if (clusters.selected.value?.key == cluster.key) {
-      val _ = runCatching { data.call(Priority.USER) { integrations.discover(it) } }
+      val _ = runCatching { data.discover(Priority.USER) }
     }
   }
 

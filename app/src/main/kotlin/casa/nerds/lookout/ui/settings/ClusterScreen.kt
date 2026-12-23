@@ -226,7 +226,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             cleared = false
             scope.launch {
               val before = app.integrations.known.value.takeIf { it.cluster == cluster.key }?.found
-              val result = runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } }
+              val result = runCatching { app.currentData()?.discover(Priority.USER) }
               val failure = result.exceptionOrNull()?.let(app::failure) ?: app.integrations.problem.value
               rescanned = RescanSummary.of(before, result.getOrNull() ?: before.orEmpty(), failure) to (failure != null)
               rescanning = false

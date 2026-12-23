@@ -518,7 +518,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
    */
   private fun CoroutineScope.integrations(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     // Without integrations the rest of Now still shows.
-    launch { val _ = runCatching { data.call(Priority.BACKGROUND) { app.integrations.ready(it) } } }
+    launch { val _ = runCatching { data.call(Priority.BACKGROUND) { app.integrations.of(data.key, it) } } }
     launch {
       combine(app.integrations.found, app.integrations.disabled) { found, disabled -> found?.filter { it.id !in disabled && !it.unread } }
         .filterNotNull()
