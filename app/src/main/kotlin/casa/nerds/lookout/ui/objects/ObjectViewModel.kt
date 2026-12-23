@@ -93,6 +93,7 @@ import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.CrossplanePages
@@ -155,6 +156,7 @@ import casa.nerds.lookout.store.StoredCluster
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -878,21 +880,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector(it)) } }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector(it)) } }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }
-    // What happens to a workload is told on its pods, and on the ReplicaSets of a Deployment.
-    val madeEventRead = async {
-      if (ns == null || key.builtIn !in MAKES_PODS) null
-      else {
-        val made = workloadPods.await()?.pods.orEmpty().map { it.metadata.name }
-        runCatching {
-          coroutineScope {
-            val ofSets = async { if (key.kind == "Deployment") client.listEvents(ns, "ReplicaSet").items else emptyList() }
-            // A few pods are asked for by name: a busy namespace holds thousands of events of other pods.
-            val ofPods = if (made.size > PODS_BY_NAME) client.listEvents(ns, "Pod").items else made.map { async { client.eventsAbout(ns, "Pod", it).items } }.awaitAll().flatten()
-            ofSets.await() + ofPods
-          }
-        }
-      }
-    }
+    val eventsTab = async { tabEvents(client, objectRead, eventRead, workloadPods, replicaSetList) }
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
     val budgetList = async { if (ns != null && key.kind in GUARDED && type.group == "apps") items(runCatching { client.raw("/apis/policy/v1/namespaces/$ns/poddisruptionbudgets") }.getOrNull()) else emptyList() }
@@ -1302,6 +1290,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       RolloutPhase.RUNNING -> underWay = true
       else -> Unit
     }
+    val told = eventsTab.await()
     val detail = ObjectDetail(
       key = key,
       headline = headline,
@@ -1324,8 +1313,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       latestRun = latestRun,
       replicas = replicas,
       volume = volume,
-      events = EventFold.rows(EventFold.about(eventRead.await().getOrDefault(emptyList()) + madeEventRead.await()?.getOrNull().orEmpty(), madeUids(uid, pods, replicaSets)), warningsOnly = false, foldRepeats = true),
-      eventsFailure = (eventRead.await().exceptionOrNull() ?: madeEventRead.await()?.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) },
+      events = told.rows,
+      eventsFailure = told.failure,
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
       yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
@@ -1364,6 +1353,31 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       kustomization = raw.takeIf { type.group == IntegrationPages.FLUX_KUSTOMIZE && key.kind == "Kustomization" },
     )
     Read(detail, podLabels, servicesAt, raw.takeIf { AdmissionPages.designs(type.group, key.kind) }, creates = TemplateRefs.createsPods(raw, key.kind))
+  }
+
+  /** What the Events tab shows, and why it may miss some. */
+  private class TabEvents(val rows: List<EventRow>, val failure: ReadFailure?)
+
+  /**
+   * The events about the object ([own]) and, for a workload, about its [pods] and the ReplicaSets
+   * of a Deployment ([sets]): what happens to a workload is told on them.
+   */
+  private suspend fun tabEvents(client: KubeClient, read: Deferred<JsonObject>, own: Deferred<Result<List<KubeEvent>>>, pods: Deferred<WorkloadPods?>, sets: Deferred<JsonObject?>): TabEvents {
+    val ns = key.namespace
+    val made = if (ns != null && key.builtIn in MAKES_PODS) pods.await()?.pods.orEmpty() else emptyList()
+    val ofMade = runCatching { if (ns != null && key.builtIn in MAKES_PODS) eventsOf(client, ns, made) else emptyList() }
+    val events = own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())
+    val failure = (own.await().exceptionOrNull() ?: ofMade.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) }
+    val uids = madeUids(read.await().path("metadata", "uid")?.str().orEmpty(), made, items(sets.await()))
+    return TabEvents(EventFold.rows(EventFold.about(events, uids), warningsOnly = false, foldRepeats = true), failure)
+  }
+
+  /** The events about [pods], among others when they are many, and for a Deployment about the ReplicaSets of [ns]. */
+  private suspend fun eventsOf(client: KubeClient, ns: String, pods: List<KubePod>): List<KubeEvent> = coroutineScope {
+    val ofSets = async { if (key.kind == "Deployment") client.listEvents(ns, "ReplicaSet").items else emptyList() }
+    // A few pods are asked for by name: a busy namespace holds thousands of events of other pods.
+    val ofPods = if (pods.size > PODS_BY_NAME) client.listEvents(ns, "Pod").items else pods.map { async { client.eventsAbout(ns, "Pod", it.metadata.name).items } }.awaitAll().flatten()
+    ofSets.await() + ofPods
   }
 
   /**
