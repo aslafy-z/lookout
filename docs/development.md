@@ -838,7 +838,8 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 A release APK built here is about 10 MB larger than CI's: the terminal
 library ships its debug symbols, and the build strips them only where
 `ANDROID_NDK_HOME` names an NDK, as on GitHub's runners. The build needs none
-otherwise. CI fails above 28 MB.
+otherwise. CI fails above 23.5 MB, and tells the size against the last edge
+build in the summary of its run.
 
 ## Measuring performance
 
@@ -1293,14 +1294,20 @@ Android asks which app opens one.
 `.github/workflows/device.yml` runs the instrumented tests on an emulator
 (Android 14, no window) for a pull request that touches the app or its build:
 what stands over what when the app locks, the clipboard, the lists of the app
-over the demo cluster. A failure keeps the report and the emulator's log.
+over the demo cluster. A failure names the tests that failed and keeps the
+report and the emulator's log. It runs on `main` once a day too, which fills the
+Gradle cache its other runs start from.
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
 same way, unit tests of the release build then `assembleRelease -Plookout.channel=dev`, and keeps
 the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
 `dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an
-emulator"), so no check needs a debug build. To try a pull request on an
+emulator"), so no check needs a debug build. A second job starts that APK on an emulator
+and goes through the demo (`dev/walk.py <apk>`): it is the build that ships, after R8. The
+demo makes no TLS connection, so a change of Bouncy Castle's version or of
+`app/proguard-rules.pro` still asks for a walk by hand on a cluster whose Talos
+keys are Ed25519, RSA and ECDSA. To try a pull request on an
 emulator without building it:
 
 ```sh
