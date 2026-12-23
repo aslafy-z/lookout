@@ -2510,7 +2510,8 @@ clear words, the words win.
 
 An item of Now is the model of a row: its name, its kind and namespace
 (`whereOf`, `ui/now/NowWhere.kt`), then what is wrong, each on its own line
-and always in that order. A compact row keeps the name and the state.
+and always in that order. The kind is gray and what is wrong in the first
+text color, so the two do not run together. A compact row keeps the name and the state.
 
 The first run, the help to sign in, the warning before a dangerous change
 and the sentence of a failed read (see "Color", rule 6) stay in words: a

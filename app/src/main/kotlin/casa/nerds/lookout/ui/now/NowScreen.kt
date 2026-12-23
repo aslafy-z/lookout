@@ -1401,7 +1401,6 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       CheckedText(
         FailingWords.line(item).text(),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1446,7 +1445,7 @@ private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: St
     RowLines(health) {
       CheckedText(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       where?.let { WhereLine(it) }
-      CheckedText(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      CheckedText(detail, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
