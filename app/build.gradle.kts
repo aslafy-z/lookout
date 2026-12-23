@@ -51,7 +51,8 @@ android {
   }
   defaultConfig {
     applicationId = "casa.nerds.lookout"
-    minSdk = 29
+    // An unlock by a strong biometric or the screen lock, which every change asks, starts with Android 11.
+    minSdk = 30
     targetSdk = 37
     // CI sets these for each build; local builds stay at 1 / "dev".
     versionCode = providers.environmentVariable("LOOKOUT_VERSION_CODE").orNull?.toInt() ?: 1

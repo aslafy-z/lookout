@@ -2,7 +2,6 @@ package casa.nerds.lookout.update
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import casa.nerds.lookout.BuildConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -93,12 +92,7 @@ class UpdateSettings internal constructor(private val prefs: SharedPreferences, 
         InstalledBuild.of(name, it.longVersionCode, BuildConfig.CHANNEL, testing)
       }
 
-    private fun installerOf(context: Context): String? =
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-      } else {
-        @Suppress("DEPRECATION") context.packageManager.getInstallerPackageName(context.packageName)
-      }
+    private fun installerOf(context: Context): String? = context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
   }
 }
 
@@ -106,14 +100,13 @@ class UpdateSettings internal constructor(private val prefs: SharedPreferences, 
  * A source of releases in place of GitHub, to check the updater on an emulator: the URL in the
  * file [FILE] of the app's external files dir
  * (`/sdcard/Android/data/<application id>/files/update-source`), read when the app starts.
- * adb can write that file and, from Android 11, no other app can; earlier it is ignored. Whatever
- * the source serves, Android installs only an APK signed with the key of the installed build.
+ * adb can write that file and no other app can. Whatever the source serves, Android installs
+ * only an APK signed with the key of the installed build.
  */
 object UpdateTestSource {
   const val FILE = "update-source"
 
   fun read(context: Context): String? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     val dir = context.getExternalFilesDir(null) ?: return null
     return runCatching { File(dir, FILE).takeIf { it.isFile }?.readText() }.getOrNull()?.let(::parse)
   }
