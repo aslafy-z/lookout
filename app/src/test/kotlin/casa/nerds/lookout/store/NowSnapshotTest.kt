@@ -1,5 +1,7 @@
 package casa.nerds.lookout.store
 
+import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
@@ -32,8 +34,7 @@ class NowSnapshotTest {
         firstFailureLog = "CUDA error",
         summary = NowSummary(nodesReady = 5, nodes = 6, podsRunning = 266, pods = 283),
         savedAt = 42,
-        certificates = listOf(AttentionItem.Certificate("media", "tv", raw("Expired 2 d ago"), failing = true)),
-        databases = listOf(AttentionItem.Database("media", "pg-main", raw("No primary"), failing = true)),
+        modules = mapOf(IntegrationKind.CERT_MANAGER to listOf(CertManagerModule.item("media", "tv", raw("Expired 2 d ago"), failing = true))),
         vpas = listOf(AttentionItem.OomBelowTarget("media", "Deployment", "worker", "worker", "worker", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")),
         webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true, skipped = listOf("media/audit"))),
         webhooksSince = mapOf("ValidatingWebhookConfiguration|volume-guard" to 40L),

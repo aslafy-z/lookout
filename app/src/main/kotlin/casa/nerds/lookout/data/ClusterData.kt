@@ -41,9 +41,7 @@ import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
-import casa.nerds.lookout.kube.CertificatesRead
 import casa.nerds.lookout.kube.NamedPort
-import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.Drain
@@ -51,7 +49,6 @@ import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.MonitoringPages
 import casa.nerds.lookout.kube.IndexedObject
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Vpas
@@ -781,27 +778,13 @@ class ClusterData(
       kube().let { kube -> kube.access.list(Listed(KnownVersions.CEPH, "cephclusters")) { Integrations.cephClusters(kube, version, it) } }
     }
 
-  /** The cert-manager Certificates that need a person, and the ones close to their end. Certificates change slowly, so they are read seldom. */
-  val certificates: Resource<CertificatesRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
-      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CERT_MANAGER, "Certificate", "certificates")
-      withContext(Dispatchers.Default) { Instant.now().let { now -> CertificatesRead(Attention.certificates(list, now), QuietNow.certificates(list, now)) } }
-    }
-
-  /** The CloudNativePG clusters that need a person. */
-  val databaseTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue) {
-      val list = IntegrationReads.listed(kube(), ::versionOf, IntegrationPages.CNPG, "Cluster", "clusters")
-      withContext(Dispatchers.Default) { Attention.databases(list, Instant.now()) }
-    }
-
-  /** What each integration module tells. A module may make a list of each kind it finds, so they are read seldom. */
+  /** What each integration module tells. A module may make a list of each kind it finds, so all but the live ones are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
   private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
       val read = module.read(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { ModuleRead(module.problems(read, Instant.now())) { now -> module.runsAhead(read, now) } }
+      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
     }
 
   /**
@@ -938,8 +921,6 @@ class ClusterData(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
-      IntegrationKind.CERT_MANAGER to certificates,
-      IntegrationKind.CLOUDNATIVE_PG to databaseTrouble,
       IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
       IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,

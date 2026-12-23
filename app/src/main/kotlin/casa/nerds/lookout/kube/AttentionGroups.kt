@@ -115,12 +115,10 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
       is AttentionItem.Flux -> ItemId(kind, namespace, name, ReasonClass.FLUX)
-      is AttentionItem.OfModule -> ItemId(kind, namespace, name, integration.name.lowercase(), if (IntegrationModules.of(integration)?.timing(trouble) == true) ItemId.TIMING else "")
+      is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
-      is AttentionItem.Certificate -> ItemId("Certificate", namespace, name, ReasonClass.CERTIFICATE)
-      is AttentionItem.Database -> ItemId("Cluster", namespace, name, ReasonClass.DATABASE)
       is AttentionItem.OomBelowTarget -> ItemId(kind, namespace, workload, ReasonClass.OOM_BELOW_TARGET)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
@@ -182,8 +180,6 @@ val AttentionItem.trouble: String
           else -> sync
         }
       is AttentionItem.Storage -> if (uncheckedSince != null) "$health unchecked" else health
-      is AttentionItem.Certificate -> if (failing) Reason.FAILING else Reason.EXPIRING
-      is AttentionItem.Database -> if (failing) Reason.FAILING else Reason.DEGRADED
       is AttentionItem.OomBelowTarget -> ReasonClass.OOM_BELOW_TARGET
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING

@@ -65,7 +65,15 @@ class IntegrationModulesTest {
   }
 
   @Test
+  fun aSnoozeOfACertificateOrADatabaseHoldsByItsStoredId() {
+    assertEquals("Certificate|edge|site|certificate", CertManagerModule.item("edge", "site", raw("said"), failing = false).id.key)
+    assertEquals("Cluster|media|pg|database", CloudNativePgModule.item("media", "pg", raw("said"), failing = true).id.key)
+  }
+
+  @Test
   fun aKindSeveralIntegrationsHaveSaysWhoseItIs() {
+    assertEquals("PostgreSQL cluster · media", whereOf(CloudNativePgModule.item("media", "pg", raw("said"), failing = true))?.en())
+    assertEquals("Certificate · edge", whereOf(CertManagerModule.item("edge", "site", raw("said"), failing = false))?.en())
     assertEquals("Velero Restore · velero", whereOf(velero("Restore", VeleroTrouble.RESTORE_FAILED))?.en())
     assertEquals("Website · web", whereOf(item)?.en())
   }

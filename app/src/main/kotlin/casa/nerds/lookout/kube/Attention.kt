@@ -298,13 +298,6 @@ sealed interface AttentionItem {
       get() = if (health == "HEALTH_ERR") Severity.FAIL else Severity.WARN
   }
 
-  /** A cert-manager Certificate that is not Ready, expired, or close to its end and not renewed. */
-  @Serializable
-  data class Certificate(val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
-  }
-
   /**
    * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
    * or [ended]: once over, the API server refuses it.
@@ -313,13 +306,6 @@ sealed interface AttentionItem {
   data class KubeconfigCertificate(val expires: Long, val ended: Boolean) : AttentionItem {
     override val severity: Severity
       get() = if (ended) Severity.FAIL else Severity.WARN
-  }
-
-  /** A CloudNativePG cluster without a primary, or with instances that are not ready. */
-  @Serializable
-  data class Database(val namespace: String, val name: String, val message: Txt, val failing: Boolean) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
   }
 
   /**
@@ -904,14 +890,6 @@ object Attention {
       CertificateEnd.Left.Over -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = true))
       is CertificateEnd.Left.Soon -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = false))
     }
-
-  /** The cert-manager Certificates of a list answer (its `items`) that need a person, failing first. */
-  fun certificates(items: List<JsonObject>, now: Instant): List<AttentionItem> =
-    troubled(items) { IntegrationPages.certificateTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Certificate(namespace, name, t.message, t.failing) }
-
-  /** The CloudNativePG Clusters of a list answer (its `items`) that need a person, failing first. */
-  fun databases(items: List<JsonObject>, now: Instant): List<AttentionItem> =
-    troubled(items) { IntegrationPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Database(namespace, name, t.message, t.failing) }
 
   /**
    * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
