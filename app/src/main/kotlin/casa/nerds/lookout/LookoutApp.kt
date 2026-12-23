@@ -1,5 +1,7 @@
 package casa.nerds.lookout
 
+import androidx.navigation3.runtime.NavEntry
+import casa.nerds.lookout.navigation.IntegrationScreen
 import casa.nerds.lookout.ui.components.PageFrames
 import casa.nerds.lookout.ui.components.PageFrame
 import casa.nerds.lookout.ui.components.OWN_PAGE_FRAMES
@@ -21,6 +23,7 @@ import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.integrations.IntegrationPage
 import casa.nerds.lookout.ui.settings.MovedToast
 import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
@@ -60,15 +63,8 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import casa.nerds.lookout.navigation.PageDisplay
-import casa.nerds.lookout.navigation.AlertKey
-import casa.nerds.lookout.navigation.AlertLinkKey
-import casa.nerds.lookout.navigation.AlertsKey
-import casa.nerds.lookout.navigation.ArgoAppsKey
-import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.EtcdKey
-import casa.nerds.lookout.navigation.HelmReleaseKey
-import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.LicensesKey
 import casa.nerds.lookout.navigation.DockControls
 import casa.nerds.lookout.navigation.LargeScreenSceneStrategy
@@ -105,8 +101,6 @@ import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.ui.search.LocalOpenSearch
 import casa.nerds.lookout.navigation.SettingsKey
 import casa.nerds.lookout.navigation.ShellKey
-import casa.nerds.lookout.navigation.SilenceKey
-import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosFleetKey
@@ -117,8 +111,6 @@ import casa.nerds.lookout.ui.objects.ExplainScreen
 import casa.nerds.lookout.navigation.TalosFleetTypesKey
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.navigation.TalosLogKey
-import casa.nerds.lookout.navigation.VeleroFileKey
-import casa.nerds.lookout.ui.integrations.VeleroFileScreen
 import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
@@ -136,14 +128,6 @@ import casa.nerds.lookout.ui.cloud.CloudSignInSheet
 import casa.nerds.lookout.ui.events.EventsScreen
 import casa.nerds.lookout.ui.intake.IncomingConfig
 import casa.nerds.lookout.ui.intake.ScanScreen
-import casa.nerds.lookout.ui.integrations.AlertScreen
-import casa.nerds.lookout.ui.integrations.AlertsScreen
-import casa.nerds.lookout.ui.integrations.ArgoAppsScreen
-import casa.nerds.lookout.ui.integrations.CephScreen
-import casa.nerds.lookout.ui.integrations.HelmReleaseScreen
-import casa.nerds.lookout.ui.integrations.HelmReleasesScreen
-import casa.nerds.lookout.ui.integrations.SilenceScreen
-import casa.nerds.lookout.ui.integrations.SilencesScreen
 import casa.nerds.lookout.ui.forward.PortForwardsHost
 import casa.nerds.lookout.ui.lock.LockScreen
 import casa.nerds.lookout.ui.logs.LogsScreen
@@ -408,7 +392,12 @@ fun LookoutApp() {
           CompositionLocalProvider(LocalDock provides if (dockTookWindow && key == backStack.last()) expandedDock else LocalDock.current, content = content)
         }
         val screens =
-          entryProvider {
+          entryProvider<NavKey>(
+            fallback = { key ->
+              check(key is IntegrationScreen) { "Unknown screen $key" }
+              NavEntry(key) { Dockable(key) { IntegrationPage(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab) } }
+            }
+          ) {
             // Each tab is a page of its own, with its own line (PageFrame).
             entry<Tabs>(metadata = OWN_PAGE_FRAMES) { key ->
               val navigate = navigateFrom(key)
@@ -432,31 +421,19 @@ fun LookoutApp() {
             entry<LicensesKey> { key -> LicensesScreen(onBack = backFrom(key)) }
             entry<TalosKey> { key -> TalosScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab) }
             entry<ObjectKey> { key ->
-              when (val screen = integrationScreen(key)) {
-                HelmReleasesKey -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key))
-                is HelmReleaseKey -> HelmReleaseScreen(screen, onBack = backFrom(key), navigate = navigateFrom(key))
-                else ->
-                  when (val machine = machineScreen(key)) {
-                    null -> ObjectScreen(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab)
-                    else -> MachineScreen(machine, onBack = backFrom(key), navigate = navigateFrom(key))
-                  }
+              val integration = integrationScreen(key)
+              val machine = machineScreen(key)
+              when {
+                integration != null -> IntegrationPage(integration, onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab)
+                machine != null -> MachineScreen(machine, onBack = backFrom(key), navigate = navigateFrom(key))
+                else -> ObjectScreen(key, onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab)
               }
             }
             entry<LogsKey> { key -> Dockable(key) { LogsScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
             entry<ShellKey> { key -> ShellScreen(key, onBack = backFrom(key)) }
             entry<SearchKey> { key -> SearchScreen(key.query, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<AlertsKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<AlertLinkKey> { key -> AlertsScreen(onBack = backFrom(key), navigate = navigateFrom(key), wanted = key.fingerprint) }
-            entry<AlertKey> { key -> AlertScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<SilencesKey> { key -> SilencesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<SilenceKey> { key -> SilenceScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<ArgoAppsKey> { key -> ArgoAppsScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<CephKey> { key -> CephScreen(onBack = backFrom(key), navigate = navigateFrom(key), openTab = openTab) }
-            entry<HelmReleasesKey> { key -> HelmReleasesScreen(onBack = backFrom(key), navigate = navigateFrom(key)) }
-            entry<HelmReleaseKey> { key -> HelmReleaseScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<MachineKey> { key -> MachineScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosLogKey> { key -> Dockable(key) { TalosLogScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) } }
-            entry<VeleroFileKey> { key -> Dockable(key) { VeleroFileScreen(key, onBack = backFrom(key)) } }
             entry<TalosFilesKey> { key -> TalosFilesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<EtcdKey> { key -> EtcdScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }
             entry<TalosTypesKey> { key -> TalosTypesScreen(key, onBack = backFrom(key), navigate = navigateFrom(key)) }

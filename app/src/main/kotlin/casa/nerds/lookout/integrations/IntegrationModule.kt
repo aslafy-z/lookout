@@ -27,6 +27,7 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.navigation.IntegrationScreen
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
@@ -126,10 +127,7 @@ interface IntegrationModule<R> {
     get() = null
 
   /** The screen that shows the object at [key] in place of the object page; null for one the object page shows. */
-  fun screenOf(key: ObjectKey): NavKey? = null
-
-  /** Whether the screen at [key], one of its own, reads a Secret as it opens. */
-  fun readsSecret(key: NavKey): Boolean = false
+  fun screenOf(key: ObjectKey): IntegrationScreen? = null
 
   /** The type of the Secrets that hold its own state: their pages offer no unpacked value, as its screens show what is in them. */
   val stateSecret: String?
@@ -348,10 +346,7 @@ object IntegrationModules {
     get() = all.flatMapTo(LinkedHashSet()) { it.sensitive }
 
   /** The screen that a module shows the object at [key] on ([IntegrationModule.screenOf]). */
-  fun screenOf(key: ObjectKey): NavKey? = all.firstNotNullOfOrNull { it.screenOf(key) }
-
-  /** Whether the screen of a module at [key] reads a Secret as it opens ([IntegrationModule.readsSecret]). */
-  fun readsSecret(key: NavKey): Boolean = all.any { it.readsSecret(key) }
+  fun screenOf(key: ObjectKey): IntegrationScreen? = all.firstNotNullOfOrNull { it.screenOf(key) }
 
   /** Whether a Secret of [type] holds the state of an integration ([IntegrationModule.stateSecret]). */
   fun keepsState(type: String): Boolean = all.any { it.stateSecret == type }

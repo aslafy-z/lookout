@@ -70,9 +70,6 @@ data class ShellKey(
 ) : NavKey
 
 /** Search, opened with [query] already typed when a screen hands one over. */
-/** A file Velero keeps of a backup or a restore, as last read: a log, what a backup holds, errors and warnings. */
-@Serializable data class VeleroFileKey(val file: casa.nerds.lookout.kube.VeleroFile) : NavKey
-
 @Serializable data class SearchKey(val query: String = "") : NavKey
 
 /** Every object of the custom [kind] of [group], the list the Instances tab of its CustomResourceDefinition shows. */
@@ -84,30 +81,6 @@ data class ShellKey(
  * brought into view.
  */
 @Serializable data class ExplainKey(val kind: String, val group: String? = null, val version: String? = null, val field: String? = null) : NavKey
-
-@Serializable data object AlertsKey : NavKey
-
-/** One alert of the Alertmanager in use, named by its fingerprint. */
-@Serializable data class AlertKey(val fingerprint: String) : NavKey
-
-/** The alert a link names: the alert list, which opens that alert once it is read, or says that it is gone. */
-@Serializable data class AlertLinkKey(val fingerprint: String) : NavKey
-
-/** The silences of the Alertmanager in use. */
-@Serializable data object SilencesKey : NavKey
-
-/** One silence of the Alertmanager in use, named by its id. */
-@Serializable data class SilenceKey(val id: String) : NavKey
-
-@Serializable data object ArgoAppsKey : NavKey
-
-/** The releases installed with Helm. */
-@Serializable data object HelmReleasesKey : NavKey
-
-/** One Helm release, by the namespace that stores it and its name. */
-@Serializable data class HelmReleaseKey(val namespace: String, val name: String) : NavKey
-
-@Serializable data object CephKey : NavKey
 
 /**
  * A machine of the cluster, by the [name] of its Node. [node] is the address the Talos API reaches

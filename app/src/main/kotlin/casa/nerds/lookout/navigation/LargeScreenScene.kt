@@ -494,7 +494,7 @@ private fun dockSubject(key: NavKey): String =
   when (key) {
     is LogsKey -> key.name
     is TalosLogKey -> "${key.machine} · ${key.service ?: stringResource(R.string.machine_dmesg_title)}"
-    is VeleroFileKey -> key.file.owner
+    is IntegrationScreen -> key.dock.orEmpty()
     else -> ""
   }
 
