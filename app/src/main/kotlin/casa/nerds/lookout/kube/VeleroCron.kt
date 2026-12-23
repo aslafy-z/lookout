@@ -39,7 +39,7 @@ class VeleroCron private constructor(private val cron: CronSchedule?, val every:
     every?.let { return txt(R.string.cron_every, ObjectFacts.age(it)) }
     val zone = cron?.zone ?: return null
     val body = text.trim().let { t -> if (t.startsWith("CRON_TZ=") || t.startsWith("TZ=")) t.substringAfter(' ').trim() else t }
-    val fields = (MACROS[body.lowercase()] ?: body).split(Regex("\\s+"))
+    val fields = (CronSchedule.MACROS[body.lowercase()] ?: body).split(Regex("\\s+"))
     if (fields.size != 5) return null
     val (minute, hour, day, month, weekday) = fields
     val m = minute.toIntOrNull()
@@ -67,7 +67,6 @@ class VeleroCron private constructor(private val cron: CronSchedule?, val every:
     /** The runs [period] looks over: enough to meet a weekend in a schedule of weekdays. */
     private const val RUNS = 8
 
-    private val MACROS = mapOf("@yearly" to "0 0 1 1 *", "@annually" to "0 0 1 1 *", "@monthly" to "0 0 1 * *", "@weekly" to "0 0 * * 0", "@daily" to "0 0 * * *", "@midnight" to "0 0 * * *", "@hourly" to "0 * * * *")
     private val DAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
     private val WEEKDAYS = listOf(R.string.cron_sunday, R.string.cron_monday, R.string.cron_tuesday, R.string.cron_wednesday, R.string.cron_thursday, R.string.cron_friday, R.string.cron_saturday)
 
