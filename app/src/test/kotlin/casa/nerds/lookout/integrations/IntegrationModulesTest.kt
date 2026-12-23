@@ -37,7 +37,7 @@ class IntegrationModulesTest {
   fun eachModuleHasItsKindAndItsPartOfNow() {
     assertEquals(IntegrationModules.all.size, IntegrationModules.all.flatMap { it.kinds }.toSet().size - (ScrapeModule.kinds.size - 1))
     for (module in IntegrationModules.all) {
-      assertEquals(module.kind, NowPart.of(module).module)
+      assertTrue(NowPart.OfModule(module.kind) in NowPart.all)
       for (kind in module.kinds) assertEquals(module.lists, NowRefusals.lists(kind))
     }
   }
@@ -45,7 +45,7 @@ class IntegrationModulesTest {
   @Test
   fun anItemOfAModuleOpensItsObjectAndWaitsOnItsOwnRead() {
     assertEquals(ObjectKey("Website", "web", "blog", "platform.example.com"), item.target(null))
-    assertEquals(NowPart.CROSSPLANE, NowChecking.sourceOf(item))
+    assertEquals(NowPart.OfModule(IntegrationKind.CROSSPLANE), NowChecking.sourceOf(item))
     // A snooze is kept by this id across versions of the app.
     assertEquals(ItemId("Website", "web", "blog", "crossplane"), item.id)
   }
@@ -213,8 +213,6 @@ class IntegrationModulesTest {
     val root = File("src/main/kotlin/casa/nerds/lookout")
     val shared = listOf("ui/now", "ui/search", "widget", "store").flatMap { File(root, it).walk().filter { f -> f.extension == "kt" }.toList() } + listOf("data/ClusterData.kt", "data/DeleteScopes.kt", "kube/Deletes.kt", "kube/Search.kt", "kube/KnownVersions.kt", "kube/ObjectRef.kt", "kube/ScaleUpEvents.kt", "kube/NodePools.kt", "kube/QuietNow.kt", "kube/FormCustoms.kt", "kube/InlineCredentials.kt", "kube/KindPages.kt", "ui/objects/ConfirmDelete.kt", "kube/KubeWrites.kt", "kube/ModuleWrite.kt", "kube/SchemaFields.kt", "ui/objects/ConfirmWrite.kt", "ui/objects/WriteAdmission.kt", "ui/objects/ObjectPageModel.kt", "ui/objects/ObjectViewModel.kt", "ui/objects/ObjectScreen.kt", "kube/Attention.kt", "kube/AttentionGroups.kt", "navigation/NowTargets.kt", "navigation/Owners.kt", "LookoutApp.kt", "navigation/Destinations.kt", "navigation/LargeScreen.kt", "navigation/LargeScreenScene.kt", "navigation/LastView.kt", "navigation/Panes.kt", "navigation/Routes.kt", "ui/orbit/FleetViewModel.kt", "navigation/PinState.kt").map { File(root, it) }
     assertTrue("run from the app's folder", shared.size > 20)
-    // The part's own line, and where the compiler asks for each part.
-    fun allowed(module: IntegrationModule<*>) = mapOf("NowSaved.kt" to if (module in IntegrationModules.alerting) 1 else 2)
     // Beside the module: the files of a Velero backup are fetched by a write, the payload of a Helm
     // release when its page asks for it, and the charts of its revisions are kept in a file of their
     // own; the silences of the Alertmanager in use are read and written there too.
@@ -222,7 +220,7 @@ class IntegrationModulesTest {
     for (module in beside.keys - AlertmanagerModule) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
     for (module in IntegrationModules.all) {
       val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - beside[module].orEmpty()
-      assertEquals("${module.kind} is named in shared code", allowed(module), named)
+      assertEquals("${module.kind} is named in shared code", emptyMap<String, Int>(), named)
       for (other in module.kinds - module.kind) assertFalse("$other is named in shared code", shared.any { other.name in it.readText() })
     }
   }

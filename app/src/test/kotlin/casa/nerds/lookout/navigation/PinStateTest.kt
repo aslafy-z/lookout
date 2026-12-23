@@ -29,7 +29,7 @@ class PinStateTest {
 
   private val now = list(crash, expiring, cordoned, database, alert)
 
-  private fun pin(kind: String, namespace: String?, name: String, group: String? = null, list: NowList? = now, read: Set<NowPart> = NowPart.entries.toSet()) = PinState.of(ObjectKey(kind, namespace, name, group), list, read = read)
+  private fun pin(kind: String, namespace: String?, name: String, group: String? = null, list: NowList? = now, read: Set<NowPart> = NowPart.all) = PinState.of(ObjectKey(kind, namespace, name, group), list, read = read)
 
   @Test
   fun anObjectHasTheStateOfItsItem() {
@@ -45,9 +45,9 @@ class PinStateTest {
   @Test
   fun anAlertOfTheNodeExporterIsAboutItsMachine() {
     val disk = list(AttentionItem.Alert("NodeFilesystemAlmostOutOfSpace", listOf(AlertInstance("a2", target = Subject("Pod", "monitoring", "node-exporter-1"), machine = "10.7.0.21"))))
-    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21"), read = NowPart.entries.toSet()))
-    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22"), read = NowPart.entries.toSet()))
-    assertEquals("the pod that measured it is fine", PinState.CALM, PinState.of(ObjectKey("Namespace", null, "monitoring"), disk, read = NowPart.entries.toSet()))
+    assertEquals(PinState.FAIL, PinState.of(ObjectKey("Node", null, "worker-1"), disk, setOf("worker-1", "10.7.0.21"), read = NowPart.all))
+    assertEquals(PinState.CALM, PinState.of(ObjectKey("Node", null, "worker-2"), disk, setOf("worker-2", "10.7.0.22"), read = NowPart.all))
+    assertEquals("the pod that measured it is fine", PinState.CALM, PinState.of(ObjectKey("Namespace", null, "monitoring"), disk, read = NowPart.all))
   }
 
   @Test
@@ -59,7 +59,7 @@ class PinStateTest {
 
   @Test
   fun anObjectNoLongerInTheClusterIsGoneUnlessNowStillListsIt() {
-    fun gone(kind: String, namespace: String?, name: String, list: NowList? = now) = PinState.of(ObjectKey(kind, namespace, name), list, read = NowPart.entries.toSet(), gone = true)
+    fun gone(kind: String, namespace: String?, name: String, list: NowList? = now) = PinState.of(ObjectKey(kind, namespace, name), list, read = NowPart.all, gone = true)
     assertEquals(PinState.GONE, gone("Deployment", "home", "immich"))
     assertEquals("a kind Now does not watch", PinState.GONE, gone("Secret", "home", "token"))
     assertEquals("before Now is read", PinState.GONE, gone("Secret", "home", "token", list = null))

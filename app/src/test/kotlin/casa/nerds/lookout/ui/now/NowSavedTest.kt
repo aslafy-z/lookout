@@ -7,10 +7,13 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.TalosRead
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.SavedOwner
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +25,7 @@ class NowSavedTest {
 
   /** A cold start on a snapshot of 14:02 with a nearly full volume and three etcd members. */
   private val snapshot =
-    NowUiState.Ready("lab", "https://10.5.0.2:6443", core = emptyList(), volumes = listOf(full), summary = NowSummary(etcdMembers = 3), savedAt = SAVED, saved = NowPart.entries.toSet())
+    NowUiState.Ready("lab", "https://10.5.0.2:6443", core = emptyList(), volumes = listOf(full), summary = NowSummary(etcdMembers = 3), savedAt = SAVED, saved = NowPart.all)
 
   @Test
   fun aSnapshotShownWhileTheClusterFailsIsNotNow() {
@@ -47,12 +50,23 @@ class NowSavedTest {
 
   @Test
   fun backFromAFailureTheSavedPartsNotReadSinceGo() {
-    val etcdRead = snapshot.copy(summary = NowSummary(etcdMembers = 2)).read(NowPart.ETCD)
+    val etcdRead = snapshot.copy(summary = NowSummary(etcdMembers = 2)).read(NowPart.OfTalos(TalosRead.ETCD))
     val back = etcdRead.assessed(emptyList(), READ, failedMeanwhile = true)
     assertTrue(back.volumes.isEmpty())
     // etcd answered through Talos meanwhile: what it told stays.
     assertEquals(2, back.summary.etcdMembers)
     assertTrue(back.saved.isEmpty())
+  }
+
+  @Test
+  fun backFromAFailureWhatAModuleToldGoesUnlessItWasReadAgain() {
+    val failing = listOf(AttentionItem.OfModule(IntegrationKind.CROSSPLANE, "Website", "platform.example.com", "web", "blog", raw("not ready"), failing = true, Reason.FAILING))
+    val cold = snapshot.copy(modules = IntegrationModules.all.associate { it.kind to failing }, summary = NowSummary(firingAlerts = 4, criticalAlerts = 2))
+    val back = cold.read(NowPart.OfModule(IntegrationKind.CROSSPLANE)).assessed(emptyList(), READ, failedMeanwhile = true)
+    assertEquals(mapOf(IntegrationKind.CROSSPLANE to failing), back.modules)
+    assertNull(back.summary.firingAlerts)
+    assertEquals(0, back.summary.criticalAlerts)
+    assertEquals(4, cold.read(NowPart.ALERTS).assessed(emptyList(), READ, failedMeanwhile = true).summary.firingAlerts)
   }
 
   @Test
@@ -78,7 +92,7 @@ class NowSavedTest {
     assertEquals("only the failing workloads' owners are kept", listOf(SavedOwner(web, app)), read.ownersToSave())
     val cold = snapshot.copy(core = listOf(failing), savedOwners = mapOf(web to owner))
     assertEquals(owner, cold.withSavedOwners().owners[web])
-    assertTrue("read again: the apps say", cold.read(NowPart.ARGO_CD).withSavedOwners().owners.isEmpty())
+    assertTrue("read again: the apps say", cold.read(NowPart.OfModule(IntegrationKind.ARGO_CD)).withSavedOwners().owners.isEmpty())
     assertTrue("Argo CD found gone", cold.copy(integrationsFound = true).withSavedOwners().owners.isEmpty())
     assertEquals("found again: it stands until the apps are read", owner, cold.copy(integrationsFound = true, modulesOn = setOf(IntegrationKind.ARGO_CD)).withSavedOwners().owners[web])
   }
@@ -89,17 +103,17 @@ class NowSavedTest {
     val failing = AttentionItem.FailingWorkload(web, "CrashLoopBackOff", 4, emptyList())
     val app = ObjectKey("Application", "argocd", "shop", Argo.GROUP)
     val owner = IntegrationModules.ownerAt(app)!!
-    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(failing), savedOwners = mapOf(web to owner), savedAt = 1_000_000L, saved = NowPart.all)
     val coreRead = cold.assessed(listOf(failing), 2_000_000L, failedMeanwhile = false)
     assertEquals(listOf(SavedOwner(web, app)), coreRead.ownersToSave())
-    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.ARGO_CD).ownersToSave().isEmpty())
+    assertTrue("read again without an owner: none kept", coreRead.read(NowPart.OfModule(IntegrationKind.ARGO_CD)).ownersToSave().isEmpty())
   }
 
   @Test
   fun aPodsTableLineKeepsTheSchedulersMessageShownUntilThePodIsReadWhole() {
     val frigate = WorkloadRef("Deployment", "home", "frigate")
     val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 3 Insufficient memory.", emptyList())
-    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), savedAt = 1_000_000L, saved = NowPart.entries.toSet())
+    val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), savedAt = 1_000_000L, saved = NowPart.all)
     val lines = cold.assessed(listOf(said.copy(message = null)), 2_000_000L, failedMeanwhile = false)
     assertEquals("the table lines", listOf(said), lines.core)
     val whole = lines.assessed(listOf(said.copy(message = "0/6 nodes are available: 6 Insufficient memory.")), 2_001_000L, failedMeanwhile = false)

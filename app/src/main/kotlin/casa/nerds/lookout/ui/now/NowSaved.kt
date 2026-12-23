@@ -1,43 +1,32 @@
 package casa.nerds.lookout.ui.now
 
-import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.TalosRead
 
-/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it, [talos] the read of the Talos API. */
-enum class NowPart(val module: IntegrationKind? = null, val talos: TalosRead? = null) {
-  CLAIMS,
-  TALOS(talos = TalosRead.SERVICES),
-  ETCD(talos = TalosRead.ETCD),
-  ALERTS(IntegrationKind.ALERTMANAGER),
-  FLEET(talos = TalosRead.FLEET),
-  WEBHOOKS,
-  ARGO_CD(IntegrationKind.ARGO_CD),
-  ROOK_CEPH(IntegrationKind.ROOK_CEPH),
-  KARPENTER(IntegrationKind.KARPENTER),
-  CLUSTER_AUTOSCALER(IntegrationKind.CLUSTER_AUTOSCALER),
-  VERTICAL_POD_AUTOSCALER(IntegrationKind.VERTICAL_POD_AUTOSCALER),
-  PROMETHEUS_OPERATOR(IntegrationKind.PROMETHEUS_OPERATOR),
-  CLOUDNATIVE_PG(IntegrationKind.CLOUDNATIVE_PG),
-  FLUX(IntegrationKind.FLUX),
-  CERT_MANAGER(IntegrationKind.CERT_MANAGER),
-  VELERO(IntegrationKind.VELERO),
-  KOPIUR(IntegrationKind.KOPIUR),
-  CROSSPLANE(IntegrationKind.CROSSPLANE),
-  HELM(IntegrationKind.HELM),
-  VOLUMES,
-  ALERT_RULES;
+/** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own. */
+sealed interface NowPart {
+  /** What a read of the cluster itself tells. */
+  enum class OfCluster : NowPart {
+    CLAIMS,
+    WEBHOOKS,
+    VOLUMES,
+    ALERT_RULES,
+  }
+
+  /** What [read] of the Talos API tells. */
+  data class OfTalos(val read: TalosRead) : NowPart
+
+  /** What the module of the integration [module] tells. */
+  data class OfModule(val module: IntegrationKind) : NowPart
 
   companion object {
-    /** The part [module] tells. */
-    fun of(module: IntegrationModule<*>): NowPart = of(module.kind)
+    /** Every part, those of the modules as [IntegrationModules] lists them. */
+    val all: Set<NowPart> by lazy { OfCluster.entries.toSet<NowPart>() + TalosRead.entries.map { OfTalos(it) } + IntegrationModules.all.map { OfModule(it.kind) } }
 
-    /** The part the module of [kind] tells; each module has one. */
-    fun of(kind: IntegrationKind): NowPart = entries.first { it.module == kind }
-
-    /** The part [read] tells; each read has one. */
-    fun of(read: TalosRead): NowPart = entries.first { it.talos == read }
+    /** The part that tells the firing alerts. */
+    val ALERTS: NowPart by lazy { OfModule(IntegrationModules.alerting.first().kind) }
   }
 }
 
@@ -58,31 +47,26 @@ fun NowUiState.Ready.assessed(items: List<AttentionItem>, at: Long, failedMeanwh
 /** This state without what the snapshot saved of [parts]. */
 private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
   parts.fold(copy(saved = saved - parts)) { s, part ->
-    val m = s.summary
     when (part) {
-      NowPart.CLAIMS -> s.copy(claims = emptyList())
-      NowPart.TALOS -> s.copy(talos = emptyList())
-      NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
-      NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
-      NowPart.FLEET -> s.copy(fleet = emptyList())
-      NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
-      NowPart.ARGO_CD,
-      NowPart.ROOK_CEPH,
-      NowPart.KARPENTER,
-      NowPart.CLUSTER_AUTOSCALER,
-      NowPart.VERTICAL_POD_AUTOSCALER,
-      NowPart.PROMETHEUS_OPERATOR,
-      NowPart.CLOUDNATIVE_PG,
-      NowPart.FLUX,
-      NowPart.CERT_MANAGER,
-      NowPart.VELERO,
-      NowPart.KOPIUR,
-      NowPart.CROSSPLANE,
-      NowPart.HELM -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, changes = s.changes - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
-      NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
-      NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
+      NowPart.OfCluster.CLAIMS -> s.copy(claims = emptyList())
+      NowPart.OfCluster.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.OfCluster.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
+      NowPart.OfCluster.ALERT_RULES -> s.copy(alertRules = emptyList())
+      is NowPart.OfTalos ->
+        when (part.read) {
+          TalosRead.SERVICES -> s.copy(talos = emptyList())
+          TalosRead.FLEET -> s.copy(fleet = emptyList())
+          TalosRead.ETCD -> s.copy(etcdTrouble = emptyList(), summary = s.summary.copy(etcdMembers = null, etcdNoLeader = false))
+        }
+      is NowPart.OfModule -> s.without(part.module)
     }
   }
+
+/** This state without what the module of [kind] told; its tile stays, without a value. */
+private fun NowUiState.Ready.without(kind: IntegrationKind): NowUiState.Ready {
+  val rest = copy(modules = modules - kind, certificatesAhead = certificatesAhead - kind, changes = changes - kind, tiles = tiles.mapValues { (k, tile) -> if (k == kind) tile.copy(value = null) else tile })
+  return if (NowPart.OfModule(kind) == NowPart.ALERTS) rest.copy(alerts = emptyList(), summary = summary.copy(firingAlerts = null, criticalAlerts = 0)) else rest
+}
 
 /**
  * These items with the scheduler's message the same pod had in [shown] (the snapshot, or the read
