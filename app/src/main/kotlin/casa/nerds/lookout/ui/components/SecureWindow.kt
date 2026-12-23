@@ -5,7 +5,8 @@ import android.os.Build
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -110,7 +111,8 @@ private fun RefusedToast(screenshots: Screenshots) {
     Snackbar(
       modifier = Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
       action = {
-        Row {
+        // One under the other at a large font.
+        FlowRow(horizontalArrangement = Arrangement.End) {
           TextButton(onClick = { screenshots.setAlways(true) }, colors = colors) { Text(stringResource(R.string.screenshots_always)) }
           TextButton(onClick = screenshots::allowOnce, colors = colors) { Text(stringResource(R.string.screenshots_once)) }
         }
