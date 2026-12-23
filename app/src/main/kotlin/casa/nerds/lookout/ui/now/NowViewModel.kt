@@ -17,7 +17,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.integrations.Ceph
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Admission
@@ -100,7 +99,6 @@ sealed interface NowUiState {
     /** From pods and nodes; null until both answered once. */
     val core: List<AttentionItem>? = null,
     val gitOps: List<AttentionItem> = emptyList(),
-    val storage: List<AttentionItem> = emptyList(),
     /** Last log line of the first failing pod, so the card shows the error at once. */
     val firstFailureLog: String? = null,
     /** The workload [firstFailureLog] was read for. */
@@ -118,9 +116,8 @@ sealed interface NowUiState {
     val told: Set<NowPart> = emptySet(),
     /** What is shown from before this visit and still to be read again. */
     val checking: NowChecking = NowChecking(),
-    /** Whether Argo CD and Rook Ceph are in use, and where etcd opens when it can be read: each has a tile. */
+    /** Whether Argo CD is in use, and where etcd opens when it can be read: each has a tile. */
     val argo: Boolean = false,
-    val ceph: Boolean = false,
     val etcd: EtcdKey? = null,
     /** With a talosconfig paired and the nodes unread, whether the Talos API still answers: Machines and etcd still open. */
     val talosAnswers: Boolean = false,
@@ -198,7 +195,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
   }
 }
 
@@ -213,7 +210,6 @@ internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
   if (integrationsFound) return copy(etcd = etcdTile)
   return copy(
     argo = argo || summary.apps != null,
-    ceph = ceph || summary.cephHealth != null,
     etcd = etcdTile,
     helmOn = helmOn || summary.helmReleases != null,
   )
@@ -267,7 +263,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -288,7 +284,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -495,7 +491,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, Helm and the integration modules while found and turned on,
+   * Argo CD, Alertmanager, Helm and the integration modules while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -510,7 +506,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val inUse = active.map { it.kind }.toSet()
           val alerts = IntegrationKind.ALERTMANAGER in inUse
           val argo = IntegrationKind.ARGO_CD in inUse
-          val ceph = IntegrationKind.ROOK_CEPH in inUse
           val modules = IntegrationModules.all.filter { m -> m.kinds.any { it in inUse } }
           val told = modules.map { it.kind }.toSet()
           val helm = IntegrationKind.HELM in inUse
@@ -526,21 +521,17 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   appsSynced = m.appsSynced.takeIf { argo },
                   apps = m.apps.takeIf { argo },
                   appsWarn = m.appsWarn && argo,
-                  cephHealth = m.cephHealth.takeIf { ceph },
-                  cephFill = m.cephFill.takeIf { ceph },
                   helmDeployed = m.helmDeployed.takeIf { helm },
                   helmReleases = m.helmReleases.takeIf { helm },
                   helmWarn = m.helmWarn && helm,
-                  refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
+                  refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               told =
                 it.told -
                   setOfNotNull(
                     NowPart.GIT_OPS.takeUnless { argo },
-                    NowPart.STORAGE.takeUnless { ceph },
                   ) - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
               gitOps = if (argo) it.gitOps else emptyList(),
-              storage = if (ceph) it.storage else emptyList(),
               certificatesAhead = it.certificatesAhead.filterKeys { k -> k in told },
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
               argoUnderWay = if (argo) it.argoUnderWay else emptyList(),
@@ -554,15 +545,12 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               integrationsFound = true,
               alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
-              ceph = ceph,
             )
           }
           coroutineScope {
             if (alerts) launch { followAlerts(data, update) }
             if (argo) launch { followArgo(data, update) }
             if (argo) launch { followRefusal(data.argoAppsLive, NowTile.APPS, update) }
-            if (ceph) launch { followCeph(data, update) }
-            if (ceph) launch { followRefusal(data.cephClusters.state, NowTile.CEPH, update) }
             if (reads.isNotEmpty())
               launch {
                 // Refused whole, or read in part: a list of it refused across the cluster (Backups, where Schedules answered).
@@ -573,6 +561,12 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             // The access learns a list refused when it is read: it is looked at again after each read of an integration.
             if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.refresh(data.access, priority = Priority.BACKGROUND) } }
             for (module in modules) launch { followModule(module, data, update) }
+            for (module in modules)
+              launch {
+                data.moduleTrouble.getValue(module.kind).state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r ->
+                  update { s -> s.copy(tiles = s.tiles.mapValues { (kind, tile) -> if (kind == module.kind) tile.copy(refused = r) else tile }) }
+                }
+              }
             if (helm) launch { followHelm(data, update) }
           }
         }
@@ -634,14 +628,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /** Marks [tile] refused while [state] is a list the credentials may not read. */
   private suspend fun followRefusal(state: Flow<Loaded<*>>, tile: NowTile, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) =
     state.map { NowRefusals.refused(it) }.distinctUntilChanged().collect { r -> update { it.copy(summary = it.summary.refusing(tile, r)) } }
-
-  private suspend fun followCeph(data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    data.cephClusters.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { clusters ->
-      val items = Ceph.attention(clusters)
-      val line = Views.ceph(clusters)
-      update { it.copy(storage = items, summary = it.summary.copy(cephHealth = line?.health, cephFill = line?.fill)).read(NowPart.STORAGE) }
-    }
-  }
 
   /**
    * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane

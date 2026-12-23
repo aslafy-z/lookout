@@ -73,6 +73,8 @@
     <string name="now_tile_ceph">Ceph</string>
     <string name="now_ceph_title">Ceph %1$s</string>
     <string name="now_ceph_unchecked_title">Ceph not checked</string>
+    <string name="now_ceph_last_checked">Last checked</string>
+    <string name="now_ceph_operator">The Rook operator may not run</string>
     <!-- %1$s: "3d ago" -->
     <string name="now_ceph_unchecked">Last checked %1$s: the Rook operator may not run</string>
     <string name="now_unschedulable">Unschedulable</string>
@@ -1915,6 +1917,7 @@
     <string name="create_form_leave">Discard what you typed?</string>
     <string name="create_here">Create in this namespace</string>
     <string name="create_duplicate">Duplicate</string>
+    <string name="create_again">Create again</string>
     <string name="create_hint">Paste or write the objects to create, separated by a line of ---. One without a namespace goes to %1$s.</string>
     <string name="create_reading">Reading the kinds this cluster serves…</string>
     <string name="create_bad_missing">Line %1$d: %2$s is missing.</string>

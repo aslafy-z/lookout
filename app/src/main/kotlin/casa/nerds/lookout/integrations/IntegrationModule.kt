@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import androidx.annotation.StringRes
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KubeClient
@@ -72,13 +73,20 @@ interface IntegrationModule<R> {
   fun tile(read: R?): ModuleTile? = null
 
   /** What its [tile] opens while Now lists [items] of it. */
-  fun opens(tile: ModuleTile, items: List<AttentionItem.OfModule>): ModuleObject = tile.opens
+  fun opens(tile: ModuleTile, items: List<AttentionItem.OfModule>): ModuleObject? = tile.opens
+
+  /** The screen its tile opens, for a module that has one. */
+  val screen: NavKey?
+    get() = null
+
+  /** The screen [item] opens, for one told on a screen and not on the page of an object. */
+  fun target(item: AttentionItem.OfModule): NavKey? = null
 
   /** What the objects of [read] that do not work say of it in a word, by name, for their rows in Search. */
   fun states(read: R): Map<String, Txt> = emptyMap()
 
-  /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. */
-  @StringRes fun groupTitle(trouble: String): Int
+  /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. Null keeps each a card of its own. */
+  @StringRes fun groupTitle(trouble: String): Int?
 }
 
 /** How often a module is read while Now shows: as the pods, as the counts of the workloads, or every five minutes. */
@@ -103,12 +111,15 @@ interface SharedLists {
   object None : SharedLists
 }
 
-/** One read of a module as Now takes it: what needs a person ([trouble]), the certificates close to their end ([endsAhead]), its [tile], the [states] of its objects, and what runs soon after an instant, null when it schedules nothing. */
-class ModuleRead(val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val tile: ModuleTile?, val states: Map<String, Txt>, val runsAhead: (Instant) -> List<ComingUp.Run>?)
+/** One read of a module as Now takes it: what it brought back ([of]), what needs a person ([trouble]), the certificates close to their end ([endsAhead]), its [tile], the [states] of its objects, and what runs soon after an instant, null when it schedules nothing. */
+class ModuleRead(private val read: Any?, val trouble: List<AttentionItem>, val endsAhead: List<ComingUp.Certificate>, val tile: ModuleTile?, val states: Map<String, Txt>, val runsAhead: (Instant) -> List<ComingUp.Run>?) {
+  /** What the read of [module] brought back, for a screen that shows it whole; this must be a read of that module. */
+  @Suppress("UNCHECKED_CAST") fun <R> of(module: IntegrationModule<R>): R = read as R
+}
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
+  val all: List<IntegrationModule<*>> = listOf(RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule)
 
   fun of(kind: IntegrationKind): IntegrationModule<*>? = all.firstOrNull { kind in it.kinds }
 

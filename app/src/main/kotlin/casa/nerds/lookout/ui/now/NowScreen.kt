@@ -137,7 +137,6 @@ import casa.nerds.lookout.ui.integrations.argoHealthLabel
 import casa.nerds.lookout.ui.integrations.argoUnderWayLine
 import casa.nerds.lookout.ui.integrations.argoSyncLabel
 import casa.nerds.lookout.navigation.ArgoAppsKey
-import casa.nerds.lookout.navigation.CephKey
 import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.EtcdKey
@@ -323,9 +322,9 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
   }
 }
 
-/** What an item goes by on its row and in the snooze sheet: its object's name, or for Ceph its health. */
+/** What an item goes by on its row and in the snooze sheet: its object's name, or the title a module gives it. */
 @Composable
-private fun itemName(item: AttentionItem): String = if (item is AttentionItem.Storage) item.title.text() else item.id.name
+private fun itemName(item: AttentionItem): String = (item as? AttentionItem.OfModule)?.title?.text() ?: item.id.name
 
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
@@ -465,11 +464,7 @@ private fun NowContent(
       val integrationTiles =
         buildList<@Composable RowScope.() -> Unit> {
           if (t.argo) add { Tile(fraction(m.appsSynced, m.apps), pluralStringResource(R.plurals.now_tile_apps, m.apps ?: 0), Modifier.weight(1f), warn = m.appsWarn, refused = NowTile.APPS in m.refused, checking = checking.of(NowPart.GIT_OPS)) { navigate(ArgoAppsKey) } }
-          if (t.ceph)
-            add {
-              val label = m.cephFill?.let { stringResource(R.string.now_tile_ceph_fill, it) } ?: stringResource(R.string.now_tile_ceph)
-              Tile(m.cephHealth ?: PENDING, label, Modifier.weight(1f), warn = m.cephHealth != null && m.cephHealth != "OK", refused = NowTile.CEPH in m.refused, checking = checking.of(NowPart.STORAGE)) { navigate(CephKey) }
-            }
+          for (module in IntegrationModules.all) t.tiles[module.kind]?.let { tile -> add { TileOfModule(module, tile, s.items.orEmpty(), Modifier.weight(1f), navigate) } }
           t.etcd?.let { key ->
             add {
               // Without a leader etcd lists no member: the tile counts those that answer, and says so.
@@ -478,7 +473,6 @@ private fun NowContent(
             }
           }
           if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn, checking = checking.of(NowPart.HELM)) { navigate(HelmReleasesKey) } }
-          for (module in IntegrationModules.all) t.tiles[module.kind]?.let { tile -> add { TileOfModule(module, tile, s.items.orEmpty(), Modifier.weight(1f), navigate) } }
         }
       // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
       val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW, tiles = TILES_PER_ROW + integrationTiles.size)
@@ -910,7 +904,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.OfModule -> {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
-      SimpleRow(health, nested, where, item.name, listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.HelmRelease -> {
       val detail =
@@ -919,10 +913,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.ArgoUnderWay -> UnderWayRow(item, nested, open)
     is AttentionItem.GitOpsApp -> SimpleRow(health, nested, where, item.name, argoDetail(item, now), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.Storage -> {
-      val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
-      SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
@@ -1015,7 +1005,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 @Composable
 private fun groupTitle(group: AttentionEntry.Group): String {
   val n = group.items.size
-  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { return stringResource(it.groupTitle(group.trouble), n, group.trouble) }
+  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { it.groupTitle(group.trouble) }?.let { return stringResource(it, n, group.trouble) }
   return when (group.reasonClass) {
     ReasonClass.FAILING ->
       when (group.trouble) {
@@ -1170,9 +1160,9 @@ internal val SHORT_WINDOW = 800.dp
 @Composable
 private fun TileOfModule(module: IntegrationModule<*>, tile: ModuleTile, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
   val own = items.filterIsInstance<AttentionItem.OfModule>().filter { it.integration == module.kind }
-  Tile(tile.value?.text() ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.of(module))) {
+  Tile(tile.value?.text() ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), refused = tile.refused, checking = LocalNowChecking.current.of(NowPart.of(module))) {
     val opens = module.opens(tile, own)
-    navigate(if (opens.name.isEmpty()) SearchKey(Search.withKind("", opens.kind)) else ObjectKey(opens.kind, opens.namespace.ifEmpty { null }, opens.name, opens.group))
+    module.screen?.let(navigate) ?: opens?.let { navigate(if (opens.name.isEmpty()) SearchKey(Search.withKind("", opens.kind)) else ObjectKey(opens.kind, opens.namespace.ifEmpty { null }, opens.name, opens.group)) }
   }
 }
 

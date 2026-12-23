@@ -7,7 +7,6 @@ import casa.nerds.lookout.kube.AttentionItem
 /** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own; [module] is the integration whose module tells it. */
 enum class NowPart(val module: IntegrationKind? = null) {
   GIT_OPS,
-  STORAGE,
   CLAIMS,
   TALOS,
   ETCD,
@@ -15,6 +14,7 @@ enum class NowPart(val module: IntegrationKind? = null) {
   FLEET,
   HELM,
   WEBHOOKS,
+  ROOK_CEPH(IntegrationKind.ROOK_CEPH),
   KARPENTER(IntegrationKind.KARPENTER),
   CLUSTER_AUTOSCALER(IntegrationKind.CLUSTER_AUTOSCALER),
   VERTICAL_POD_AUTOSCALER(IntegrationKind.VERTICAL_POD_AUTOSCALER),
@@ -57,7 +57,6 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
     val m = s.summary
     when (part) {
       NowPart.GIT_OPS -> s.copy(gitOps = emptyList(), argoSyncs = emptyList(), summary = m.copy(appsSynced = null, apps = null, appsWarn = false))
-      NowPart.STORAGE -> s.copy(storage = emptyList(), summary = m.copy(cephHealth = null, cephFill = null))
       NowPart.CLAIMS -> s.copy(claims = emptyList())
       NowPart.TALOS -> s.copy(talos = emptyList())
       NowPart.ETCD -> s.copy(etcdTrouble = emptyList(), summary = m.copy(etcdMembers = null, etcdNoLeader = false))
@@ -65,6 +64,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.FLEET -> s.copy(fleet = emptyList())
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.ROOK_CEPH,
       NowPart.KARPENTER,
       NowPart.CLUSTER_AUTOSCALER,
       NowPart.VERTICAL_POD_AUTOSCALER,
