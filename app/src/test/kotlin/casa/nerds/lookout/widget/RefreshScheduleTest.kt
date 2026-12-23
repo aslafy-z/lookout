@@ -135,6 +135,14 @@ class RefreshScheduleTest {
     assertEquals(WidgetClusters.All, WidgetClusters.All.without(setOf(lab.key)))
   }
 
+  @Test
+  fun theSetupOfAWidgetWithoutItsClustersDoesNotTurnItToTheOneInUse() {
+    val none = WidgetClusters.Chosen(emptySet())
+    assertEquals(none, none.ticked(emptySet()))
+    assertEquals(WidgetClusters.Chosen(setOf(lab.key)), none.ticked(setOf(lab.key)))
+    assertEquals(WidgetClusters.InUse, WidgetClusters.All.ticked(emptySet()))
+  }
+
   private companion object {
     const val NOW = 1_765_100_000_000L
   }

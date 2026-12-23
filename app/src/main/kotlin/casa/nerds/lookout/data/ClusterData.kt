@@ -834,8 +834,7 @@ class ClusterData(
   val autoscalerTrouble: Resource<ClusterAutoscaler.Read> =
     Resource(scope, queue) {
       val kube = kube()
-      integrations.ready(kube)
-      val ns = integrations.active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
+      val ns = integrations.of(key, kube).active(IntegrationKind.CLUSTER_AUTOSCALER)?.namespace ?: return@Resource ClusterAutoscaler.Read(emptyList(), null, 0, 0)
       val cm = kube.raw("/api/v1/namespaces/$ns/configmaps/${ClusterAutoscaler.STATUS}")
       withContext(Dispatchers.Default) {
         val status = ClusterAutoscaler.status(cm)
@@ -885,7 +884,7 @@ class ClusterData(
   val scrapeTrouble: Resource<List<AttentionItem>> =
     Resource(scope, queue, poll = WORKLOAD_POLL) {
       val kube = kube()
-      val found = integrations.ready(kube)
+      val found = integrations.of(key, kube).found
       coroutineScope {
         val monitors =
           // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
@@ -1052,8 +1051,7 @@ class ClusterData(
   val alertRules: Resource<AttentionItem.AlertRules?> =
     Resource(scope, queue, poll = SLOW_POLL) {
       val kube = kube()
-      integrations.ready(kube)
-      val engine = integrations.ruleEngine() ?: return@Resource null
+      val engine = integrations.of(key, kube).ruleEngine() ?: return@Resource null
       val reply =
         try {
           kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
@@ -1073,10 +1071,10 @@ class ClusterData(
       Integrations.silences(kube, alertmanager(kube))
     }
 
-  private suspend fun alertmanager(kube: KubeClient): Integration {
-    integrations.ready(kube)
-    return integrations.active(IntegrationKind.ALERTMANAGER) ?: refuse(txt(R.string.error_no_alertmanager))
-  }
+  private suspend fun alertmanager(kube: KubeClient): Integration = integrations.of(key, kube).active(IntegrationKind.ALERTMANAGER) ?: refuse(txt(R.string.error_no_alertmanager))
+
+  /** Looks for the integrations of this cluster again; fails unless it is the one in use. */
+  suspend fun discover(priority: Priority): List<Integration> = call(priority) { integrations.discover(key, it) }
 
   /**
    * The request [write] is to the Alertmanager in use, sent when [send] with [proof]:
@@ -1092,10 +1090,7 @@ class ClusterData(
 
   /** The log store in use, VictoriaLogs before Loki; null when none is found or all are turned off. */
   suspend fun logStore(): Integration? =
-    call(Priority.USER) { kube ->
-      integrations.ready(kube)
-      integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI)
-    }
+    call(Priority.USER) { kube -> integrations.of(key, kube).active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) }
 
   private val lokiForm = LokiFormKept()
 
@@ -1105,8 +1100,7 @@ class ClusterData(
    */
   suspend fun logHistory(subject: LogSubject, start: Instant, before: Instant, limit: Int = LogPaging.PAGE): List<StoredLine> =
     call(Priority.USER) { kube ->
-      integrations.ready(kube)
-      val store = integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: refuse(txt(R.string.error_no_log_store))
+      val store = integrations.of(key, kube).active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) ?: refuse(txt(R.string.error_no_log_store))
       LogStore(kube, store, lokiForm).page(subject, start, before, limit)
     }
 
@@ -1126,8 +1120,7 @@ class ClusterData(
       nodes = { nodes.last.value.value?.map { it.metadata.name } },
       show = nodeUsage::early,
       store = {
-        integrations.ready(kube)
-        integrations.metricsStore()?.let { store ->
+        integrations.of(key, kube).metricsStore()?.let { store ->
           val prom = Prom(kube, store)
           val window = java.time.Duration.ofMinutes(5)
           coroutineScope {

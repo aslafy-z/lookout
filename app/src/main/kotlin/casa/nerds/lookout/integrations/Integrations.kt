@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import android.content.Context
+import android.content.SharedPreferences
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ApiCatalog
@@ -42,11 +43,25 @@ private data class Seen(
   val storeClusters: StoreClusters? = null,
 )
 
-/** Integrations found in the selected cluster, and which ones the user turned off. */
-class Integrations(context: Context) {
+/** What was [found] in one cluster and what is turned off there ([disabled]): which of them a read of that cluster asks. */
+class ClusterFound(val found: List<Integration>, private val disabled: Set<String>) {
+  /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
+  fun metricsStore(): Integration? = MetricsStores.store(found, disabled)
 
-  private val prefs = context.getSharedPreferences("integrations", Context.MODE_PRIVATE)
-  private val seenPrefs = context.getSharedPreferences("discovery", Context.MODE_PRIVATE)
+  /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
+  fun ruleEngine(): Integration? = MetricsStores.pick(found, disabled, MetricsStores.RULE_ENGINES)
+
+  /** The first enabled integration of these kinds: one a person named, else in the order of [kinds]. */
+  fun active(vararg kinds: IntegrationKind): Integration? {
+    val on = found.filter { it.kind in kinds && it.id !in disabled && !it.unread }
+    return on.firstOrNull { it.given != null } ?: kinds.firstNotNullOfOrNull { k -> on.firstOrNull { it.kind == k } }
+  }
+}
+
+/** Integrations found in the selected cluster, and which ones the user turned off; what was kept of any other is read by its key ([of], [knownFor]). */
+class Integrations internal constructor(private val prefs: SharedPreferences, private val seenPrefs: SharedPreferences) {
+  constructor(context: Context) : this(context.getSharedPreferences("integrations", Context.MODE_PRIVATE), context.getSharedPreferences("discovery", Context.MODE_PRIVATE))
+
   private val _found = MutableStateFlow<List<Integration>?>(null)
   val found: StateFlow<List<Integration>?> = _found.asStateFlow()
   private val _problem = MutableStateFlow<ReadFailure?>(null)
@@ -121,8 +136,8 @@ class Integrations(context: Context) {
     this.cluster = cluster
     metricsCircuit.retry()
     _problem.value = null
-    _mimirTenant.value = cluster?.let { prefs.getString(tenantKey(it), null) } ?: Mimir.DEFAULT_TENANT
-    _lokiTenant.value = cluster?.let { prefs.getString(lokiTenantKey(it), null) } ?: Loki.NO_TENANT
+    _mimirTenant.value = cluster?.let(::mimirTenantOf) ?: Mimir.DEFAULT_TENANT
+    _lokiTenant.value = cluster?.let(::lokiTenantOf) ?: Loki.NO_TENANT
     _storeChoice.value = cluster?.let { prefs.getString(storeChoiceKey(it), null) }
     given = cluster?.let(::givenIn).orEmpty()
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
@@ -205,9 +220,9 @@ class Integrations(context: Context) {
   }
 
   /** [integration] asked for the cluster picked among those of its store, and an Alertmanager with what tells this cluster's alerts from the others'. */
-  private fun within(integration: Integration, seen: Seen): Integration {
+  private fun within(integration: Integration, seen: Seen, choice: String? = _storeChoice.value): Integration {
     val held = seen.storeClusters
-    val picked = held?.let { SharedStore.pick(it.clusters, _storeChoice.value) }
+    val picked = held?.let { SharedStore.pick(it.clusters, choice) }
     val clusters = if (integration.kind == IntegrationKind.ALERTMANAGER) AlertClusters.of(held?.clusters.orEmpty(), picked, seen.operated.orEmpty()) else null
     return integration.copy(within = picked.takeIf { held?.store == integration.id }, clusters = clusters)
   }
@@ -220,20 +235,17 @@ class Integrations(context: Context) {
     if (lastMetrics(cluster) != source) prefs.edit().putString(metricsKey(cluster), source).apply()
   }
 
-  /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
-  fun metricsStore(): Integration? = MetricsStores.store(_found.value.orEmpty(), _disabled.value)
+  private val inUse: ClusterFound
+    get() = ClusterFound(_found.value.orEmpty(), _disabled.value)
+
+  /** [ClusterFound.metricsStore] of the cluster in use. */
+  fun metricsStore(): Integration? = inUse.metricsStore()
 
   /** Whether the store in use was never asked which clusters it holds, or not since its tenant changed: a discovery asks it. */
   fun storeUnasked(): Boolean = metricsStore()?.let { it.id != _storeClusters.value?.store } == true
 
-  /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
-  fun ruleEngine(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value, MetricsStores.RULE_ENGINES)
-
-  /** The first enabled integration of these kinds: one a person named, else in the order of [kinds]. */
-  fun active(vararg kinds: IntegrationKind): Integration? {
-    val on = _found.value.orEmpty().filter { it.kind in kinds && isEnabled(it) && !it.unread }
-    return on.firstOrNull { it.given != null } ?: kinds.firstNotNullOfOrNull { k -> on.firstOrNull { it.kind == k } }
-  }
+  /** [ClusterFound.active] of the cluster in use. */
+  fun active(vararg kinds: IntegrationKind): Integration? = inUse.active(*kinds)
 
   /**
    * The integrations the last discovery of [cluster] found, null when it never ran, and the
@@ -241,11 +253,24 @@ class Integrations(context: Context) {
    */
   fun knownFor(cluster: String): Pair<List<Integration>?, Set<String>> {
     val kept = seenPrefs.getString(cluster, null)?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() }
-    return kept?.let { integrationsOf(it, givenIn(cluster)) } to (prefs.getStringSet(cluster, null)?.toSet() ?: emptySet())
+    val found = kept?.let { integrationsOf(it, givenIn(cluster), mimirTenantOf(cluster), lokiTenantOf(cluster), prefs.getString(storeChoiceKey(cluster), null)) }
+    return found to (prefs.getStringSet(cluster, null)?.toSet() ?: emptySet())
   }
 
-  /** The integrations found so far, discovering them first if that has not finished. */
-  suspend fun ready(client: KubeClient): List<Integration> = _found.value ?: discover(client)
+  /**
+   * The integrations of [cluster], which [client] is of. Those of the cluster in use are
+   * discovered first if that has not finished; of another one (a widget reads it, or a switch
+   * left it) only what was kept is told, and nothing is discovered.
+   */
+  suspend fun of(cluster: String, client: KubeClient): ClusterFound {
+    if (this.cluster == cluster) {
+      val found = _found.value ?: discover(cluster, client)
+      if (this.cluster == cluster) return ClusterFound(found, _disabled.value)
+    }
+    val (found, disabled) = knownFor(cluster)
+    checkTxt(found != null) { txt(R.string.integrations_cluster_changed) }
+    return ClusterFound(found.orEmpty(), disabled)
+  }
 
   /** What [read] lists, none when the credentials may not list it: discovery only looks for what is there. */
   private suspend fun <T> refusedAsNone(read: suspend () -> List<T>): List<T> =
@@ -256,14 +281,14 @@ class Integrations(context: Context) {
     }
 
   /**
-   * Reads the API groups, the services, the nodes and whether Helm stores a release. A read
+   * Reads of [target], the cluster in use, which [client] is of, the API groups, the services, the nodes and whether Helm stores a release. A read
    * that fails keeps what the last good one found, so a flaky link never turns into "nothing
    * found"; it fails only when none of the first three ever worked.
    * Services and nodes are read as far as the credentials allow (`KubeClient.access`): what
    * they do not allow is not a failure.
    */
-  suspend fun discover(client: KubeClient): List<Integration> = coroutineScope {
-    val target = cluster
+  suspend fun discover(target: String, client: KubeClient): List<Integration> = coroutineScope {
+    checkTxt(cluster == target) { txt(R.string.integrations_cluster_changed) }
     val groups = async { runCatching { client.get("/apis", ApiGroupList.serializer()).groups } }
     val services =
       async { runCatching { refusedAsNone { client.access.list(Listed.SERVICES) { namespace -> client.get(KubeClient.collection("/api/v1", "services", namespace), ServiceList.serializer()).items } }.map(Discovery::kept) } }
@@ -280,9 +305,8 @@ class Integrations(context: Context) {
     val h = helm.await()
     val run = operated.await()
     val apps = argoApps.await()
-    // Another cluster was selected meanwhile: what was read is not about it. A discovery begun
-    // before the first cluster was put in use (null) can only be about that one.
-    checkTxt(target == null || cluster == target) { txt(R.string.integrations_cluster_changed) }
+    // Another cluster was selected meanwhile: what was read is not about it.
+    checkTxt(cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
     _problem.value = failure?.let(diagnose)
     publish()
@@ -299,9 +323,9 @@ class Integrations(context: Context) {
         seen.storeClusters,
       )
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
-    cluster?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
+    seenPrefs.edit().putString(target, Json.encodeToString(Seen.serializer(), seen)).apply()
     val all = integrationsOf(seen, given)
-    if (_disabled.value.isEmpty() && cluster != null) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
+    if (_disabled.value.isEmpty()) MetricsStores.offAtFirst(all).forEach { setEnabled(it, false) }
     _found.value = all
     publish()
     metricsStore()?.let { store ->
@@ -309,7 +333,7 @@ class Integrations(context: Context) {
       val held = runCatching { SharedStore.clusters(Prom(client, store.copy(within = null)), nodes.getOrNull().orEmpty().map { it.metadata.name }) }.getOrNull()
       if (held != null && cluster == target) {
         seen = seen.copy(storeClusters = StoreClusters(store.id, held))
-        target?.let { seenPrefs.edit().putString(it, Json.encodeToString(Seen.serializer(), seen)).apply() }
+        seenPrefs.edit().putString(target, Json.encodeToString(Seen.serializer(), seen)).apply()
         _storeClusters.value = seen.storeClusters
         _found.value = _found.value?.map { within(it, seen) }
         publish()
@@ -322,18 +346,22 @@ class Integrations(context: Context) {
   private suspend fun servesApplication(client: KubeClient, versions: List<String>): Boolean =
     versions.any { v -> ApiCatalog.fromResourceList(KnownVersions.ARGO, v, client.raw("/apis/${KnownVersions.ARGO}/$v")).any { it.kind == "Application" } }
 
-  private fun integrationsOf(seen: Seen, given: List<GivenService>) =
+  private fun integrationsOf(seen: Seen, given: List<GivenService>, mimirTenant: String = _mimirTenant.value, lokiTenant: String = _lokiTenant.value, choice: String? = _storeChoice.value) =
     GivenService.into(
         Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps) + Discovery.fromHelm(seen.helm) +
         Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()),
         given,
       )
-      .map { within(Loki.withTenant(Mimir.withTenant(it, _mimirTenant.value), _lokiTenant.value), seen) }
+      .map { within(Loki.withTenant(Mimir.withTenant(it, mimirTenant), lokiTenant), seen, choice) }
 
   /** Where the Mimir tenant of [cluster] is kept, next to its switches. */
   private fun tenantKey(cluster: String) = "mimir-tenant|$cluster"
 
   private fun lokiTenantKey(cluster: String) = "loki-tenant|$cluster"
+
+  private fun mimirTenantOf(cluster: String): String = prefs.getString(tenantKey(cluster), null) ?: Mimir.DEFAULT_TENANT
+
+  private fun lokiTenantOf(cluster: String): String = prefs.getString(lokiTenantKey(cluster), null) ?: Loki.NO_TENANT
 
   private fun storeChoiceKey(cluster: String) = "metrics-cluster|$cluster"
 

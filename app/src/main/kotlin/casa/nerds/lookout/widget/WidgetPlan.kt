@@ -25,6 +25,12 @@ sealed interface WidgetClusters {
   /** This choice once the clusters [gone] were removed from the phone: one left with none stays a choice of none, not of the cluster in use. */
   fun without(gone: Set<String>): WidgetClusters = if (this is Chosen) Chosen(keys - gone) else this
 
+  /**
+   * The clusters [ticked] in the setup of a widget that had this choice: with none, the one in use
+   * until one is ticked, but a widget whose clusters were all removed stays without any.
+   */
+  fun ticked(ticked: Set<String>): WidgetClusters = if (ticked.isEmpty() && this != Chosen(emptySet())) InUse else Chosen(ticked)
+
   /** As kept in the widget's settings. */
   val stored: String
     get() =
