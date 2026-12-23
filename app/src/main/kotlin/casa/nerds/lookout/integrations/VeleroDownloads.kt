@@ -53,6 +53,11 @@ class VeleroDownloads(
   /** Whether [file] was read lately enough to be shown without a new request. */
   fun holds(file: VeleroFile): Boolean = _files.value[file]?.let { System.currentTimeMillis() - it.at < VeleroFiles.FRESH_MS } == true
 
+  /** Forgets the files read. */
+  fun clear() {
+    _files.value = emptyMap()
+  }
+
   /** Reads the files of [action] as one operation confirmed with [proof]; they stay in [files]. */
   suspend fun download(action: VeleroWrites.Download, proof: Proof?): Sent = gate.confirmed(proof) { read(action, it) }
 

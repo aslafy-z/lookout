@@ -1266,7 +1266,7 @@ class ClusterData(
   fun forgetHeld(all: Boolean = true) {
     if (all) {
       pages.clear()
-      veleroFiles.value = emptyMap()
+      velero.clear()
     }
     logs.clear()
     reads.forgetHeld()
