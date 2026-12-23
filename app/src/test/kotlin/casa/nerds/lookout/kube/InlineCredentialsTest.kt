@@ -96,6 +96,14 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun aYamlBeingTypedIsKnownByTheKindItNames() {
+    for (kind in listOf("Secret", "VMUser", "VMSingle", "VMAuth")) assertTrue(kind, InlineCredentials.named("apiVersion: v1\nkind: $kind\nmeta"))
+    assertTrue("nested, in JSON", InlineCredentials.named("""{"manifest": {"kind": "Secret""""))
+    assertFalse(InlineCredentials.named("kind: ConfigMap"))
+    assertFalse(InlineCredentials.named("kind: SecretStore"))
+  }
+
+  @Test
   fun aCreationShowsNoCredential() {
     val shown = YamlCreate.shown(YamlEdit.clean(user))
     assertFalse(shown.contains("not-a-real"))

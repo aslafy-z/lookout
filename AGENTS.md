@@ -111,7 +111,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   marks link an object to (`marked`), what changes the pods of a workload
   (`guard`), what a node autoscaler says of pods and marks on nodes
   (`scaleUp`, `removalTaint`, `poolLabels`), what they have about a built-in
-  object (`about`), the versions of its kinds that its code knows (`known`)
+  object (`about`), the fields of theirs that may hold a credential in clear
+  (`credentials`), the versions of its kinds that its code knows (`known`)
   and what Search knows of them (`searched`, `words`, `indexed`, `states`).
   Shared code names no module: `IntegrationModulesTest` checks it. Argo CD,
   Rook Ceph, Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler,
