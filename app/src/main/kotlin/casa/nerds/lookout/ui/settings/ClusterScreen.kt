@@ -364,6 +364,7 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
         }
       }
     }
+    (integrations as? ClusterIntegrations.Found)?.gap?.let { MetricsGapRows(app, it, gives) }
     if (integrations is ClusterIntegrations.Found && gives) GiveServiceRow(app)
   }
 }

@@ -1260,6 +1260,12 @@
     <string name="metrics_store_timeout">%1$s did not answer within %2$d s: its storage nodes may be down or slow.</string>
     <string name="integration_given">Added by hand</string>
     <string name="given_remove">Remove</string>
+    <string name="metrics_gap">No metrics store found</string>
+    <plurals name="metrics_gap_services">
+        <item quantity="one">%1$d Service read</item>
+        <item quantity="other">%1$d Services read</item>
+    </plurals>
+    <string name="metrics_gap_no_service">No Service could be listed</string>
     <string name="given_other">A service not listed here</string>
     <string name="given_add">Add</string>
     <string name="given_title">Add a service</string>

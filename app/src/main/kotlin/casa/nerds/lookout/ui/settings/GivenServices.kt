@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -35,6 +36,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.GivenService
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.MetricsGap
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.InsetField
@@ -62,28 +64,49 @@ internal fun LookoutApplication.discoverAgain() {
 internal fun GiveServiceRow(app: LookoutApplication) {
   var asking by rememberSaveable { mutableStateOf(false) }
   Line(stringResource(R.string.given_other), stringResource(R.string.given_add)) { asking = true }
-  if (asking) {
-    GiveServiceSheet(
-      unseen = { app.integrations.unseen(it.service) },
-      check = { service ->
-        val data = app.currentData()
-        try {
-          data?.check(service)
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          data?.failure(e)?.told()
-        }
-      },
-      onSave = { service ->
-        app.integrations.give(service)
-        // What a store holds, the clusters that write to it among it, is found by asking it.
-        app.discoverAgain()
-      },
-    ) {
-      asking = false
-    }
+  if (asking) GiveService(app, null) { asking = false }
+}
+
+/**
+ * In the place of the metrics store the cluster has none of: how many Services were read for one,
+ * and with [gives] those that look like one, each a tap from being added.
+ */
+@Composable
+internal fun MetricsGapRows(app: LookoutApplication, gap: MetricsGap, gives: Boolean) {
+  Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.Center) {
+    Text(stringResource(R.string.metrics_gap), style = MaterialTheme.typography.titleSmall)
+    val read = if (gap.services == 0) stringResource(R.string.metrics_gap_no_service) else pluralStringResource(R.plurals.metrics_gap_services, gap.services, gap.services)
+    Text(read, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
+  if (!gives) return
+  var picked by rememberSaveable { mutableStateOf<String?>(null) }
+  gap.near.forEach { service -> Line(service.service.toString(), stringResource(R.string.given_add)) { picked = service.address } }
+  gap.near.firstOrNull { it.address == picked }?.let { GiveService(app, it) { picked = null } }
+}
+
+/** Asks for a service, [first] filled in, and adds it to the cluster in use. */
+@Composable
+private fun GiveService(app: LookoutApplication, first: GivenService?, onDone: () -> Unit) {
+  GiveServiceSheet(
+    first,
+    unseen = { app.integrations.unseen(it.service) },
+    check = { service ->
+      val data = app.currentData()
+      try {
+        data?.check(service)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        data?.failure(e)?.told()
+      }
+    },
+    onSave = { service ->
+      app.integrations.give(service)
+      // What a store holds, the clusters that write to it among it, is found by asking it.
+      app.discoverAgain()
+    },
+    onDone,
+  )
 }
 
 @Composable
@@ -95,15 +118,15 @@ private fun Line(said: String, action: String, onAction: () -> Unit) {
 }
 
 /**
- * Asks for the address of a service and for what answers there. The service is asked once
+ * Asks for the address of a service and for what answers there, [first] filled in. The service is asked once
  * ([check]) before it is saved; one that does not answer as it should, or that [unseen] says is
  * not in the cluster, may be saved all the same: it may come later.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun GiveServiceSheet(unseen: (GivenService) -> Boolean, check: suspend (GivenService) -> Txt?, onSave: (GivenService) -> Unit, onDone: () -> Unit) {
-  var typed by rememberSaveable { mutableStateOf("") }
-  var kind by rememberSaveable { mutableStateOf(IntegrationKind.PROMETHEUS) }
+private fun GiveServiceSheet(first: GivenService?, unseen: (GivenService) -> Boolean, check: suspend (GivenService) -> Txt?, onSave: (GivenService) -> Unit, onDone: () -> Unit) {
+  var typed by rememberSaveable { mutableStateOf(first?.address.orEmpty()) }
+  var kind by rememberSaveable { mutableStateOf(first?.kind ?: IntegrationKind.PROMETHEUS) }
   val service = GivenService.of(kind, typed)
   val scope = rememberCoroutineScope()
   // What is wrong with a service that was asked: it holds for that service only.
