@@ -14,8 +14,6 @@ import kotlin.math.max
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * A container of a workload killed for memory within [Vpas.OOM_WINDOW] whose memory limit
@@ -409,14 +407,4 @@ object Vpas {
 
   private fun why(condition: JsonElement): String? =
     listOfNotNull(condition.at("reason")?.text(), condition.at("message")?.text()).filter { it.isNotEmpty() }.distinct().joinToString(": ").ifEmpty { null }
-
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }

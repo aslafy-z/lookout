@@ -440,14 +440,6 @@ object KindPages {
   private fun decodedSize(base64: String): Int = runCatching { Base64.getDecoder().decode(base64).size }.getOrDefault(base64.length * 3 / 4)
 
   private fun JsonElement?.int(key: String, default: Int = 0): Int = (this?.at(key) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: default
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
 
 private const val NO_BREAK = "\u00A0"

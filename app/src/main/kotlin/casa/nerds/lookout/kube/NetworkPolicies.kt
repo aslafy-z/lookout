@@ -343,16 +343,6 @@ object NetworkPolicies {
   private fun JsonObject.namespace(): String? = at("metadata", "namespace")?.text()
 
   private fun JsonObject.name(): String = at("metadata", "name")?.text().orEmpty()
-
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
 
 enum class PolicyFamily {

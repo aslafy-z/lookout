@@ -6,8 +6,6 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** What a machine has of each resource ([capacity]), and what of it its pods may have ([allocatable]). */
 data class NodeRoom(val capacity: Map<String, Double>, val allocatable: Map<String, Double> = capacity) {
@@ -86,8 +84,6 @@ object NodeResources {
   private fun counted(resource: String): Boolean = resource !in SHARED && !resource.startsWith("hugepages-") && !resource.startsWith("attachable-volumes")
 
   private fun amounts(e: JsonElement?): Map<String, Double> = (e as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.text()?.let(ContainerResources::quantity)?.let { k to it } }.toMap()
-
-  private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 
   private val SHARED = setOf(ContainerResources.CPU, ContainerResources.MEMORY, ContainerResources.EPHEMERAL, PODS, SWAP)
   private val ENDED = setOf("Succeeded", "Failed")

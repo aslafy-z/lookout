@@ -6,11 +6,8 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * EndpointSlices, at the versions of [KnownVersions]: the page of one, which holds the table of
@@ -98,14 +95,4 @@ object EndpointSlices {
       val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size)).joined(" · ")
       Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), look = ready < points.size)
     }
-
-  private fun JsonElement?.list(vararg keys: String): List<JsonElement> = (this?.at(*keys) as? JsonArray).orEmpty()
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }

@@ -9,11 +9,7 @@ import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. */
 data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?)
@@ -112,12 +108,4 @@ object ObjectStates {
 
   /** How far ahead a CronJob's next run is looked for. */
   private val RUN_WITHIN: Duration = Duration.ofDays(31)
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 }

@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.text.Txt
@@ -8,7 +10,6 @@ import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -164,14 +165,6 @@ object Ceph {
       else -> null
     }
   }
-
-  private fun JsonElement.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
 
   private fun JsonObject.labels(vararg at: String): Map<String, String> =
     (at(*at, "labels") as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()

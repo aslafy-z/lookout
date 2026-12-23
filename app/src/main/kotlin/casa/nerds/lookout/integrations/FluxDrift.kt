@@ -1,8 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.text
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** What Flux does with a live edit to an object a Kustomization or a HelmRelease manages. */
 sealed interface FluxDrift {
@@ -60,8 +59,6 @@ sealed interface FluxDrift {
     private const val RECONCILE = "kustomize.toolkit.fluxcd.io/reconcile"
     private const val SSA = "kustomize.toolkit.fluxcd.io/ssa"
     private const val DRIFT_DETECTION = "helm.toolkit.fluxcd.io/driftDetection"
-
-    private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
     /** Where a [kind] of Flux is served, for a read of the one that manages an object. */
     fun plural(kind: String): String? =

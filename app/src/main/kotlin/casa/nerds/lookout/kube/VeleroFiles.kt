@@ -334,6 +334,4 @@ object VeleroFiles {
       val snapshot = listOf("csiSnapshotInfo", "nativeSnapshotInfo", "snapshotDataMovementInfo", "pvbInfo").firstNotNullOfOrNull { (o[it] as? JsonObject).let { i -> i.text("snapshotHandle") ?: i.text("snapshotID") } }
       Volume(claim, o.text("backupMethod"), o.text("result"), o.text("snapshotDataMoved") == "true", o.text("skippedReason")?.takeIf { o.text("skipped") == "true" }, snapshot)
     }.sortedBy { it.claim }
-
-  private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 }

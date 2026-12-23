@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -88,14 +87,6 @@ object ForwardPorts {
       if ((port.text("protocol") ?: "TCP") != "TCP") return@mapNotNull null
       (port["containerPort"] as? JsonPrimitive)?.intOrNull?.let { it to port.text("name") }
     }
-
-  private fun JsonObject.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this
-    for (key in keys) current = (current as? JsonObject)?.get(key) ?: return null
-    return current
-  }
-
-  private fun JsonObject.text(vararg keys: String): String? = (at(*keys) as? JsonPrimitive)?.contentOrNull
 
   private val HTTP_PORTS = setOf(80, 3000, 5000, 8000, 8080, 8081, 8888, 9000, 9090, 9093)
   private val HTTPS_PORTS = setOf(443, 8443, 9443)

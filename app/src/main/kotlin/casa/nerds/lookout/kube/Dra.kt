@@ -6,11 +6,8 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * Devices given through claims, as a line of the Resources section that opens to each of
@@ -216,14 +213,4 @@ object Dra {
       return x.size.compareTo(y.size)
     }
   }
-
-  private fun JsonElement?.at(vararg keys: String): JsonElement? {
-    var current: JsonElement = this ?: return null
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return current
-  }
-
-  private fun JsonElement?.list(): List<JsonElement> = (this as? JsonArray).orEmpty()
-
-  private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
 }
