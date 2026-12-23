@@ -58,12 +58,23 @@ data class LineLook(
 /**
  * A text filter: what it matches is the text as typed, in any case, and what it says as a regular
  * expression when it is one. Text pasted from a log (`/api/v1?limit=50`, `map[string]`) is often
- * both, and as an expression means something else.
+ * both, and as an expression means something else. A `!` in front hides what the rest matches
+ * ([hides]); `\\!` starts with a `!` of the text.
  */
-internal class Match(filter: String) {
+internal class Match(typed: String) {
+  /** Whether the lines matched are the ones left out. */
+  val hides: Boolean = typed.startsWith('!')
+  private val filter = if (hides) typed.drop(1).trimStart() else typed
   private val plain = filter
   // Without a character an expression is made with, the two are one.
   private val regex = if (filter.none { it in META }) null else Expressions.of(filter, ignoreCase = true)
+
+  /** Whether the filter is written as an expression the engine does not read (it looks around or back, or a bracket stays open): only its text is looked for. */
+  val unread: Boolean
+    get() = regex == null && filter.any { it in GROUPS }
+
+  /** Whether a line of [text] shows under this filter. A lone `!` is a filter being typed: it hides nothing. */
+  fun keeps(text: String): Boolean = if (!hides) matches(text) else filter.isBlank() || !matches(text)
 
   fun matches(text: String): Boolean = text.contains(plain, ignoreCase = true) || regex?.matcher(text)?.find() == true
 
@@ -90,6 +101,9 @@ internal class Match(filter: String) {
     const val MAX_MARKS = 200
 
     const val META = "\\.[]{}()*+?^$|"
+
+    /** What a text that is no expression seldom holds, and one that fails to read does. */
+    const val GROUPS = "[]()*+?\\"
   }
 }
 
@@ -112,7 +126,7 @@ object LineLooks {
     zone: ZoneId = ZoneId.systemDefault(),
     places: List<ErrorBlocks.Place>? = null,
   ): List<LineLook> {
-    val match = filter.takeIf { it.isNotBlank() }?.let(::Match)
+    val match = filter.takeIf { it.isNotBlank() }?.let(::Match)?.takeUnless { it.hides }
     var lastRun: Any? = NONE
     var lastMinute: String? = null
     // The day of the last line with an instant, and its bounds in epoch milliseconds: a line within them is of that day, unconverted.
