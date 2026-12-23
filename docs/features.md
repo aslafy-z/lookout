@@ -411,7 +411,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   word (`logs` finds `victoria-logs-0`). A bare word that names a kind before
   others (`node exporter`) lists the objects of that kind first, then every
   object whose name holds all the words. `pool:batch` lists the nodes of that pool, as
-  Machines groups them, and is offered where a node has one. `of:deploy/web` lists what that object owns, following
+  Machines groups them, and is offered where a node has one, never beside
+  `ns:`, `on:` or `is:failing`, which find nothing in it. `of:deploy/web` lists what that object owns, following
   owner references at any depth (its ReplicaSets and their pods;
   `of:cronjob/backup` gives the Jobs and their pods), and narrows with
   `kind:` (`kind:pod of:deploy/web`); the owner is looked up in every

@@ -10,6 +10,9 @@ internal const val POOL_TOKEN = "pool:"
 /** Filters a query can start with, in the order the suggestion bar offers them. */
 internal val FILTERS = listOf("kind:", TALOS_TOKEN, KUBERNETES_TOKEN, "ns:", "on:", POOL_TOKEN, "is:failing", "app=")
 
+/** What finds nothing beside `pool:`, which keeps machines alone: they are on no machine, in no namespace, and never marked failing. */
+private val NOT_OF_MACHINES = listOf("ns:", "on:", "is:failing")
+
 /** The word of [query] being typed: its last, empty after a space. */
 private fun typedWord(query: String): String = if (query.isEmpty() || query.last().isWhitespace()) "" else query.takeLastWhile { !it.isWhitespace() }
 
@@ -18,6 +21,7 @@ private fun typedWord(query: String): String = if (query.isEmpty() || query.last
  * else the filters the query does not hold yet, the ones that word starts first (`n` puts `ns:`
  * first). `is:talos` and `is:kubernetes` tell apart what a search found on both sides: they are
  * offered while its results are [mixed], or once the word starts one, on a cluster with [talos].
+ * `pool:` and the filters that find nothing beside it are not offered together.
  * Keyboards may capitalize the first letter.
  */
 internal fun suggestions(query: String, completions: List<String>, talos: Boolean, pools: Boolean, mixed: Boolean = false): List<String> {
@@ -28,7 +32,8 @@ internal fun suggestions(query: String, completions: List<String>, talos: Boolea
   val sides = listOf(TALOS_TOKEN, KUBERNETES_TOKEN)
   val told = sides.any { query.contains(it, ignoreCase = true) }
   fun side(token: String) = talos && !told && (mixed || (word.isNotEmpty() && token.startsWith(word, ignoreCase = true)))
-  val offered = FILTERS.filter { !query.contains(it, ignoreCase = true) && (it !in sides || side(it)) && (it != POOL_TOKEN || pools) }
+  val apart = if (query.contains(POOL_TOKEN, ignoreCase = true)) NOT_OF_MACHINES else if (NOT_OF_MACHINES.any { query.contains(it, ignoreCase = true) }) listOf(POOL_TOKEN) else emptyList()
+  val offered = FILTERS.filter { !query.contains(it, ignoreCase = true) && it !in apart && (it !in sides || side(it)) && (it != POOL_TOKEN || pools) }
   if (word.isEmpty()) return offered
   val (started, others) = offered.partition { it.startsWith(word, ignoreCase = true) }
   return started + others
