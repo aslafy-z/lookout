@@ -139,10 +139,6 @@ sealed interface NowUiState {
     val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
     /** The tiles of the modules in use, or of the snapshot until they are found. */
     val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
-    /** Cluster Autoscaler's trouble. */
-    val autoscaler: List<AttentionItem> = emptyList(),
-    /** The namespace of Cluster Autoscaler's status when it is in use and publishes one: it has a tile. */
-    val autoscalerAt: String? = null,
     /** Whether Helm is in use, which has a tile, and its releases that failed or stopped half way. */
     val helmOn: Boolean = false,
     /** The integrations in use were found for this state: until then a snapshot's tiles may stand in ([withSavedTiles]). */
@@ -202,7 +198,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
   }
 }
 
@@ -210,8 +206,7 @@ sealed interface NowUiState {
  * The tiles of a state from the readings it holds (a snapshot's), until what decides them is read
  * again: the integrations in use, and etcd's control plane, found once the nodes are read. A tile
  * stands from the first frame instead of coming in later and pushing the list down at a cold
- * start or a switch. Cluster Autoscaler's tile needs its namespace, which no snapshot keeps;
- * etcd's opens on any control plane until its member list is read again.
+ * start or a switch. Etcd's opens on any control plane until its member list is read again.
  */
 internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
   val etcdTile = etcd ?: summary.etcdMembers?.let { EtcdKey(null) }
@@ -272,7 +267,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, autoscaler = it.autoscaler, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -293,7 +288,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, autoscaler = fresh.autoscaler, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -500,7 +495,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, Cluster Autoscaler, Helm and the integration modules while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, Helm and the integration modules while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -513,13 +508,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         .distinctUntilChanged()
         .collectLatest { active ->
           val inUse = active.map { it.kind }.toSet()
-          val autoscalerAt = active.firstOrNull { it.kind == IntegrationKind.CLUSTER_AUTOSCALER }?.namespace
           val alerts = IntegrationKind.ALERTMANAGER in inUse
           val argo = IntegrationKind.ARGO_CD in inUse
           val ceph = IntegrationKind.ROOK_CEPH in inUse
           val modules = IntegrationModules.all.filter { m -> m.kinds.any { it in inUse } }
           val told = modules.map { it.kind }.toSet()
-          val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
           val helm = IntegrationKind.HELM in inUse
           val reads = data.integrationReads.filterKeys { it in inUse }.values.distinct()
           followed(reads)
@@ -538,9 +531,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   helmDeployed = m.helmDeployed.takeIf { helm },
                   helmReleases = m.helmReleases.takeIf { helm },
                   helmWarn = m.helmWarn && helm,
-                  autoscalerState = m.autoscalerState.takeIf { autoscaler },
-                  autoscalerGroups = m.autoscalerGroups.takeIf { autoscaler },
-                  autoscalerGroupsOk = m.autoscalerGroupsOk.takeIf { autoscaler },
                   refused = m.refused - setOfNotNull(NowTile.APPS.takeUnless { argo }, NowTile.CEPH.takeUnless { ceph }, NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               told =
@@ -559,11 +549,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               modules = it.modules.filterKeys { k -> k in told },
               runsAhead = it.runsAhead - (IntegrationModules.all - modules.toSet()).map { m -> m.kind.name }.toSet(),
               tiles = modules.mapNotNull { m -> (it.tiles[m.kind] ?: m.tile(null))?.let { t -> m.kind to t } }.toMap(),
-              autoscaler = if (autoscaler) it.autoscaler else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
               integrationsFound = true,
-              autoscalerAt = autoscalerAt.takeIf { autoscaler },
               alerts = if (alerts) it.alerts else emptyList(),
               argo = argo,
               ceph = ceph,
@@ -585,12 +573,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             // The access learns a list refused when it is read: it is looked at again after each read of an integration.
             if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.refresh(data.access, priority = Priority.BACKGROUND) } }
             for (module in modules) launch { followModule(module, data, update) }
-            if (autoscaler)
-              launch {
-                data.autoscalerTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
-                  update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)).read(NowPart.AUTOSCALER) }
-                }
-              }
             if (helm) launch { followHelm(data, update) }
           }
         }
@@ -601,7 +583,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followModule(module: IntegrationModule<*>, data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val source = module.kind.name
     data.moduleTrouble.getValue(module.kind).state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
-      update { it.copy(modules = it.modules + (module.kind to read.trouble), certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: it.tiles).read(NowPart.of(module)) }
+      update { it.copy(modules = it.modules + (module.kind to read.trouble), certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: (it.tiles - module.kind)).read(NowPart.of(module)) }
       while (true) {
         val runs = withContext(Dispatchers.Default) { read.runsAhead(Instant.now()) } ?: break
         update { if (it.runsAhead[source].orEmpty() != runs) it.withRuns(source, runs) else it }

@@ -1,7 +1,12 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.AutoscalerRead
+import casa.nerds.lookout.integrations.ClusterAutoscalerModule
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.ui.now.whereOf
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -80,21 +85,24 @@ class ClusterAutoscalerTest {
     val page = ClusterAutoscaler.page(structured, status, null, later).en()
     assertEquals("Not reporting", page.headline)
     assertEquals("No status written for 29 min: Cluster Autoscaler does not run", page.problem)
-    assertEquals(listOf(AttentionItem.ClusterAutoscaler("kube-system", "Silent", null, "2026-12-08T05:10:25Z")), ClusterAutoscaler.items("kube-system", status, ClusterAutoscaler.written(structured, status), later))
+    val item = ClusterAutoscalerModule.problems(readOf(structured), later).single()
+    assertEquals("ClusterAutoscaler|kube-system|cluster-autoscaler|autoscaler", item.id.key)
+    assertEquals(Severity.FAIL, item.severity)
+    assertEquals("Silent" to "2026-12-08T05:10:25Z", item.event!!.said.en() to item.event.at)
+    assertEquals("Its status is not written: it does not run", item.message.en())
+    assertEquals("kube-system", whereOf(item)?.en())
+    assertEquals(ObjectKey("ConfigMap", "kube-system", ClusterAutoscaler.STATUS, ""), item.target(null))
   }
 
   @Test
   fun nowTakesAnUnhealthyAutoscalerAndGroupsInBackoff() {
     val now = Instant.parse("2026-12-08T06:12:00Z")
     val status = ClusterAutoscaler.status(readable)!!
-    val items = ClusterAutoscaler.items("kube-system", status, ClusterAutoscaler.written(readable, status), now)
-    assertEquals(
-      listOf(
-        AttentionItem.ClusterAutoscaler("kube-system", "Unhealthy", "ready=2/5 unready=3 longUnregistered=1", "2026-12-08T05:41:10.500Z"),
-        AttentionItem.NodeGroupBackoff("kube-system", "gke-lab-default-pool-1a2b3c4d-grp", null, null),
-      ),
-      items,
-    )
+    val items = ClusterAutoscalerModule.problems(readOf(readable), now)
+    assertEquals(listOf("ClusterAutoscaler|kube-system|cluster-autoscaler|autoscaler", "NodeGroup|kube-system|gke-lab-default-pool-1a2b3c4d-grp|node-group"), items.map { it.id.key })
+    assertEquals(listOf("Unhealthy: too many nodes not ready, it stops scaling\nready=2/5 unready=3 longUnregistered=1", "In backoff"), items.map { it.message.en() })
+    assertEquals(listOf("Unhealthy", "node-group"), items.map { it.trouble })
+    assertEquals("Cluster Autoscaler node group · kube-system", whereOf(items[1])?.en())
     assertEquals(Severity.WARN, items[0].severity)
     val page = ClusterAutoscaler.page(readable, status, null, now).en()
     assertEquals("Unhealthy", page.headline)
@@ -119,20 +127,17 @@ class ClusterAutoscalerTest {
   @Test
   fun theTileCountsTheHealthyNodeGroups() {
     val now = Instant.parse("2026-12-08T05:12:00Z")
-    val status = ClusterAutoscaler.status(structured)!!
-    val written = ClusterAutoscaler.written(structured, status)
-    val read = ClusterAutoscaler.read("kube-system", status, written, now)
+    val read = readOf(structured)
     // eks-gpu backs off: two of three groups are healthy.
-    assertEquals(ClusterAutoscaler.Read(ClusterAutoscaler.items("kube-system", status, written, now), "Healthy", 3, 2), read)
-    assertEquals("2/3", ClusterAutoscaler.tile(read.state, read.groups, read.groupsOk)?.en())
+    assertEquals("2/3", tile(read, now))
     // An unhealthy group counts out too.
-    val old = ClusterAutoscaler.read("kube-system", ClusterAutoscaler.status(readable)!!, null, now)
-    assertEquals("1/2", ClusterAutoscaler.tile(old.state, old.groups, old.groupsOk)?.en())
+    assertEquals("1/2", tile(readOf(readable), now))
     // With no group, the state in the page's words.
-    val silent = ClusterAutoscaler.read("kube-system", status.copy(groups = emptyList()), written, Instant.parse("2026-12-08T05:40:00Z"))
-    assertEquals("Not reporting", ClusterAutoscaler.tile(silent.state, silent.groups, silent.groupsOk)?.en())
-    assertEquals("Healthy", ClusterAutoscaler.tile("Healthy", 0, 0)?.en())
-    assertNull(ClusterAutoscaler.tile(null, null, null))
+    val bare = read.copy(status = read.status!!.copy(groups = emptyList()))
+    assertEquals("Not reporting", tile(bare, Instant.parse("2026-12-08T05:40:00Z")))
+    assertEquals("Healthy", tile(bare, now))
+    assertNull("no status that reads", tile(read.copy(status = null, written = null), now))
+    assertNull("found without a status: no tile", ClusterAutoscalerModule.tile(null, now))
   }
 
   @Test
@@ -146,4 +151,8 @@ class ClusterAutoscalerTest {
     assertNull(ClusterAutoscaler.capacity(listOf(status.groups[2].copy(max = 0))))
     assertNull(ClusterAutoscaler.page(structured, status.copy(groups = emptyList()), null, now).en().rows.toMap()["Capacity"])
   }
+
+  private fun readOf(map: JsonObject) = ClusterAutoscaler.status(map).let { AutoscalerRead("kube-system", it, ClusterAutoscaler.written(map, it)) }
+
+  private fun tile(read: AutoscalerRead, now: Instant): String? = ClusterAutoscalerModule.tile(read, now)!!.value?.en()
 }

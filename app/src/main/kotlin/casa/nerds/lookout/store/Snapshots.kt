@@ -54,10 +54,6 @@ data class NowSummary(
   val helmDeployed: Int? = null,
   val helmReleases: Int? = null,
   val helmWarn: Boolean = false,
-  /** Cluster Autoscaler's state, its node groups and how many are healthy ([casa.nerds.lookout.kube.ClusterAutoscaler.Read]); null until read. */
-  val autoscalerState: String? = null,
-  val autoscalerGroups: Int? = null,
-  val autoscalerGroupsOk: Int? = null,
   /** The tiles whose list the credentials may not read: each says so in place of a count. */
   val refused: Set<NowTile> = emptySet(),
   /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
@@ -101,7 +97,6 @@ data class NowSnapshot(
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   /** The tiles of the integration modules, as they were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
-  val autoscaler: List<AttentionItem> = emptyList(),
   /** The admission webhook configurations down past their grace, and when each one down was first read so, by `kind|name`. */
   val webhooks: List<AttentionItem> = emptyList(),
   val webhooksSince: Map<String, Long> = emptyMap(),

@@ -42,8 +42,6 @@ object ReasonClass {
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
-  const val AUTOSCALER = "autoscaler"
-  const val NODE_GROUP = "node-group"
   const val WEBHOOK = "webhook"
   const val ARGO_UNDER_WAY = "argo-under-way"
 }
@@ -115,8 +113,6 @@ val AttentionItem.id: ItemId
       is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
-      is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
-      is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.ArgoUnderWay -> ItemId("Application", namespace, name, ReasonClass.ARGO_UNDER_WAY)
     }
@@ -175,9 +171,7 @@ val AttentionItem.trouble: String
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       // A pool that cannot launch at all is another trouble than one at its limits.
       // Claims stuck at the same step go together.
-      is AttentionItem.ClusterAutoscaler -> state
       // Groups backing off for the same error go together.
-      is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED

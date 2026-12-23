@@ -305,24 +305,6 @@ sealed interface AttentionItem {
   }
 
   /**
-   * Cluster Autoscaler of [namespace] in trouble: [state] Unhealthy (too many nodes not ready, it
-   * stops scaling; [detail] counts them), or Silent (its status not written [since] a while: it
-   * does not run).
-   */
-  @Serializable
-  data class ClusterAutoscaler(val namespace: String, val state: String, val detail: String?, val since: String?) : AttentionItem {
-    override val severity: Severity
-      get() = if (state == "Silent") Severity.FAIL else Severity.WARN
-  }
-
-  /** A node group Cluster Autoscaler backs off from after a failed scale-up, with the cloud's error. */
-  @Serializable
-  data class NodeGroupBackoff(val namespace: String, val group: String, val code: String?, val message: String?) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /**
    * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
    * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
@@ -344,7 +326,7 @@ sealed interface AttentionItem {
 @Serializable data class ModuleEvent(val said: Txt, val at: String, val lasting: Boolean = false)
 
 /** The tile of a module on Now: its [value], null until it is read, what that counts, and what it [opens]; with no name, the objects of the kind in Search. */
-@Serializable data class ModuleTile(val value: String?, val label: Txt, val opens: ModuleObject)
+@Serializable data class ModuleTile(val value: Txt?, val label: Txt, val opens: ModuleObject)
 
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)

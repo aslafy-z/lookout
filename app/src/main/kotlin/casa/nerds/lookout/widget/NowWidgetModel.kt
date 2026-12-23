@@ -12,7 +12,6 @@ import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
@@ -144,7 +143,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -212,8 +211,6 @@ object NowWidgetModels {
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.OfModule -> item.opens.let { o -> if (o != null) LinkTarget.Object(o.kind, o.namespace.ifEmpty { null }, o.name, o.group) else LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group) }
-      is AttentionItem.ClusterAutoscaler -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
-      is AttentionItem.NodeGroupBackoff -> obj("ConfigMap", item.namespace, ClusterAutoscaler.STATUS)
       is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
       // Ceph, etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.

@@ -17,7 +17,6 @@ import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.ScaleUpEvents
@@ -57,7 +56,6 @@ data class NowReads(
   val ceph: List<CephCluster>? = null,
   /** The tiles of the modules that were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
-  val autoscaler: ClusterAutoscaler.Read? = null,
   val helm: List<HelmRelease>? = null,
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
   val admission: AdmissionRead? = null,
@@ -88,8 +86,6 @@ data class NowReads(
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
     val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
-    if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
-      s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
@@ -143,9 +139,6 @@ data class NowReads(
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
         helmReleases = helm?.size,
         helmWarn = helmItems.isNotEmpty(),
-        autoscalerState = autoscaler?.state,
-        autoscalerGroups = autoscaler?.groups,
-        autoscalerGroupsOk = autoscaler?.groupsOk,
         refused = refused,
         limited = limited,
       )
@@ -165,7 +158,6 @@ data class NowReads(
       helm = helmItems,
       modules = modules,
       tiles = tiles,
-      autoscaler = autoscaler?.items.orEmpty(),
       volumes = previous?.volumes.orEmpty(),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),
       webhooksSince = webhooks?.since ?: previous?.webhooksSince.orEmpty(),

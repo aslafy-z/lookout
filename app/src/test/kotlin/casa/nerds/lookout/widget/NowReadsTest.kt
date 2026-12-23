@@ -120,7 +120,7 @@ class NowReadsTest {
     val previous = NowSnapshot(core = emptyList(), gitOps = emptyList(), storage = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 1, modules = told)
     assertEquals(told, reads.copy(failed = setOf(IntegrationKind.CROSSPLANE)).snapshot(previous, now).modules)
     assertEquals("not in use any more", emptyMap<IntegrationKind, List<AttentionItem>>(), reads.snapshot(previous, now).modules)
-    val tiles = mapOf(IntegrationKind.KARPENTER to ModuleTile("1/2", raw("node pools"), ModuleObject("NodePool", "karpenter.sh", "", "")))
+    val tiles = mapOf(IntegrationKind.KARPENTER to ModuleTile(raw("1/2"), raw("node pools"), ModuleObject("NodePool", "karpenter.sh", "", "")))
     assertEquals(tiles, reads.copy(failed = setOf(IntegrationKind.KARPENTER)).snapshot(previous.copy(tiles = tiles), now).tiles)
     assertEquals(emptyMap<IntegrationKind, ModuleTile>(), reads.snapshot(previous.copy(tiles = tiles), now).tiles)
     val fine = mapOf(IntegrationKind.CROSSPLANE to emptyList<AttentionItem>())

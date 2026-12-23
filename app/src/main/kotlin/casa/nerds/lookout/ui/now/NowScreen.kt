@@ -123,7 +123,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
@@ -331,9 +330,6 @@ private fun itemName(item: AttentionItem): String = if (item is AttentionItem.St
 /** etcd goes by its name on its row, as on its screen. */
 private const val ETCD = "etcd"
 
-/** Cluster Autoscaler goes by its product name on its row. */
-private const val CLUSTER_AUTOSCALER = "Cluster Autoscaler"
-
 /** The node of an item's pods a node autoscaler is taking away, in a calm line: what fails there may be its drain. */
 @Composable
 private fun removalLine(removal: NodeRemoval?): String? = removal?.let { stringResource(R.string.now_node_removed, it.node, it.by) }
@@ -483,13 +479,6 @@ private fun NowContent(
           }
           if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn, checking = checking.of(NowPart.HELM)) { navigate(HelmReleasesKey) } }
           for (module in IntegrationModules.all) t.tiles[module.kind]?.let { tile -> add { TileOfModule(module, tile, s.items.orEmpty(), Modifier.weight(1f), navigate) } }
-          s.autoscalerAt?.let { ns ->
-            add {
-              Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty(), checking = checking.of(NowPart.AUTOSCALER)) {
-                navigate(ObjectKey("ConfigMap", ns, ClusterAutoscaler.STATUS))
-              }
-            }
-          }
         }
       // A list pane dragged wider than a phone takes more tiles a row, so seven tiles are two rows and not three.
       val perRow = tilesPerRow(pane.span?.let { it.second - it.first }, short = windowHeight < SHORT_WINDOW, tiles = TILES_PER_ROW + integrationTiles.size)
@@ -824,16 +813,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   val where = whereOf(item)?.text()
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
-    is AttentionItem.ClusterAutoscaler -> {
-      val detail =
-        if (item.state == "Silent") stringResource(R.string.now_autoscaler_silent, ago(instant(item.since), now))
-        else listOfNotNull(stringResource(R.string.now_autoscaler_unhealthy), item.detail).joinToString("\n")
-      SimpleRow(health, nested, where, CLUSTER_AUTOSCALER, detail, note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.NodeGroupBackoff ->
-      SimpleRow(health, nested, where, item.group, listOfNotNull(stringResource(R.string.now_node_group_backoff), listOfNotNull(item.code, item.message).joinToString(": ").ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.Alert -> {
       val n = item.instances.size
       val first = item.instances.first()
@@ -1070,7 +1049,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }
     ReasonClass.ARGO_UNDER_WAY -> stringResource(if (group.trouble == Reason.SYNC_RUNNING) R.string.now_group_argo_syncing else R.string.now_group_argo_progressing, n)
-    ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
@@ -1192,7 +1170,7 @@ internal val SHORT_WINDOW = 800.dp
 @Composable
 private fun TileOfModule(module: IntegrationModule<*>, tile: ModuleTile, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
   val own = items.filterIsInstance<AttentionItem.OfModule>().filter { it.integration == module.kind }
-  Tile(tile.value ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.of(module))) {
+  Tile(tile.value?.text() ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.of(module))) {
     val opens = module.opens(tile, own)
     navigate(if (opens.name.isEmpty()) SearchKey(Search.withKind("", opens.kind)) else ObjectKey(opens.kind, opens.namespace.ifEmpty { null }, opens.name, opens.group))
   }
