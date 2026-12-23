@@ -21,6 +21,7 @@ import casa.nerds.lookout.cloud.CloudPlugin
 import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.Drains
 import casa.nerds.lookout.data.FetchQueues
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
@@ -45,6 +46,7 @@ import casa.nerds.lookout.demo.DemoHttp
 import casa.nerds.lookout.demo.DemoSchemas
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
+import casa.nerds.lookout.drain.DrainService
 import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
@@ -251,6 +253,9 @@ class LookoutApplication : Application() {
 
   /** The port-forwards that run, of every cluster. */
   val forwards = PortForwards()
+
+  /** The drains that run, of every cluster: a service keeps them going out of the app, and a notification says how one ended there. */
+  val drains = Drains(onRun = { DrainService.start(this) }, onEnd = { if (!foreground.value) DrainService.tell(this, it) })
 
   /** Whether a screen of the app has shown in this process: one started for a job, a broadcast or a widget reads nothing of a cluster. */
   val screenShown = MutableStateFlow(false)

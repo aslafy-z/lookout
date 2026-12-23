@@ -1,0 +1,79 @@
+package casa.nerds.lookout.data
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** How many of the [total] pods of a drain are [gone] from the node, and how many a budget or a busy API server holds. */
+data class DrainProgress(val gone: Int, val total: Int, val held: Int)
+
+/** How far this drain is, for the pods it evicts [withBare]. */
+fun DrainState.progress(withBare: Boolean): DrainProgress {
+  val steps = plan?.targets(withBare).orEmpty().map(::step)
+  return DrainProgress(steps.count { it == DrainStep.GONE }, steps.size, steps.count { it == DrainStep.BLOCKED || it == DrainStep.BUSY })
+}
+
+/** A drain that runs on [node] of the cluster stored under [clusterKey]. */
+data class RunningDrain(val id: Int, val clusterKey: String, val node: String, val progress: DrainProgress)
+
+/** A drain that ended by itself, as [notice] tells it. */
+data class EndedDrain(val id: Int, val clusterKey: String, val notice: Notice)
+
+/**
+ * The drains that run, of every cluster, for what tells of them out of their sheet. [onRun] is
+ * called when one starts, [onEnd] when one ended without a person stopping it.
+ */
+class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> Unit) {
+  private val _running = MutableStateFlow<List<RunningDrain>>(emptyList())
+
+  /** The drains that run, oldest first. */
+  val running: StateFlow<List<RunningDrain>> = _running.asStateFlow()
+
+  private val stops = ConcurrentHashMap<Int, () -> Unit>()
+  private val ids = AtomicInteger()
+
+  /** Stops the drain [id] as Stop of its sheet does. */
+  fun stop(id: Int) = stops[id]?.invoke() ?: Unit
+
+  /**
+   * Runs [block], a drain of [node], listed in [running] from its first [progress] that is not
+   * null until it ends. [ended] tells how it ended, given the failure that ended it when one did; null says nothing.
+   */
+  suspend fun during(clusterKey: String, node: String, progress: Flow<DrainProgress?>, stop: () -> Unit, ended: (String?) -> Notice?, block: suspend () -> Unit) = coroutineScope {
+    val id = ids.incrementAndGet()
+    stops[id] = stop
+    val follow =
+      launch {
+        progress.collect { now ->
+          if (now == null) return@collect
+          val drain = RunningDrain(id, clusterKey, node, now)
+          val first = _running.value.none { it.id == id }
+          _running.update { list -> if (first) list + drain else list.map { if (it.id == id) drain else it } }
+          if (first) onRun()
+        }
+      }
+    var said: String? = null
+    var stopped = false
+    try {
+      block()
+    } catch (e: CancellationException) {
+      stopped = true
+      throw e
+    } catch (e: Exception) {
+      said = e.message ?: e::class.simpleName
+      throw e
+    } finally {
+      follow.cancel()
+      stops.remove(id)
+      _running.update { list -> list.filterNot { it.id == id } }
+      if (!stopped) ended(said)?.let { onEnd(EndedDrain(id, clusterKey, it)) }
+    }
+  }
+}

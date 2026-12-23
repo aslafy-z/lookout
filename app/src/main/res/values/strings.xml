@@ -2305,6 +2305,10 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
+    <string name="drains_channel">Node drains</string>
+    <string name="drain_notify_title">Draining %1$s</string>
+    <string name="drain_notify_text">%1$d of %2$d pods gone</string>
+    <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
     <string name="drain_continue">Unlock and continue</string>

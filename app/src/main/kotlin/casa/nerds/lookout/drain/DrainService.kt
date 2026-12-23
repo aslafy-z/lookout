@@ -1,0 +1,164 @@
+package casa.nerds.lookout.drain
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import casa.nerds.lookout.LookoutApplication
+import casa.nerds.lookout.MainActivity
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.EndedDrain
+import casa.nerds.lookout.data.NodeDrain
+import casa.nerds.lookout.data.RunningDrain
+import casa.nerds.lookout.text.resolve
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Keeps the process and the processor awake while a drain runs, so it goes on when the person
+ * leaves the app or the screen goes off. Each drain has an ongoing notification with how far it
+ * is, a tap that comes back to its sheet, and Stop. The drains themselves run in their sheets and
+ * are listed in [LookoutApplication.drains]; the service ends with the last one.
+ */
+class DrainService : Service() {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  private val app
+    get() = application as LookoutApplication
+
+  private val notifications
+    get() = getSystemService(NotificationManager::class.java)
+
+  private val awake by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lookout:drain").apply { setReferenceCounted(false) } }
+
+  /** The drains with a notification on screen, and the one the service is in the foreground with. */
+  private var shown = emptySet<Int>()
+  private var foreground: Int? = null
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    channel(this)
+    scope.launch { app.drains.running.collect(::show) }
+  }
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action == ACTION_STOP) app.drains.stop(intent.getIntExtra(EXTRA_ID, 0))
+    show(app.drains.running.value)
+    return START_NOT_STICKY
+  }
+
+  override fun onDestroy() {
+    scope.cancel()
+    awake.release()
+    shown.forEach { notifications.cancel(RUNNING_ID + it) }
+    super.onDestroy()
+  }
+
+  /** One notification per drain of [drains], the service in the foreground with the oldest; without any, the service ends. */
+  private fun show(drains: List<RunningDrain>) {
+    val first = drains.firstOrNull()
+    if (first == null) {
+      // A service started for the foreground has to enter it once, even to leave at once.
+      if (foreground == null) enterForeground(RUNNING_ID, builder(this).setContentTitle(getString(R.string.drains_channel)).build())
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      foreground = null
+      shown.forEach { notifications.cancel(RUNNING_ID + it) }
+      shown = emptySet()
+      stopSelf()
+      return
+    }
+    // Held a little longer than a drain may go without a pod that moves: each move takes it again.
+    awake.acquire(NodeDrain.PATIENCE * NodeDrain.REREAD_MS + MARGIN_MS)
+    if (foreground != first.id) {
+      enterForeground(RUNNING_ID + first.id, notification(first))
+      foreground = first.id
+    } else {
+      notifications.notify(RUNNING_ID + first.id, notification(first))
+    }
+    drains.drop(1).forEach { notifications.notify(RUNNING_ID + it.id, notification(it)) }
+    val now = drains.map { it.id }.toSet()
+    (shown - now).forEach { notifications.cancel(RUNNING_ID + it) }
+    shown = now
+  }
+
+  private fun enterForeground(id: Int, notification: Notification) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(id, notification)
+  }
+
+  private fun notification(drain: RunningDrain): Notification {
+    val stop = Intent(this, DrainService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, drain.id)
+    val (gone, total, held) = drain.progress
+    return builder(this)
+      .setOngoing(true)
+      .setCategory(Notification.CATEGORY_PROGRESS)
+      .setContentTitle(getString(R.string.drain_notify_title, drain.node))
+      .setContentText(if (held > 0) getString(R.string.drain_notify_held, gone, total, held) else getString(R.string.drain_notify_text, gone, total))
+      .setSubText(clusterName(this, drain.clusterKey))
+      .setProgress(total, gone, false)
+      .addAction(Notification.Action.Builder(null, getString(R.string.drain_stop), PendingIntent.getService(this, drain.id, stop, FLAGS)).build())
+      .apply {
+        // Shown at once: a node being emptied is said without the ten seconds Android may wait.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+      }
+      .build()
+  }
+
+  companion object {
+    private const val ACTION_STOP = "casa.nerds.lookout.action.STOP_DRAIN"
+    private const val EXTRA_ID = "id"
+    private const val CHANNEL = "drains"
+    private const val MARGIN_MS = 60_000L
+    private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+    /** Notification ids of the drains that run and of those that ended start here, clear of the ones of updates and port-forwards. */
+    private const val RUNNING_ID = 100_000
+    private const val ENDED_ID = 200_000
+
+    private fun channel(context: Context) =
+      context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.drains_channel), NotificationManager.IMPORTANCE_LOW))
+
+    private fun clusterName(context: Context, clusterKey: String): String =
+      (context.applicationContext as LookoutApplication).clusters.names.value[clusterKey] ?: clusterKey.substringAfter('/')
+
+    /** A tap brings the app back as it was left: on the sheet of the drain. */
+    private fun builder(context: Context): Notification.Builder {
+      val back = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      return Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mark).setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(context, 0, back, FLAGS))
+    }
+
+    /** Starts the service for the drains that run; called from the app in front, right after a drain started. */
+    fun start(context: Context) {
+      try {
+        context.startForegroundService(Intent(context, DrainService::class.java))
+      } catch (_: IllegalStateException) {
+        // The app was left in that very moment and Android allows no service any more: the drain goes on as long as the process does.
+      }
+    }
+
+    /** Says how a drain ended to a person who left the app. */
+    fun tell(context: Context, ended: EndedDrain) {
+      channel(context)
+      val body = ended.notice.body?.resolve(context.resources)
+      val told =
+        builder(context)
+          .setAutoCancel(true)
+          .setContentTitle(ended.notice.title.resolve(context.resources))
+          .setContentText(body)
+          .setStyle(Notification.BigTextStyle().bigText(body))
+          .setSubText(clusterName(context, ended.clusterKey))
+          .build()
+      context.getSystemService(NotificationManager::class.java).notify(ENDED_ID + ended.id, told)
+    }
+  }
+}
