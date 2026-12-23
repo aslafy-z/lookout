@@ -1,5 +1,7 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.KeptItems
+import casa.nerds.lookout.kube.Labels
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -10,8 +12,8 @@ private val CRITICAL = setOf("critical", "page")
 
 @Serializable
 data class AmAlert(
-  val labels: Map<String, String> = emptyMap(),
-  val annotations: Map<String, String> = emptyMap(),
+  @Serializable(with = Labels::class) val labels: Map<String, String> = emptyMap(),
+  @Serializable(with = Labels::class) val annotations: Map<String, String> = emptyMap(),
   val startsAt: String? = null,
   val generatorURL: String? = null,
   val fingerprint: String = "",
@@ -109,7 +111,7 @@ data class AmSilence(
 
 // Argo CD Application (argoproj.io/v1alpha1).
 
-@Serializable data class ArgoAppList(val items: List<ArgoApp> = emptyList())
+@Serializable data class ArgoAppList(@Serializable(with = KeptItems::class) val items: List<ArgoApp> = emptyList())
 
 @Serializable
 data class ArgoApp(
@@ -273,7 +275,7 @@ data class ArgoSyncResource(
 
 // Rook Ceph (ceph.rook.io/v1).
 
-@Serializable data class CephClusterList(val items: List<CephCluster> = emptyList())
+@Serializable data class CephClusterList(@Serializable(with = KeptItems::class) val items: List<CephCluster> = emptyList())
 
 @Serializable data class CephCluster(val metadata: ArgoMeta = ArgoMeta(), val status: CephClusterStatus = CephClusterStatus())
 
@@ -319,7 +321,7 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 /** What `/api/v1/rules` of vmalert or Prometheus answers: the rule groups and each rule's own health. */
 @Serializable data class RulesReply(val data: RulesData = RulesData())
 
-@Serializable data class RulesData(val groups: List<RuleGroup> = emptyList())
+@Serializable data class RulesData(@Serializable(with = KeptItems::class) val groups: List<RuleGroup> = emptyList())
 
 @Serializable data class RuleGroup(val name: String = "", val rules: List<RuleState> = emptyList())
 
