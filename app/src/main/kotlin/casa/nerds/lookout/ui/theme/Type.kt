@@ -30,9 +30,12 @@ private val InterDisplay = variable(R.font.inter, 600, opticalSize = 28f)
 /** What the cluster or a machine said: names, values, logs. Mono marks data that can be copied. */
 val Mono = variable(R.font.jetbrains_mono, 400, 500, 600)
 
-private fun title(size: Int, line: Int) = TextStyle(fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.01).em)
+/** Every sign as it was written: both faces join some (`->`, and `|-` in Mono) into one that nobody typed. */
+const val NO_LIGATURES = "'calt' 0, 'liga' 0"
 
-private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+private fun title(size: Int, line: Int) = TextStyle(fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp, letterSpacing = (-0.01).em, fontFeatureSettings = NO_LIGATURES)
+
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = NO_LIGATURES)
 
 private val pageTitle = title(28, 34)
 private val sheetTitle = title(22, 28)
@@ -63,4 +66,4 @@ val Typography.welcome: TextStyle
 
 /** A number worth a glance (a tile value): the title size with figures of one width, so a value does not shift as it changes. */
 val Typography.number: TextStyle
-  get() = titleLarge.copy(fontFeatureSettings = "tnum")
+  get() = titleLarge.copy(fontFeatureSettings = "'tnum', $NO_LIGATURES")

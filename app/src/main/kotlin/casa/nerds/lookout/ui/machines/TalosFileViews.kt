@@ -69,6 +69,7 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
+import casa.nerds.lookout.ui.theme.NO_LIGATURES
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -120,7 +121,7 @@ fun GoToSheet(path: String, onDismiss: () -> Unit, onGo: (String) -> Unit) {
           // The field wraps so a long path shows whole; a line break is the Go of a keyboard with keys.
           onValueChange = { if ('\n' in it) onGo(typed) else typed = it },
           placeholder = { Text(stringResource(R.string.files_path)) },
-          textStyle = TextStyle(fontFamily = Mono),
+          textStyle = TextStyle(fontFamily = Mono, fontFeatureSettings = NO_LIGATURES),
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
           keyboardActions = KeyboardActions(onGo = { onGo(typed) }),
           colors =

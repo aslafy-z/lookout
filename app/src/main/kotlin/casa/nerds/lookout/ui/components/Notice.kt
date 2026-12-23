@@ -209,8 +209,11 @@ private fun Notice.headline(now: Instant): String = (freshness as? Freshness.Sta
 private fun Notice.reason(): String? =
   if (freshness is Freshness.Stale) listOfNotNull(title.text(), body?.text()).joinToString(". ") else body?.text()
 
-/** The live region a notice announces itself in: at once when something is blocked, else when the reader is idle. */
-private fun Modifier.announced(tone: Tone): Modifier = semantics { liveRegion = if (tone == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite }
+/**
+ * The live region a notice announces itself in: at once when something is blocked, else when the
+ * reader is idle. The state of a page's object is none: it is the content, read in its place.
+ */
+private fun Modifier.announced(n: Notice, tone: Tone = n.loudest): Modifier = if (n.scope == Scope.STATE) this else semantics { liveRegion = if (tone == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite }
 
 /** Where a notice stands: a card of its own, a strip that folds, or in its host's container. */
 private enum class Frame { CARD, STRIP, INLINE }
@@ -273,8 +276,8 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
       }
     }
   }
-  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(tone), content = content)
-  else Box(modifier.fillMaxWidth().announced(tone)) { content() }
+  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(n), content = content)
+  else Box(modifier.fillMaxWidth().announced(n)) { content() }
 }
 
 /** The icon of the cause, on the title's first line. */
@@ -427,7 +430,7 @@ private fun RowNotice(n: Notice, modifier: Modifier) {
 @Composable
 private fun NarrowNotice(n: Notice, now: Instant, modifier: Modifier) {
   val firstLine = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
-  Row(modifier.fillMaxWidth().announced(n.loudest), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  Row(modifier.fillMaxWidth().announced(n), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     NoticeIcon(n.glyph, n.loudest, 16.dp, Modifier.padding(top = ((firstLine - 16.dp) / 2).coerceAtLeast(0.dp)))
     Text(n.headline(now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
   }
