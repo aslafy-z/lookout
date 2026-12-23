@@ -133,7 +133,17 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   }
 
   // [again]: the pods the API server held, turned away or refused, asked again once the unlock is given.
-  val go = { again: List<String> -> job = scope.launch { steps.run(drain != null && drainFirst, withBare, allDown, again) } }
+  val go = { again: List<String> ->
+    job =
+      scope.launch {
+        try {
+          steps.run(drain != null && drainFirst, withBare, allDown, again)
+        } finally {
+          // Tells the sheet that the attempt ended: a job's own state is not observed.
+          job = null
+        }
+      }
+  }
   val close = {
     // Without an answer from the machine, what was done is the drain, told as it ended; a drain
     // that ended but whose call was not sent is not the change asked for.
