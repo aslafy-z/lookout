@@ -2258,7 +2258,11 @@ What stays out of the bar:
   gray beside a name where it is not the expected one. An optional choice is taken back
   by a second tap. A field that completes another stands right under it,
   optional or not: the namespace under the name, the namespace of a reference
-  under the name it holds. The other optional ones follow under Optional. An
+  under the name it holds. Two or more fields of one list item stand on an
+  outlined card under the names of the lists (`rules › paths`), and a field
+  added to that item joins it. A label is the shortest end of the path that
+  is told apart; one that says nothing alone (`name`), added elsewhere, has
+  its whole path. The other optional ones follow under Optional. An
   optional one is one line, its name beside its control, up to a font scale
   of 1.3; what the object needs keeps its name above. No
   sentence helps to fill a field. What is wrong shows under it in red once
@@ -2268,7 +2272,7 @@ What stays out of the bar:
   ones, then Any field, a search over the whole schema. Fields that come
   together (`name` and `value`) stand side by side on one outlined card, one
   under the other above a font scale of 1.3 and for a list or a text of
-  several lines; the cards of one kind sit under a title that folds, with
+  several lines; Add a field is on a card only while its item can take one; the cards of one kind sit under a title that folds, with
   their count from two on.
   Edit as YAML and Review stay under the part that scrolls.
 - **The form of an object that exists** (`EditFlow`) is the same form, filled

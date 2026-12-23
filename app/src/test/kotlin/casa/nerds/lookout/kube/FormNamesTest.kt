@@ -77,4 +77,18 @@ class FormNamesTest {
     val offer = FormNames.offers(cluster, listOf(IndexedObject("ClusterIssuer", null, "letsencrypt")), "shop").single()
     assertEquals(Offer("letsencrypt", "ClusterIssuer", mapOf("kind" to "ClusterIssuer")), offer)
   }
+
+  @Test
+  fun aPortIsOfferedFromTheServiceNamedBesideIt() {
+    val ingress = ResourceTypes.forKind("Ingress")!!
+    val service = "spec.rules.[0].http.paths.[0].backend.service"
+    val typed = mapOf("$service.name" to "kener")
+    assertEquals(PortOf("kener", null, byName = false), FormNames.port(ingress, field("$service.port.number")) { typed[it].orEmpty() })
+    assertEquals(PortOf("kener", null, byName = true), FormNames.port(ingress, field("$service.port.name")) { typed[it].orEmpty() })
+    assertEquals(null, FormNames.port(ingress, field("$service.port.number")) { "" })
+    assertEquals(null, FormNames.port(ingress, field("$service.name")) { typed[it].orEmpty() })
+    val ports = FormNames.portsOf(KubeClient.json.parseToJsonElement("""{"spec":{"ports":[{"name":"http","port":80},{"port":9090}]}}""") as kotlinx.serialization.json.JsonObject)
+    assertEquals(listOf(Offer("80", "http"), Offer("9090", "")), FormNames.ports(ports, byName = false))
+    assertEquals(listOf(Offer("http", "80")), FormNames.ports(ports, byName = true))
+  }
 }

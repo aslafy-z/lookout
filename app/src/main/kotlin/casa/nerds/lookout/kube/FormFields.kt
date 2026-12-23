@@ -13,7 +13,8 @@ object FormFields {
 
   /**
    * The fields of [schema] whose path holds the words of [query] in order, those named so first,
-   * then the nearest to the root; every field, nearest first, without a query. [under] keeps to
+   * then those of an object the form fills already, then the nearest to the root; every field,
+   * nearest first, without a query. [under] keeps to
    * the fields of the object or list at that path. One [held] already stays out, not its fields;
    * those of a map's values are asked with its entry.
    */
@@ -29,7 +30,9 @@ object FormFields {
       level = level.filter { it.opens && (it.steps.isEmpty() || it.steps == "[]") }.flatMap { e -> KindSchemas.children(schema, e).filter { e.path != "metadata" || it.name in METADATA } }
     }
     val last = words.lastOrNull() ?: return found.take(limit)
-    return found.sortedBy { if (it.name.equals(last, ignoreCase = true)) 0 else if (it.name.startsWith(last, ignoreCase = true)) 1 else if (it.name.contains(last, ignoreCase = true)) 2 else 3 }.take(limit)
+    val filled = held.mapTo(mutableSetOf()) { it.substringBeforeLast('.', "") } - setOf("", "spec", "metadata")
+    val named = compareBy<SchemaEntry> { if (it.name.equals(last, ignoreCase = true)) 0 else if (it.name.startsWith(last, ignoreCase = true)) 1 else if (it.name.contains(last, ignoreCase = true)) 2 else 3 }
+    return found.sortedWith(named.thenBy { it.path.substringBeforeLast('.', "") !in filled }).take(limit)
   }
 
   /**
@@ -56,6 +59,13 @@ object FormFields {
     }
     walk(body, "")
     return out
+  }
+
+  /** Whether the item of a list, or the object, at [root] can take a field more than those [shown]. */
+  fun takesMore(schema: KindSchema, body: SchemaSkeleton.Node.Fields, shown: List<Field>, root: List<String>): Boolean {
+    val held = held(schema, body, shown, root)
+    fun left(entry: SchemaEntry): Boolean = KindSchemas.children(schema, entry).any { it.path !in held || (it.opens && it.steps.isEmpty() && left(it)) }
+    return entryAt(schema, schemaPath(root))?.let(::left) ?: true
   }
 
   /** What Add offers on [draft]: what its kind has of its own, else the first optional fields of the `spec`, or of the object for a kind without one. */
@@ -93,7 +103,7 @@ object FormFields {
           listOf(Field(place + CreateForm.KEY, "key", ValueType.TEXT, group = group)) + values
         }
         entry.opens && entry.steps.isEmpty() -> members(schema, entry, at, at, Group(at.joinToString("."), entry.name, at))
-        else -> listOf(leaf(entry, at, entry.name, required = true, Group(at.joinToString("."), entry.name)))
+        else -> listOf(leaf(entry, at, entry.name, required = true, Group(at.joinToString("."), entry.name)).let { it.copy(label = CreateForm.labelAdded(it, draft.shown)) })
       }
     val held = draft.shown.mapTo(mutableSetOf()) { it.path }
     return fields.filter { it.path !in held }.map { FormCustoms.fit(draft.type, it) }

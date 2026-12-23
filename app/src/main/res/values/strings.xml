@@ -1880,6 +1880,7 @@
     <string name="create_form_empty">Needs a value</string>
     <string name="create_form_number">Not a number</string>
     <string name="create_form_twice">Already used</string>
+    <string name="create_form_either">The name or the number, not both</string>
     <string name="create_form_default">Default</string>
     <string name="create_form_not_yaml">Not valid YAML</string>
     <string name="create_form_range">Out of range: %1$s</string>
@@ -1893,7 +1894,7 @@
     <string name="create_form_space">No space allowed</string>
     <string name="create_form_add">Add</string>
     <string name="create_form_any">Any field</string>
-    <string name="create_form_search">Field name, like nodeSelector</string>
+    <string name="create_form_search">Field name</string>
     <string name="create_form_none">No field has this name</string>
     <string name="create_form_more">Add a field</string>
     <string name="create_form_remove">Remove</string>

@@ -46,6 +46,7 @@ import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.Named
 import casa.nerds.lookout.kube.NewObject
 import casa.nerds.lookout.kube.Offer
+import casa.nerds.lookout.kube.PortOf
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SchemaSkeleton
@@ -183,7 +184,11 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
       onClose = onDone,
       body = body,
       schema = rememberKindSchema(ExplainKey(type.kind, type.group.takeIf { it.isNotEmpty() }, type.version)),
-      offers = { f -> if (f == CreateForm.NAMESPACE) namespacesOf(d) else namesOf(d, catalog.value, FormNames.of(type, f), start.namespace ?: form[CreateForm.NAMESPACE].trim().ifEmpty { DEFAULT_NAMESPACE }) },
+      offers = { f ->
+        val into = start.namespace ?: form[CreateForm.NAMESPACE].trim().ifEmpty { DEFAULT_NAMESPACE }
+        val port = FormNames.port(type, f, form::text)
+        if (f == CreateForm.NAMESPACE) namespacesOf(d) else if (port != null) portsOf(d, port, into) else namesOf(d, catalog.value, FormNames.of(type, f), into)
+      },
     )
     made?.let { list ->
       ConfirmCreate(list, d::write, d::confirmed, stored, onBack = { made = null }, onOpen = { key, _ ->
@@ -296,6 +301,17 @@ internal fun namesOf(data: ClusterData, catalog: ApiCatalog?, named: List<Named>
       remember(found, namespace) { FormNames.offers(n, found.orEmpty(), namespace) }
     }
   }
+
+/** The ports of the Service [port] names, for an object in [namespace]; none until its name is one the index of Search knows. */
+@Composable
+internal fun portsOf(data: ClusterData, port: PortOf, namespace: String): List<Offer> {
+  val index by data.metadata.state.collectAsStateWithLifecycle()
+  val at = port.namespace ?: namespace
+  val known = remember(index.value, port.service, at) { index.value?.objects.orEmpty().any { it.kind == "Service" && it.group == null && it.name == port.service && it.namespace == at } }
+  if (!known) return emptyList()
+  val ports = remember(data, port.service, at) { data.servicePorts(at, port.service) }.collectOnPage().value.value
+  return remember(ports, port.byName) { FormNames.ports(ports.orEmpty(), port.byName) }
+}
 
 @Composable
 private fun said(b: CreateRead.Bad): String =

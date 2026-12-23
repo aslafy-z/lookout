@@ -37,10 +37,12 @@ import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiPath
+import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.CertificatesRead
+import casa.nerds.lookout.kube.NamedPort
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClaimList
@@ -1312,6 +1314,9 @@ class ClusterData(
    * those in front of them: one light read shared by every page of the namespace.
    */
   fun serviceSelectors(namespace: String): Resource<List<ServiceSelector>> = read("services|$namespace", SLOW_POLL) { kube().serviceSelectors(namespace) }
+
+  /** The ports the Service [name] of [namespace] listens on, read while a form offers them. */
+  fun servicePorts(namespace: String, name: String): Resource<List<NamedPort>> = read("service-ports|$namespace|$name", SLOW_POLL) { FormNames.portsOf(kube().raw(ResourceTypes.forKind("Service")!!.path(namespace, name))) }
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }

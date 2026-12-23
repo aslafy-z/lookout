@@ -299,7 +299,10 @@ private fun EditFormWindow(
     onClose = onClose,
     body = remember(from) { SchemaSkeleton.nodeOf(from.obj) as SchemaSkeleton.Node.Fields },
     schema = schema,
-    offers = { f -> if (data == null) emptyList() else namesOf(data, catalog, FormNames.of(type, f), namespace) },
+    offers = { f ->
+      val port = FormNames.port(type, f, state::text)
+      if (data == null) emptyList() else if (port != null) portsOf(data, port, namespace) else namesOf(data, catalog, FormNames.of(type, f), namespace)
+    },
     notice =
       if (from.obj == live.obj) null
       else {
