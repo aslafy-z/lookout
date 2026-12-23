@@ -1246,6 +1246,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   restarted (the previous run of an init container reads like any other);
   the marker of a restart among the lines ("↻ jclkh/app restarted · attempt
   6 · Previous run") opens that container's previous run in one tap.
+  The marker of lines skipped while the log was closed ("⋯ app · lines
+  skipped · Show lines") reads them in their place in one tap, while the
+  node still has them.
   History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
   as above. Logs on a failing pod or workload of Now, and on the page of a
   workload with a failing pod, opens that pod on the container that needs

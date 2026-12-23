@@ -48,7 +48,9 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -67,6 +69,8 @@ import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.dayOf
 import casa.nerds.lookout.ui.components.drawFailGlyph
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.text
 import java.time.LocalDate
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -138,6 +142,8 @@ internal fun LogRow(
   onRestart: ((String?, String?) -> Unit)?,
   today: LocalDate,
   keepTop: (Int) -> Unit = {},
+  hole: HoleLook? = null,
+  onFill: ((LogLine) -> Unit)? = null,
 ) {
   val rule = ruled(frame, look, line)
   val dayRule = dayRuled(frame, look, today)
@@ -146,7 +152,7 @@ internal fun LogRow(
     if (rule) line.time?.let { MinuteRule(minuteRule(look, it, today).text(), null, null) }
     if (dayRule) look.day?.let { MinuteRule(dayOf(it, today).text(), null, null) }
     val marker = line.marker
-    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop)
+    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart, hole, onFill) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop)
   }
 }
 
@@ -503,10 +509,10 @@ private fun DrawScope.bar(color: Color, from: Float, to: Float, dashed: Boolean)
  * replay shown whole or lines left out, at its time in the time column, in the pod's color, quieter than a line.
  * Read whole by a screen reader, which hears the pod's whole name and its container's. The
  * marker of a restart opens the run before it on a tap ([onRestart]), which its end says in the
- * accent.
+ * accent. The marker of skipped lines says how they stand ([hole]) and asks for them on a tap ([onFill]).
  */
 @Composable
-private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, frame: LineFrame, onRestart: ((String?, String?) -> Unit)?) {
+private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, frame: LineFrame, onRestart: ((String?, String?) -> Unit)?, hole: HoleLook?, onFill: ((LogLine) -> Unit)?) {
   val pod = listOfNotNull(line.source, line.container).joinToString("/")
   val name = sources?.label?.invoke(line) ?: line.container ?: pod
   val text =
@@ -515,7 +521,13 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
       is LogMarker.Left -> stringResource(R.string.logs_marker_left, name, leftWhy(marker.end))
       is LogMarker.Restarted -> stringResource(R.string.logs_marker_restarted, name, marker.attempt)
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed)
-      LogMarker.Skipped -> stringResource(R.string.logs_marker_skipped, name)
+      LogMarker.Skipped ->
+        when (hole) {
+          HoleLook.Gone -> stringResource(R.string.logs_marker_skipped_gone, name)
+          HoleLook.Full -> stringResource(R.string.logs_marker_skipped_full, name)
+          is HoleLook.Failed -> stringResource(R.string.logs_marker_skipped_failed, name, hole.failure.toNotice(Scope.SECTION).title.text())
+          HoleLook.Open, HoleLook.Reading, null -> stringResource(R.string.logs_marker_skipped, name)
+        }
     }
   val described =
     when (marker) {
@@ -527,24 +539,46 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
         line.container?.let { c -> stringResource(R.string.logs_marker_restarted_container_described, c, line.source.orEmpty(), marker.attempt, line.time.orEmpty()) }
           ?: stringResource(R.string.logs_marker_restarted_described, pod, marker.attempt, line.time.orEmpty())
       LogMarker.Replayed -> stringResource(R.string.logs_marker_replayed_described, line.time.orEmpty())
-      LogMarker.Skipped -> stringResource(R.string.logs_marker_skipped_described, pod, line.time.orEmpty())
+      LogMarker.Skipped ->
+        when (hole) {
+          HoleLook.Gone -> stringResource(R.string.logs_marker_skipped_gone_described, pod, line.time.orEmpty())
+          HoleLook.Full -> stringResource(R.string.logs_marker_skipped_full_described, pod, line.time.orEmpty())
+          HoleLook.Reading -> stringResource(R.string.logs_marker_skipped_reading_described, pod, line.time.orEmpty())
+          is HoleLook.Failed -> stringResource(R.string.logs_marker_skipped_failed_described, pod, line.time.orEmpty(), hole.failure.told().text())
+          HoleLook.Open, null -> stringResource(R.string.logs_marker_skipped_described, pod, line.time.orEmpty())
+        }
     }
-  val opens = onRestart.takeIf { marker is LogMarker.Restarted }
-  val openLabel = stringResource(R.string.logs_marker_open_previous)
+  val fills = onFill.takeIf { hole == HoleLook.Open || hole is HoleLook.Failed }
+  val onTap: (() -> Unit)? =
+    if (marker is LogMarker.Restarted) onRestart?.let { open -> { open(line.source, line.container) } } else fills?.let { fill -> { fill(line) } }
+  val tapDescribed = stringResource(if (marker is LogMarker.Restarted) R.string.logs_marker_open_previous_described else R.string.logs_marker_show_skipped_described)
+  // What the marker's end says: what a tap does, or that it is being done.
+  val end =
+    when {
+      onTap != null && marker is LogMarker.Restarted -> stringResource(R.string.logs_marker_open_previous)
+      onTap != null -> stringResource(if (hole is HoleLook.Failed) R.string.read_retry else R.string.logs_marker_show_skipped)
+      hole == HoleLook.Reading -> stringResource(R.string.logs_marker_reading_skipped)
+      else -> null
+    }
   val prefixDp = with(LocalDensity.current) { (frame.prefixChars * frame.charPx).toDp() }
   NotSelectable {
     Row(
       Modifier.fillMaxWidth()
-        .then(if (opens != null) Modifier.clickable(onClickLabel = stringResource(R.string.logs_marker_open_previous_described)) { opens(line.source, line.container) }.heightIn(min = 48.dp) else Modifier)
+        .then(if (onTap != null) Modifier.clickable(onClickLabel = tapDescribed, onClick = onTap) else Modifier)
+        // Being read, the row keeps its height.
+        .then(if (end != null) Modifier.heightIn(min = 48.dp) else Modifier)
         // The tap keeps its action and label: only the text is replaced by the whole sentence.
-        .clearAndSetSemantics { contentDescription = described }
+        .clearAndSetSemantics {
+          contentDescription = described
+          if (hole == HoleLook.Reading || hole is HoleLook.Failed) liveRegion = LiveRegionMode.Polite
+        }
         .padding(start = ROW_START, end = ROW_START, top = RUN_GAP + LINE_PAD, bottom = LINE_PAD),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       // In the time column, so the sentence starts where the messages do.
       if (frame.prefixChars > 0) Text(frame.time(line), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false, modifier = Modifier.width(prefixDp))
       Text(text, style = MaterialTheme.typography.labelSmall, color = sources?.color?.invoke(line) ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
-      if (opens != null) Text(openLabel, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+      if (end != null) Text(end, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = if (onTap != null) MaterialTheme.colorScheme.primary else LookoutTheme.colors.textTertiary, maxLines = 1, softWrap = false)
     }
   }
 }
