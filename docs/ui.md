@@ -814,7 +814,7 @@ the pages themselves in `navigation/PageTurn.kt`):
   lowers out of the window and the panes take its place.
 - What asks before leaving keeps asking and previews nothing: a shell, a
   YAML text typed in, a sheet that is sending. A button, a key, the
-  three-button bar and Android 10 to 13 go back at once, with a page's
+  three-button bar and Android 11 to 13 go back at once, with a page's
   slide ("Never": what moves is what changed).
 
 ### Section titles
