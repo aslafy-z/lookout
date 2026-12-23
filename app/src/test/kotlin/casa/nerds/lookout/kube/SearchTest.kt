@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -313,5 +314,18 @@ class SearchTest {
     assertEquals(setOf("media/web-1"), Search.users(refs, KindName("ConfigMap", "web-config")))
     assertEquals(setOf("media/db-0"), Search.users(refs, KindName(null, "data")))
     assertEquals(emptySet<String>(), Search.users(refs, KindName("Secret", "web-config")))
+  }
+
+  @Test
+  fun onlyAMachineAndANamespaceAreSearchedIn() {
+    val on = Search.within(IndexedObject("Node", null, "node-a"))
+    assertEquals("on:node-a ", on)
+    assertEquals("node-a", Search.parse(on!!).node)
+    val ns = Search.within(IndexedObject("Namespace", null, "shop"))
+    assertEquals("ns:shop ", ns)
+    assertEquals("shop", Search.parse(ns!!).namespace)
+    assertNull(Search.within(IndexedObject("Pod", "shop", "web-1", node = "node-a")))
+    // A kind of the same name in another API group is no machine.
+    assertNull(Search.within(IndexedObject("Node", null, "node-a", group = "example.org")))
   }
 }
