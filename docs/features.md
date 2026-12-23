@@ -1145,7 +1145,8 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   write as levels show as their words, `50` as error), the fields folded to two
   lines until tapped, and the level of a line of zap's console encoder
   (time, level, logger and message, a tab between each), whose time is the
-  line's when the API's is not there. Errors only, and the fill of an
+  line's when the API's is not there. A logfmt line over 32,000 characters
+  stays as written. Errors only, and the fill of an
   error line, take a line that says error, fatal, panic, exception or traceback; one that
   names what was thrown (`RuntimeException:`, `[ONNXRuntimeError]`); one that
   starts, within its first three words, with a level word of a console

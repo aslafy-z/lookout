@@ -47,4 +47,34 @@ class StructuredLogTest {
     assertTrue("as a log store reads it apart", StructuredLog.ofFields("gone", listOf("level" to "50")).severe)
     for (level in listOf("pani", "ftl", "SEVERE", "emerg")) assertTrue(level, Structured(level, null, emptyList()).severe)
   }
+
+  @Test
+  fun aValueKeepsItsEscapes() {
+    val s = StructuredLog.parse("""level=info msg="say \"hi\" now" path="C:\\x" empty="" n=1""")!!
+    assertEquals("""say "hi" now""", s.message)
+    assertEquals(listOf("path", "empty", "n"), s.fields.map { it.first })
+    assertNull("two spaces are no logfmt", StructuredLog.parse("level=info  msg=x"))
+    assertNull("a word at the end", StructuredLog.parse("level=info msg=x done"))
+  }
+
+  @Test
+  fun aVeryLongValueIsShownAsWritten() {
+    for (n in listOf(33_000, 200_000)) {
+      val line = LogLine("10:00:05", "level=error msg=\"" + "x".repeat(n) + "\"")
+      assertTrue(StructuredLog.apply(line) === line)
+    }
+    assertEquals(20_000, StructuredLog.parse("level=error msg=\"" + "x".repeat(20_000) + "\"")!!.message!!.length)
+    assertEquals(1_000, StructuredLog.parse("level=error msg=\"" + "\\\"".repeat(1_000) + "\"")!!.message!!.length)
+  }
+
+  /** Without the bound, each of these takes seconds: the word is searched from each of its characters. */
+  @Test(timeout = 2_000)
+  fun aVeryLongWordCostsItsLengthOnly() {
+    val word = "a".repeat(31_000)
+    repeat(5) {
+      assertNull(StructuredLog.parse(word))
+      assertNull(StructuredLog.parse("level=info $word"))
+      assertNull(StructuredLog.parse("level=info msg=x $word"))
+    }
+  }
 }
