@@ -211,11 +211,13 @@ sealed interface AttentionItem {
 
   /**
    * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
-   * object, which the item opens. [trouble] is the module's own word: items in the same one
+   * object, which the item opens unless it [opens] another. [event] is what happened to it, said
+   * before [message] with its age. [about] are other objects its trouble is with, which an alert
+   * about them is folded into. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -341,39 +343,6 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A container of a workload killed for memory within [Vpas.OOM_WINDOW] whose memory limit
-   * ([limit] true) or else request, [below], is under the [target] of the VerticalPodAutoscaler
-   * [vpa] that sizes the workload ([kind] [workload]): the VPA asks for more than it got.
-   * [killedAt] is when it was killed last.
-   */
-  @Serializable
-  data class OomBelowTarget(
-    val namespace: String,
-    val kind: String,
-    val workload: String,
-    val container: String,
-    val vpa: String,
-    val target: String,
-    val below: String,
-    val limit: Boolean,
-    val killedAt: String,
-  ) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /**
-   * A ServiceMonitor, PodMonitor, Probe, ScrapeConfig or VM scrape of [group] with targets down
-   * (all of them when [failing]), or whose selector picks nothing ([empty]). [subjects] are the
-   * Services and Pods its down targets scrape, which an alert about them is folded into.
-   */
-  @Serializable
-  data class Scrape(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val empty: Boolean, val subjects: List<Subject> = emptyList()) : AttentionItem {
-    override val severity: Severity
-      get() = if (failing) Severity.FAIL else Severity.WARN
-  }
-
-  /**
    * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
    * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
@@ -387,6 +356,12 @@ sealed interface AttentionItem {
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }
 }
+
+/** An object an item of a module opens. */
+@Serializable data class ModuleObject(val kind: String, val group: String, val namespace: String, val name: String)
+
+/** What happened to the object of a module's item, and when: its age is worked out where it is drawn. */
+@Serializable data class ModuleEvent(val said: Txt, val at: String)
 
 /** A node a node autoscaler is taking away ([by]: Karpenter, Cluster Autoscaler), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
@@ -720,7 +695,7 @@ object Attention {
         is AttentionItem.TalosStage -> listOf(Subject("Node", "", machine))
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
-        is AttentionItem.Scrape -> subjects
+        is AttentionItem.OfModule -> about
         else -> emptyList()
       }
 

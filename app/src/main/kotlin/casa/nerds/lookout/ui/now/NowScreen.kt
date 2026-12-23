@@ -73,6 +73,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
@@ -83,6 +85,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,6 +108,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
@@ -124,7 +128,6 @@ import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
@@ -201,6 +204,15 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
   val page = LocalPageReads.current
   val viewModel: NowViewModel = viewModel { NowViewModel(app, page) }
   val state by viewModel.state.collectAsStateWithLifecycle()
+  // The state kept from before the app was left: when it is old it says so from the first frame, before its reads start again.
+  var reopened by remember { mutableStateOf<NowUiState.Ready?>(null) }
+  var reopenedAt by remember { mutableLongStateOf(0L) }
+  LifecycleStartEffect(viewModel) {
+    val now = System.currentTimeMillis()
+    reopenedAt = now
+    reopened = (viewModel.state.value as? NowUiState.Ready)?.takeIf { it.savedAt == null && NowChecking.opening(it.readAt, saved = false, now).any }
+    onStopOrDispose {}
+  }
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
   var snoozing by remember { mutableStateOf<SnoozeTarget?>(null) }
@@ -235,7 +247,8 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
           PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalNowChecking provides if (s.problem == null) s.checking else NowChecking()) { Sheen(s.problem == null && s.checking.shown && s.checking.any) { NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) }) } }
+            val checking = if (s.problem != null) NowChecking() else if (s === reopened) NowChecking.opening(s.readAt, saved = false, reopenedAt) else s.checking
+            CompositionLocalProvider(LocalNowChecking provides checking) { Sheen(checking.any) { NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) }) } }
           }
         }
       }
@@ -408,7 +421,7 @@ private fun NowContent(
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
         // What was read before a failure, or is not all read again yet, is not told as now.
-        color = if (count == null || s.notReadSince != null || checking.shown && checking.any) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        color = if (count == null || s.notReadSince != null || checking.any) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(horizontal = side, vertical = 8.dp),
       )
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
@@ -434,15 +447,15 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.shown && checking.nodes) { openTab(TopLevel.ORBIT) }
-          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.shown && checking.pods) {
+          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
+          Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.pods) {
             navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
           val alerts = s.summary.firingAlerts
           if (alerts != null) {
             Tile("$alerts", alertsLabel(alerts, m.criticalAlerts).text(), Modifier.weight(1f), fail = m.criticalAlerts > 0, checking = checking.of(NowPart.ALERTS)) { navigate(AlertsKey) }
           } else {
-            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused, checking = checking.shown && checking.events) {
+            Tile(s.summary.warningsLastHour?.toString() ?: PENDING, pluralStringResource(R.plurals.now_tile_warnings, s.summary.warningsLastHour ?: 0), Modifier.weight(1f), warn = (s.summary.warningsLastHour ?: 0) > 0, refused = NowTile.WARNINGS in m.refused, checking = checking.events) {
               openTab(TopLevel.EVENTS)
             }
           }
@@ -757,16 +770,16 @@ private fun ItemRow(item: AttentionItem, log: String?, alerts: List<String>, own
 /** What of Now is still as it was before this visit. */
 private val LocalNowChecking = compositionLocalOf { NowChecking() }
 
-/** [LocalChecked] of a row or a tile that is being [checking]: it fades in, and out once read. */
+/** [LocalChecked] of a row or a tile that is being [checking]: there at once, so no frame shows it as current, and faded out once read. */
 @Composable
-private fun checkedShare(checking: Boolean): Float = animateFloatAsState(if (checking) 1f else 0f, label = "checked").value
+private fun checkedShare(checking: Boolean): Float = animateFloatAsState(if (checking) 1f else 0f, if (checking) snap() else spring(), label = "checked").value
 
-/** The glyph of a row: the ring of what is under way until its state was read again. */
+/** The glyph of a row: it keeps its state while that is read again, which a screen reader hears after it. */
 @Composable
 private fun RowGlyph(health: Health, modifier: Modifier = Modifier, size: Dp = 12.dp) {
   if (LocalChecked.current < 0.5f) return HealthGlyph(health, modifier, size)
-  val said = stringResource(R.string.now_checking)
-  HealthGlyph(Health.PENDING, modifier.semantics { contentDescription = said }, size, describe = false)
+  val said = stringResource(health.label) + ", " + stringResource(R.string.now_checking)
+  HealthGlyph(health, modifier.semantics { contentDescription = said }, size, describe = false)
 }
 
 /** Whether the row being drawn is the one whose page shows in the pane beside the list. */
@@ -930,10 +943,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OfModule ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
+    is AttentionItem.OfModule -> {
+      val happened = item.event?.let { "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(happened, item.message.text()).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.HelmRelease -> {
       val detail =
         instant(item.since)?.let { stringResource(R.string.now_helm_pending, item.status, ago(it, now)) } ?: stringResource(R.string.now_helm_failed, item.revision)
@@ -945,15 +958,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val unchecked = item.uncheckedSince?.let { stringResource(R.string.now_ceph_unchecked, agoPhrase(instant(it), now)) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(unchecked, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OomBelowTarget -> {
-      val killed = stringResource(R.string.now_vpa_oom, item.container, agoPhrase(instant(item.killedAt), now))
-      val gap = stringResource(if (item.limit) R.string.now_vpa_oom_limit else R.string.now_vpa_oom_request, item.below, item.target)
-      SimpleRow(health, nested, where, item.workload, "$killed\n$gap", note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.Scrape ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.Webhook -> {
       val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
@@ -1083,16 +1087,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
     ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
-    ReasonClass.OOM_BELOW_TARGET -> stringResource(R.string.now_group_oom_below_target, n)
-    ReasonClass.SCRAPE ->
-      stringResource(
-        when (group.trouble) {
-          Reason.SELECTS_NOTHING -> R.string.now_group_scrapes_nothing
-          Reason.FAILING -> R.string.now_group_scrapes_failing
-          else -> R.string.now_group_scrapes_down
-        },
-        n,
-      )
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }

@@ -15,29 +15,32 @@ class NowCheckingTest {
 
   @Test
   fun anItemWaitsForItsOwnSourceOnly() {
-    val claims = NowChecking(AT, parts = setOf(NowPart.CLAIMS), shown = true)
+    val claims = NowChecking(AT, parts = setOf(NowPart.CLAIMS))
     assertTrue(claims.of(volume))
     assertFalse(claims.of(cordoned))
-    val pods = NowChecking(AT, pods = true, shown = true)
+    val pods = NowChecking(AT, pods = true)
     assertTrue(pods.of(cordoned))
     assertFalse(pods.of(volume))
     assertFalse("no read tells it", pods.of(certificate))
   }
 
   @Test
-  fun nothingSaysItInTheFirstMoment() {
-    val quick = NowChecking(AT, nodes = true, parts = setOf(NowPart.CLAIMS))
-    assertFalse(quick.of(cordoned))
-    assertFalse(quick.of(volume))
-    assertFalse(quick.of(NowPart.CLAIMS))
-    assertNull(quick.told)
-    assertEquals("a snapshot is dated from the first frame", AT, quick.copy(saved = true).told)
+  fun anOldStateWaitsWholeFromTheFirstFrame() {
+    val snapshot = NowChecking.opening(AT, saved = true, now = AT + 1_000)
+    assertTrue(snapshot.of(cordoned))
+    assertTrue(snapshot.of(volume))
+    assertTrue(snapshot.of(NowPart.CLAIMS))
+    assertFalse("no read tells it", snapshot.of(certificate))
+    assertEquals(AT, snapshot.told)
+    assertEquals(AT, NowChecking.opening(AT, saved = false, now = AT + 10 * 60_000).told)
+    assertFalse("left for a moment", NowChecking.opening(AT, saved = false, now = AT + 60_000).any)
+    assertFalse("nothing was read yet", NowChecking.opening(null, saved = false, now = AT).any)
   }
 
   @Test
   fun theTimeStandsUntilAllWasReadAgain() {
-    assertEquals(AT, NowChecking(AT, parts = setOf(NowPart.HELM), shown = true).told)
-    assertNull(NowChecking(AT, saved = true, shown = true).told)
+    assertEquals(AT, NowChecking(AT, parts = setOf(NowPart.HELM)).told)
+    assertNull(NowChecking(AT, saved = true).told)
   }
 
   private companion object {

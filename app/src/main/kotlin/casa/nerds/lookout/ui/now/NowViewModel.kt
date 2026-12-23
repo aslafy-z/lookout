@@ -123,10 +123,6 @@ sealed interface NowUiState {
     val etcd: EtcdKey? = null,
     /** With a talosconfig paired and the nodes unread, whether the Talos API still answers: Machines and etcd still open. */
     val talosAnswers: Boolean = false,
-    /** Workloads with a container killed for memory below the target of their VerticalPodAutoscaler. */
-    val vpas: List<AttentionItem> = emptyList(),
-    /** Scrape objects of the Prometheus and VictoriaMetrics operators with targets down or a selector that picks nothing. */
-    val scrapes: List<AttentionItem> = emptyList(),
     /** Admission webhook configurations with webhooks whose Service has no ready endpoint. */
     val webhooks: List<AttentionItem> = emptyList(),
     /** When each webhook configuration listed or waiting was first read down, by `kind|name`, as the read at [webhooksAt] left it. */
@@ -208,7 +204,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, vpas, scrapes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, autoscaler, karpenter, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, webhooks, kubeconfigCertificate, IntegrationModules.items(modules)) }
   }
 }
 
@@ -279,11 +275,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, vpas = it.vpas, scrapes = it.scrapes, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.gitOps, it.storage, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, helm = it.helm, karpenter = it.karpenter, autoscaler = it.autoscaler, modules = it.modules, savedOwners = it.owners.associate { o -> o.workload to Owner(OwnerKind.ARGO_APP, o.app.name, o.app) }, key = cluster.key, saved = NowPart.entries.toSet()) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
-            current = current.copy(checking = NowChecking(), kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
+            current = current.copy(checking = NowChecking.opening(asOf, fromDisk, System.currentTimeMillis()), kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -300,7 +296,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, vpas = fresh.vpas, scrapes = fresh.scrapes, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.gitOps, fresh.storage, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, fresh.helm, firstFailureOf = fresh.firstFailureOf, karpenter = fresh.karpenter, autoscaler = fresh.autoscaler, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -507,7 +503,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   }
 
   /**
-   * Argo CD, Rook Ceph, Alertmanager, the Vertical Pod Autoscaler, Karpenter, Cluster Autoscaler, Helm, the monitoring operators and the integration modules while found and turned on,
+   * Argo CD, Rook Ceph, Alertmanager, Karpenter, Cluster Autoscaler, Helm and the integration modules while found and turned on,
    * each from its shared list. What one of them showed goes when it is turned off. [followed] is
    * told the lists in use, for a pull to read again.
    */
@@ -524,11 +520,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           val alerts = IntegrationKind.ALERTMANAGER in inUse
           val argo = IntegrationKind.ARGO_CD in inUse
           val ceph = IntegrationKind.ROOK_CEPH in inUse
-          val vpas = IntegrationKind.VERTICAL_POD_AUTOSCALER in inUse
-          val modules = IntegrationModules.all.filter { it.kind in inUse }
+          val modules = IntegrationModules.all.filter { m -> m.kinds.any { it in inUse } }
+          val told = modules.map { it.kind }.toSet()
           val karpenter = IntegrationKind.KARPENTER in inUse
           val autoscaler = IntegrationKind.CLUSTER_AUTOSCALER in inUse
-          val scrapes = IntegrationKind.PROMETHEUS_OPERATOR in inUse || IntegrationKind.VM_OPERATOR in inUse
           val helm = IntegrationKind.HELM in inUse
           val reads = data.integrationReads.filterKeys { it in inUse }.values.distinct()
           followed(reads)
@@ -560,21 +555,18 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                     NowPart.GIT_OPS.takeUnless { argo },
                     NowPart.STORAGE.takeUnless { ceph },
                     NowPart.KARPENTER.takeUnless { karpenter },
-                    NowPart.SCRAPES.takeUnless { scrapes },
                   ) - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
               gitOps = if (argo) it.gitOps else emptyList(),
               storage = if (ceph) it.storage else emptyList(),
-              certificatesAhead = it.certificatesAhead.filterKeys { k -> k in inUse },
+              certificatesAhead = it.certificatesAhead.filterKeys { k -> k in told },
               argoSyncs = if (argo) it.argoSyncs else emptyList(),
               argoUnderWay = if (argo) it.argoUnderWay else emptyList(),
               owners = if (argo) it.owners else emptyMap(),
               helmRevisions = if (helm) it.helmRevisions else emptyList(),
-              vpas = if (vpas) it.vpas else emptyList(),
-              modules = it.modules.filterKeys { k -> k in inUse },
+              modules = it.modules.filterKeys { k -> k in told },
               runsAhead = it.runsAhead - (IntegrationModules.all - modules.toSet()).map { m -> m.kind.name }.toSet(),
               karpenter = if (karpenter) it.karpenter else emptyList(),
               autoscaler = if (autoscaler) it.autoscaler else emptyList(),
-              scrapes = if (scrapes) it.scrapes else emptyList(),
               helm = if (helm) it.helm else emptyList(),
               helmOn = helm,
               integrationsFound = true,
@@ -600,7 +592,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               }
             // The access learns a list refused when it is read: it is looked at again after each read of an integration.
             if (reads.isNotEmpty()) launch { combine(reads.map { r -> r.state.map { it.fetchedAt to it.error } }) { it.toList() }.distinctUntilChanged().collect { data.refresh(data.access, priority = Priority.BACKGROUND) } }
-            if (vpas) launch { data.vpaTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(vpas = items).read(NowPart.VPAS) } } }
             for (module in modules) launch { followModule(module, data, update) }
             if (karpenter)
               launch {
@@ -614,7 +605,6 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   update { it.copy(autoscaler = read.items, summary = it.summary.copy(autoscalerState = read.state, autoscalerGroups = read.groups, autoscalerGroupsOk = read.groupsOk)).read(NowPart.AUTOSCALER) }
                 }
               }
-            if (scrapes) launch { data.scrapeTrouble.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { items -> update { it.copy(scrapes = items).read(NowPart.SCRAPES) } } }
             if (helm) launch { followHelm(data, update) }
           }
         }

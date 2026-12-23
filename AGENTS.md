@@ -104,7 +104,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   comes from its module (`integrations/IntegrationModule.kt`: its lists, its
   read, its problems, what it runs soon, the titles of its cards), and that
   shared code names no module: `IntegrationModulesTest` checks it. Velero,
-  Kopiur, Crossplane, Flux, cert-manager and CloudNativePG have theirs; the
+  Kopiur, Crossplane, Flux, cert-manager, CloudNativePG, the Vertical Pod
+  Autoscaler and the scrapes of the monitoring operators have theirs; the
   others are still wired by name.
 
 ## Conventions

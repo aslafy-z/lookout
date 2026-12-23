@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Subject
@@ -35,7 +34,6 @@ enum class PinState {
         KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
       ) +
-        Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +
         IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 
     /**
@@ -70,11 +68,11 @@ enum class PinState {
       return pin.group.isNullOrEmpty() || pin.group == group
     }
 
-    /** What the item is about, as [Attention] names it, and what its page opens on. A scrape is about itself, not what it scrapes. */
+    /** What the item is about, as [Attention] names it, and what its page opens on. An item of a module is about its own object, not the others in its trouble. */
     private fun AttentionItem.named(): List<Subject> {
       val own = id.let { Subject(it.kind, it.namespace, it.name) }
       return when (this) {
-        is AttentionItem.Scrape -> listOf(own)
+        is AttentionItem.OfModule -> listOf(own)
         // An alert on a machine names the pod that measured it, which is fine.
         is AttentionItem.Alert -> instances.filter { it.machine == null }.mapNotNull { it.target }
         else -> with(Attention) { subjects } + own

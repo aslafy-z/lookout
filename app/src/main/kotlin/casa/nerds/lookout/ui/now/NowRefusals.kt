@@ -4,16 +4,13 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.refused
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.Monitoring
 import casa.nerds.lookout.kube.Replicas
-import casa.nerds.lookout.kube.Vpas
 import casa.nerds.lookout.store.NowSummary
 
 /**
@@ -45,20 +42,11 @@ object NowRefusals {
   /** Whether the credentials may not read all of what Now reads: the nodes, or every namespace of a list Now reads. */
   fun limited(access: AccessView): Boolean = !access.everyNamespace || !access.nodes || access.refused.any { it in READ }
 
-  /** The lists of the monitoring operators' scrapes Now reads, whichever operator is found: the scrapes, their scrapers and the Services they pick. */
-  private val SCRAPES =
-    (Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))
-      .mapNotNull { (group, kind) -> MonitoringReads.PLURALS[kind]?.let { Listed(group, it) } }
-      .toSet() + Listed.SERVICES
-
   /** The lists Now reads of [kind], each through the access of the connection; none for an integration read otherwise (through a service, one object). */
   fun lists(kind: IntegrationKind): Set<Listed> =
     when (kind) {
       IntegrationKind.ARGO_CD -> setOf(Listed(KnownVersions.ARGO, "applications"))
       IntegrationKind.ROOK_CEPH -> setOf(Listed(KnownVersions.CEPH, "cephclusters"))
-      // Its pods come from the shared pod list, which Now reads anyway.
-      IntegrationKind.VERTICAL_POD_AUTOSCALER -> setOf(Listed(Vpas.GROUP, Vpas.PLURAL))
-      IntegrationKind.PROMETHEUS_OPERATOR, IntegrationKind.VM_OPERATOR -> SCRAPES
       IntegrationKind.HELM -> setOf(Listed("", "secrets"), Listed("", "configmaps"))
       else -> IntegrationModules.of(kind)?.lists.orEmpty()
     }

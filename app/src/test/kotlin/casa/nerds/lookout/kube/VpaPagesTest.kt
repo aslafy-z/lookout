@@ -111,7 +111,7 @@ class VpaPagesTest {
   fun aContainerKilledForMemoryBelowItsTargetIsAnItem() {
     val vpas = items("vpa-list.json")
     val items = Vpas.oomKilled(vpas, pods, now)
-    assertEquals(listOf(AttentionItem.OomBelowTarget("vpa-lab", "Deployment", "worker", "worker", "worker", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")), items)
+    assertEquals(listOf(OomKill("vpa-lab", "Deployment", "worker", "worker", "worker", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")), items)
     // An hour on, the kill says nothing of the pod as it runs now.
     assertTrue(Vpas.oomKilled(vpas, pods, Instant.parse("2026-12-08T02:00:00Z")).isEmpty())
     // Without a VPA for its workload, a kill is no item of this kind.

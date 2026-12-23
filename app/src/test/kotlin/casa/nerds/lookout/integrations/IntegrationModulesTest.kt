@@ -1,11 +1,18 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.AlertInstance
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.ItemId
 import casa.nerds.lookout.kube.KopiurPages
 import casa.nerds.lookout.kube.KopiurTrouble
+import casa.nerds.lookout.kube.Monitoring
+import casa.nerds.lookout.kube.OomKill
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ScrapeReport
+import casa.nerds.lookout.kube.ScrapeTrouble
+import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VeleroTrouble
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.navigation.ObjectKey
@@ -33,10 +40,10 @@ class IntegrationModulesTest {
 
   @Test
   fun eachModuleHasItsKindAndItsPartOfNow() {
-    assertEquals(IntegrationModules.all.size, IntegrationModules.all.map { it.kind }.toSet().size)
+    assertEquals(IntegrationModules.all.size, IntegrationModules.all.flatMap { it.kinds }.toSet().size - (ScrapeModule.kinds.size - 1))
     for (module in IntegrationModules.all) {
       assertEquals(module.kind, NowPart.of(module).module)
-      assertEquals(module.lists, NowRefusals.lists(module.kind))
+      for (kind in module.kinds) assertEquals(module.lists, NowRefusals.lists(kind))
     }
   }
 
@@ -67,8 +74,45 @@ class IntegrationModulesTest {
   @Test
   fun aSnoozeHoldsByItsStoredId() {
     assertEquals("HelmRelease|media|web|flux", FluxModule.item("HelmRelease", "media", "web", raw("said"), failing = true).id.key)
+    assertEquals("Deployment|media|worker|oom-below-target", VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")).id.key)
     assertEquals("Certificate|edge|site|certificate", CertManagerModule.item("edge", "site", raw("said"), failing = false).id.key)
     assertEquals("Cluster|media|pg|database", CloudNativePgModule.item("media", "pg", raw("said"), failing = true).id.key)
+  }
+
+  @Test
+  fun aKillIsAboutTheWorkloadAndOpensItsVpa() {
+    val killed = VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z"))
+    assertEquals(ObjectKey("VerticalPodAutoscaler", "media", "worker-vpa", "autoscaling.k8s.io"), killed.target(null))
+    assertEquals("Deployment · media", whereOf(killed)?.en())
+    assertEquals("app OOMKilled" to "2026-12-08T00:59:21Z", killed.event?.let { it.said.en() to it.at })
+    assertEquals("Memory limit 48 MiB, VPA targets 250 MiB", killed.message.en())
+  }
+
+  private fun scrape(kind: String, name: String) = Json.parseToJsonElement("""{"kind":"$kind","metadata":{"namespace":"mon","name":"$name","creationTimestamp":"2026-11-01T00:00:00Z"},"spec":{"selector":{"matchLabels":{"app":"$name"}}}}""").jsonObject
+
+  @Test
+  fun aScrapeConvertedFromAnotherIsToldOnce() {
+    val lists =
+      ScrapeLists(
+        listOf(ScrapeObjects(Monitoring.PROMETHEUS, "ServiceMonitor", listOf(scrape("ServiceMonitor", "web"), scrape("ServiceMonitor", "fine"))), ScrapeObjects(Monitoring.VM, "VMServiceScrape", listOf(scrape("VMServiceScrape", "web"), scrape("VMServiceScrape", "own")))),
+        ScrapeReport(emptyList(), emptyList()),
+        mapOf("Service" to listOf("mon" to mapOf("app" to "fine"))),
+      )
+    val items = ScrapeModule.problems(lists, Instant.parse("2026-12-08T01:00:00Z"))
+    assertEquals(listOf("VMServiceScrape|mon|own|scrape", "ServiceMonitor|mon|web|scrape"), items.map { it.id.key })
+    assertEquals(setOf(Reason.SELECTS_NOTHING), items.map { it.trouble }.toSet())
+    // The Services were not read: nothing is known of what the selectors pick.
+    assertEquals(emptyList<AttentionItem>(), ScrapeModule.problems(lists.copy(candidates = emptyMap()), Instant.parse("2026-12-08T01:00:00Z")))
+  }
+
+  @Test
+  fun anAlertAboutWhatAScrapeMissesIsToldOnTheScrape() {
+    val cart = Subject("Service", "shop", "cart")
+    val down = ScrapeModule.item(Monitoring.PROMETHEUS, "ServiceMonitor", "mon", "web", ScrapeTrouble(raw("1 of 2 targets down"), failing = false, listOf(cart)), empty = false)
+    assertEquals(Reason.DOWN, down.trouble)
+    val folded = Attention.foldAlerts(listOf(down, AttentionItem.Alert("TargetDown", listOf(AlertInstance("a", target = cart)))))
+    assertEquals(listOf(down), folded.items)
+    assertEquals(mapOf(down.id.key to listOf("TargetDown")), folded.alerts)
   }
 
   @Test
@@ -106,6 +150,7 @@ class IntegrationModulesTest {
     for (module in IntegrationModules.all) {
       val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - setOfNotNull("ClusterData.kt".takeIf { module == VeleroModule })
       assertEquals("${module.kind} is named in shared code", allowed, named)
+      for (other in module.kinds - module.kind) assertFalse("$other is named in shared code", shared.any { other.name in it.readText() })
     }
   }
 }
