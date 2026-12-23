@@ -213,11 +213,12 @@ sealed interface AttentionItem {
    * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
    * object, which the item opens unless it [opens] another. [event] is what happened to it, said
    * before [message] with its age. [about] are other objects its trouble is with, which an alert
-   * about them is folded into. [trouble] is the module's own word: items in the same one
+   * about them is folded into. [place] is what it belongs to when it has no [namespace]. With
+   * [waits] it stands only while pods wait for a node, and that is how many do. [trouble] is the module's own word: items in the same one
    * share a card, and a snooze ends when it changes.
    */
   @Serializable
-  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList()) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String, val opens: ModuleObject? = null, val event: ModuleEvent? = null, val about: List<Subject> = emptyList(), val place: String = "", val waits: Int? = null) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -304,27 +305,6 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Karpenter NodePool that launches no node while [pending] pods wait for one: at its
-   * [limits] (`cpu 100/100`), or [blocked] (its NodeClass not ready, its spec not valid).
-   */
-  @Serializable
-  data class NodePool(val name: String, val limits: List<String>, val blocked: Txt?, val pending: Int = 0) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /**
-   * A Karpenter NodeClaim stuck before it is ready, at [stage]: Launched (the cloud refused the
-   * instance), Registered (its node does not join), Initialized (its node does not finish
-   * starting), [since] when, with what Karpenter says.
-   */
-  @Serializable
-  data class NodeClaim(val name: String, val nodePool: String?, val stage: String, val message: String?, val since: String?) : AttentionItem {
-    override val severity: Severity
-      get() = Severity.WARN
-  }
-
-  /**
    * Cluster Autoscaler of [namespace] in trouble: [state] Unhealthy (too many nodes not ready, it
    * stops scaling; [detail] counts them), or Silent (its status not written [since] a while: it
    * does not run).
@@ -360,10 +340,13 @@ sealed interface AttentionItem {
 /** An object an item of a module opens. */
 @Serializable data class ModuleObject(val kind: String, val group: String, val namespace: String, val name: String)
 
-/** What happened to the object of a module's item, and when: its age is worked out where it is drawn. */
-@Serializable data class ModuleEvent(val said: Txt, val at: String)
+/** What happened to the object of a module's item, and when, or since when it has been so ([lasting]): its age is worked out where it is drawn. */
+@Serializable data class ModuleEvent(val said: Txt, val at: String, val lasting: Boolean = false)
 
-/** A node a node autoscaler is taking away ([by]: Karpenter, Cluster Autoscaler), told on the items of the pods it holds. */
+/** The tile of a module on Now: its [value], null until it is read, what that counts, and what it [opens]; with no name, the objects of the kind in Search. */
+@Serializable data class ModuleTile(val value: String?, val label: Txt, val opens: ModuleObject)
+
+/** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
 
 /** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, and the host of the [machine] it measured. */
@@ -702,17 +685,17 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, NodePools only while pods wait, worst first, the worst alone of two with one [ItemId]. */
+  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. */
   fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(foldTalos(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
 
   /**
-   * [items] with each NodePool that launches nothing counting the pods that wait for a node, and
-   * left out when none does: a pool at its limits with nothing waiting is working as planned.
+   * [items] with each one that stands only while pods wait for a node counting them, and left out
+   * when none does: a node pool at its limits with nothing waiting is working as planned.
    */
   fun withWaiting(items: List<AttentionItem>): List<AttentionItem> {
-    if (items.none { it is AttentionItem.NodePool }) return items
+    if (items.none { it is AttentionItem.OfModule && it.waits != null }) return items
     val waiting = items.filterIsInstance<AttentionItem.Unschedulable>().sumOf { it.pods.size }
-    return items.mapNotNull { if (it is AttentionItem.NodePool) it.takeIf { waiting > 0 }?.copy(pending = waiting) else it }
+    return items.mapNotNull { if (it is AttentionItem.OfModule && it.waits != null) it.takeIf { waiting > 0 }?.copy(waits = waiting) else it }
   }
 
   /**

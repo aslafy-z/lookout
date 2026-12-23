@@ -14,9 +14,9 @@ enum class NowPart(val module: IntegrationKind? = null) {
   ALERTS,
   FLEET,
   HELM,
-  KARPENTER,
   AUTOSCALER,
   WEBHOOKS,
+  KARPENTER(IntegrationKind.KARPENTER),
   VERTICAL_POD_AUTOSCALER(IntegrationKind.VERTICAL_POD_AUTOSCALER),
   PROMETHEUS_OPERATOR(IntegrationKind.PROMETHEUS_OPERATOR),
   CLOUDNATIVE_PG(IntegrationKind.CLOUDNATIVE_PG),
@@ -64,9 +64,9 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.ALERTS -> s.copy(alerts = emptyList(), summary = m.copy(firingAlerts = null, criticalAlerts = 0))
       NowPart.FLEET -> s.copy(fleet = emptyList())
       NowPart.HELM -> s.copy(helm = emptyList(), helmRevisions = emptyList(), summary = m.copy(helmDeployed = null, helmReleases = null, helmWarn = false))
-      NowPart.KARPENTER -> s.copy(karpenter = emptyList(), summary = m.copy(nodePoolsOk = null, nodePools = null))
       NowPart.AUTOSCALER -> s.copy(autoscaler = emptyList(), summary = m.copy(autoscalerState = null, autoscalerGroups = null, autoscalerGroupsOk = null))
       NowPart.WEBHOOKS -> s.copy(webhooks = emptyList())
+      NowPart.KARPENTER,
       NowPart.VERTICAL_POD_AUTOSCALER,
       NowPart.PROMETHEUS_OPERATOR,
       NowPart.CLOUDNATIVE_PG,
@@ -74,7 +74,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.CERT_MANAGER,
       NowPart.VELERO,
       NowPart.KOPIUR,
-      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it) }
+      NowPart.CROSSPLANE -> setOfNotNull(part.module).let { s.copy(modules = s.modules - it, certificatesAhead = s.certificatesAhead - it, tiles = s.tiles.mapValues { (k, tile) -> if (k in it) tile.copy(value = null) else tile }) }
       NowPart.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.ALERT_RULES -> s.copy(alertRules = emptyList())
     }

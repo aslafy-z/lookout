@@ -18,7 +18,7 @@ import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.Karpenter
+import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.id
@@ -55,7 +55,8 @@ data class NowReads(
   val alerts: List<AmAlert>? = null,
   val apps: List<ArgoApp>? = null,
   val ceph: List<CephCluster>? = null,
-  val karpenter: Karpenter.Read? = null,
+  /** The tiles of the modules that were read. */
+  val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   val autoscaler: ClusterAutoscaler.Read? = null,
   val helm: List<HelmRelease>? = null,
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
@@ -85,8 +86,8 @@ data class NowReads(
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     if (IntegrationKind.ARGO_CD in failed) s = s.copy(gitOps = previous.gitOps, summary = s.summary.copy(appsSynced = was.appsSynced, apps = was.apps, appsWarn = was.appsWarn))
     if (IntegrationKind.ROOK_CEPH in failed) s = s.copy(storage = previous.storage, summary = s.summary.copy(cephHealth = was.cephHealth, cephFill = was.cephFill))
-    s = s.copy(modules = s.modules + previous.modules.filterKeys { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } })
-    if (IntegrationKind.KARPENTER in failed) s = s.copy(karpenter = previous.karpenter, summary = s.summary.copy(nodePoolsOk = was.nodePoolsOk, nodePools = was.nodePools))
+    val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
+    s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
     if (IntegrationKind.CLUSTER_AUTOSCALER in failed)
       s = s.copy(autoscaler = previous.autoscaler, summary = s.summary.copy(autoscalerState = was.autoscalerState, autoscalerGroups = was.autoscalerGroups, autoscalerGroupsOk = was.autoscalerGroupsOk))
     if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
@@ -142,8 +143,6 @@ data class NowReads(
         helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
         helmReleases = helm?.size,
         helmWarn = helmItems.isNotEmpty(),
-        nodePoolsOk = karpenter?.poolsOk,
-        nodePools = karpenter?.pools,
         autoscalerState = autoscaler?.state,
         autoscalerGroups = autoscaler?.groups,
         autoscalerGroupsOk = autoscaler?.groupsOk,
@@ -165,7 +164,7 @@ data class NowReads(
       fleet = previous?.fleet.orEmpty(),
       helm = helmItems,
       modules = modules,
-      karpenter = karpenter?.items.orEmpty(),
+      tiles = tiles,
       autoscaler = autoscaler?.items.orEmpty(),
       volumes = previous?.volumes.orEmpty(),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),

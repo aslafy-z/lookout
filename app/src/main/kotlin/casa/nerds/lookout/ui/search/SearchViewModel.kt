@@ -244,7 +244,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
           data == null || kind == null -> flowOf(null)
           // A NodePool's row says in a word why it cannot launch, from what Now reads of Karpenter.
           kind.type.group == Karpenter.GROUP && kind.type.kind == "NodePool" ->
-            combine(data.objectsOf(kind).state, data.karpenterTrouble.state.map { it.value?.states.orEmpty() }.distinctUntilChanged()) { l, states ->
+            combine(data.objectsOf(kind).state, data.moduleTrouble.getValue(IntegrationKind.KARPENTER).state.map { it.value?.states.orEmpty() }.distinctUntilChanged()) { l, states ->
               CustomList(kind, l.value?.map { o -> states[o.name]?.let { o.copy(problem = Words.say(it)) } ?: o }, l.error?.sentence)
             }
           else -> data.objectsOf(kind).state.map { CustomList(kind, it.value, it.error?.sentence) }

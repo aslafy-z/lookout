@@ -79,7 +79,6 @@ fun List<Pair<Txt, Txt>>.en(): List<Pair<String, String>> = map { it.first.en() 
 /** The item with what it says put in English, to compare with one a test wrote with [raw]. */
 fun AttentionItem.en(): AttentionItem =
   when (this) {
-    is AttentionItem.OfModule -> copy(message = raw(message.en()))
-    is AttentionItem.NodePool -> copy(blocked = blocked?.let { raw(it.en()) })
+    is AttentionItem.OfModule -> copy(message = raw(message.en()), event = event?.let { it.copy(said = raw(it.said.en())) })
     else -> this
   }

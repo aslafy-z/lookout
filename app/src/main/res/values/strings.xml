@@ -4491,17 +4491,16 @@
         <item quantity="one">%1$s pod</item>
         <item quantity="other">%1$s pods</item>
     </plurals>
-    <plurals name="now_node_pool_limit">
-        <item quantity="one">At its limits (%2$s) · %1$d pod waits for a node</item>
-        <item quantity="other">At its limits (%2$s) · %1$d pods wait for a node</item>
+    <string name="now_node_pool_limit">At its limits (%1$s)</string>
+    <string name="now_node_pool_blocked">Launches no node: %1$s</string>
+    <plurals name="now_pods_wait">
+        <item quantity="one">%1$d pod waits for a node</item>
+        <item quantity="other">%1$d pods wait for a node</item>
     </plurals>
-    <plurals name="now_node_pool_blocked">
-        <item quantity="one">Launches no node, %1$d pod waits: %2$s</item>
-        <item quantity="other">Launches no node, %1$d pods wait: %2$s</item>
-    </plurals>
-    <string name="now_node_claim_launch">Launch failing for %1$s</string>
-    <string name="now_node_claim_register">Node not joined for %1$s</string>
-    <string name="now_node_claim_initialize">Node not started for %1$s</string>
+    <string name="now_lasting">%1$s for %2$s</string>
+    <string name="now_node_claim_launch">Launch failing</string>
+    <string name="now_node_claim_register">Node not joined</string>
+    <string name="now_node_claim_initialize">Node not started</string>
     <string name="now_autoscaler_silent">Silent for %1$s: its status is not written, it does not run</string>
     <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
     <string name="now_node_group_backoff">In backoff</string>

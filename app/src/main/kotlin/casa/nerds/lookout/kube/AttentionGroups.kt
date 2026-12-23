@@ -42,8 +42,6 @@ object ReasonClass {
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
-  const val NODE_POOL = "node-pool"
-  const val NODE_CLAIM = "node-claim"
   const val AUTOSCALER = "autoscaler"
   const val NODE_GROUP = "node-group"
   const val WEBHOOK = "webhook"
@@ -111,14 +109,12 @@ val AttentionItem.id: ItemId
       is AttentionItem.TalosStage -> ItemId("Machine", "", machine, ReasonClass.TALOS_STAGE)
       is AttentionItem.TalosDrift -> ItemId("Talos", "", "versions", ReasonClass.TALOS_DRIFT)
       is AttentionItem.Etcd -> ItemId("etcd", "", "etcd", ReasonClass.ETCD)
-      is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
+      is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, it?.reasonClass(kind) ?: integration.name.lowercase(), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.HelmRelease -> ItemId("Release", namespace, name, ReasonClass.HELM)
       is AttentionItem.GitOpsApp -> ItemId("Application", namespace, name, ReasonClass.GITOPS)
       is AttentionItem.Storage -> ItemId("CephCluster", namespace, name, ReasonClass.STORAGE)
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
-      is AttentionItem.NodePool -> ItemId("NodePool", "", name, ReasonClass.NODE_POOL)
-      is AttentionItem.NodeClaim -> ItemId("NodeClaim", "", name, ReasonClass.NODE_CLAIM)
       is AttentionItem.ClusterAutoscaler -> ItemId("ClusterAutoscaler", namespace, "cluster-autoscaler", ReasonClass.AUTOSCALER)
       is AttentionItem.NodeGroupBackoff -> ItemId("NodeGroup", namespace, group, ReasonClass.NODE_GROUP)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
@@ -178,9 +174,7 @@ val AttentionItem.trouble: String
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       // A pool that cannot launch at all is another trouble than one at its limits.
-      is AttentionItem.NodePool -> if (blocked != null) Reason.BLOCKED else Reason.AT_LIMIT
       // Claims stuck at the same step go together.
-      is AttentionItem.NodeClaim -> stage
       is AttentionItem.ClusterAutoscaler -> state
       // Groups backing off for the same error go together.
       is AttentionItem.NodeGroupBackoff -> code ?: ReasonClass.NODE_GROUP

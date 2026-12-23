@@ -59,7 +59,6 @@ class NowSavedTest {
   fun aSnapshotKeepsTheTilesItHoldsAReadingFor() {
     val tiles = snapshot.copy(summary = NowSummary(apps = 7, cephHealth = "OK", etcdMembers = 3, helmReleases = 3)).withSavedTiles()
     assertTrue(tiles.argo && tiles.ceph && tiles.helmOn && tiles.etcd != null)
-    assertFalse("no NodePool read", tiles.karpenterOn)
     assertFalse("nothing read, no tile", NowUiState.Ready("lab", "https://10.5.0.2:6443").withSavedTiles().argo)
     assertFalse("found since: Argo CD turned off", snapshot.copy(summary = NowSummary(apps = 7), integrationsFound = true).withSavedTiles().argo)
     assertTrue("etcd waits for the nodes, not the integrations", snapshot.copy(integrationsFound = true).withSavedTiles().etcd != null)

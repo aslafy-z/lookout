@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
+import casa.nerds.lookout.integrations.KarpenterModule
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -202,8 +203,8 @@ class UnknownFieldsTest {
       assertNotEquals(pool, extra)
       assertEquals(Karpenter.nodePool(pool, claims, now), Karpenter.nodePool(extra, claims.map(::extended), now))
     }
-    assertEquals(Karpenter.poolItems(fixtures("nodepools.json")), Karpenter.poolItems(fixtures("nodepools.json").map(::extended)))
-    assertEquals(Karpenter.claimItems(claims, now), Karpenter.claimItems(claims.map(::extended), now))
+    assertEquals(KarpenterModule.ofPools(fixtures("nodepools.json")), KarpenterModule.ofPools(fixtures("nodepools.json").map(::extended)))
+    assertEquals(KarpenterModule.ofClaims(claims, now), KarpenterModule.ofClaims(claims.map(::extended), now))
     for (claim in claims) samePage(Karpenter.GROUP, "NodeClaim", claim.toString())
     for (nodeClass in fixtures("ec2nodeclasses.json")) samePage(Karpenter.AWS, "EC2NodeClass", nodeClass.toString())
     samePage(

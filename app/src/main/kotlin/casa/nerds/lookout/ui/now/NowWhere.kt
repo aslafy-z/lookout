@@ -27,12 +27,10 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
-    is AttentionItem.OfModule -> listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.takeIf { it.isNotEmpty() }?.let(::raw)).joined(SEPARATOR)
+    is AttentionItem.OfModule -> listOfNotNull(IntegrationModules.of(item.integration)?.named(item.kind) ?: raw(item.kind), item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).joined(SEPARATOR)
     is AttentionItem.HelmRelease -> listOf(txt(R.string.now_where_helm), raw(item.namespace)).joined(SEPARATOR)
     is AttentionItem.GitOpsApp,
     is AttentionItem.ArgoUnderWay -> txt(R.string.now_argo_app)
-    is AttentionItem.NodePool -> raw("Karpenter NodePool")
-    is AttentionItem.NodeClaim -> line("Karpenter NodeClaim", item.nodePool.orEmpty())
     is AttentionItem.NodeGroupBackoff -> txt(R.string.now_where_node_group)
     is AttentionItem.ClusterAutoscaler -> raw(item.namespace)
     is AttentionItem.NodeNotReady,

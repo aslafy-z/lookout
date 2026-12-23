@@ -4,7 +4,6 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.Severity
@@ -32,7 +31,6 @@ enum class PinState {
       mapOf(
         KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
         KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
-        Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
       ) +
         IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 

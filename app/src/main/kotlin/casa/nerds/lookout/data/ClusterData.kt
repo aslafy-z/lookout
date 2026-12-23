@@ -49,7 +49,6 @@ import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
@@ -803,26 +802,9 @@ class ClusterData(
     val told = AtomicReference(emptyList<AttentionItem.OfModule>())
     return Resource(scope, queue, poll = pollOf(module.pace)) {
       val read = module.read(kube(), ::versionOf, held)
-      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
+      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at), module.tile(read), module.states(read)) { now -> module.runsAhead(read, now) } } }
     }
   }
-
-  /**
-   * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
-   * before they are ready. Both are cluster-wide; none where the cluster serves them at no
-   * version Lookout knows.
-   */
-  val karpenterTrouble: Resource<Karpenter.Read> =
-    Resource(scope, queue) {
-      val kube = kube()
-      coroutineScope {
-        val pools = async { versionOf(Karpenter.GROUP, "NodePool")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodepools")) }.orEmpty() }
-        val claims = async { versionOf(Karpenter.GROUP, "NodeClaim")?.let { items(kube.raw("/apis/${Karpenter.GROUP}/$it/nodeclaims")) }.orEmpty() }
-        val p = pools.await()
-        val c = claims.await()
-        withContext(Dispatchers.Default) { Karpenter.read(p, c, Instant.now()) }
-      }
-    }
 
   /**
    * Cluster Autoscaler silent or unhealthy, its node groups in backoff, and the figures of its
@@ -860,7 +842,6 @@ class ClusterData(
       IntegrationKind.ALERTMANAGER to alerts,
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
-      IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       IntegrationKind.HELM to helmReleases,
     ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }

@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
@@ -121,7 +123,6 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
@@ -481,7 +482,7 @@ private fun NowContent(
             }
           }
           if (t.helmOn) add { Tile(fraction(m.helmDeployed, m.helmReleases), pluralStringResource(R.plurals.now_tile_helm, m.helmReleases ?: 0), Modifier.weight(1f), warn = m.helmWarn, checking = checking.of(NowPart.HELM)) { navigate(HelmReleasesKey) } }
-          if (t.karpenterOn) add { NodePoolsTile(m, s.items.orEmpty(), Modifier.weight(1f), navigate) }
+          for (module in IntegrationModules.all) t.tiles[module.kind]?.let { tile -> add { TileOfModule(module, tile, s.items.orEmpty(), Modifier.weight(1f), navigate) } }
           s.autoscalerAt?.let { ns ->
             add {
               Tile(ClusterAutoscaler.tile(m.autoscalerState, m.autoscalerGroups, m.autoscalerGroupsOk)?.text() ?: PENDING, pluralStringResource(R.plurals.now_tile_node_groups, m.autoscalerGroups ?: 0), Modifier.weight(1f), warn = s.autoscaler.isNotEmpty(), checking = checking.of(NowPart.AUTOSCALER)) {
@@ -823,22 +824,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   val where = whereOf(item)?.text()
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
-    is AttentionItem.NodePool -> {
-      val detail =
-        if (item.blocked != null) pluralStringResource(R.plurals.now_node_pool_blocked, item.pending, item.pending, item.blocked.text())
-        else pluralStringResource(R.plurals.now_node_pool_limit, item.pending, item.pending, item.limits.joinToString())
-      SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.NodeClaim -> {
-      val since = ago(instant(item.since), now)
-      val detail =
-        when (item.stage) {
-          "Launched" -> stringResource(R.string.now_node_claim_launch, since)
-          "Registered" -> stringResource(R.string.now_node_claim_register, since)
-          else -> stringResource(R.string.now_node_claim_initialize, since)
-        }
-      SimpleRow(health, nested, where, item.name, listOfNotNull(detail, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
     is AttentionItem.ClusterAutoscaler -> {
       val detail =
         if (item.state == "Silent") stringResource(R.string.now_autoscaler_silent, ago(instant(item.since), now))
@@ -944,8 +929,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.OfModule -> {
-      val happened = item.event?.let { "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
-      SimpleRow(health, nested, where, item.name, listOfNotNull(happened, item.message.text()).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
+      val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
+      SimpleRow(health, nested, where, item.name, listOfNotNull(happened, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.HelmRelease -> {
       val detail =
@@ -1050,7 +1036,7 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
 @Composable
 private fun groupTitle(group: AttentionEntry.Group): String {
   val n = group.items.size
-  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { return stringResource(it.groupTitle(group.trouble), n) }
+  (group.items.first() as? AttentionItem.OfModule)?.let { item -> IntegrationModules.of(item.integration) }?.let { return stringResource(it.groupTitle(group.trouble), n, group.trouble) }
   return when (group.reasonClass) {
     ReasonClass.FAILING ->
       when (group.trouble) {
@@ -1084,8 +1070,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         else -> stringResource(R.string.now_group_apps, n, group.trouble)
       }
     ReasonClass.ARGO_UNDER_WAY -> stringResource(if (group.trouble == Reason.SYNC_RUNNING) R.string.now_group_argo_syncing else R.string.now_group_argo_progressing, n)
-    ReasonClass.NODE_POOL -> stringResource(R.string.now_group_node_pools, n)
-    ReasonClass.NODE_CLAIM -> stringResource(R.string.now_group_node_claims, n, group.trouble)
     ReasonClass.NODE_GROUP -> stringResource(R.string.now_group_node_groups, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
@@ -1204,16 +1188,13 @@ private val TILE_SHORT_WIDTH = 84.dp
 /** Under this height a window gives its tiles the least room: a foldable unfolded, a tablet on its side in a split screen. */
 internal val SHORT_WINDOW = 800.dp
 
-/**
- * Karpenter's NodePools that can launch (Ready, under their limits) of all, amber while a pool
- * or a NodeClaim has an item on Now ([items], Now's list). It opens the one pool those items
- * flag, else the NodePools in Search.
- */
+/** The [tile] of [module], amber while Now lists ([items]) something of it. */
 @Composable
-private fun NodePoolsTile(m: NowSummary, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
-  val flagged = Karpenter.flagged(items)
-  Tile(fraction(m.nodePoolsOk, m.nodePools), pluralStringResource(R.plurals.now_tile_node_pools, m.nodePools ?: 0), modifier, warn = flagged.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.KARPENTER)) {
-    navigate(flagged.singleOrNull()?.let { ObjectKey("NodePool", null, it, Karpenter.GROUP) } ?: SearchKey(Search.withKind("", "NodePool")))
+private fun TileOfModule(module: IntegrationModule<*>, tile: ModuleTile, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
+  val own = items.filterIsInstance<AttentionItem.OfModule>().filter { it.integration == module.kind }
+  Tile(tile.value ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), checking = LocalNowChecking.current.of(NowPart.of(module))) {
+    val opens = module.opens(tile, own)
+    navigate(if (opens.name.isEmpty()) SearchKey(Search.withKind("", opens.kind)) else ObjectKey(opens.kind, opens.namespace.ifEmpty { null }, opens.name, opens.group))
   }
 }
 
