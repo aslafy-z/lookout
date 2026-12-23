@@ -447,6 +447,12 @@
     <string name="lock_1m">1 min</string>
     <string name="lock_5m">5 min</string>
     <string name="lock_15m">15 min</string>
+    <string name="screenshots_refused">Screenshot blocked: this page shows credentials</string>
+    <string name="screenshots_once">Allow the next</string>
+    <string name="screenshots_always">Always allow</string>
+    <string name="screenshots_dismiss">Dismiss</string>
+    <string name="screenshots_setting">Screenshots of secrets</string>
+    <string name="screenshots_setting_text">Allow them on pages that show credentials.</string>
 
     <string name="welcome_title">See what needs you.</string>
     <string name="welcome_text">Lookout opens on what fails in your Kubernetes and Talos clusters, worst first, with the last log line. From your pocket, at 2 a.m.</string>

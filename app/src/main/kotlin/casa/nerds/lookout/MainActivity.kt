@@ -29,6 +29,8 @@ import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Updater
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** A FragmentActivity because the fingerprint and screen-lock prompt needs one. */
@@ -74,8 +76,9 @@ class MainActivity : FragmentActivity() {
     // With the lock on, the system keeps no picture of the last screen: it would show it in
     // Recents and for a moment on return, before the lock is drawn. Android takes that picture
     // when the app leaves and never again while it is away, so one taken for a short absence
-    // would still be shown after a long one: there is none for any delay.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lifecycleScope.launch { app.lock.enabled.collect { setRecentsScreenshotEnabled(!it) } }
+    // would still be shown after a long one: there is none for any delay. There is none either
+    // of a page that shows credentials, which a screenshot allowed by the owner leaves open.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) lifecycleScope.launch { combine(app.lock.enabled, app.screenshots.secret) { lock, secret -> !lock && secret.isEmpty() }.distinctUntilChanged().collect(::setRecentsScreenshotEnabled) }
   }
 
   /**

@@ -70,6 +70,7 @@ import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.DemoTag
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.SignInSheet
 import casa.nerds.lookout.ui.theme.Corners
@@ -126,6 +127,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
       item { Section(stringResource(R.string.lock_section)) }
       item { LockSettings() }
+      item { ScreenshotSetting() }
 
       if (app.updates.sideloaded) {
         item { Section(stringResource(R.string.updates_section)) }
@@ -150,6 +152,14 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.write_cancel)) } },
     )
   }
+}
+
+/** Whether the pages that show credentials can be in a screenshot ([casa.nerds.lookout.store.Screenshots]). */
+@Composable
+private fun ScreenshotSetting() {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val always by app.screenshots.always.collectAsStateWithLifecycle()
+  SwitchRow(stringResource(R.string.screenshots_setting), always, app.screenshots::setAlways, supporting = stringResource(R.string.screenshots_setting_text))
 }
 
 /** A stored kubeconfig that cannot be opened: when it was stored, why it cannot be opened, and Remove. */

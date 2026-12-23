@@ -73,6 +73,7 @@ import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.store.OidcTokenStore
 import casa.nerds.lookout.store.Onboarding
 import casa.nerds.lookout.store.RecentStore
+import casa.nerds.lookout.store.Screenshots
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
@@ -278,6 +279,9 @@ class LookoutApplication : Application() {
   lateinit var lock: AppLock
     private set
 
+  lateinit var screenshots: Screenshots
+    private set
+
   lateinit var theme: ThemeSetting
     private set
 
@@ -419,6 +423,7 @@ class LookoutApplication : Application() {
     machinesViews = MachinesViewStore(getSharedPreferences("machines", MODE_PRIVATE))
     integrations = Integrations(this).also { it.diagnose = ::failure }
     lock = AppLock(this)
+    screenshots = Screenshots(this)
     theme = ThemeSetting(this)
     onboarding = Onboarding.of(this)
     val testSource = UpdateTestSource.read(this)
