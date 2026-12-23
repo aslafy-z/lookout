@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ClusterAutoscaler
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KubeNode
@@ -18,7 +19,6 @@ import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.HelmReleasesKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
-import casa.nerds.lookout.kube.ClusterAutoscaler
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt

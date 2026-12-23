@@ -1,7 +1,11 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.AutoscalerRead
-import casa.nerds.lookout.integrations.ClusterAutoscalerModule
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.kube.trouble
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.page.PageHealth

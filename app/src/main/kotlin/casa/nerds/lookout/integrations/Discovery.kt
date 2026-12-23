@@ -1,10 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
-import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw

@@ -3,7 +3,6 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow

@@ -1,7 +1,19 @@
-package casa.nerds.lookout.kube
+package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.integrations.KarpenterLists
-import casa.nerds.lookout.integrations.KarpenterModule
+import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.EntryEn
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeRemoval
+import casa.nerds.lookout.kube.NodeRemovals
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.kube.trouble
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.ui.now.whereOf

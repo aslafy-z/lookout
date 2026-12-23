@@ -7,6 +7,7 @@ import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.Karpenter
 import casa.nerds.lookout.integrations.KarpenterModule
 import casa.nerds.lookout.integrations.KopiurPages
 import casa.nerds.lookout.integrations.VeleroPages
