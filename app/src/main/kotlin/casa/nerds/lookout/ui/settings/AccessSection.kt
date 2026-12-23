@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,45 +73,64 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   }
   Column {
     Section(stringResource(R.string.access_section))
-    Selectable(Modifier.padding(horizontal = 4.dp)) { Text(accessLine(access, refusedReads, admissionRefused), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Selectable(Modifier.padding(horizontal = 4.dp)) {
+      Column {
+        accessLine(access, admissionRefused).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Where nothing is listed across the cluster the line above says it of every list.
+        if (access.everyNamespace) Names(stringResource(R.string.access_refused_lists), refusedNames(access.refused - Listed.NODES), Mono)
+        Names(stringResource(R.string.access_refused_reads), refusedReads.map { it.title }, null)
+      }
+    }
     if (access.everyNamespace) return@Column
-    FlatRows(added, Modifier.padding(top = 4.dp)) { namespace ->
+    if (access.namespaces.isNotEmpty()) NamesTitle(stringResource(R.string.access_namespaces_read), Modifier.padding(horizontal = 4.dp))
+    FlatRows(access.namespaces) { namespace ->
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Selectable(Modifier.weight(1f)) { Text(namespace, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-        TextButton(onClick = { keep(added - namespace) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_remove)) }
+        if (namespace in added) TextButton(onClick = { keep(added - namespace) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_remove)) }
+        else Text(stringResource(R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     AddNamespace(taken = access.namespaces) { keep(added + it) }
   }
 }
 
+/** [names] one under the other, each on a line of its own, under what they share; nothing when there is none. */
+@Composable
+private fun Names(title: String, names: List<String>, font: FontFamily?) {
+  if (names.isEmpty()) return
+  NamesTitle(title)
+  names.forEach { Text(it, fontFamily = font, style = MaterialTheme.typography.bodyMedium) }
+}
+
+@Composable
+private fun NamesTitle(title: String, modifier: Modifier = Modifier) {
+  Text(title, modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /**
- * The access of a connection in a few sentences: which namespaces are read, whether nodes are
- * missing, the other lists refused across the cluster, the integrations Now could not read, and
+ * What the access of a connection means, in a few sentences: whether the cluster is read
+ * namespace by namespace, whether nodes are missing, whether some lists show a part only, and
  * whether no admission webhook or policy may be listed ([admissionRefused]), which leaves every
- * page without an Admission tab.
+ * page without an Admission tab. The names are rows under it.
  */
 @Composable
-private fun accessLine(access: AccessView, refusedReads: List<IntegrationKind>, admissionRefused: Boolean): String {
-  // Where nothing is listed across the cluster the namespaces line says it for every list.
-  val lists = if (access.everyNamespace) refusedNames(access.refused - Listed.NODES) else emptyList()
-  return listOfNotNull(
-      when {
-        access.everyNamespace -> null
-        access.namespaces.isEmpty() -> stringResource(R.string.access_limited_no_namespace)
-        else -> stringResource(R.string.access_limited_namespaces, access.namespaces.joinToString())
-      },
-      when {
-        access.nodes -> null
-        access.everyNamespace -> stringResource(R.string.access_limited_no_nodes)
-        else -> stringResource(R.string.access_no_nodes)
-      },
-      lists.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.access_refused_lists, it.joinToString()) },
-      refusedReads.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.access_refused_reads, it.joinToString { k -> k.title }) },
-      stringResource(R.string.access_refused_admission).takeIf { admissionRefused },
-    )
-    .joinToString(" ")
-}
+private fun accessLine(access: AccessView, admissionRefused: Boolean): String = accessSentences(access, admissionRefused).map { stringResource(it) }.joinToString(" ")
+
+internal fun accessSentences(access: AccessView, admissionRefused: Boolean): List<Int> =
+  listOfNotNull(
+    when {
+      access.everyNamespace -> null
+      access.namespaces.isEmpty() -> R.string.access_limited_no_namespace
+      else -> R.string.access_limited_namespaces
+    },
+    when {
+      access.nodes -> null
+      access.everyNamespace -> R.string.access_limited_no_nodes
+      else -> R.string.access_no_nodes
+    },
+    R.string.access_limited_lists.takeIf { access.everyNamespace && (access.refused - Listed.NODES).isNotEmpty() },
+    R.string.access_refused_admission.takeIf { admissionRefused },
+  )
 
 /** Lists as kubectl names them: the resource, then its API group when it has one (`jobs.batch`). */
 internal fun refusedNames(lists: Collection<Listed>): List<String> = lists.map { if (it.group.isEmpty()) it.resource else "${it.resource}.${it.group}" }.sorted()

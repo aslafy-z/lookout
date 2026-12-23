@@ -2238,6 +2238,9 @@ full volumes, from the kubelets, say) goes until that part's read answers.
   namespace (nodes, namespaces, storage classes) or one no namespace lets
   read, is refused, never empty: its read fails as not allowed, as any
   page that reads it says. Machines says once that nodes cannot be listed.
+  The cluster page lists, a row each, the namespaces read (the one of the
+  kubeconfig says so, the added ones have Remove), and names, a line each,
+  the lists refused across the cluster and the integrations Now cannot read.
   The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
   Job) or of a PodDisruptionBudget whose pods may not be listed shows the
   rest of what it read (the Services in front of its pods too) and the
