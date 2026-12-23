@@ -160,11 +160,12 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * line calls [onPause], and their scroll back to it then calls [onFollow] (not after Pause). A
  * tap on the newest marker of a container's restart opens its previous run ([onRestart]);
  * [restartLinks] are those markers when lines wait out of view (a paused log), else they are
- * found among the lines. Paused, Follow counts the [held] lines that wait. "Oldest line", at the
- * end of the menu, goes to the top of the lines, pausing a followed log as a scroll does, and
- * stays there while [older] reads back to the start of the source ([LogOlder.toStart]); a log
- * that is not followed (a previous run, a history) has a square to its newest line while the
- * reader is away from it.
+ * found among the lines. A marker of skipped lines says what [holes] tells of them, and a tap on
+ * it asks for them ([onFill]), pausing a followed log as a scroll does. Paused, Follow counts the
+ * [held] lines that wait. "Oldest line", at the end of the menu, goes to the top of the lines,
+ * pausing a followed log as a scroll does, and stays there while [older] reads back to the start
+ * of the source ([LogOlder.toStart]); a log that is not followed (a previous run, a history) has
+ * a square to its newest line while the reader is away from it.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -194,6 +195,8 @@ fun LogPane(
   time: LogTime? = null,
   onRestart: ((pod: String?, container: String?) -> Unit)? = null,
   restartLinks: Set<Long>? = null,
+  holes: Map<Long, HoleLook> = emptyMap(),
+  onFill: ((LogLine) -> Unit)? = null,
   head: (@Composable () -> Unit)? = null,
   held: Int = 0,
 ) {
@@ -393,6 +396,14 @@ fun LogPane(
     awaitRead = older?.toStart?.invoke() == true
     atOldest = true
   }
+  // Lines read at a marker push the ones above it up: the log pauses as a scroll pauses it.
+  val fill: ((LogLine) -> Unit)? =
+    onFill?.let { ask ->
+      { line ->
+        cause = pauseOnJump(follow && following, cause)
+        ask(line)
+      }
+    }
   // With room, the errors chip says what it counts.
   val long = maxWidth >= LONG_ERRORS_FROM
   val field =
@@ -515,7 +526,7 @@ fun LogPane(
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, today, keepTop) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, today, keepTop, holes[line.seq], fill) }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {

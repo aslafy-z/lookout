@@ -201,6 +201,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       onRestart = viewModel::openPrevious,
       // A newer restart may wait while the log is paused: the marker on screen is then not the newest.
       restartLinks = remember(state.lines, state.held) { LogMarker.newestRestarts(state.lines + state.held) },
+      holes = remember(state) { state.holes() },
+      onFill = viewModel::fillHole,
       reading =
         when {
           state.history -> stringResource(R.string.logs_history_reading, state.store.orEmpty(), window)
@@ -213,7 +215,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       // Read back a page at a time as the reader nears the oldest line, a live log only while paused: followed, it keeps its newest lines.
       older =
         LogOlder(
-          loading = state.older == Older.LOADING,
+          // Lines read at a marker say so there.
+          loading = state.older == Older.LOADING && state.reading == null,
           note =
             when (state.older) {
               Older.START ->
@@ -225,7 +228,7 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
               Older.CAP -> pluralStringResource(R.plurals.logs_history_cap, state.lines.size, state.lines.size)
               else -> null
             },
-          more = if ((state.older == Older.MORE || state.older == Older.LOADING) && !state.follow) viewModel::loadOlder else null,
+          more = if ((state.older == Older.MORE || state.older == Older.LOADING && state.reading == null) && !state.follow) viewModel::loadOlder else null,
           failed = olderFailure(state.error, state.older, state.lines.isNotEmpty()),
           retry = viewModel::retryOlder,
           toStart = viewModel::toOldest,

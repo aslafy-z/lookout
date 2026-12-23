@@ -91,11 +91,15 @@ internal data class ReadBackResult(val lines: List<LogLine>, val older: Older, v
  * source that writes faster than it is read) end it at its start, so a read back never runs again
  * for nothing.
  *
+ * With [holes], only the lines missing under the last hole of each source are read: a source is
+ * left once its hole closes, and one that gave nothing is not taken as read to its start.
+ * [interleaved] tells that the log has lines of other sources too, so lines go in by their time.
+ *
  * What is past the oldest line then: [Older.START] when every source is started, [Older.CAP] when
  * the cap leaves no line for the others, when a source's lines are out of reach, or when more
  * lines were dropped while waiting than a log holds, else [Older.MORE].
  */
-internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources: List<OlderSource>, started: Set<String>, want: Int, cap: Int = ReadBack.MAX_LINES, gap: Int = 0): ReadBackResult {
+internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources: List<OlderSource>, started: Set<String>, want: Int, cap: Int = ReadBack.MAX_LINES, gap: Int = 0, holes: Boolean = false, interleaved: Boolean = sources.size > 1): ReadBackResult {
   if (gap > cap) return ReadBackResult(lines, Older.CAP, started)
   var now = lines
   val done = started.filterTo(HashSet()) { k -> sources.any { it.key == k } }
@@ -105,12 +109,14 @@ internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources
   // How many times more a source is asked for, doubled while its reads do not hold the lines known.
   val stretch = HashMap<String, Int>()
   val beyond = HashSet<String>()
+  // With [holes], the sources whose hole closed.
+  val closed = HashSet<String>()
   var left = minOf(want, cap - lines.size)
   var added = 0
   var asked = false
   var round = 0
   while (round++ < ReadBack.ROUNDS) {
-    val open = sources.filter { it.key !in done && it.key !in failed && it.key !in beyond }
+    val open = sources.filter { it.key !in done && it.key !in failed && it.key !in beyond && it.key !in closed }
     if (open.isEmpty() || left <= 0) break
     // Each its part of what is left, the first ones a line more until none is left over.
     val parts = open.indices.map { left / open.size + if (it < left % open.size) 1 else 0 }
@@ -149,15 +155,16 @@ internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources
       answer.getOrNull()?.let { a ->
         if (a.start) done += source.key
         if (a.beyond) beyond += source.key
+        if (holes && a.close) closed += source.key
         if (a.lost) stretch[source.key] = (stretch[source.key] ?: 1) * 2
         if (a.lost || a.start || a.close || a.lines.isNotEmpty()) moved = true
         val mark = a.mark
         if (mark == null || !mark.marker!!.hole || !a.close && a.lines.isEmpty()) {
-          if (a.lines.isNotEmpty()) if (sources.size > 1 || mark == null) taken += a.lines else now = placed(now, mark, mark, a.lines)
+          if (a.lines.isNotEmpty()) if (interleaved || mark == null) taken += a.lines else now = placed(now, mark, mark, a.lines)
         } else {
           // The marker stands right before the lines it still misses some of.
           val stays = if (a.close) null else a.lines.firstNotNullOfOrNull { it.instant }?.let { LogMarker.line(mark.source.orEmpty(), mark.marker, it.minusNanos(1), mark.container) } ?: mark
-          if (sources.size > 1) {
+          if (interleaved) {
             now = now.filter { it !== mark }
             taken += listOfNotNull(stays) + a.lines
           } else now = placed(now, mark, stays, a.lines)
@@ -169,14 +176,14 @@ internal suspend fun readBack(lines: List<LogLine>, held: List<LogLine>, sources
       }
     }
     // One source: its older lines come before the log's. Several: each one's go in by time among the others'.
-    if (taken.isNotEmpty()) now = if (sources.size == 1) taken.single() + now else LogLine.merge(listOf(now) + taken)
+    if (taken.isNotEmpty()) now = if (!interleaved) taken.single() + now else LogLine.merge(listOf(now) + taken)
     left -= got
     added += got
     if (!moved && answers.any { it.second.isSuccess }) break
   }
   if (added == 0) failed.values.firstOrNull()?.let { throw it }
   // Nothing taken and nothing started from what answered: those sources end here.
-  if (asked && added == 0) sources.forEach { if (it.key !in failed && it.key !in beyond) done += it.key }
+  if (asked && added == 0 && !holes) sources.forEach { if (it.key !in failed && it.key !in beyond) done += it.key }
   val open = sources.count { it.key !in done }
   val older =
     when {

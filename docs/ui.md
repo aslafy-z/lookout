@@ -1590,6 +1590,13 @@ that container's previous run on a tap (its pod alone in a workload's
 log): one tap from the crash to the run that crashed. Only the newest restart of each container has it: the kubelet
 keeps one run before, the one that ended there. Its row is 48 dp high, a
 tap target, as other markers are not.
+The marker of skipped lines ("⋯ app · lines skipped") ends with "Show lines"
+in the accent, at the same height: a tap reads what is missing there, up to
+the 5,000 lines a log holds, in its place. A followed log pauses for it as a
+scroll pauses it. The marker says "Reading…" meanwhile, goes once nothing is
+missing, and else says why some still are: "no longer on the node", "limit
+reached", or the failure with Retry. Only the last hole of each container's
+current run has it, as the kubelet gives the newest lines of that run.
 
 A history and a previous run have no row: nothing streams. The row is what
 k9s and Grafana do not have: k9s writes "stream closed" as a log line and

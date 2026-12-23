@@ -328,6 +328,8 @@ data class LogsUiState(
   val dropped: Int = 0,
   /** The lines are those this log showed when it was last left, at that time: it could not be opened again ([error] says why). */
   val heldSince: Instant? = null,
+  /** The lines missing at a marker, asked for from it. */
+  val reading: HoleRead? = null,
 ) {
   /** The containers read. */
   val read: List<String>
@@ -371,7 +373,7 @@ internal fun LogsUiState.paused(): LogsUiState = copy(follow = false)
  */
 internal fun LogsUiState.followed(max: Int): LogsUiState {
   val all = LogLine.insertAll(lines, held)
-  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), dropped = 0).cut(all.size > max || held.any { it.marker?.hole == true }, older == Older.FAILED)
+  return copy(follow = true, lines = all.takeLast(max), held = emptyList(), dropped = 0, reading = null).cut(all.size > max || held.any { it.marker?.hole == true }, older == Older.FAILED)
 }
 
 /** A batch of live lines: in place while followed, else waiting. It never changes whether the log is followed. */
@@ -545,7 +547,7 @@ const val HELD_LOG_LINES = 500
  */
 internal fun LogsUiState.toHold(): LogsUiState? =
   if (lines.isEmpty() || history || previous || heldSince != null) null
-  else copy(lines = lines.takeLast(HELD_LOG_LINES), older = if (lines.size > HELD_LOG_LINES) Older.MORE else older, follow = false, held = emptyList(), loading = false, error = null)
+  else copy(lines = lines.takeLast(HELD_LOG_LINES), older = if (lines.size > HELD_LOG_LINES) Older.MORE else older, follow = false, held = emptyList(), loading = false, error = null, reading = null)
 
 /**
  * This log, which could not be opened ([failure]): with no line of its own, on the lines its
@@ -844,7 +846,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     stored = emptyList()
     before = end
     windowStart = end.minus(_state.value.window.duration)
-    _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet(), heldSince = null) }
+    _state.update { it.copy(lines = emptyList(), historyPods = emptyList(), loading = true, error = null, older = Older.LOADING, started = emptySet(), heldSince = null, reading = null) }
     loadJob = viewModelScope.launch(waitFor(asked)) { page() }
   }
 
@@ -918,7 +920,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val s = _state.value
     olderJob?.cancel()
     olderWant = want
-    _state.update { it.copy(older = Older.LOADING) }
+    _state.update { it.copy(older = Older.LOADING, reading = null) }
     val sources = readStreams.map { olderSource(d, it, s.previous) }
     olderJob =
       viewModelScope.launch {
@@ -936,6 +938,31 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         }
       }
     return true
+  }
+
+  /**
+   * Reads the lines missing at [marker] in their place, as many as the log holds: a followed log
+   * pauses, as its lines stay to be read. Another read back on its way is left for it.
+   */
+  fun fillHole(marker: LogLine) {
+    val d = data ?: return
+    val stream = readStreams.firstOrNull { it.pod == marker.source && it.container == marker.container } ?: return
+    olderJob?.cancel()
+    _state.update { it.fillingHole(marker.seq) }
+    val s = _state.value
+    val source = olderSource(d, stream, previous = false)
+    olderJob =
+      viewModelScope.launch {
+        try {
+          val read = withContext(Dispatchers.Default) { readBack(s.lines, s.held, listOf(source), emptySet(), ReadBack.MAX_LINES, gap = s.dropped, holes = true, interleaved = readStreams.size > 1 || s.pods.size > 1) }
+          _state.update { now -> if (now.lines !== s.lines || now.follow) now.copy(older = now.older.kept(cut = false), reading = null) else now.filled(read, readStreams.map { it.key }) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          val failure = app.failure(e)
+          _state.update { it.copy(older = it.older.kept(cut = false), reading = if (it.lines !== s.lines || it.follow) null else HoleRead(marker.seq, failure)) }
+        }
+      }
   }
 
   /** [stream] read back: its newest lines, as many as asked, of the run shown. */
@@ -1245,7 +1272,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val plan = LogStreams.plan(candidates, if (s0.all) s0.allContainers else listOf(s0.container), s0.all)
     olderJob?.cancel()
     readStreams = emptyList()
-    _state.update { it.copy(pods = plan.pods.sorted(), streamCapped = plan.pods.size < minOf(candidates.size, PodLogs.MAX_FOLLOWED), loading = true, error = null, older = Older.MORE, started = emptySet()) }
+    _state.update { it.copy(pods = plan.pods.sorted(), streamCapped = plan.pods.size < minOf(candidates.size, PodLogs.MAX_FOLLOWED), loading = true, error = null, older = Older.MORE, started = emptySet(), reading = null) }
     val s = _state.value
     // A previous run is read of the containers that ran before, of the pod shown alone when there is one: the kubelet keeps one run before each.
     val streams = if (s.previous) plan.read.filter { (it.container == null || it.container in s.restarted) && (s.onlyPod == null || it.pod == s.onlyPod) } else plan.read
