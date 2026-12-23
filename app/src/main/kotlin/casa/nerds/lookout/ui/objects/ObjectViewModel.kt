@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.WorkloadPods
@@ -34,7 +35,6 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
-import casa.nerds.lookout.data.MonitoringReads
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -56,11 +56,6 @@ import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.KnownVersions
-import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.Monitoring
-import casa.nerds.lookout.kube.MonitoringContext
-import casa.nerds.lookout.kube.MonitoringPages
-import casa.nerds.lookout.kube.NamespaceScope
 import casa.nerds.lookout.kube.VersionOf
 import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
@@ -271,8 +266,8 @@ data class ObjectDetail(
   val quotas: List<QuotaUse> = emptyList(),
   /** Lookout has a designed page for the kind, but not at the version the cluster serves: the page is the generic one, and says so. */
   val versionNote: Txt? = null,
-  /** The ServiceMonitors, PodMonitors and VM scrapes that pick a Service or a Pod. */
-  val scrapedBy: List<Entry> = emptyList(),
+  /** What the integrations have about a built-in object: the scrapes that pick a Service or a Pod. */
+  val about: List<EntryList> = emptyList(),
   /** An object of an integration whose Overview Lookout designed ([DesignedObject]), as read. */
   val designed: DesignedObject? = null,
   /** The network policies that pick a Pod; null where none could be read. */
@@ -560,7 +555,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val at = KnownVersions.pageRead(served, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
-          val monitoring = found.any { !it.unread && (it.kind == IntegrationKind.PROMETHEUS_OPERATOR || it.kind == IntegrationKind.VM_OPERATOR) }
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
@@ -571,7 +565,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val heldAdmission = data.admission.last.value.value
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
-          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, monitoring, policyTypes) } } }
+          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, policyTypes) } } }
           // A held page older than a poll says it is read again, as a shared read's page does.
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
@@ -726,8 +720,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /**
    * [designed] is false for a kind of an integration served at no version its designed page
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
-   * [found] are the integrations of the cluster; [monitoring] says whether it runs the Prometheus
-   * or the VictoriaMetrics operator, whose scrapes a Service's or a Pod's page names.
+   * [found] are the integrations of the cluster.
    * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
   /** The page of [o], an owner of the object: in its namespace, unless its kind is of the whole cluster. */
@@ -758,7 +751,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       override suspend fun pageOf(owner: ObjectFacts.Owner) = ownerKey(owner)
     }
 
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, monitoring: Boolean, policyTypes: List<ResourceType>): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
     val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
@@ -767,15 +760,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         async { runCatching { client.raw(listPath(t, if (ofNamespace) key.name else ns)) }.getOrNull()?.let { list -> items(list).mapNotNull { NetworkPolicies.read(t.group, t.kind, it) } } }
       }
     val podNamespace = async { if (ns != null && policyTypes.any { it.group != NetworkPolicies.KUBERNETES }) runCatching { client.raw("/api/v1/namespaces/$ns") }.getOrNull() else null }
-    val scrapes =
-      async {
-        if (!monitoring || type.group.isNotEmpty() || (key.kind != "Service" && key.kind != "Pod")) emptyList()
-        else
-          Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.filter { Monitoring.selects(it) == key.kind }.map { group to it } }
-            .map { (group, kind) -> async { runCatching { MonitoringReads.list(client, versionOf, group, kind).map { kind to it } }.getOrDefault(emptyList()) } }
-            .awaitAll()
-            .flatten()
-      }
     // What a page needs that the object's namespace, kind and name are enough to ask for goes
     // out with the object, not after it: on a slow link each round trip saved shows the page sooner.
     val objectRead = async { client.raw(type.path(key.namespace, key.name)) }
@@ -821,12 +805,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
     val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
-    val pageObject = PageObject(type.group, key.kind, ns, key.name) { objectRead.await() }
+    val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
     // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in; a built-in kind
     // links what an integration made of it, and a workload lists what one does to its pods.
     val modulePage = async { if (designed && (key.builtIn == null || key.builtIn == "ConfigMap")) IntegrationModules.page(pageObject, client, versionOf) else null }
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
+    val moduleLists = async { if (key.builtIn != null) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -854,7 +839,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "ConfigMap" -> ofConfigMap(raw, modulePage)
         "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
         "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
-        else -> ofCustom(client, type, raw, designed, found, versionOf, modulePage)
+        else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
     val links = family.links
     links += moduleLinks.await().map(::linkOf)
@@ -949,7 +934,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
-      scrapedBy = if (type.group.isEmpty()) MonitoringPages.scrapedBy(raw, key.kind, scrapes.await()) else emptyList(),
+      about = moduleLists.await(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
@@ -1239,7 +1224,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     type: ResourceType,
     raw: JsonObject,
     designed: Boolean,
-    found: List<Integration>,
     versionOf: VersionOf,
     modulePage: Deferred<KindPage?>,
   ): Family {
@@ -1253,15 +1237,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
       val policy = if (designed) NetworkPolicies.read(type.group, key.kind, raw) else null
       // Kinds of the integrations without a screen get their own page, with its reading of the state.
-      val around = if (designed) monitoringContext(client, type, raw, found, versionOf) else null
-      around?.second?.let { read ->
-        read.pods?.let { pods = ObjectLists.pods(it) }
-        podsRefused = read.refused
-      }
       val designedPage =
         when {
           !designed -> null
-          around != null -> MonitoringPages.of(type.group, key.kind, raw, around.first)
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
@@ -1285,6 +1263,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = it.health ?: health
         facts = facts + it.details
         links += it.links.map(::linkOf)
+        it.pods?.let { running -> pods = ObjectLists.pods(running) }
         podsRefused = it.podsRefused ?: podsRefused
       }
       designedObject = if (designed) DesignedObjects.of(type.group, key.kind, raw) else null
@@ -1374,70 +1353,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */
-  /**
-   * What the page of a monitoring kind reads around its object, with the pods of a server; null
-   * for any other kind. A monitor reads what its selector picks and the targets of the scrapers;
-   * a server the objects it may select, its pods and its claims; a VMAlertmanager the same; a VMAuth its VMUsers. A read
-   * that fails leaves its part out.
-   */
-  private suspend fun monitoringContext(client: KubeClient, type: ResourceType, obj: JsonObject, found: List<Integration>, versionOf: VersionOf): Pair<MonitoringContext, WorkloadPods?>? = coroutineScope {
-    val group = type.group
-    val kind = key.kind
-    val ns = key.namespace
-    if (group != Monitoring.PROMETHEUS && group != Monitoring.VM) return@coroutineScope null
-    if (Monitoring.SCRAPE_KINDS[group]?.contains(kind) == true) {
-      val report = async { runCatching { MonitoringReads.report(client, MonitoringReads.scrapers(client, versionOf, found)) }.getOrNull() }
-      val picked =
-        async {
-          val selects = Monitoring.selects(kind) ?: return@async null
-          val selector = LabelSelectors.query(obj.path("spec", "selector"))
-          runCatching {
-              val candidates =
-                when (selects) {
-                  "Node" -> MonitoringReads.selected(client, "/api/v1/nodes", selector)
-                  else -> {
-                    val plural = if (selects == "Service") "services" else "pods"
-                    when (val scope = Monitoring.scope(obj)) {
-                      is NamespaceScope.Own -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, scope.namespace), selector)
-                      is NamespaceScope.Named -> scope.names.flatMap { n -> runCatching { MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }.getOrDefault(emptyList()) }
-                      NamespaceScope.Any -> client.access.list(Listed("", plural)) { n -> MonitoringReads.selected(client, KubeClient.collection("/api/v1", plural, n), selector) }
-                    }
-                  }
-                }
-              MonitoringPages.picked(obj, kind, candidates)
-            }
-            .getOrNull()
-        }
-      return@coroutineScope MonitoringContext(picked = picked.await(), report = report.await()) to null
-    }
-    if (group == Monitoring.PROMETHEUS && MonitoringPages.selectors(kind).isNotEmpty()) {
-      val selector = MonitoringPages.podSelector(kind, obj)
-      val pods = async { if (ns == null) null else WorkloadPods.readOrNone { client.listPods(ns, selector).items } }
-      val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(client, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.path("metadata", "name")?.str() }.sorted() }.getOrDefault(emptyList()) }
-      val namespaces = async { MonitoringReads.namespaceLabels(client) }
-      val candidates = MonitoringPages.selectors(kind).map { (k, _, _) -> async { k to runCatching { MonitoringReads.list(client, versionOf, group, k) }.getOrDefault(emptyList()) } }.awaitAll().toMap()
-      val running = pods.await()
-      val version = running?.pods?.firstNotNullOfOrNull { it.metadata.labels["app.kubernetes.io/version"] }?.let { if (it.startsWith("v")) it else "v$it" }
-      return@coroutineScope MonitoringContext(selections = MonitoringPages.selections(kind, obj, candidates, namespaces.await()), claims = claims.await(), runningVersion = version) to running
-    }
-    if (group == Monitoring.VM && kind == "VMAlertmanager") {
-      val selector = MonitoringPages.vmAlertmanagerPods(obj)
-      val pods = async { if (ns == null) null else WorkloadPods.readOrNone { client.listPods(ns, selector).items } }
-      val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(client, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.path("metadata", "name")?.str() }.sorted() }.getOrDefault(emptyList()) }
-      val configs = async { runCatching { MonitoringReads.list(client, versionOf, group, "VMAlertmanagerConfig") }.getOrDefault(emptyList()) }
-      val running = pods.await()
-      val version = running?.pods?.firstNotNullOfOrNull { p -> p.spec.containers.firstOrNull { it.name == "alertmanager" }?.image?.substringAfterLast(':', "")?.ifEmpty { null } }
-      return@coroutineScope MonitoringContext(selections = listOf(MonitoringPages.vmAlertmanagerSelection(obj, configs.await(), MonitoringReads.namespaceLabels(client))), claims = claims.await(), runningVersion = version) to running
-    }
-    if (group == Monitoring.VM && kind == "VMAuth") {
-      val users = async { runCatching { MonitoringReads.list(client, versionOf, group, "VMUser") }.getOrDefault(emptyList()) }
-      return@coroutineScope MonitoringContext(selections = listOf(MonitoringPages.vmAuthSelection(obj, users.await(), MonitoringReads.namespaceLabels(client)))) to null
-    }
-    if (MonitoringPages.of(group, kind, obj) != null) MonitoringContext() to null else null
-  }
-
   companion object {
-    /** The least time between two reads of a page whose rollout or Argo CD operation moves. */
+    /** The least time between two reads of a page whose rollout or operation moves. */
     private const val LIVE_GAP = 5_000L
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */

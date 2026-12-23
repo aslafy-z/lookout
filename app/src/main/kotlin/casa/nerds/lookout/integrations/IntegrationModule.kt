@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeNode
@@ -151,6 +152,9 @@ interface IntegrationModule<R> {
   /** What the page of a built-in object links to that this integration made or keeps for it. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
 
+  /** What this integration has about the built-in object [of], listed at the end of its page; null for nothing. */
+  suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = null
+
   /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
   suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? = null
 
@@ -180,8 +184,8 @@ interface IntegrationModule<R> {
   @StringRes fun groupTitle(trouble: String): Int?
 }
 
-/** The object a page shows. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
-class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val json: suspend () -> JsonObject)
+/** The object a page shows, in a cluster whose integrations are [found]. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
+class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val found: List<Integration> = emptyList(), val json: suspend () -> JsonObject)
 
 /** The [row] of an object that changes the pods of a workload, given these pods and the HorizontalPodAutoscalers of its namespace. */
 fun interface WorkloadGuard {
@@ -287,6 +291,9 @@ object IntegrationModules {
 
   /** What the page of [of] links to, of every module. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = all.flatMap { it.links(of, kube, versionOf) }
+
+  /** What the modules have about the built-in object [of], a list each. */
+  suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<EntryList> = all.mapNotNull { it.about(of, kube, versionOf) }
 
   /** What changes the pods of the workload [of], of every module. */
   suspend fun guards(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<WorkloadGuard> = all.mapNotNull { it.guard(of, kube, versionOf) }
