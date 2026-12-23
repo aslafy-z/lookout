@@ -219,7 +219,7 @@ class TalosClient(private val grpc: Grpc) {
   fun watch(namespace: String, type: String, id: String?, node: String?): Flow<CosiEvent> {
     val request = cosi.resource.StateOuterClass.WatchRequest.newBuilder().setNamespace(namespace).setType(type).setApiVersion(WATCH_API)
     if (id != null) request.setId(id) else request.setOptions(cosi.resource.StateOuterClass.WatchOptions.newBuilder().setBootstrapContents(true))
-    return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), headersFor(node)).transform { message ->
+    return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), headersFor(node), reopens = true).transform { message ->
       cosi.resource.StateOuterClass.WatchResponse.parseFrom(message).eventList.forEach { e ->
         when (e.eventType) {
           cosi.resource.StateOuterClass.EventType.CREATED, cosi.resource.StateOuterClass.EventType.UPDATED -> emit(CosiEvent.Put(resourceOf(e.resource)))
@@ -377,16 +377,16 @@ class TalosClient(private val grpc: Grpc) {
   fun events(node: String?, tail: Int, after: String? = null): Flow<TalosEvent> {
     val request = Machine.EventsRequest.newBuilder()
     if (after != null) request.setTailId(after) else request.setTailEvents(tail)
-    return grpc.follow("machine.MachineService/Events", request.build().toByteArray(), headersFor(node)).mapNotNull { TalosEvents.decode(Machine.Event.parseFrom(it)) }
+    return grpc.follow("machine.MachineService/Events", request.build().toByteArray(), headersFor(node), reopens = true).mapNotNull { TalosEvents.decode(Machine.Event.parseFrom(it)) }
   }
 
   /** Kernel messages as they are written, after the whole buffer when [replay]. */
   fun followDmesg(node: String?, replay: Boolean = true): Flow<String> =
-    lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).setTail(!replay).build().toByteArray(), headersFor(node)))
+    lines(grpc.follow("machine.MachineService/Dmesg", Machine.DmesgRequest.newBuilder().setFollow(true).setTail(!replay).build().toByteArray(), headersFor(node), reopens = true))
 
   /** The service's log as it is written, after its last [tail] lines (0: new lines only). */
   fun followServiceLogs(node: String?, id: String, tail: Int = 50): Flow<String> =
-    lines(grpc.follow("machine.MachineService/Logs", logsRequest(id, follow = true, tail), headersFor(node)))
+    lines(grpc.follow("machine.MachineService/Logs", logsRequest(id, follow = true, tail), headersFor(node), reopens = true))
 
   /**
    * The kernel's whole buffer as it is now, in one call that ends. The machine sends each message
