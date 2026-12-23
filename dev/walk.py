@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Starts a release APK on an emulator and goes through the demo, to see that it runs once R8 has been over it.
+
+    dev/walk.py <apk>
+
+The unit tests run before R8 and the instrumented ones on the debug build: this is the only check of
+the build that ships. It installs the APK (Lookout Dev, as CI builds it for a pull request) with a
+clean state, explores the demo from the welcome, opens the tabs, a search, an object, a log and the
+page of a Talos machine, and fails when a page does not come or the app ends. It asks for one
+emulator, and touches no other device. The demo makes no TLS connection: what Bouncy Castle does is
+not seen here (docs/development.md).
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "casa.nerds.lookout.dev"
+TIMEOUT = 90
+
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", "-e", *args], capture_output=True, check=check, timeout=120).stdout.decode(errors="replace")
+
+
+def fail(why):
+    crash = adb("logcat", "-d", "-b", "crash", check=False).strip()
+    print(crash or "nothing in the crash log")
+    print(f"::error::{why}")
+    sys.exit(1)
+
+
+def texts():
+    """The texts of the app on screen with the middle of each; nothing when the screen cannot be read."""
+    adb("shell", "rm", "-f", "/sdcard/walk.xml")
+    adb("shell", "uiautomator", "dump", "/sdcard/walk.xml", check=False)
+    xml = adb("exec-out", "cat", "/sdcard/walk.xml", check=False)
+    if not xml.startswith("<?xml"):
+        return []
+    found = []
+    for node in ET.fromstring(xml).iter("node"):
+        text = (node.get("text") or node.get("content-desc") or "").replace("\u200b", "")
+        if text and node.get("package") == PACKAGE:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+            found.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
+    return found
+
+
+def wait(*wanted):
+    """Waits until every text wanted is on screen; the app must still be the process that was started."""
+    end = time.time() + TIMEOUT
+    screen = []
+    while time.time() < end:
+        if adb("shell", "pidof", PACKAGE, check=False).strip() != pid:
+            fail(f"the app ended before {wanted}")
+        screen = texts()
+        if all(any(w in text for text, _, _ in screen) for w in wanted):
+            print("seen", *wanted, sep=" · ", flush=True)
+            return screen
+        time.sleep(1)
+    fail(f"not on screen after {TIMEOUT} s: {wanted}, but {[text for text, _, _ in screen]}")
+
+
+def tap(text, *then):
+    """Taps the last text that says it, exactly (the tabs come after the page), then waits for what follows."""
+    said = [(x, y) for found, x, y in wait(text) if found == text]
+    if not said:
+        fail(f"no '{text}' to tap")
+    adb("shell", "input", "tap", *map(str, said[-1]))
+    wait(*then)
+
+
+def link(target, *then):
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://{target}", PACKAGE)
+    wait(*then)
+
+
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
+adb("uninstall", PACKAGE, check=False)
+adb("install", sys.argv[1])
+adb("logcat", "-c")
+adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity")
+pid = adb("shell", "pidof", PACKAGE, check=False).strip()
+if not pid:
+    fail("the app did not start")
+tap("Explore a demo cluster", "need you", "Keeps crashing")
+tap("Events", "events")
+tap("Machines", "Talos v")
+tap("Browse", "Workloads")
+link("object/deployment/monitoring/grafana", "Deployment", "Strategy")
+link("logs/home/home-assistant-0", "home-assistant")
+link("object/Application.argoproj.io/argocd/home", "Application · argocd")
+link("machine/worker-1", "worker-1", "System")
+if "FATAL EXCEPTION" in adb("logcat", "-d", "-b", "crash"):
+    fail("a crash in the log")
+print("the release build runs")

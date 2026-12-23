@@ -117,11 +117,12 @@ jobs:
           LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
-          mkdir -p built
+          mkdir -p built mapping
           # build <app>: builds the app (lookout.channel in app/build.gradle.kts) to built/<app>.apk.
           build() {
             ./gradlew assembleRelease "-Plookout.channel=$1"
             cp app/build/outputs/apk/release/app-release.apk "built/$1.apk"
+            gzip -c app/build/outputs/mapping/release/mapping.txt > "mapping/$1-$LOOKOUT_VERSION_NAME.txt.gz"
           }
           if [ "$CHANNEL" = edge ]; then build edge; fi
           build release
@@ -132,6 +133,14 @@ jobs:
           path: built/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      # What R8 renamed, by build: a stack trace of an installed app reads as code with it (retrace).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mapping-${{ steps.version.outputs.code }}
+          path: mapping/*.gz
+          if-no-files-found: error
+          retention-days: 90
 
   publish:
     needs: build
@@ -222,6 +231,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # A run started again after a newer one published: its build must not take the place of that one.
+          published=$(gh release download edge --pattern lookout-edge.json --output - | jq .versionCode || true)
+          if [ "${published:-0}" -gt "$LOOKOUT_VERSION_CODE" ]; then
+            echo "::notice::edge is already at $published, this build ($LOOKOUT_VERSION_CODE) is older and is not published"
+            exit 0
+          fi
           # Edge is the latest release only until a tagged one exists.
           latest=--latest
           if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi

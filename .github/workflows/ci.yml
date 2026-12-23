@@ -3,7 +3,7 @@
 # key the APK is signed with dev/debug.keystore. The APK is Lookout Dev
 # (casa.nerds.lookout.dev), which installs next to Lookout and Lookout Edge. It
 # is kept as an artifact of the run, to install on an emulator without building
-# it locally; it honours the demo's intent extras and the test source of
+# it locally, and started on one here (dev/walk.py); it honours the demo's intent extras and the test source of
 # updates, so no debug build is needed for a check.
 name: CI
 
@@ -45,12 +45,54 @@ jobs:
       - name: Size of the APK
         run: |
           size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
-          echo "$size bytes"
-          test "$size" -lt 28000000
+          edge=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/edge/lookout-edge.json" | jq .size || true)
+          echo "APK: $size bytes${edge:+, $((size - edge)) more than the last edge build}" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Close above what it weighs, so what was taken out cannot come back unseen. Raise it for a feature that needs it.
+          test "$size" -lt 23500000
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 7
+
+  # The APK as it ships, started: R8 has been over it, which no test of the code sees.
+  walk:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: dev
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lookout-pr-${{ github.event.pull_request.number }}
+          path: apk
+
+      - name: Start an emulator
+        run: |
+          dev/ci-emulator.sh start
+          dev/ci-emulator.sh wait
+
+      - name: Walk through the demo
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          if ! dev/walk.py apk/*.apk; then
+            adb exec-out screencap -p > screen.png
+            adb logcat -d -b main,system,crash > logcat.txt
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: walk-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: |
+            emulator.log
+            screen.png
+            logcat.txt
           retention-days: 7
