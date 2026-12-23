@@ -47,6 +47,11 @@ internal fun GivenRow(service: GivenService, onRemove: (GivenService) -> Unit) {
   Line(stringResource(R.string.integration_given), stringResource(R.string.given_remove)) { onRemove(service) }
 }
 
+/** Runs a discovery for the cluster in use, whatever becomes of the screen that asked. */
+internal fun LookoutApplication.discoverAgain() {
+  appScope.launch { val _ = runCatching { currentData()?.call(Priority.USER) { integrations.discover(it) } } }
+}
+
 /** The way to name a service discovery did not find, after those it did. */
 @Composable
 internal fun GiveServiceRow(app: LookoutApplication) {
@@ -58,7 +63,7 @@ internal fun GiveServiceRow(app: LookoutApplication) {
       onSave = { service ->
         app.integrations.give(service)
         // What a store holds, the clusters that write to it among it, is found by asking it.
-        app.appScope.launch { val _ = runCatching { app.currentData()?.call(Priority.USER) { app.integrations.discover(it) } } }
+        app.discoverAgain()
       },
     ) {
       asking = false

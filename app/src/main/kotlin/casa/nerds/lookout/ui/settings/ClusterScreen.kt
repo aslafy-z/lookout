@@ -354,7 +354,10 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
       integrations.rows.isEmpty() -> EmptyNote(stringResource(R.string.integrations_none))
       else -> {
         FlatRows(integrations.rows) { row ->
-          IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) { app.integrations.setEnabled(row.integration, it) }
+          IntegrationRow(row.integration, enabled = row.enabled, view = row.view, onOpen = navigate) {
+            app.integrations.setEnabled(row.integration, it)
+            if (app.integrations.storeUnasked()) app.discoverAgain()
+          }
           TenantRow(app, row.integration.kind)
           StoreClusterRow(app, row.integration)
           row.integration.given?.let { GivenRow(it, app.integrations::takeBack) }

@@ -145,9 +145,15 @@ class Integrations(context: Context) {
   /** Keeps [tenant] for the cluster in use and names it on the requests to its Mimir from now on. */
   fun setMimirTenant(tenant: String) {
     val c = cluster ?: return
+    // The clusters held are those of the tenant before.
+    if (tenant != _mimirTenant.value) {
+      seen = seen.copy(storeClusters = null)
+      seenPrefs.edit().putString(c, Json.encodeToString(Seen.serializer(), seen)).apply()
+      _storeClusters.value = null
+    }
     _mimirTenant.value = tenant
     prefs.edit().putString(tenantKey(c), tenant).apply()
-    _found.value = _found.value?.map { Mimir.withTenant(it, tenant) }
+    _found.value = _found.value?.map { within(Mimir.withTenant(it, tenant), seen) }
     publish()
   }
 
@@ -216,6 +222,9 @@ class Integrations(context: Context) {
 
   /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
   fun metricsStore(): Integration? = MetricsStores.store(_found.value.orEmpty(), _disabled.value)
+
+  /** Whether the store in use was never asked which clusters it holds, or not since its tenant changed: a discovery asks it. */
+  fun storeUnasked(): Boolean = metricsStore()?.let { it.id != _storeClusters.value?.store } == true
 
   /** What reports on the alerting rules: the first found and on of [MetricsStores.RULE_ENGINES]. */
   fun ruleEngine(): Integration? = MetricsStores.pick(_found.value.orEmpty(), _disabled.value, MetricsStores.RULE_ENGINES)

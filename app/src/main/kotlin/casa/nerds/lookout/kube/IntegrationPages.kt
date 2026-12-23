@@ -57,6 +57,9 @@ object IntegrationPages {
   /** A Flux object suspended for less than this is a change under way. */
   val SUSPEND_GRACE: Duration = Duration.ofHours(24)
 
+  /** How long a Flux object may wait for another: a large one takes many minutes to be healthy. */
+  val WAIT_GRACE: Duration = Duration.ofMinutes(30)
+
   /** WAL that could not be archived for less than this may be one failed upload. */
   val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
 
@@ -642,7 +645,8 @@ object IntegrationPages {
    * Why a Flux Kustomization, HelmRelease or source needs a person: its last reconciliation
    * failed, the one under way included when it tries again after a failure ([fluxRetrying]), or
    * it has been suspended for over [SUSPEND_GRACE]. Since when it is suspended is read from the
-   * managed fields; a suspension they do not date is not reported. Reconciling otherwise, or not
+   * managed fields; a suspension they do not date is not reported. One that waits for another
+   * ([fluxWaits]) did not fail: it needs a look after [WAIT_GRACE]. Reconciling otherwise, or not
    * Ready within [SETUP_GRACE] of its creation, is work under way.
    */
   fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
@@ -653,11 +657,24 @@ object IntegrationPages {
     val ready = obj.condition("Ready")
     if (settingUp(obj, now)) return null
     return when (ready?.at("status")?.text()) {
-      "False" -> Trouble(why(ready)?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
+      "False" -> {
+        val waits = fluxWaits(obj)
+        if (waits && !(time(ready.at("lastTransitionTime"))?.let { Duration.between(it, now) > WAIT_GRACE } ?: false)) null
+        else Trouble(why(ready)?.let(::raw) ?: txt(R.string.state_not_ready), failing = !waits)
+      }
       "Unknown" -> fluxRetrying(obj)?.let { Trouble(it, failing = true) }
       else -> null
     }
   }
+
+  /** Whether a Flux object waits for one it depends on: its controller says so at each commit, until that one has applied it. */
+  fun fluxWaits(obj: JsonObject): Boolean = obj.condition("Ready")?.let { it.at("status")?.text() == "False" && it.at("reason")?.text() == DEPENDENCY_NOT_READY } == true
+
+  /** The names, with their namespaces, of the objects of its kind that the Flux [obj] depends on. */
+  fun fluxDependsOn(obj: JsonObject): List<Pair<String, String>> =
+    obj.list("spec", "dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { (d.at("namespace")?.text() ?: obj.namespace().orEmpty()) to it } }
+
+  private const val DEPENDENCY_NOT_READY = "DependencyNotReady"
 
   /** Whether a Flux object is being reconciled: its controller sets Ready to Unknown at the start of every attempt, for as long as its health checks may take. */
   fun fluxReconciling(obj: JsonObject): Boolean = obj.at("spec", "suspend")?.text() != "true" && obj.condition("Ready")?.at("status")?.text() == "Unknown"
@@ -670,7 +687,7 @@ object IntegrationPages {
   private fun fluxRetrying(obj: JsonObject): Txt? {
     val last = obj.list("status", "history").firstOrNull()?.at("lastReconciledStatus")?.text()
     return when {
-      last != null -> if (last == "ReconciliationSucceeded") null else txt(R.string.intg_retrying_after, last)
+      last != null -> if (last == "ReconciliationSucceeded" || last == DEPENDENCY_NOT_READY) null else txt(R.string.intg_retrying_after, last)
       (obj.at("status").int("failures") ?: 0) > 0 -> txt(R.string.intg_retrying)
       else -> null
     }

@@ -889,13 +889,16 @@ object Attention {
   /**
    * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
    * `items`) that need a person, failing first. One that [before], the last read, listed as
-   * failing stays as it was while it tries again: it neither healed nor failed since.
+   * failing stays as it was while it tries again: it neither healed nor failed since. One that
+   * waits for another that is listed, or that waits itself, is left out: that one says why.
    */
   fun flux(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem> = emptyList()): List<AttentionItem.Flux> {
     val failed = before.filterIsInstance<AttentionItem.Flux>().filter { it.kind == kind && it.failing }.associateBy { it.namespace to it.name }
     val trying = if (failed.isEmpty()) emptyList() else items.filter(IntegrationPages::fluxReconciling).mapNotNull { failed[named(it)] }
     val held = trying.mapTo(HashSet()) { it.namespace to it.name }
-    val found = troubled(items.filter { named(it) !in held }) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
+    val troubles = items.filter { IntegrationPages.fluxWaits(it) || (named(it) !in held && IntegrationPages.fluxTrouble(it, now) != null) }.mapTo(HashSet(), ::named) + held
+    val told = items.filter { IntegrationPages.fluxWaits(it) && IntegrationPages.fluxDependsOn(it).any { on -> on in troubles } }.mapTo(HashSet(), ::named)
+    val found = troubled(items.filter { named(it) !in held && named(it) !in told }) { IntegrationPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Flux(kind, namespace, name, t.message, t.failing) }
     return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
   }
 

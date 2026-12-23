@@ -43,6 +43,19 @@ class AlertClustersTest {
   }
 
   @Test
+  fun aClusterThatChangedItsNameLeavesNoneOut() {
+    val clusters = checkNotNull(AlertClusters.of(emptyList(), null, listOf(operated("""{"cluster":"lab"}"""))))
+    val renamed = listOf(alert("Watchdog", "cluster" to "lab-eu"), alert("CrashLoop", "cluster" to "lab-eu"))
+    assertEquals(listOf(null, null), clusters.mark(renamed).map { it.elsewhere })
+  }
+
+  @Test
+  fun theClusterPickedForTheChartsIsNotThisOne() {
+    assertEquals(mapOf("cluster" to setOf("lab")), checkNotNull(AlertClusters.of(listOf(lab, prod), prod, emptyList())).own)
+    assertEquals("the only word there is", mapOf("cluster" to setOf("prod")), checkNotNull(AlertClusters.of(listOf(lab.copy(own = false), prod), prod, emptyList())).own)
+  }
+
+  @Test
   fun aClusterThatHasNoNameLeavesNoneOut() {
     assertNull(AlertClusters.of(listOf(prod, StoreCluster("cluster", "edge")), null, emptyList()))
     assertNull(AlertClusters.of(emptyList(), null, listOf(operated("""{"region":"eu"}"""), operated("""{"cluster":"$(CLUSTER)"}"""))))
