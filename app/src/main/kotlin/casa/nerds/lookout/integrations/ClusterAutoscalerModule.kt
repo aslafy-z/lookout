@@ -2,7 +2,6 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -41,7 +40,7 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
   override val kind = IntegrationKind.CLUSTER_AUTOSCALER
 
   override val known =
-    listOf(Known(IntegrationPages.AUTOSCALING, "ProvisioningRequest", listOf("v1")), Known(IntegrationPages.AUTOSCALING, "CapacityBuffer", listOf("v1beta1")))
+    listOf(Known(AutoscalingPages.GROUP, "ProvisioningRequest", listOf("v1")), Known(AutoscalingPages.GROUP, "CapacityBuffer", listOf("v1beta1")))
 
   /** Its status is one ConfigMap, read by its name. */
   override val lists = emptySet<Listed>()
@@ -130,9 +129,9 @@ object ClusterAutoscalerModule : IntegrationModule<AutoscalerRead?> {
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
-      group != IntegrationPages.AUTOSCALING -> null
-      kind == "ProvisioningRequest" -> IntegrationPages.provisioningRequest(obj)
-      kind == "CapacityBuffer" -> IntegrationPages.capacityBuffer(obj)
+      group != AutoscalingPages.GROUP -> null
+      kind == "ProvisioningRequest" -> AutoscalingPages.provisioningRequest(obj)
+      kind == "CapacityBuffer" -> AutoscalingPages.capacityBuffer(obj)
       else -> null
     }
 

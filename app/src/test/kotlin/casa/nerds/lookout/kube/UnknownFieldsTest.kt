@@ -3,9 +3,13 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoProjects
 import casa.nerds.lookout.integrations.ArgoSets
+import casa.nerds.lookout.integrations.AutoscalingPages
 import casa.nerds.lookout.integrations.CephCluster
 import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
+import casa.nerds.lookout.integrations.CertManagerPages
+import casa.nerds.lookout.integrations.CloudNativePgPages
+import casa.nerds.lookout.integrations.FluxPages
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.Karpenter
 import casa.nerds.lookout.integrations.KarpenterModule
@@ -63,43 +67,43 @@ class UnknownFieldsTest {
   @Test
   fun certManagerPages() {
     samePage(
-      IntegrationPages.CERT_MANAGER,
+      CertManagerPages.GROUP,
       "Certificate",
       """{"metadata":{"namespace":"media","name":"tv","creationTimestamp":"2026-01-01T00:00:00Z"},
       "spec":{"secretName":"tv-tls","dnsNames":["tv.lab"],"issuerRef":{"name":"le","kind":"ClusterIssuer"}},
       "status":{"notAfter":"2027-02-05T12:00:00Z","renewalTime":"2027-01-06T12:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""",
     )
-    samePage(IntegrationPages.CERT_MANAGER, "ClusterIssuer", """{"metadata":{"name":"le"},"spec":{"acme":{"server":"https://acme","email":"a@b"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""")
+    samePage(CertManagerPages.GROUP, "ClusterIssuer", """{"metadata":{"name":"le"},"spec":{"acme":{"server":"https://acme","email":"a@b"}},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""")
   }
 
   @Test
   fun cloudNativePgPages() {
     samePage(
-      IntegrationPages.CNPG,
+      CloudNativePgPages.GROUP,
       "Cluster",
       """{"metadata":{"namespace":"media","name":"pg","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":2,"storage":{"size":"20Gi"}},
       "status":{"phase":"Cluster in healthy state","instances":2,"readyInstances":2,"currentPrimary":"pg-1","targetPrimary":"pg-1","instancesStatus":{"healthy":["pg-1","pg-2"]}}}""",
     )
-    samePage(IntegrationPages.CNPG, "Backup", """{"metadata":{"namespace":"media","name":"b1","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"cluster":{"name":"pg"}},"status":{"phase":"completed"}}""")
+    samePage(CloudNativePgPages.GROUP, "Backup", """{"metadata":{"namespace":"media","name":"b1","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"cluster":{"name":"pg"}},"status":{"phase":"completed"}}""")
   }
 
   @Test
   fun gatewayApiPages() {
     samePage(
-      IntegrationPages.GATEWAY,
+      GatewayPages.GROUP,
       "Gateway",
       """{"metadata":{"namespace":"edge","name":"main"},"spec":{"gatewayClassName":"cilium","listeners":[{"name":"https","port":443,"protocol":"HTTPS","hostname":"*.lab"}]},
       "status":{"conditions":[{"type":"Programmed","status":"True"}],"listeners":[{"name":"https","attachedRoutes":2,"conditions":[{"type":"Programmed","status":"True"}]}]}}""",
     )
     samePage(
-      IntegrationPages.GATEWAY,
+      GatewayPages.GROUP,
       "HTTPRoute",
       """{"metadata":{"namespace":"media"},"spec":{"hostnames":["tv.lab"],"parentRefs":[{"name":"main","namespace":"edge"}],"rules":[{"matches":[{"path":{"value":"/"}}],"backendRefs":[{"name":"jellyfin","port":8096}]}]},
       "status":{"parents":[{"parentRef":{"name":"main","namespace":"edge"},"conditions":[{"type":"Accepted","status":"True"}]}]}}""",
     )
     // The objects read from kind with the experimental channel v1.7.0 (GatewayPagesTest).
     for ((kind, file) in listOf("GRPCRoute" to "grpcroute", "TLSRoute" to "tlsroute", "TCPRoute" to "tcproute", "UDPRoute" to "udproute", "ReferenceGrant" to "referencegrant", "Gateway" to "gateway")) {
-      samePage(IntegrationPages.GATEWAY, kind, fixture(file))
+      samePage(GatewayPages.GROUP, kind, fixture(file))
     }
   }
 
@@ -113,20 +117,20 @@ class UnknownFieldsTest {
 
   @Test
   fun operatorPages() {
-    samePage(IntegrationPages.VICTORIA_METRICS, "VMSingle", """{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"retentionPeriod":"6"},"status":{"updateStatus":"operational"}}""")
-    samePage(IntegrationPages.PROMETHEUS, "PrometheusRule", """{"spec":{"groups":[{"name":"apps","rules":[{"alert":"Down","expr":"up == 0","for":"5m"}]}]}}""")
+    samePage(Monitoring.VM, "VMSingle", """{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"retentionPeriod":"6"},"status":{"updateStatus":"operational"}}""")
+    samePage(Monitoring.PROMETHEUS, "PrometheusRule", """{"spec":{"groups":[{"name":"apps","rules":[{"alert":"Down","expr":"up == 0","for":"5m"}]}]}}""")
   }
 
   @Test
   fun fluxPages() {
     samePage(
-      IntegrationPages.FLUX_KUSTOMIZE,
+      FluxPages.KUSTOMIZE,
       "Kustomization",
       """{"metadata":{"namespace":"flux-system"},"spec":{"path":"./apps","interval":"10m","sourceRef":{"kind":"GitRepository","name":"homelab"}},
       "status":{"lastAppliedRevision":"main@sha1:4be1a7f","conditions":[{"type":"Ready","status":"True"}]}}""",
     )
     samePage(
-      IntegrationPages.FLUX_HELM,
+      FluxPages.HELM,
       "HelmRelease",
       """{"metadata":{"namespace":"media"},"spec":{"chart":{"spec":{"chart":"jellyfin","sourceRef":{"kind":"HelmRepository","name":"charts"}}}},
       "status":{"history":[{"name":"jellyfin","version":7,"chartVersion":"2.3.1"}],"conditions":[{"type":"Ready","status":"True"}]}}""",
@@ -238,9 +242,9 @@ class UnknownFieldsTest {
 
   @Test
   fun clusterAutoscalerKinds() {
-    samePage(IntegrationPages.AUTOSCALING, "ProvisioningRequest", javaClass.getResource("/autoscalers/provisioningrequest.json")!!.readText())
+    samePage(AutoscalingPages.GROUP, "ProvisioningRequest", javaClass.getResource("/autoscalers/provisioningrequest.json")!!.readText())
     samePage(
-      IntegrationPages.AUTOSCALING,
+      AutoscalingPages.GROUP,
       "CapacityBuffer",
       """{"metadata":{"namespace":"batch","name":"spare"},"spec":{"replicas":3,"podTemplateRef":{"name":"spare"}},
       "status":{"replicas":3,"conditions":[{"type":"ReadyForProvisioning","status":"True"}]}}""",

@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.navigation.LiveEdit
 import casa.nerds.lookout.navigation.ObjectKey
@@ -31,7 +30,7 @@ internal object FluxOwners {
     return Owner(IntegrationKind.FLUX, mark.name, label, mark.namespace?.takeIf { on }?.let { ObjectKey(mark.kind, it, mark.name, group(mark)) }, edit(drift, label))
   }
 
-  private fun group(mark: FluxMark): String = if (mark.kind == "Kustomization") IntegrationPages.FLUX_KUSTOMIZE else IntegrationPages.FLUX_HELM
+  private fun group(mark: FluxMark): String = if (mark.kind == "Kustomization") FluxPages.KUSTOMIZE else FluxPages.HELM
 
   private suspend fun drift(mark: FluxMark, obj: MarkedObject, reads: OwnerReads): FluxDrift? {
     val version = reads.versionOf(group(mark), mark.kind) ?: return null

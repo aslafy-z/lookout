@@ -3106,7 +3106,7 @@
     <string name="fact_headless">None (headless)</string>
     <string name="fact_node_port">node %1$s</string>
 
-    <!-- Pages of integration kinds (kube/IntegrationPages.kt) -->
+    <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
     <string name="intg_expires_not_renewed">Expires in %1$s, not renewed</string>
     <string name="intg_renewed_before_end">renewed %1$s before the end</string>

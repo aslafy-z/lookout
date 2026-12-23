@@ -185,6 +185,17 @@ class IntegrationModulesTest {
     assertNull(IntegrationModules.stating("karpenter.sh", "NodeClaim"))
   }
 
+  @Test
+  fun kindsAreToldApartByGroup() {
+    val cluster = Json.parseToJsonElement("""{"metadata":{"name":"x"},"spec":{},"status":{}}""").jsonObject
+    fun hasPage(group: String, kind: String) = IntegrationModules.page(group, kind, cluster, Instant.parse("2026-12-05T12:00:00Z")) != null
+    assertTrue(hasPage("postgresql.cnpg.io", "Cluster"))
+    assertFalse(hasPage("cluster.x-k8s.io", "Cluster"))
+    assertFalse(hasPage("networking.istio.io", "Gateway"))
+    assertTrue(hasPage("monitoring.coreos.com", "PrometheusRule"))
+    assertFalse(hasPage("cert-manager.io", "Order"))
+  }
+
   /** Now, the widget, the snapshot and the sheet of a delete ask the list of modules: naming one there is how a part of it gets forgotten. */
   @Test
   fun sharedCodeNamesNoModule() {

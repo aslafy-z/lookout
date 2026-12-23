@@ -1,0 +1,124 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.Trouble
+import casa.nerds.lookout.kube.en
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class CloudNativePgPagesTest {
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private val now = Instant.parse("2026-12-05T12:00:00Z")
+
+  private fun database(status: String, annotations: String = "") =
+    json("""{"metadata":{"namespace":"media","name":"pg-main","creationTimestamp":"2026-01-01T00:00:00Z"$annotations},"spec":{"instances":3,"storage":{"size":"20Gi","storageClass":"fast"},"backup":{"barmanObjectStore":{}}},"status":$status}""")
+
+  @Test
+  fun aHealthyDatabase() {
+    val page =
+      CloudNativePgPages.database(
+        database(
+          """{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1","phase":"Cluster in healthy state",
+          "instanceNames":["pg-main-1","pg-main-2","pg-main-3"],"instancesStatus":{"healthy":["pg-main-1","pg-main-2","pg-main-3"]},
+          "lastSuccessfulBackup":"2026-12-05T02:00:00Z","writeService":"pg-main-rw","readService":"pg-main-ro",
+          "conditions":[{"type":"ContinuousArchiving","status":"True"}]}"""
+        ),
+        now,
+      ).en()
+    assertEquals("Healthy", page.headline)
+    assertNull(page.problem)
+    assertEquals(listOf(Stat("3/3", "instances ready"), Stat("pg-main-1", "primary"), Stat("10 h ago", "last backup")), page.stats)
+    assertEquals(Entry("pg-main-1", "primary · healthy", ok = true, target = Ref("Pod", "media", "pg-main-1")), page.entries[0])
+    assertEquals("replica · healthy", page.entries[1].detail)
+    assertEquals(listOf("read-write" to Ref("Service", "media", "pg-main-rw"), "read-only" to Ref("Service", "media", "pg-main-ro")), page.links)
+    assertEquals("20Gi · fast", page.rows.first { it.first == "Storage" }.second)
+    assertFalse(page.rows.any { it.first == "Target primary" })
+  }
+
+  @Test
+  fun aDatabaseWithoutAPrimary() {
+    val obj = database("""{"instances":3,"readyInstances":0,"phase":"Setting up primary"}""")
+    assertEquals(Trouble("No primary: Setting up primary", failing = true), CloudNativePgPages.databaseTrouble(obj, now)?.en())
+    val page = CloudNativePgPages.database(obj, now).en()
+    assertEquals("No primary", page.headline)
+    assertEquals(Stat("none", "primary", true), page.stats[1])
+    assertEquals(Stat("never", "last backup", true), page.stats[2])
+  }
+
+  @Test
+  fun aDatabaseFailingOver() {
+    val obj = database("""{"instances":3,"readyInstances":2,"currentPrimary":"pg-main-1","targetPrimary":"pending","phase":"Failing over"}""")
+    assertEquals(Trouble("No primary: pg-main-1 is lost, a failover is choosing its replacement", failing = true), CloudNativePgPages.databaseTrouble(obj, now)?.en())
+  }
+
+  @Test
+  fun aDatabaseWithAnInstanceDown() {
+    val obj =
+      database(
+        """{"instances":3,"readyInstances":2,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1","phase":"Waiting for the instances to become active",
+        "instanceNames":["pg-main-1","pg-main-2","pg-main-3"],"instancesStatus":{"healthy":["pg-main-1","pg-main-2"],"failed":["pg-main-3"]}}"""
+      )
+    assertEquals(Trouble("2 of 3 instances ready: Waiting for the instances to become active", failing = false), CloudNativePgPages.databaseTrouble(obj, now)?.en())
+    val page = CloudNativePgPages.database(obj, now).en()
+    assertEquals("Degraded", page.headline)
+    assertEquals(Stat("2/3", "instances ready", true), page.stats[0])
+    assertEquals(false, page.entries[2].ok)
+  }
+
+  private fun running(rest: String) = database("""{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1",$rest}""")
+
+  @Test
+  fun aDatabaseWhoseWalIsNotArchived() {
+    fun since(at: String) = running(""""conditions":[{"type":"ContinuousArchiving","status":"False","reason":"ContinuousArchivingFailing","message":"exit status 4","lastTransitionTime":"$at"}]""")
+    val old = since("2026-12-01T00:00:00Z")
+    assertEquals(Trouble("WAL archiving is failing: ContinuousArchivingFailing: exit status 4", failing = false), CloudNativePgPages.databaseTrouble(old, now)?.en())
+    assertEquals("Degraded", CloudNativePgPages.database(old, now).en().headline)
+    // One upload that failed a moment ago is no item yet; its page says so already.
+    val fresh = since(now.minusSeconds(120).toString())
+    assertNull(CloudNativePgPages.databaseTrouble(fresh, now))
+    assertEquals("Degraded", CloudNativePgPages.database(fresh, now).en().headline)
+  }
+
+  @Test
+  fun aDatabaseWhoseLastBackupFailed() {
+    val failed = running(""""lastSuccessfulBackup":"2026-12-04T02:00:00Z","lastFailedBackup":"2026-12-05T02:00:00Z"""")
+    assertEquals(Trouble("The last backup failed 10 h ago", failing = false), CloudNativePgPages.databaseTrouble(failed, now)?.en())
+    assertNull(CloudNativePgPages.databaseTrouble(running(""""lastSuccessfulBackup":"2026-12-05T02:00:00Z","lastFailedBackup":"2026-12-04T02:00:00Z""""), now))
+    // Backups that moved to a plugin leave their old dates in the status.
+    val moved = json("""{"metadata":{"creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":1},"status":{"readyInstances":1,"currentPrimary":"a","lastFailedBackup":"2026-12-05T02:00:00Z"}}""")
+    assertNull(CloudNativePgPages.databaseTrouble(moved, now))
+  }
+
+  @Test
+  fun aHibernatedOrNewDatabaseIsLeftAlone() {
+    assertNull(CloudNativePgPages.databaseTrouble(database("""{"instances":3,"readyInstances":0}""", ""","annotations":{"cnpg.io/hibernation":"on"}"""), now)?.en())
+    val new = json("""{"metadata":{"namespace":"media","name":"pg-new","creationTimestamp":"2026-12-05T11:57:00Z"},"spec":{"instances":3},"status":{}}""")
+    assertNull(CloudNativePgPages.databaseTrouble(new, now)?.en())
+    assertEquals("Setting up", CloudNativePgPages.database(new, now).en().headline)
+  }
+
+  @Test
+  fun aBackupThatFailed() {
+    val page =
+      CloudNativePgPages.databaseBackup(
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"cluster":{"name":"pg-main"},"method":"barmanObjectStore"},
+          "status":{"phase":"failed","startedAt":"2026-12-05T02:00:00Z","stoppedAt":"2026-12-05T02:03:00Z","error":"exit status 4","instanceID":{"podName":"pg-main-2"}}}"""
+        ),
+        now,
+      ).en()
+    assertEquals("Failed", page.headline)
+    assertEquals("exit status 4", page.problem)
+    assertEquals(listOf(Stat("failed", "phase", true), Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
+    assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "pod" to Ref("Pod", "media", "pg-main-2")), page.links)
+  }
+}

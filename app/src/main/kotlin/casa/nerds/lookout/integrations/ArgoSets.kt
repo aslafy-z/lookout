@@ -1,6 +1,5 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -18,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** What Argo CD says of an ApplicationSet: whether it could make its apps, from what, and which ones it made. */
 object ArgoSets {
-  const val GROUP = IntegrationPages.ARGO
+  const val GROUP = Argo.GROUP
   const val KIND = "ApplicationSet"
   const val PLURAL = "applicationsets"
 

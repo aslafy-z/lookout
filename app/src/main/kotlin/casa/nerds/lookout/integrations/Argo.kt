@@ -44,6 +44,7 @@ data class ArgoAppView(
 
 /** What Lookout works out of Argo CD applications: why one is not healthy or synced, and which to show. */
 object Argo {
+  const val GROUP = "argoproj.io"
 
   fun view(app: ArgoApp): ArgoAppView {
     val results = syncResults(app.status.operationState)

@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ArgoAppsKey
 import casa.nerds.lookout.navigation.LiveEdit
@@ -36,11 +35,11 @@ internal object ArgoOwners {
     }
 
   /** The app at [key] as an owner, null for an object of another kind. */
-  fun at(key: ObjectKey): Owner? = if (key.kind == "Application" && key.group == IntegrationPages.ARGO) Owner(IntegrationKind.ARGO_CD, key.name, label(key.name), key) else null
+  fun at(key: ObjectKey): Owner? = if (key.kind == "Application" && key.group == Argo.GROUP) Owner(IntegrationKind.ARGO_CD, key.name, label(key.name), key) else null
 
   private fun label(name: String): Txt = txt(R.string.gitops_argo, name)
 
-  private fun key(app: ArgoApp): ObjectKey = ObjectKey("Application", app.metadata.namespace, app.metadata.name, IntegrationPages.ARGO)
+  private fun key(app: ArgoApp): ObjectKey = ObjectKey("Application", app.metadata.namespace, app.metadata.name, Argo.GROUP)
 
   /** The kinds a pod's workload can be ([casa.nerds.lookout.kube.KubePod.workload]), by their group. */
   private val WORKLOADS = mapOf("apps" to setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet"), "batch" to setOf("Job"), "" to setOf("Pod"))

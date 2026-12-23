@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.at
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -35,10 +34,10 @@ data class Operated(val kind: IntegrationKind, val namespace: String, val name: 
 
     private val KINDS =
       listOf(
-        Kind(IntegrationKind.PROMETHEUS, IntegrationPages.PROMETHEUS, "Prometheus", "prometheuses"),
-        Kind(IntegrationKind.ALERTMANAGER, IntegrationPages.PROMETHEUS, "Alertmanager", "alertmanagers"),
-        Kind(IntegrationKind.ALERTMANAGER, IntegrationPages.VICTORIA_METRICS, "VMAlertmanager", "vmalertmanagers"),
-        Kind(IntegrationKind.VMALERT, IntegrationPages.VICTORIA_METRICS, "VMAlert", "vmalerts"),
+        Kind(IntegrationKind.PROMETHEUS, Monitoring.PROMETHEUS, "Prometheus", "prometheuses"),
+        Kind(IntegrationKind.ALERTMANAGER, Monitoring.PROMETHEUS, "Alertmanager", "alertmanagers"),
+        Kind(IntegrationKind.ALERTMANAGER, Monitoring.VM, "VMAlertmanager", "vmalertmanagers"),
+        Kind(IntegrationKind.VMALERT, Monitoring.VM, "VMAlert", "vmalerts"),
       )
 
     /** [obj] as what an operator runs; null when it has no name. */

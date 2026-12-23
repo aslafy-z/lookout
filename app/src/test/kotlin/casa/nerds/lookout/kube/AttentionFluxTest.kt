@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.FluxLists
 import casa.nerds.lookout.integrations.FluxModule
+import casa.nerds.lookout.integrations.FluxPages
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -105,7 +106,7 @@ class AttentionFluxTest {
     val sources = listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed", message = "authentication required")), "HelmRepository" to listOf(flux("charts")))
     val items = FluxModule.ofSources(sources, emptyList(), now)
     assertEquals(listOf(FluxModule.item("GitRepository", "flux-system", "homelab", raw("GitOperationFailed: authentication required"), failing = true)), items.map { it.en() })
-    assertEquals("source.toolkit.fluxcd.io", IntegrationPages.fluxGroup(items.single().kind))
+    assertEquals("source.toolkit.fluxcd.io", FluxPages.fluxGroup(items.single().kind))
   }
 
   /** An object with [spec], whose Ready is False for [reason], or True without one. */
