@@ -1,8 +1,6 @@
 package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.integrations.AmAlert
-import casa.nerds.lookout.integrations.Helm
-import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
@@ -50,7 +48,6 @@ data class NowReads(
   val alerts: List<AmAlert>? = null,
   /** The tiles of the modules that were read. */
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
-  val helm: List<HelmRelease>? = null,
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
   val admission: AdmissionRead? = null,
   /** What each integration module told, of those in use whose read answered. */
@@ -78,7 +75,6 @@ data class NowReads(
     if (IntegrationKind.ALERTMANAGER in failed) s = s.copy(alerts = previous.alerts, summary = s.summary.copy(firingAlerts = was.firingAlerts, criticalAlerts = was.criticalAlerts))
     val unread = previous.modules.keys.plus(previous.tiles.keys).filterTo(HashSet()) { k -> IntegrationModules.of(k)?.kinds.orEmpty().any { it in failed } }
     s = s.copy(modules = s.modules + previous.modules.filterKeys { it in unread }, tiles = s.tiles + previous.tiles.filterKeys { it in unread })
-    if (IntegrationKind.HELM in failed) s = s.copy(helm = previous.helm, summary = s.summary.copy(helmDeployed = was.helmDeployed, helmReleases = was.helmReleases, helmWarn = was.helmWarn))
     return s
   }
 
@@ -109,7 +105,6 @@ data class NowReads(
 
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
     val core = core(previous, now)
-    val helmItems = helm?.let { Helm.attention(it, now) }.orEmpty()
     val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
     val summary =
       NowSummary(
@@ -120,9 +115,6 @@ data class NowReads(
         criticalAlerts = alerts.orEmpty().count { it.critical },
         etcdMembers = previous?.summary?.etcdMembers,
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
-        helmDeployed = helm?.count { it.latest.status == Helm.DEPLOYED },
-        helmReleases = helm?.size,
-        helmWarn = helmItems.isNotEmpty(),
         refused = refused,
         limited = limited,
       )
@@ -137,7 +129,6 @@ data class NowReads(
       etcd = previous?.etcd.orEmpty(),
       alerts = alerts?.let { Attention.alerts(it) }.orEmpty(),
       fleet = previous?.fleet.orEmpty(),
-      helm = helmItems,
       modules = modules,
       tiles = tiles,
       volumes = previous?.volumes.orEmpty(),

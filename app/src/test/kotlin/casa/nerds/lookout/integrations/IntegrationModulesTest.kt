@@ -76,6 +76,7 @@ class IntegrationModulesTest {
     assertEquals("HelmRelease|media|web|flux", FluxModule.item("HelmRelease", "media", "web", raw("said"), failing = true).id.key)
     assertEquals("Deployment|media|worker|oom-below-target", VpaModule.item(OomKill("media", "Deployment", "worker", "app", "worker-vpa", "250 MiB", "48 MiB", limit = true, killedAt = "2026-12-08T00:59:21Z")).id.key)
     assertEquals("Certificate|edge|site|certificate", CertManagerModule.item("edge", "site", raw("said"), failing = false).id.key)
+    assertEquals("Release|media|web|helm", HelmModule.item("media", "web", "failed", 3, null).id.key)
     assertEquals("Cluster|media|pg|database", CloudNativePgModule.item("media", "pg", raw("said"), failing = true).id.key)
   }
 
@@ -145,10 +146,12 @@ class IntegrationModulesTest {
     assertTrue("run from the app's folder", shared.size > 20)
     // The part's own line, and where the compiler asks for each part.
     val allowed = mapOf("NowSaved.kt" to 2)
-    // The files of a Velero backup are fetched by a write, which stays in ClusterData.
-    assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.VELERO"))
+    // Beside the module: the files of a Velero backup are fetched by a write, the payload of a Helm
+    // release when its page asks for it, and the charts of its revisions are kept in a file of their own.
+    val beside = mapOf(VeleroModule to setOf("ClusterData.kt"), HelmModule to setOf("ClusterData.kt", "Snapshots.kt"))
+    for (module in beside.keys) assertFalse(File(root, "data/ClusterData.kt").readText().contains("IntegrationKind.${module.kind}"))
     for (module in IntegrationModules.all) {
-      val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - setOfNotNull("ClusterData.kt".takeIf { module == VeleroModule })
+      val named = shared.associate { f -> f.name to f.readLines().count { module.kind.name in it || module.kind.title in it } }.filterValues { it > 0 } - beside[module].orEmpty()
       assertEquals("${module.kind} is named in shared code", allowed, named)
       for (other in module.kinds - module.kind) assertFalse("$other is named in shared code", shared.any { other.name in it.readText() })
     }

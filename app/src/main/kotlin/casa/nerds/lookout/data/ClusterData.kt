@@ -17,9 +17,6 @@ import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
-import casa.nerds.lookout.integrations.GivenCheck
-import casa.nerds.lookout.integrations.GivenService
-import casa.nerds.lookout.integrations.HelmList
 import casa.nerds.lookout.integrations.HelmPayload
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.HelmRevision
@@ -28,6 +25,8 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogPaging
 import casa.nerds.lookout.integrations.LogStore
+import casa.nerds.lookout.integrations.GivenCheck
+import casa.nerds.lookout.integrations.GivenService
 import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
@@ -817,18 +816,10 @@ class ClusterData(
    */
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
-  /**
-   * The Helm releases, from the names and labels of the objects that store them: no payload is
-   * read. One revision is one object, so the list is read seldom. What [helmHistory] keeps of
-   * revisions the list no longer holds is forgotten.
-   */
-  val helmReleases: Resource<HelmList> = Resource(scope, queue, poll = SLOW_POLL) { HelmReads.releases(kube()).also { helmHistory.keep(it.releases) } }
-
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
     mapOf(
       IntegrationKind.ALERTMANAGER to alerts,
-      IntegrationKind.HELM to helmReleases,
     ) + IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }
   }
 

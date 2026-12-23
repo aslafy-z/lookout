@@ -30,16 +30,11 @@ sealed interface ComingUp {
   data class Volume(val namespace: String, val name: String, val percent: Int, val usedBytes: Long, val capacityBytes: Long) : ComingUp
 }
 
-/** Something a deploy tool changed in the cluster at [at]: a line of "Changed lately" on a quiet Now. */
-sealed interface Change {
-  val at: Instant
-
-  /** What an integration changed: the object [kind] [name] of [group], and what happened to it ([said]). */
-  data class OfModule(val kind: String, val group: String, val namespace: String, val name: String, val said: Txt, override val at: Instant) : Change
-
-  /** A Helm release took the revision [revision]. */
-  data class HelmRevision(val namespace: String, val name: String, val revision: Int, override val at: Instant) : Change
-}
+/**
+ * Something an integration changed in the cluster at [at]: the object [kind] [name] of [group],
+ * and what happened to it ([said]). A line of "Changed lately" on a quiet Now.
+ */
+data class Change(val kind: String, val group: String, val namespace: String, val name: String, val said: Txt, val at: Instant)
 
 /** [shown] of the lines of a section, and how many more it left out. */
 data class Shown<T>(val shown: List<T> = emptyList(), val more: Int = 0) {
@@ -130,20 +125,20 @@ object QuietNow {
    * The last sync of each app that succeeded within [LATELY]: the end of its last operation, or
    * the last entry of its history when the app keeps no operation.
    */
-  fun argoSyncs(apps: List<ArgoApp>, now: Instant): List<Change.OfModule> =
+  fun argoSyncs(apps: List<ArgoApp>, now: Instant): List<Change> =
     apps.mapNotNull { app ->
       val last = app.status.history.lastOrNull()
       val at = (app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt)?.let(::instant) ?: return@mapNotNull null
       if (!recent(at, now)) return@mapNotNull null
       val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
-      Change.OfModule("Application", KnownVersions.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+      Change("Application", KnownVersions.ARGO, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
     }
 
   /** The releases whose latest revision is deployed and was written within [LATELY]. */
-  fun helmRevisions(releases: List<HelmRelease>, now: Instant): List<Change.HelmRevision> =
+  fun helmRevisions(releases: List<HelmRelease>, now: Instant): List<Change> =
     releases.mapNotNull { r ->
       val at = r.latest.modifiedAt?.takeIf { r.latest.status == Helm.DEPLOYED && recent(it, now) } ?: return@mapNotNull null
-      Change.HelmRevision(r.namespace, r.name, r.latest.revision, at)
+      Change(Helm.KIND, Helm.GROUP, r.namespace, r.name, txt(R.string.now_change_helm, r.namespace, r.latest.revision), at)
     }
 
   /** The newest first: what [PAGE] leaves once "Coming up" has listed [comingUp] lines, from [LATELY_LEAST] to [SHOWN] of them. */

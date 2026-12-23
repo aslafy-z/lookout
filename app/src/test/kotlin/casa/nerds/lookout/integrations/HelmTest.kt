@@ -2,13 +2,10 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Tone
-import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeClient
-import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
-import casa.nerds.lookout.text.raw
 import java.time.Instant
 import java.util.Base64
 import kotlinx.serialization.json.JsonObject
@@ -176,37 +173,6 @@ class HelmTest {
     assertEquals(now.minusSeconds(3600), Helm.stuckSince(rollback, now))
     assertNull(Helm.stuckSince(undated, now))
     assertNull(Helm.stuckSince(deployed, now))
-  }
-
-  @Test
-  fun failedAndStuckReleasesNeedAPerson() {
-    val items =
-      Helm.attention(
-        releases(
-          stored("stuck", "1", "pending-install", now.minusSeconds(900)),
-          stored("fine", "3", "deployed", now.minusSeconds(900)),
-          stored("going", "2", "uninstalling", now.minusSeconds(900)),
-          stored("broken", "4", "failed", now.minusSeconds(30)),
-          stored("busy", "7", "pending-upgrade", now.minusSeconds(30)),
-        ),
-        now,
-      )
-    assertEquals(
-      listOf(
-        AttentionItem.HelmRelease("apps", "broken", "failed", 4, null),
-        AttentionItem.HelmRelease("apps", "stuck", "pending-install", 1, now.minusSeconds(900).toString()),
-      ),
-      items,
-    )
-    assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
-  }
-
-  @Test
-  fun aReleaseFluxAlreadyTellsOfIsNotListedTwice() {
-    val helm = listOf(AttentionItem.HelmRelease("media", "jellyfin", "failed", 8, null), AttentionItem.HelmRelease("apps", "broken", "failed", 1, null))
-    val flux = listOf(FluxModule.item("HelmRelease", "media", "jellyfin", raw("upgrade failed"), failing = true), FluxModule.item("Kustomization", "apps", "broken", raw("x"), failing = true))
-    assertEquals(listOf(helm[1]), Helm.withoutTwins(helm, flux))
-    assertEquals(helm, Helm.withoutTwins(helm, emptyList()))
   }
 
   @Test

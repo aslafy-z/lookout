@@ -218,17 +218,6 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Helm release whose latest [revision] failed, or has been in a pending [status] [since]
-   * longer than [casa.nerds.lookout.integrations.Helm.PENDING_GRACE]: Helm was interrupted.
-   */
-  @Serializable
-  data class HelmRelease(val namespace: String, val name: String, val status: String, val revision: Int, val since: String?) : AttentionItem {
-    override val severity: Severity
-      get() = if (since == null) Severity.FAIL else Severity.WARN
-  }
-
-
-  /**
    * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
    * or [ended]: once over, the API server refuses it.
    */

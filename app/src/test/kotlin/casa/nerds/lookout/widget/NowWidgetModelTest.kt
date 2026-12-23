@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.CertManagerModule
+import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
@@ -163,7 +164,7 @@ class NowWidgetModelTest {
           AttentionItem.PendingClaim("db", "data-0", "2026-12-07T10:00:00Z", null, classMissing = false),
           ArgoModule.item("shop", "argocd", "OutOfSync", "Healthy"),
           CertManagerModule.item("web", "tls", raw("Expired"), failing = true),
-          AttentionItem.HelmRelease("web", "nginx", "failed", 4, null),
+          HelmModule.item("web", "nginx", "failed", 4, null),
           AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3),
         )
         .map { NowWidgetModels.link(it, "lab") }
