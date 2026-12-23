@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
@@ -11,7 +12,6 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import java.time.Duration
 import java.time.Instant
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.CrossplaneLists
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -229,11 +229,12 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Crossplane composite of any kind that is not synced, not ready or paused for long, or a
-   * package (a provider, a function) that is not healthy, in the trouble [Reason] names.
+   * What an integration module ([casa.nerds.lookout.integrations.IntegrationModule]) tells of an
+   * object, which the item opens. [trouble] is the module's own word: items in the same one
+   * share a card, and a snooze ends when it changes.
    */
   @Serializable
-  data class Crossplane(val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
+  data class OfModule(val integration: IntegrationKind, val kind: String, val group: String, val namespace: String, val name: String, val message: Txt, val failing: Boolean, val trouble: String) : AttentionItem {
     override val severity: Severity
       get() = if (failing) Severity.FAIL else Severity.WARN
   }
@@ -982,14 +983,6 @@ object Attention {
     return field("namespace") to field("name")
   }
 
-  /** What of Crossplane needs a person, failing first: the packages, which every composite needs, then the composites. */
-  fun crossplane(read: CrossplaneLists, now: Instant): List<AttentionItem> =
-    (read.packages.flatMap { (kind, items) -> troubled(items) { CrossplanePages.packageTrouble(it, now) }.map { (_, name, t) -> AttentionItem.Crossplane(kind, CrossplanePages.PACKAGES, "", name, t.message, t.failing, Reason.PACKAGE) } } +
-        read.composites.flatMap { (type, items) ->
-          troubled(items) { CrossplanePages.compositeTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.Crossplane(type.kind, type.group, namespace, name, t.message, t.failing, if (t.failing) Reason.FAILING else Reason.DEGRADED) }
-        })
-      .sortedBy { it.severity }
-
   /**
    * What of Velero needs a person, from the list answers (their `items`) of its Schedules,
    * Backups, BackupStorageLocations and Restores: failing first. The backups that failed in the
@@ -1052,7 +1045,8 @@ object Attention {
     return (unusable + failed + late + waiting + restoring + maintaining).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
   }
 
-  private fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
+  /** The [items] in [trouble] with their namespace and name, the failing ones first. */
+  internal fun troubled(items: List<JsonObject>, trouble: (JsonObject) -> Trouble?): List<Triple<String, String, Trouble>> =
     items
       .mapNotNull { o ->
         val (namespace, name) = named(o)

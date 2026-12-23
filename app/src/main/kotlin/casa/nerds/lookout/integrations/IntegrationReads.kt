@@ -1,12 +1,10 @@
 package casa.nerds.lookout.integrations
 
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
-import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VeleroPages
 import casa.nerds.lookout.kube.KopiurPages
@@ -17,13 +15,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What Now reads of Crossplane, as JSON: its packages by kind, and the composites of each kind the cluster defines. */
-class CrossplaneLists(val packages: List<Pair<String, List<JsonObject>>>, val composites: List<Pair<ResourceType, List<JsonObject>>>)
-
 /** The lists of integration kinds Now reads, each at the version Lookout knows that the cluster serves ([VersionOf]). */
 object IntegrationReads {
-  private const val DEFINITIONS = "compositeresourcedefinitions"
-
   /**
    * Every object of the [kind] of [group], served as [plural], the credentials may read, as
    * JSON; one of the whole cluster when not [namespaced]. None when the cluster serves the kind at no version Lookout knows: what the
@@ -86,42 +79,12 @@ object IntegrationReads {
     KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { kinds.check() }
   }
 
-  /** The packages of Crossplane Now reads, with their plurals. */
-  val CROSSPLANE_PACKAGES = listOf("Provider" to "providers", "Function" to "functions", "Configuration" to "configurations")
-
-  /** Crossplane's own lists, all of the whole cluster. */
-  val CROSSPLANE = (listOf(CrossplanePages.API to DEFINITIONS) + CROSSPLANE_PACKAGES.map { CrossplanePages.PACKAGES to it.second }).map { (group, plural) -> Listed(group, plural, namespaced = false) }
-
-  /**
-   * Crossplane's packages, and the composites of every kind a definition makes: the definitions
-   * say which kinds those are, so only they are listed, not the hundreds a provider brings.
-   */
-  suspend fun crossplane(kube: KubeClient, versionOf: VersionOf): CrossplaneLists = coroutineScope {
-    val kinds = Kinds()
-    val packages = CROSSPLANE_PACKAGES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, CrossplanePages.PACKAGES, kind, plural, namespaced = false) } }
-    val types = kept(kinds, kube, versionOf, CrossplanePages.API, "CompositeResourceDefinition", DEFINITIONS, namespaced = false).mapNotNull(Crossplane::type)
-    val composites =
-      types.map { type ->
-        async {
-          val items =
-            try {
-              gone404 { kube.access.list(Listed(type)) { namespace -> items(kube.raw(KubeClient.collection("/apis/${type.group}/${type.version}", type.plural, namespace))) }.also { kinds.answered = true } }
-            } catch (e: ListRefusedException) {
-              kinds.refusals += e
-              emptyList()
-            }
-          type to items
-        }
-      }
-    CrossplaneLists(packages.awaitAll(), composites.awaitAll()).also { kinds.check() }
-  }
-
   /**
    * The kinds of one read of several: those the credentials refused, and whether one answered.
    * A read with some kinds refused keeps the others; [casa.nerds.lookout.kube.Access] keeps the
    * refusals, which Now counts as a part of that integration it could not read.
    */
-  private class Kinds {
+  internal class Kinds {
     val refusals = CopyOnWriteArrayList<ListRefusedException>()
     @Volatile var answered = false
 
@@ -135,7 +98,7 @@ object IntegrationReads {
    * One kind of a read of several, none when the cluster does not serve it or the credentials
    * may not list it, so the others still count; [kinds] keeps what happened.
    */
-  private suspend fun kept(kinds: Kinds, kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespaced: Boolean = true): List<JsonObject> {
+  internal suspend fun kept(kinds: Kinds, kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespaced: Boolean = true): List<JsonObject> {
     if (versionOf(group, kind) == null) return emptyList()
     return try {
       gone404 { listed(kube, versionOf, group, kind, plural, namespaced).also { kinds.answered = true } }
@@ -145,12 +108,12 @@ object IntegrationReads {
     }
   }
 
-  private suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =
+  internal suspend fun gone404(read: suspend () -> List<JsonObject>): List<JsonObject> =
     try {
       read()
     } catch (e: KubeApiException) {
       if (e.code == 404) emptyList() else throw e
     }
 
-  private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+  internal fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 }

@@ -98,6 +98,11 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   `kube/IntegrationPages.kt`, and a richer designed Overview on the object
   page through `integrations/DesignedObjects.kt` and
   `ui/integrations/DesignedOverview.kt` (Argo CD apps, Ceph).
+- What Now, the widget, the snapshot and the pins need of an integration
+  comes from its module (`integrations/IntegrationModule.kt`: its lists, its
+  read, its problems, the titles of its cards), and that shared code names no
+  module: `IntegrationModulesTest` checks it. Crossplane is the first one;
+  the others are still wired by name.
 
 ## Conventions
 

@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.CrossplaneLists
+import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -27,7 +28,7 @@ class AttentionCrossplaneTest {
   private fun provider(name: String, healthy: String, since: String) = json("""{"metadata":{"name":"$name"},"status":{"conditions":[${condition("Installed", "True", hours)},${condition("Healthy", healthy, since, "UnhealthyPackageRevision")}]}}""")
 
   private fun items(composites: List<JsonObject> = emptyList(), providers: List<JsonObject> = emptyList()) =
-    Attention.crossplane(CrossplaneLists(listOf("Provider" to providers), listOf(website to composites)), now).map { it as AttentionItem.Crossplane }
+    CrossplaneModule.problems(CrossplaneLists(listOf("Provider" to providers), listOf(website to composites)), now)
 
   @Test
   fun aCompositeThatWaitsForLongIsTold() {

@@ -1,10 +1,10 @@
 package casa.nerds.lookout.navigation
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.CrossplanePages
 import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
@@ -45,8 +45,9 @@ enum class PinState {
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
         VeleroPages.GROUP to (setOf("Schedule", "Backup", "BackupStorageLocation", "Restore") to NowPart.VELERO),
         KopiurPages.GROUP to (setOf("SnapshotSchedule", "Snapshot", "Repository", "ClusterRepository", "Restore", "Maintenance") to NowPart.KOPIUR),
-        CrossplanePages.PACKAGES to (CrossplanePages.PACKAGE_KINDS.toSet() to NowPart.CROSSPLANE),
-      ) + Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES }
+      ) +
+        Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +
+        IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.of(m)) } }
 
     /**
      * The state of [pin] from what Now lists ([list], null until it is known): the worst item about

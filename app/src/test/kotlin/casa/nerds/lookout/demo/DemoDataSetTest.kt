@@ -1,11 +1,11 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
@@ -177,8 +177,8 @@ class DemoDataSetTest {
     val catalog = ApiCatalog(kube.discoverKinds())
     val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
     val now = Instant.now()
-    val read = IntegrationReads.crossplane(kube, versionOf)
-    val item = Attention.crossplane(read, now).single() as AttentionItem.Crossplane
+    val read = CrossplaneModule.read(kube, versionOf)
+    val item = CrossplaneModule.problems(read, now).single()
     assertEquals(listOf("PublishedApp", "monitoring", "grafana"), listOf(item.kind, item.namespace, item.name))
     val apps = read.composites.single().second
     assertEquals(3, apps.size)
