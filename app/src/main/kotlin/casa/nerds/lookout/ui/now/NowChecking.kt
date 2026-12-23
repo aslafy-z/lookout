@@ -1,11 +1,13 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.TalosItem
+import casa.nerds.lookout.kube.TalosRead
 import casa.nerds.lookout.ui.integrations.Views
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -55,7 +57,7 @@ data class NowChecking(
      * everything in a snapshot ([saved]) or a state older than [Resource.BEHIND], else nothing.
      */
     fun opening(asOf: Long?, saved: Boolean, now: Long): NowChecking =
-      if (asOf != null && (saved || now - asOf > Resource.BEHIND)) NowChecking(asOf, saved, nodes = true, pods = true, jobs = true, events = true, parts = NowPart.entries.toSet()) else NowChecking()
+      if (asOf != null && (saved || now - asOf > Resource.BEHIND)) NowChecking(asOf, saved, nodes = true, pods = true, jobs = true, events = true, parts = NowPart.all) else NowChecking()
 
     /** The part of Now that finds [item]; null for the nodes and pods, and for the kubeconfig's own certificate, which no read tells. */
     fun sourceOf(item: AttentionItem): NowPart? =
@@ -72,13 +74,13 @@ data class NowChecking(
         is AttentionItem.NotReadyWorkload,
         is AttentionItem.ShortWorkload,
         is AttentionItem.KubeconfigCertificate -> null
-        is AttentionItem.PendingClaim -> NowPart.CLAIMS
-        is AttentionItem.VolumeFilling -> NowPart.VOLUMES
+        is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
+        is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
         is AttentionItem.Alert -> NowPart.ALERTS
-        is AttentionItem.AlertRules -> NowPart.ALERT_RULES
-        is TalosItem -> NowPart.of(item.read)
-        is AttentionItem.OfModule -> NowPart.of(item.integration)
-        is AttentionItem.Webhook -> NowPart.WEBHOOKS
+        is AttentionItem.AlertRules -> NowPart.OfCluster.ALERT_RULES
+        is TalosItem -> NowPart.OfTalos(item.read)
+        is AttentionItem.OfModule -> NowPart.OfModule(item.integration)
+        is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
       }
   }
 }
@@ -98,7 +100,7 @@ internal class NowChecks(private val data: ClusterData, private val integrations
     if (reads.isEmpty()) flowOf(emptySet())
     else combine(reads.map { (part, read) -> read.behind.map { part.takeIf { _ -> it } } }) { it.filterNotNull().toSet() }.distinctUntilChanged()
 
-  private fun own() = waiting(listOf(NowPart.CLAIMS to data.pendingClaims, NowPart.VOLUMES to data.volumeUse, NowPart.WEBHOOKS to data.admission, NowPart.ALERT_RULES to data.alertRules))
+  private fun own() = waiting(listOf(NowPart.OfCluster.CLAIMS to data.pendingClaims, NowPart.OfCluster.VOLUMES to data.volumeUse, NowPart.OfCluster.WEBHOOKS to data.admission, NowPart.OfCluster.ALERT_RULES to data.alertRules))
 
   /** The integrations in use; all of them until they are found, unless looking for them failed. */
   private fun ofIntegrations(): Flow<Set<NowPart>> =
@@ -123,16 +125,16 @@ internal class NowChecks(private val data: ClusterData, private val integrations
       .flatMapLatest told@{ known ->
         val (machines, etcd) = known ?: return@told flowOf(TALOS)
         waiting(
-          machines.flatMap { listOf(NowPart.TALOS to data.talosNode(it), NowPart.FLEET to data.talosNode(it), NowPart.FLEET to data.talosHealth(it)) } +
-            etcd?.let { listOf(NowPart.ETCD to data.etcdMembers(it.node), NowPart.ETCD to data.etcdAlarms(it.node)) }.orEmpty()
+          machines.flatMap { listOf(NowPart.OfTalos(TalosRead.SERVICES) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosHealth(it)) } +
+            etcd?.let { listOf(NowPart.OfTalos(TalosRead.ETCD) to data.etcdMembers(it.node), NowPart.OfTalos(TalosRead.ETCD) to data.etcdAlarms(it.node)) }.orEmpty()
         )
       }
   }
 
   private companion object {
-    val TALOS = setOf(NowPart.TALOS, NowPart.FLEET, NowPart.ETCD)
+    val TALOS: Set<NowPart> = TalosRead.entries.map { NowPart.OfTalos(it) }.toSet()
 
-    val PARTS =
-      IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.of(m) } }.toMap()
+    val PARTS: Map<IntegrationKind, NowPart> =
+      IntegrationModules.all.flatMap { m -> m.kinds.map { it to NowPart.OfModule(m.kind) } }.toMap()
   }
 }

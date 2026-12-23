@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
+import casa.nerds.lookout.kube.TalosRead
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
@@ -465,7 +466,7 @@ private fun NowContent(
             add {
               // Without a leader etcd lists no member: the tile counts those that answer, and says so.
               val label = if (m.etcdNoLeader) R.plurals.now_tile_etcd_no_leader else R.plurals.now_tile_etcd
-              Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader, checking = checking.of(NowPart.ETCD)) { navigate(key) }
+              Tile(m.etcdMembers?.toString() ?: PENDING, pluralStringResource(label, m.etcdMembers ?: 0), Modifier.weight(1f), warn = m.etcdNoLeader, checking = checking.of(NowPart.OfTalos(TalosRead.ETCD))) { navigate(key) }
             }
           }
         }
@@ -1102,7 +1103,7 @@ internal val SHORT_WINDOW = 800.dp
 @Composable
 private fun TileOfModule(module: IntegrationModule<*>, tile: ModuleTile, items: List<AttentionItem>, modifier: Modifier, navigate: (NavKey) -> Unit) {
   val own = items.filterIsInstance<AttentionItem.OfModule>().filter { it.integration == module.kind }
-  Tile(tile.value?.text() ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), refused = tile.refused, checking = LocalNowChecking.current.of(NowPart.of(module))) {
+  Tile(tile.value?.text() ?: PENDING, tile.label.text(), modifier, warn = own.isNotEmpty(), refused = tile.refused, checking = LocalNowChecking.current.of(NowPart.OfModule(module.kind))) {
     val opens = module.opens(tile, own)
     module.screen?.let(navigate) ?: opens?.let { navigate(if (opens.name.isEmpty()) SearchKey(Search.withKind("", opens.kind)) else ObjectKey(opens.kind, opens.namespace.ifEmpty { null }, opens.name, opens.group)) }
   }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,7 +16,7 @@ class NowCheckingTest {
 
   @Test
   fun anItemWaitsForItsOwnSourceOnly() {
-    val claims = NowChecking(AT, parts = setOf(NowPart.CLAIMS))
+    val claims = NowChecking(AT, parts = setOf(NowPart.OfCluster.CLAIMS))
     assertTrue(claims.of(volume))
     assertFalse(claims.of(cordoned))
     val pods = NowChecking(AT, pods = true)
@@ -29,7 +30,7 @@ class NowCheckingTest {
     val snapshot = NowChecking.opening(AT, saved = true, now = AT + 1_000)
     assertTrue(snapshot.of(cordoned))
     assertTrue(snapshot.of(volume))
-    assertTrue(snapshot.of(NowPart.CLAIMS))
+    assertTrue(snapshot.of(NowPart.OfCluster.CLAIMS))
     assertFalse("no read tells it", snapshot.of(certificate))
     assertEquals(AT, snapshot.told)
     assertEquals(AT, NowChecking.opening(AT, saved = false, now = AT + 10 * 60_000).told)
@@ -39,7 +40,7 @@ class NowCheckingTest {
 
   @Test
   fun theTimeStandsUntilAllWasReadAgain() {
-    assertEquals(AT, NowChecking(AT, parts = setOf(NowPart.HELM)).told)
+    assertEquals(AT, NowChecking(AT, parts = setOf(NowPart.OfModule(IntegrationKind.HELM))).told)
     assertNull(NowChecking(AT, saved = true).told)
   }
 

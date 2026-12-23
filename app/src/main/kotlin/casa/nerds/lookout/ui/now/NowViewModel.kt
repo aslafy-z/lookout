@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItems
+import casa.nerds.lookout.kube.TalosRead
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
@@ -208,7 +209,7 @@ internal fun NowUiState.Ready.withSavedTiles(): NowUiState.Ready {
  * coming in later and pushing the list down.
  */
 internal fun NowUiState.Ready.withSavedOwners(): NowUiState.Ready =
-  savedOwners.filterValues { o -> o.module?.let { NowPart.of(it) in saved && (!integrationsFound || it.kind in modulesOn) } == true }.let { if (it.isEmpty()) this else copy(owners = it + owners) }
+  savedOwners.filterValues { o -> o.module?.let { NowPart.OfModule(it.kind) in saved && (!integrationsFound || it.kind in modulesOn) } == true }.let { if (it.isEmpty()) this else copy(owners = it + owners) }
 
 /** The integration module that tells of this owner's object. */
 private val Owner.module: IntegrationModule<*>?
@@ -254,7 +255,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.entries.toSet()) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.all) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -390,7 +391,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         reassess()
       }
     }
-    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims).read(NowPart.CLAIMS) } } }
+    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims).read(NowPart.OfCluster.CLAIMS) } } }
     launch {
       // The list is read seldom; which runs fall within the hour is worked out again as time passes.
       data.cronJobs.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { jobs ->
@@ -402,7 +403,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
-    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)).read(NowPart.VOLUMES) } } }
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)).read(NowPart.OfCluster.VOLUMES) } } }
     // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
     launch {
       data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -410,13 +411,13 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         update {
           val now = System.currentTimeMillis()
           val lasting = Admission.lasting(down, it.webhooksSince, it.webhooksAt, now)
-          it.copy(webhooks = lasting.items, webhooksSince = lasting.since, webhooksAt = now).read(NowPart.WEBHOOKS)
+          it.copy(webhooks = lasting.items, webhooksSince = lasting.since, webhooksAt = now).read(NowPart.OfCluster.WEBHOOKS)
         }
       }
     }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
-      data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)).read(NowPart.ALERT_RULES) } }
+      data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)).read(NowPart.OfCluster.ALERT_RULES) } }
     }
     launch {
       // Where Jobs cannot be listed, a failed run shows as its Job.
@@ -511,7 +512,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   refused = m.refused - setOfNotNull(NowTile.INTEGRATIONS.takeIf { reads.isEmpty() }),
                 ),
               told =
-                it.told - (IntegrationModules.all - modules.toSet()).map(NowPart::of).toSet(),
+                it.told - (IntegrationModules.all - modules.toSet()).map { m -> NowPart.OfModule(m.kind) }.toSet(),
               certificatesAhead = it.certificatesAhead.filterKeys { k -> k in told },
               changes = it.changes.filterKeys { k -> k in told },
               underWay = it.underWay.filterKeys { k -> k in told },
@@ -551,7 +552,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   private suspend fun followModule(module: IntegrationModule<*>, data: ClusterData, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
     val source = module.kind.name
     data.moduleLive.getValue(module.kind).mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { read ->
-      update { it.copy(modules = it.modules + (module.kind to read.trouble), underWay = it.underWay + (module.kind to read.underWay), changes = it.changes + (module.kind to read.changes), owners = read.owners ?: it.owners, certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: (it.tiles - module.kind)).read(NowPart.of(module)) }
+      update { it.copy(modules = it.modules + (module.kind to read.trouble), underWay = it.underWay + (module.kind to read.underWay), changes = it.changes + (module.kind to read.changes), owners = read.owners ?: it.owners, certificatesAhead = it.certificatesAhead + (module.kind to read.endsAhead), tiles = read.tile?.let { t -> it.tiles + (module.kind to t) } ?: (it.tiles - module.kind)).read(NowPart.OfModule(module.kind)) }
       while (true) {
         val runs = withContext(Dispatchers.Default) { read.runsAhead(Instant.now()) } ?: break
         update { if (it.runsAhead[source].orEmpty() != runs) it.withRuns(source, runs) else it }
@@ -570,7 +571,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       .collect { l ->
         val firing = l.value?.firing
         // A read that failed keeps the alerts last listed, as it keeps the count.
-        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing?.count, criticalAlerts = firing?.critical ?: 0), alerts = firing?.items ?: s.alerts).let { if (firing != null) it.read(NowPart.of(module)) else it } }
+        update { s -> s.copy(summary = s.summary.copy(firingAlerts = firing?.count, criticalAlerts = firing?.critical ?: 0), alerts = firing?.items ?: s.alerts).let { if (firing != null) it.read(NowPart.OfModule(module.kind)) else it } }
       }
   }
 
@@ -592,7 +593,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         launch {
           members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
             val tile = Etcd.tile(read)
-            update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)).read(NowPart.ETCD) }
+            update { it.copy(summary = it.summary.copy(etcdMembers = tile.members, etcdNoLeader = tile.noLeader)).read(NowPart.OfTalos(TalosRead.ETCD)) }
           }
         }
         launch {
@@ -605,7 +606,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
-            .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.ETCD) } }
+            .collect { items -> update { it.copy(etcdTrouble = items).read(NowPart.OfTalos(TalosRead.ETCD)) } }
         }
       }
     }
@@ -647,7 +648,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             .map { all -> TalosItems.services(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
-            .collect { items -> update { it.copy(talos = items).read(NowPart.TALOS) } }
+            .collect { items -> update { it.copy(talos = items).read(NowPart.OfTalos(TalosRead.SERVICES)) } }
         }
     }
   }
@@ -680,7 +681,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             .map { all -> FleetHealth.attention(all.filterNotNull(), Instant.now()) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
-            .collect { items -> update { it.copy(fleet = items).read(NowPart.FLEET) } }
+            .collect { items -> update { it.copy(fleet = items).read(NowPart.OfTalos(TalosRead.FLEET)) } }
         }
     }
   }
