@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -338,7 +339,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         items(state.talosTypes, key = { "t-${it.type}" }) { type -> TalosTypeRow(type, state.talosFilter, headed = state.talosAfter) { openType(type) } }
         if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.ask(Search.talosTypes(state.talosWord)) }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
-      if (state.kindChoices.isNotEmpty()) {
+      if (state.valueChoices.isNotEmpty()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          items(state.valueChoices, key = { "v-${it.token}" }) { v ->
+            ValueRow(v) {
+              focusManager.clearFocus()
+              viewModel.ask(Search.complete(state.query, v.token))
+            }
+          }
+        }
+      } else if (state.kindChoices.isNotEmpty()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           items(state.kindChoices, key = { "k-${it.group}/${it.kind}" }) { k ->
             KindRow(k) {
@@ -390,7 +400,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     creating?.let { CreateFlow(it, navigate) { creating = null } }
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
-    if (typing && WindowInsets.isImeVisible && !compact) SuggestionBar(state.query, suggestions(state.query, state.completions, state.talos, state.pools, state.mixed, state.labelKeys)) { token ->
+    // Where the page lists the values to pick, the bar would say them twice.
+    if (typing && WindowInsets.isImeVisible && !compact && state.valueChoices.isEmpty()) SuggestionBar(state.query, suggestions(state.query, state.completions, state.talos, state.pools, state.mixed, state.labelKeys)) { token ->
       viewModel.ask(pick(state.query, token))
     }
   }
@@ -407,6 +418,26 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).onSizeChanged { button = it.height }.padding(16.dp),
       )
     }
+  }
+}
+
+/** A namespace, a machine or a pool to pick: its name, what is found in it, and the arrow that says a tap puts it in the field. */
+@Composable
+private fun ValueRow(v: ValueChoice, onClick: () -> Unit) {
+  val compact = LocalPane.current.compact
+  val counted =
+    when (v.filter) {
+      "ns:" -> R.plurals.search_value_objects
+      "on:" -> R.plurals.search_value_pods
+      else -> R.plurals.search_value_nodes
+    }
+  ListRow(
+    onClick,
+    edge = if (compact) 4.dp else 16.dp,
+    trailing = if (compact) null else { { Icon(painterResource(R.drawable.ic_narrow), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp).size(24.dp)) } },
+  ) {
+    Text(v.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(pluralStringResource(counted, v.count, v.count), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
   }
 }
 

@@ -98,6 +98,8 @@ data class SearchUiState(
   val talosFilter: String = "",
   /** While `kind:` is being typed: the kinds that match, to pick one. */
   val kindChoices: List<KindChoice> = emptyList(),
+  /** The namespaces, machines or pools to pick from while `ns:`, `on:` or `pool:` is typed ([ValueChoices]). */
+  val valueChoices: List<ValueChoice> = emptyList(),
   /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
   val notFound: String? = null,
   /** The kinds the query covers that the credentials may not list, so they were not searched. */
@@ -429,6 +431,13 @@ internal fun searchUiState(
     }
   val labelValues = if (LabelCompletion.hasKey(typing)) LabelCompletion.values(typing, labelled) else emptyList()
   val labelKeys = LabelCompletion.keys(typing, labelled, source.orEmpty(), parsed.labels.keys)
+  // The page lists the values of the filter being typed, with what the rest of the query finds in each.
+  val valueChoices =
+    if (completing == null || talosScope || idx == null) emptyList()
+    else {
+      val rest = Search.parse(q.dropLast(typing.length)).let { r -> r.copy(kind = r.kind?.let { asked.kind }) }
+      ValueChoices.of(completing.first, completing.second, idx, if (rest.isEmpty) idx.filter { it.kind != "ReplicaSet" } else Search.search(source.orEmpty(), rest, uses?.users).map { it.obj })
+    }
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
   // So does a word that names the Helm releases, which are in the index.
@@ -503,6 +512,7 @@ internal fun searchUiState(
     talosScope = talosScope,
     talosFilter = if (talosScope) parsed.text else "",
     kindChoices = kindChoices,
+    valueChoices = valueChoices,
     notFound = notFound,
     notSearched = notSearched,
     notRead = notRead,

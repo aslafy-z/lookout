@@ -887,7 +887,10 @@ upper left, as a browser's suggestions do: it replaces the query with
 row still opens the page. It replaces rather than adds, as `pool:` finds
 machines and `on:` the pods on them: both together find nothing. No other
 kind has it, since nothing is searched in them, and a compact list has no
-room for it. Its 48 dp target reaches over the padding of the row, which
+room for it. While `ns:`, `on:` or `pool:` is typed the page lists its
+values with the same arrow, and there the whole row fills the field: picking
+is all the list is for, and the bar above the keyboard, which would say the
+same, steps aside. The arrow's 48 dp target reaches over the padding of the row, which
 stays as tall as the others.
 
 The resources an owner manages (the Resources tab of an Argo CD app, of a
