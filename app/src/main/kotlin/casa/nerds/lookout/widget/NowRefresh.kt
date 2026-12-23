@@ -206,7 +206,6 @@ object NowRefresh {
     val apps = async { listed(IntegrationKind.ARGO_CD, data.argoApps) }
     val ceph = async { listed(IntegrationKind.ROOK_CEPH, data.cephClusters) }
     val vpas = async { listed(IntegrationKind.VERTICAL_POD_AUTOSCALER, data.vpaTrouble) }
-    val flux = async { listed(IntegrationKind.FLUX, data.fluxTrouble) }
     val modules = data.moduleTrouble.map { (kind, trouble) -> async { listed(kind, trouble)?.let { kind to it.trouble } } }
     val karpenter = async { listed(IntegrationKind.KARPENTER, data.karpenterTrouble) }
     val autoscaler = async { listed(IntegrationKind.CLUSTER_AUTOSCALER, data.autoscalerTrouble) }
@@ -224,7 +223,7 @@ object NowRefresh {
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
-    listOf(alerts, apps, ceph, vpas, flux, karpenter, autoscaler, scrapes, helm).awaitAll()
+    listOf(alerts, apps, ceph, vpas, karpenter, autoscaler, scrapes, helm).awaitAll()
     val told = modules.awaitAll().filterNotNull().toMap()
     val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
@@ -239,7 +238,6 @@ object NowRefresh {
       apps = apps.await(),
       ceph = ceph.await(),
       vpas = vpas.await(),
-      flux = flux.await(),
       karpenter = karpenter.await(),
       autoscaler = autoscaler.await(),
       scrapes = scrapes.await(),

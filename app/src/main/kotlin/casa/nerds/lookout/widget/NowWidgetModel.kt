@@ -13,7 +13,6 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
@@ -147,7 +146,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, gitOps, flux, Helm.withoutFluxTwins(helm, flux), claims, volumes, vpas, scrapes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, autoscaler, karpenter, storage, gitOps, Helm.withoutTwins(helm, IntegrationModules.items(modules)), claims, volumes, vpas, scrapes, webhooks, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
@@ -211,7 +210,6 @@ object NowWidgetModels {
       is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
-      is AttentionItem.Flux -> obj(item.kind, item.namespace, item.name, IntegrationPages.fluxGroup(item.kind))
       is AttentionItem.HelmRelease -> obj(Helm.KIND, item.namespace, item.name, Helm.GROUP)
       is AttentionItem.GitOpsApp -> obj("Application", item.namespace, item.name, ARGO)
       is AttentionItem.ArgoUnderWay -> obj("Application", item.namespace, item.name, ARGO)

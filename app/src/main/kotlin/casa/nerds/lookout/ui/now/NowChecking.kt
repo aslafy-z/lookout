@@ -78,7 +78,6 @@ data class NowChecking(
         is AttentionItem.TalosStage,
         is AttentionItem.TalosDrift -> NowPart.FLEET
         is AttentionItem.Etcd -> NowPart.ETCD
-        is AttentionItem.Flux -> NowPart.FLUX
         is AttentionItem.OfModule -> NowPart.of(item.integration)
         is AttentionItem.HelmRelease -> NowPart.HELM
         is AttentionItem.GitOpsApp,
@@ -157,7 +156,6 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         IntegrationKind.ARGO_CD to NowPart.GIT_OPS,
         IntegrationKind.ROOK_CEPH to NowPart.STORAGE,
         IntegrationKind.VERTICAL_POD_AUTOSCALER to NowPart.VPAS,
-        IntegrationKind.FLUX to NowPart.FLUX,
         IntegrationKind.KARPENTER to NowPart.KARPENTER,
         IntegrationKind.CLUSTER_AUTOSCALER to NowPart.AUTOSCALER,
         IntegrationKind.PROMETHEUS_OPERATOR to NowPart.SCRAPES,

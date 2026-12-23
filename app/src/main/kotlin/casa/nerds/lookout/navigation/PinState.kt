@@ -1,11 +1,9 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.IntegrationModules
-import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Monitoring
@@ -35,9 +33,6 @@ enum class PinState {
       mapOf(
         KnownVersions.ARGO to (setOf("Application") to NowPart.GIT_OPS),
         KnownVersions.CEPH to (setOf("CephCluster") to NowPart.STORAGE),
-        IntegrationPages.FLUX_KUSTOMIZE to (setOf("Kustomization") to NowPart.FLUX),
-        IntegrationPages.FLUX_HELM to (setOf("HelmRelease") to NowPart.FLUX),
-        IntegrationPages.FLUX_SOURCE to (IntegrationReads.FLUX_SOURCES.map { it.first }.toSet() to NowPart.FLUX),
         Karpenter.GROUP to (setOf("NodePool", "NodeClaim") to NowPart.KARPENTER),
       ) +
         Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() to NowPart.SCRAPES } +

@@ -142,6 +142,7 @@ import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.talos.talosWorded
 import casa.nerds.lookout.talos.TalosDownload
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -781,11 +782,13 @@ class ClusterData(
   /** What each integration module tells. A module may make a list of each kind it finds, so all but the live ones are read seldom. */
   val moduleTrouble: Map<IntegrationKind, Resource<ModuleRead>> = IntegrationModules.all.associate { it.kind to troubleOf(it) }
 
-  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> =
-    Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
+  private fun <R> troubleOf(module: IntegrationModule<R>): Resource<ModuleRead> {
+    val told = AtomicReference(emptyList<AttentionItem.OfModule>())
+    return Resource(scope, queue, poll = if (module.live) Resource.POLL else SLOW_POLL) {
       val read = module.read(kube(), ::versionOf)
-      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
+      withContext(Dispatchers.Default) { Instant.now().let { at -> ModuleRead(module.problems(read, at, told.get()).also(told::set), module.endsAhead(read, at)) { now -> module.runsAhead(read, now) } } }
     }
+  }
 
   /**
    * Karpenter's NodePools that launch nothing (at their limits, or blocked) and NodeClaims stuck
@@ -833,22 +836,6 @@ class ClusterData(
       // A namespace refuses its pods only where the pods are refused across the cluster, which already keeps Now from calling the cluster quiet.
       val read = coroutineScope { namespaces.map { ns -> async { runCatching { kube.listPods(ns).items }.getOrDefault(emptyList()) } }.awaitAll() }.flatten()
       withContext(Dispatchers.Default) { Vpas.oomKilled(vpas, read, Instant.now()) }
-    }
-
-  /** What [fluxTrouble] listed last: an object that fails is reconciling again for most of each try. */
-  @Volatile private var fluxListed: List<AttentionItem> = emptyList()
-
-  /** The Flux Kustomizations, HelmReleases and sources that need a person. */
-  val fluxTrouble: Resource<List<AttentionItem>> =
-    Resource(scope, queue) {
-      val lists = IntegrationReads.flux(kube(), ::versionOf)
-      withContext(Dispatchers.Default) {
-        val now = Instant.now()
-        val before = fluxListed
-        val deployed = Attention.flux("Kustomization", lists.kustomizations, now, before) + Attention.flux("HelmRelease", lists.releases, now, before)
-        // The sources first: one that fails holds back all it feeds.
-        (Attention.fluxSources(lists.sources, deployed, now, before) + deployed).sortedBy { it.severity }.also { fluxListed = it }
-      }
     }
 
   /**
@@ -922,7 +909,6 @@ class ClusterData(
       IntegrationKind.ARGO_CD to argoApps,
       IntegrationKind.ROOK_CEPH to cephClusters,
       IntegrationKind.VERTICAL_POD_AUTOSCALER to vpaTrouble,
-      IntegrationKind.FLUX to fluxTrouble,
       IntegrationKind.KARPENTER to karpenterTrouble,
       IntegrationKind.CLUSTER_AUTOSCALER to autoscalerTrouble,
       // One read covers both operators.

@@ -4,7 +4,6 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterAutoscaler
-import casa.nerds.lookout.kube.IntegrationPages
 import casa.nerds.lookout.kube.Karpenter
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.Vpas
@@ -39,7 +38,6 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.TalosStage -> MachineKey(node, machine)
     is AttentionItem.TalosDrift -> TalosFleetKey(FleetHealth.VERSION)
     is AttentionItem.Etcd -> EtcdKey(node)
-    is AttentionItem.Flux -> ObjectKey(kind, namespace, name, IntegrationPages.fluxGroup(kind))
     is AttentionItem.OfModule -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.HelmRelease -> HelmReleaseKey(namespace, name)
     is AttentionItem.GitOpsApp -> ObjectKey("Application", namespace, name, KnownVersions.ARGO)

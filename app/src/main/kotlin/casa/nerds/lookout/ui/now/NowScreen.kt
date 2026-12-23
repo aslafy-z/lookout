@@ -930,10 +930,6 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         else pluralStringResource(R.plurals.now_etcd_no_margin, item.voters, item.voters)
       SimpleRow(health, nested, where, ETCD, detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.Flux ->
-      SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
-        open()
-      }
     is AttentionItem.OfModule ->
       SimpleRow(health, nested, where, item.name, item.message.text(), note = note, onSnooze = onSnooze) {
         open()
@@ -1074,7 +1070,6 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.TALOS_SERVICE -> stringResource(R.string.now_group_talos_services, n, group.trouble.replace("+", ", "))
     ReasonClass.TALOS_TIME -> stringResource(R.string.now_group_talos_time, n)
     ReasonClass.TALOS_STAGE -> stringResource(R.string.now_group_talos_stage, n, group.trouble)
-    ReasonClass.FLUX -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended, n)
     ReasonClass.HELM -> stringResource(if (group.trouble == Reason.FAILING) R.string.now_group_helm_failed else R.string.now_group_helm_pending, n)
     ReasonClass.GITOPS ->
       when {
