@@ -6,6 +6,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Attention
@@ -201,19 +202,15 @@ object NowWidgetModels {
       is AttentionItem.NodeNotReady -> LinkTarget.Machine(item.node.metadata.name)
       is AttentionItem.NodePressure -> LinkTarget.Machine(item.node)
       is AttentionItem.NodeCordoned -> LinkTarget.Machine(item.node)
-      is AttentionItem.TalosServices -> LinkTarget.Machine(item.machine)
-      is AttentionItem.TalosTime -> LinkTarget.Machine(item.machine)
-      is AttentionItem.TalosStage -> LinkTarget.Machine(item.machine)
+      // Etcd and the Talos versions open on screens no link names.
+      is TalosItem -> item.machine?.let { LinkTarget.Machine(it) } ?: LinkTarget.Now
       is AttentionItem.Alert -> item.instances.singleOrNull()?.let { LinkTarget.Alert(it.fingerprint) } ?: LinkTarget.Alerts
       is AttentionItem.AlertRules -> LinkTarget.Alerts
       // A screen of a module has no link either.
       is AttentionItem.OfModule -> if (IntegrationModules.of(item.integration)?.target(item) != null) LinkTarget.Now else item.opens.let { o -> if (o != null) LinkTarget.Object(o.kind, o.namespace.ifEmpty { null }, o.name, o.group) else LinkTarget.Object(item.kind, item.namespace.ifEmpty { null }, item.name, item.group) }
       is AttentionItem.Webhook -> LinkTarget.Object(item.kind, null, item.name, Admission.GROUP)
-      // Etcd and the Talos versions open on screens no link names.
       // The cluster page, where the certificate shows, has no link.
-      is AttentionItem.KubeconfigCertificate,
-      is AttentionItem.Etcd,
-      is AttentionItem.TalosDrift -> LinkTarget.Now
+      is AttentionItem.KubeconfigCertificate -> LinkTarget.Now
     }
 
   private fun obj(kind: String, namespace: String, name: String, group: String? = null) = LinkTarget.Object(kind, namespace, name, group)
@@ -222,7 +219,7 @@ object NowWidgetModels {
   private fun name(item: AttentionItem): Txt =
     when (item) {
       is AttentionItem.OfModule -> item.title ?: raw(item.name)
-      is AttentionItem.TalosDrift -> txt(R.string.now_talos_drift_title)
+      is TalosItem -> item.title ?: raw(item.id.name)
       is AttentionItem.AlertRules -> txt(R.string.now_rules_title)
       is AttentionItem.KubeconfigCertificate -> txt(R.string.now_kubeconfig_certificate_title)
       else -> raw(item.id.name)

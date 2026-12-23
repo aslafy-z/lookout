@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.store.NowTile
 
@@ -130,8 +131,8 @@ class NowReadsTest {
 
   @Test
   fun keepsWhatABackgroundReadDoesNotAskFor() {
-    val talos = listOf(AttentionItem.TalosServices("cp-1", "10.0.0.1", listOf("etcd")))
-    val etcd = listOf(AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3))
+    val talos = listOf(TalosItem.Services("cp-1", "10.0.0.1", listOf("etcd")))
+    val etcd = listOf(TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3))
     val volumes = listOf(AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1")))
     val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))
     val webhooks = listOf(AttentionItem.Webhook("ValidatingWebhookConfiguration", "volume-guard", listOf("pods.guard.dev"), listOf("media/volume-guard"), failClosed = true))

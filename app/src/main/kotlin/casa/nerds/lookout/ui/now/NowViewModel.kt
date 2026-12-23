@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.ui.logs.lastLogLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
@@ -600,7 +601,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           // What an earlier run showed stays until the members answer, or fail.
           combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
               val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
-              Attention.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+              TalosItems.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
@@ -643,7 +644,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
             // What an earlier run showed stays until every machine answered, or failed.
             .filter { all -> all.none { it.third.value == null && it.third.error == null } }
-            .map { all -> Attention.talosServices(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
+            .map { all -> TalosItems.services(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .collect { items -> update { it.copy(talos = items).read(NowPart.TALOS) } }

@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.store.NowSnapshot
@@ -165,7 +166,7 @@ class NowWidgetModelTest {
           ArgoModule.item("shop", "argocd", "OutOfSync", "Healthy"),
           CertManagerModule.item("web", "tls", raw("Expired"), failing = true),
           HelmModule.item("web", "nginx", "failed", 4, null),
-          AttentionItem.Etcd(null, listOf("NOSPACE"), 3, 3),
+          TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3),
         )
         .map { NowWidgetModels.link(it, "lab") }
     assertEquals(

@@ -3,6 +3,7 @@ package casa.nerds.lookout.talos
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionGroups
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.kube.trouble
 import casa.nerds.lookout.text.en
@@ -179,9 +180,9 @@ class FleetHealthTest {
     fun items(since: Instant?, disabled: Boolean = false) =
       FleetHealth.attention(listOf(machine("w1", health = healthy.copy(timeSynced = false, timeSyncDisabled = disabled, timeSince = since))), now)
     assertEquals(emptyList<AttentionItem>(), items(ago(4)))
-    assertEquals(listOf<AttentionItem>(AttentionItem.TalosTime("w1", "10.0.0.1", ago(5).toString())), items(ago(5)))
+    assertEquals(listOf<AttentionItem>(TalosItem.Time("w1", "10.0.0.1", ago(5).toString())), items(ago(5)))
     // A clock the machine does not date is listed at once.
-    assertEquals(listOf<AttentionItem>(AttentionItem.TalosTime("w1", "10.0.0.1", null)), items(null))
+    assertEquals(listOf<AttentionItem>(TalosItem.Time("w1", "10.0.0.1", null)), items(null))
     assertEquals(emptyList<AttentionItem>(), items(ago(60), disabled = true))
   }
 
@@ -189,7 +190,7 @@ class FleetHealthTest {
   fun nowListsAMachineOutOfTheRunningStageForLong() {
     fun items(stage: String, since: Instant?) = FleetHealth.attention(listOf(machine("w1", health = healthy.copy(stage = stage, statusSince = since))), now)
     assertEquals(emptyList<AttentionItem>(), items("rebooting", ago(9)))
-    assertEquals(listOf<AttentionItem>(AttentionItem.TalosStage("w1", "10.0.0.1", "upgrading", ago(10).toString())), items("upgrading", ago(10)))
+    assertEquals(listOf<AttentionItem>(TalosItem.Stage("w1", "10.0.0.1", "upgrading", ago(10).toString())), items("upgrading", ago(10)))
     assertEquals(emptyList<AttentionItem>(), items("running", ago(600)))
     // A stage that is not dated cannot be told from a boot under way.
     assertEquals(emptyList<AttentionItem>(), items("booting", null))
@@ -200,21 +201,21 @@ class FleetHealthTest {
   @Test
   fun nowListsVersionsThatDifferOnlyWhileNothingIsUpgraded() {
     val old = machine("w2", talos = "v1.14.5")
-    assertEquals(listOf<AttentionItem>(AttentionItem.TalosDrift(listOf("v1.14.6", "v1.14.5"), listOf(1, 1))), FleetHealth.attention(listOf(machine("cp1"), old), now))
+    assertEquals(listOf<AttentionItem>(TalosItem.Drift(listOf("v1.14.6", "v1.14.5"), listOf(1, 1))), FleetHealth.attention(listOf(machine("cp1"), old), now))
     // A machine with an upgrade staged, or that changed state a moment ago: an upgrade may be under way.
     assertEquals(emptyList<AttentionItem>(), FleetHealth.attention(listOf(machine("cp1"), old.copy(health = healthy.copy(stagedUpgrade = "installer:v1.14.6"))), now))
     assertEquals(emptyList<AttentionItem>(), FleetHealth.attention(listOf(machine("cp1"), old.copy(health = healthy.copy(statusSince = ago(29)))), now))
     // A machine stuck in an upgrade is listed for its stage, which explains the versions.
     val stuck = FleetHealth.attention(listOf(machine("cp1"), old.copy(health = healthy.copy(stage = "upgrading", statusSince = ago(90)))), now)
-    assertEquals(listOf<AttentionItem>(AttentionItem.TalosStage("w2", "10.0.0.2", "upgrading", ago(90).toString())), stuck)
+    assertEquals(listOf<AttentionItem>(TalosItem.Stage("w2", "10.0.0.2", "upgrading", ago(90).toString())), stuck)
     assertEquals(emptyList<AttentionItem>(), FleetHealth.attention(listOf(machine("cp1"), machine("w2")), now))
   }
 
   @Test
   fun theItemsAreNamedGroupedAndSnoozedByTheirTrouble() {
-    val time = AttentionItem.TalosTime("w1", "10.0.0.1", null)
-    val stage = AttentionItem.TalosStage("w1", "10.0.0.1", "booting", ago(20).toString())
-    val drift = AttentionItem.TalosDrift(listOf("v1.14.6", "v1.14.5"), listOf(2, 1))
+    val time = TalosItem.Time("w1", "10.0.0.1", null)
+    val stage = TalosItem.Stage("w1", "10.0.0.1", "booting", ago(20).toString())
+    val drift = TalosItem.Drift(listOf("v1.14.6", "v1.14.5"), listOf(2, 1))
     assertEquals(listOf("Machine||w1|talos-time", "Machine||w1|talos-stage", "Talos||versions|talos-drift"), listOf(time, stage, drift).map { it.id.key })
     assertEquals(listOf("talos-time", "booting", "v1.14.5+v1.14.6"), listOf(time, stage, drift).map { it.trouble })
     // Three machines stuck in the same stage are one entry; another stage stands apart.

@@ -3,6 +3,7 @@ package casa.nerds.lookout.talos
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -233,12 +234,12 @@ object FleetHealth {
     val out = mutableListOf<AttentionItem>()
     for (m in machines.sortedBy { it.name }) {
       val h = m.health ?: continue
-      if (h.timeOff && (h.timeSince == null || Duration.between(h.timeSince, now) >= TIME_GRACE)) out += AttentionItem.TalosTime(m.name, m.address, h.timeSince?.toString())
-      if (!h.running && h.statusSince != null && Duration.between(h.statusSince, now) >= STAGE_GRACE) out += AttentionItem.TalosStage(m.name, m.address, h.stage.orEmpty(), h.statusSince.toString())
+      if (h.timeOff && (h.timeSince == null || Duration.between(h.timeSince, now) >= TIME_GRACE)) out += TalosItem.Time(m.name, m.address, h.timeSince?.toString())
+      if (!h.running && h.statusSince != null && Duration.between(h.statusSince, now) >= STAGE_GRACE) out += TalosItem.Stage(m.name, m.address, h.stage.orEmpty(), h.statusSince.toString())
     }
     val versions = drift(machines)
     val settled = machines.mapNotNull { it.health }.all { it.running && it.stagedUpgrade == null && (it.statusSince == null || Duration.between(it.statusSince, now) >= DRIFT_GRACE) }
-    if (versions != null && settled) out += AttentionItem.TalosDrift(versions.map { it.first }, versions.map { it.second })
+    if (versions != null && settled) out += TalosItem.Drift(versions.map { it.first }, versions.map { it.second })
     return out
   }
 

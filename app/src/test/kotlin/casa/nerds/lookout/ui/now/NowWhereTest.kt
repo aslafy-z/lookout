@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
@@ -18,7 +19,7 @@ class NowWhereTest {
 
   @Test
   fun anItemWhoseTitleSaysWhatItIsHasNone() {
-    assertNull(whereOf(AttentionItem.TalosServices("cp-1", "192.0.2.1", listOf("etcd"))))
+    assertNull(whereOf(TalosItem.Services("cp-1", "192.0.2.1", listOf("etcd"))))
     assertNull(whereOf(AttentionItem.Alert("Down", emptyList())))
   }
 }

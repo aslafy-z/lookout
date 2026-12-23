@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Subject
+import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.now.NowPart
@@ -98,9 +99,9 @@ class PinStateTest {
   fun aTalosMachineIsKnownByItsNameNotItsAddress() {
     val items =
       listOf(
-        AttentionItem.TalosServices("cp-1", "10.7.0.11", listOf("etcd")),
-        AttentionItem.TalosTime("cp-1", "10.7.0.11", null),
-        AttentionItem.TalosStage("cp-1", "10.7.0.11", "upgrading", "2026-12-07T16:30:00Z"),
+        TalosItem.Services("cp-1", "10.7.0.11", listOf("etcd")),
+        TalosItem.Time("cp-1", "10.7.0.11", null),
+        TalosItem.Stage("cp-1", "10.7.0.11", "upgrading", "2026-12-07T16:30:00Z"),
       )
     items.forEach { assertEquals("$it", PinState.LOOK, pin("Node", null, "cp-1", list = list(it))) }
   }

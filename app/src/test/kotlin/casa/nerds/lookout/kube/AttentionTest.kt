@@ -333,15 +333,15 @@ class AttentionTest {
   fun aMachineDownTellsItsTalosServicesOnItsNodeCard() {
     val node = KubeNode(metadata = NodeMeta(name = "wasabi"))
     val folded =
-      Attention.foldTalos(
+      TalosItems.fold(
         listOf(
           AttentionItem.NodeNotReady(node),
-          AttentionItem.TalosServices("wasabi", "10.0.0.5", listOf("etcd", "kubelet")),
-          AttentionItem.TalosServices("jupiter", "10.0.0.6", listOf("kubelet")),
+          TalosItem.Services("wasabi", "10.0.0.5", listOf("etcd", "kubelet")),
+          TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet")),
         )
       )
     assertEquals(
-      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), AttentionItem.TalosServices("jupiter", "10.0.0.6", listOf("kubelet"))),
+      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
       folded,
     )
   }

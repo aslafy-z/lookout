@@ -4,7 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.talos.FleetHealth
+import casa.nerds.lookout.kube.TalosItem
 
 /**
  * The page an item of Now opens: what it is about. [cluster] is the key of the cluster in use,
@@ -26,11 +26,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.ShortWorkload -> ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.PendingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.VolumeFilling -> ObjectKey("PersistentVolumeClaim", namespace, name)
-    is AttentionItem.TalosServices -> MachineKey(node, machine)
-    is AttentionItem.TalosTime -> MachineKey(node, machine)
-    is AttentionItem.TalosStage -> MachineKey(node, machine)
-    is AttentionItem.TalosDrift -> TalosFleetKey(FleetHealth.VERSION)
-    is AttentionItem.Etcd -> EtcdKey(node)
+    is TalosItem -> target()
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
