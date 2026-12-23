@@ -25,6 +25,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.NodeGroupBackoff -> ObjectKey("ConfigMap", namespace, ClusterAutoscaler.STATUS)
     // One alert opens on its page; several of one name on the list, which groups them by name.
     is AttentionItem.Alert -> instances.singleOrNull()?.let { AlertKey(it.fingerprint) } ?: AlertsKey
+    is AttentionItem.FailedJob -> ObjectKey("Job", namespace, name)
     is AttentionItem.FailingCronJob -> ObjectKey("CronJob", namespace, name)
     is AttentionItem.NodeNotReady -> MachineKey(null, node.metadata.name)
     is AttentionItem.NodePressure -> MachineKey(null, node)

@@ -44,8 +44,8 @@ object ObjectStates {
     }
   }
 
-  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, as Now lists it. */
-  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant): ObjectState {
+  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], as Now lists it. */
+  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant, pods: List<KubePod> = emptyList()): ObjectState {
     val next = obj.text("spec", "schedule")?.let { CronSchedule.parse(it, obj.text("spec", "timeZone")) }?.next(now, RUN_WITHIN)
     val headline =
       when {
@@ -56,7 +56,10 @@ object ObjectStates {
       }
     val last = jobs.filter { Jobs.ended(it) != null }.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }
     val failed = last != null && Jobs.ended(last)?.text("type") == Jobs.FAILED
-    return ObjectState(headline, txt(R.string.object_cron_failed).takeIf { failed }, PageHealth.FAIL.takeIf { failed })
+    val underWay = jobs.filter { Jobs.ended(it) == null }.mapTo(HashSet()) { WorkloadRef("Job", it.text("metadata", "namespace").orEmpty(), it.text("metadata", "name").orEmpty()) }
+    val failing = pods.any { it.problem != null && it.workload in underWay }
+    val problem = if (failing) txt(R.string.object_cron_failing) else txt(R.string.object_cron_failed).takeIf { failed }
+    return ObjectState(headline, problem, PageHealth.FAIL.takeIf { problem != null })
   }
 
   /**
