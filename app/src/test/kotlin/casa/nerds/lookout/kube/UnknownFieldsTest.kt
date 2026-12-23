@@ -8,6 +8,8 @@ import casa.nerds.lookout.integrations.CephPoolKind
 import casa.nerds.lookout.integrations.CephPools
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.KarpenterModule
+import casa.nerds.lookout.integrations.KopiurPages
+import casa.nerds.lookout.integrations.VeleroPages
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
