@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
@@ -13,6 +14,7 @@ import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RowHealth
+import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
@@ -49,6 +51,17 @@ class ObjectPageModelTest {
       conditions = listOf(Condition("Ready", "True", null, null)),
       page = KindPages.secret(Json.parseToJsonElement(json).jsonObject).takeIf { key.kind == "Secret" } ?: KindPages.configMap(Json.parseToJsonElement(json).jsonObject),
     )
+
+  @Test
+  fun theSchemaKeepsAButtonOnlyWhereNoPageTellsTheFields() {
+    fun of(kind: String, group: String?, page: KindPage?) = detail(ObjectKey(kind, "shop", "one", group), "{}").copy(page = page, explain = ExplainKey(kind, group, "v1"))
+    val plain = KindPage(plain = true)
+    assertFalse("a custom kind of no known operator", of("Widget", "example.com", plain).schemaFolded)
+    assertFalse("one with no field at all", of("Widget", "example.com", null).schemaFolded)
+    assertTrue("a custom kind with a page of its own", of("Backup", "postgresql.cnpg.io", KindPage()).schemaFolded)
+    assertTrue("one whose Overview is designed", of("Application", "argoproj.io", null).copy(designed = DesignedObjects.of("argoproj.io", "Application", Json.parseToJsonElement("""{"metadata":{"name":"one"}}""").jsonObject)).schemaFolded)
+    assertTrue("a built-in kind", of("Lease", "coordination.k8s.io", plain).schemaFolded)
+  }
 
   @Test
   fun aConfigMapListsItsKeysThenDetailsConditionsLabelsAndAnnotations() {
