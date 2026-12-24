@@ -57,6 +57,7 @@ import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -69,8 +70,8 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
-import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -171,7 +172,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
     if (summary != null) item(key = "summary") { Selectable { Text(summary, style = MaterialTheme.typography.titleMedium) } }
     if (description != null) item(key = "description") { Selectable { Text(description, style = MaterialTheme.typography.bodyMedium) } }
     if (started != null) {
-      item(key = "since") { Text(stringResource(R.string.alert_since, agoPhrase(started, now), clock(started)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      item(key = "since") { Text(stringResource(R.string.alert_since, agoPhrase(started, now), clockOf(started, now).text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (objects.isNotEmpty()) {
       item(key = "objects") {
@@ -254,7 +255,7 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
   Selectable(modifier) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(silence.comment, style = MaterialTheme.typography.bodyMedium)
     Text(
-      listOfNotNull(stringResource(R.string.silence_by, silence.createdBy), ends?.let { stringResource(R.string.silence_until_left, clock(it), ago(now, it)) }).joinToString(" · "),
+      listOfNotNull(stringResource(R.string.silence_by, silence.createdBy), ends?.let { stringResource(R.string.silence_until_left, clockOf(it, now).text(), ago(now, it)) }).joinToString(" · "),
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -48,8 +48,8 @@ object TalosPage {
         fact(R.string.talos_meta_version, resource.version),
         fact(R.string.label_phase, resource.phase),
         fact(R.string.label_owner, resource.owner),
-        resource.created?.let { Triple(txt(R.string.label_created), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
-        resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
+        resource.created?.let { Triple(txt(R.string.label_created), ObjectFacts.moment(it, now), it.toString()) },
+        resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.moment(it, now), it.toString()) },
       )
     // A field that holds an empty string says nothing: it is left out, as an empty detail is.
     val spec = YamlFields.of(resource.yamlSpec).filter { it.nested != null || !it.value.isNullOrEmpty() }.map(::value)

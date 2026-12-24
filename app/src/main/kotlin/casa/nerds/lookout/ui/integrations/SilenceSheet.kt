@@ -62,7 +62,6 @@ import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
-import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.components.rememberFieldText
@@ -77,9 +76,11 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.text
 
 /** How the sheets reach the Alertmanager: [casa.nerds.lookout.integrations.AlertSilences.write]. */
 typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
@@ -115,7 +116,7 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
       SilenceProblem.NO_COMMENT -> R.string.silence_problem_comment
       null -> null
     }
-  val until = duration?.let { clock(startsAt + it) }
+  val until = duration?.let { clockOf(startsAt + it, startsAt).text() }
   AlertWriteSheet(
     title = stringResource(R.string.silence_title),
     alertmanager = alertmanager,

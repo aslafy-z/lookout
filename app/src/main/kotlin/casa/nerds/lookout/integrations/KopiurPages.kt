@@ -20,6 +20,7 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -190,9 +191,9 @@ object KopiurPages {
         row(R.string.label_velero_cron, listOfNotNull(raw(cron), cronWords(cron, zone)).joined(" · ")),
         zone?.let { row(R.string.label_kopiur_timezone, it) },
         plan.text("jitter")?.let { row(R.string.label_kopiur_jitter, it) },
-        next?.let { row(R.string.label_velero_next_run, (if (it.isAfter(now)) txt(R.string.velero_in, ObjectFacts.age(Duration.between(now, it))) else txt(R.string.velero_due)) + " · ${it.truncated()}") },
+        next?.let { row(R.string.label_velero_next_run, listOf(if (it.isAfter(now)) txt(R.string.time_in, ObjectFacts.age(Duration.between(now, it))) else txt(R.string.velero_due), clockOf(it, now)).joined(" · ")) },
         last?.let { at -> row(R.string.label_kopiur_last_run, listOfNotNull(ObjectFacts.ago(at, now), lastSnapshot?.let { snapshotPhase(it.text("status", "phase")) }).joined(" · ")) },
-        lastOk?.let { row(R.string.label_kopiur_last_success, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
+        lastOk?.let { row(R.string.label_kopiur_last_success, ObjectFacts.moment(it, now)) },
         policy?.let { row(R.string.label_kopiur_policy, it) },
         LabelSelectors.text(spec?.at("policySelector"))?.let { row(R.string.label_kopiur_policies, it) },
         plan.text("concurrencyPolicy")?.let { row(R.string.label_kopiur_concurrency, it) },
@@ -345,8 +346,8 @@ object KopiurPages {
         repository?.let { row(R.string.label_kopiur_repository, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         copiedFrom?.let { row(R.string.label_kopiur_copied_from, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         stats.long("filesFailed")?.takeIf { it > 0 }?.let { row(R.string.label_kopiur_files_failed, "$it") },
-        started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
-        ended?.let { row(R.string.label_velero_completed, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
+        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        ended?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         (spec.text("description") ?: status?.at("snapshot").text("description"))?.let { row(R.string.label_kopiur_description, it) },
         tags.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_tags, it.joinToString("\n")) },
         spec.text("deletionPolicy")?.let { row(R.string.label_kopiur_deletion_policy, it) },
@@ -482,8 +483,8 @@ object KopiurPages {
         repository?.let { row(R.string.label_kopiur_repository, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         spec.list("selection", "paths").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_paths, it.joinToString("\n")) },
         spec?.at("options").text("enableFileDeletion")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_mirror, txt(R.string.word_on)) },
-        started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
-        ended?.let { row(R.string.label_velero_completed, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
+        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        ended?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         retry.int("attempts")?.takeIf { it > 0 }?.let { n -> row(R.string.label_kopiur_attempts, listOfNotNull(raw("$n"), time(retry?.at("nextAttemptAt"))?.let { txt(R.string.kopiur_next_attempt, ObjectFacts.age(Duration.between(now, it).coerceAtLeast(Duration.ZERO))) }).joined(" · ")) },
         status.text("logTail")?.let { row(R.string.label_kopiur_log_tail, it) },
       ),
@@ -585,7 +586,7 @@ object KopiurPages {
           else listOfNotNull(m.at("schedule", "quick").text("cron")?.let { txt(R.string.kopiur_quick_at, it) }, m.at("schedule", "full").text("cron")?.let { txt(R.string.kopiur_full_at, it) }).takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_maintenance, it.joined(" · ")) }
         },
         failures.takeIf { it > 0 }?.let { n -> row(R.string.label_kopiur_probe_failures, listOfNotNull(raw("$n"), time(health?.at("firstFailureAt"))?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
-        time(health?.at("lastProbeAt"))?.let { row(R.string.label_kopiur_last_probe, ObjectFacts.ago(it, now) + " · ${it.truncated()}") },
+        time(health?.at("lastProbeAt"))?.let { row(R.string.label_kopiur_last_probe, ObjectFacts.moment(it, now)) },
         storage.long("snapshotCount")?.let { n ->
           row(
             R.string.label_kopiur_last_scan,
@@ -834,8 +835,6 @@ object KopiurPages {
   private fun started(o: JsonObject): Instant? = time(o.at("status", "timing", "startTime")) ?: time(o.at("metadata", "creationTimestamp"))
 
   private fun ended(o: JsonObject): Instant? = time(o.at("status", "timing", "endTime")) ?: time(o.at("status", "timing", "startTime")) ?: time(o.at("metadata", "creationTimestamp"))
-
-  private fun Instant.truncated(): Instant = truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
 
   /** A time as Kopiur writes it: RFC 3339 with an offset and nanoseconds, or with a Z. */
   fun time(e: JsonElement?): Instant? =

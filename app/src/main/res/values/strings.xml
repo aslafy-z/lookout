@@ -2821,6 +2821,7 @@
 
     <!-- Words shared by the text built outside the UI (casa.nerds.lookout.text.Txt) -->
     <string name="time_ago">%1$s ago</string>
+    <string name="time_in">in %1$s</string>
     <string name="time_now">now</string>
     <string name="time_just_now">just now</string>
     <string name="word_yes">yes</string>
@@ -4624,7 +4625,6 @@
     <string name="velero_not_validated">Not validated yet</string>
     <string name="velero_snapshot_location_unavailable">Velero cannot use this snapshot location.</string>
     <string name="velero_all">all</string>
-    <string name="velero_in">in %1$s</string>
     <string name="velero_due">due now</string>
     <string name="velero_paused">paused</string>
     <string name="velero_of">%1$d of %2$d</string>

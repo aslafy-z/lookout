@@ -4,8 +4,8 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.talos.Grpc
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.dayOf
 import casa.nerds.lookout.text.en
-import casa.nerds.lookout.ui.components.dayOf
 import dev.talos.api.common.Common
 import java.time.LocalDate
 import java.time.ZoneOffset

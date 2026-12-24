@@ -2,8 +2,8 @@ package casa.nerds.lookout.ui.logs
 
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.dayOf
 import casa.nerds.lookout.text.raw
-import casa.nerds.lookout.ui.components.dayOf
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale

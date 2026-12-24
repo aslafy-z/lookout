@@ -117,9 +117,9 @@ object CloudNativePgPages {
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
         schedules?.let { row(R.string.label_backups_planned, CloudNativePgBackups.planned(it)) },
-        backup?.let { row(R.string.label_last_successful_backup, it.toString()) },
-        failedBackup?.let { row(R.string.label_last_failed_backup, it.toString()) },
-        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, it.toString()) },
+        backup?.let { row(R.string.label_last_successful_backup, ObjectFacts.moment(it, now)) },
+        failedBackup?.let { row(R.string.label_last_failed_backup, ObjectFacts.moment(it, now)) },
+        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, ObjectFacts.moment(it, now)) },
         archiving?.let { c -> row(R.string.label_wal_archiving, if (c.isTrue()) txt(R.string.intg_working) else txt(R.string.intg_failing) + why(c)?.let { " · $it" }.orEmpty()) },
         (status?.at("image")?.text() ?: spec?.at("imageName")?.text())?.let { row(R.string.label_image, it) },
         storage.takeIf { it.isNotEmpty() }?.let { row(R.string.label_storage, it) },
@@ -191,8 +191,8 @@ object CloudNativePgPages {
     val rows =
       listOfNotNull(
         cluster?.let { row(R.string.label_cluster, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
-        stopped?.let { row(R.string.label_stopped, ObjectFacts.ago(it, now) + " · $it") },
+        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        stopped?.let { row(R.string.label_stopped, ObjectFacts.moment(it, now)) },
         status?.at("destinationPath")?.text()?.let { row(R.string.label_destination, it) },
         (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { row(R.string.label_backup_id, it) },
         wal.takeIf { it.isNotEmpty() }?.let { row(R.string.label_wal, it) },
