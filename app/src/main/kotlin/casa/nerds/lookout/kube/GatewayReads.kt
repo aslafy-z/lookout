@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * What the page of an object of the Gateway API reads besides it, once, with the page: a route's
  * parent Gateways, the ReferenceGrants of the namespaces it points into and what answers behind its Services; a Gateway's routes of
- * every kind and the grants of the namespaces of its certificates; a ReferenceGrant's routes and
+ * every kind, the grants of the namespaces of its certificates and what their Secrets hold; a ReferenceGrant's routes and
  * Gateways of the namespaces it lets in. Each kind is read at the version [VersionOf] gives, and
  * not at all when the cluster serves it at none Lookout knows. A read that fails is left out; a
  * parent Gateway that fails is kept with why, for the page to say.
@@ -36,7 +36,8 @@ object GatewayReads {
       "Gateway" -> {
         val routes = async { lists(client, GatewayPages.ROUTE_KINDS.map { it to null }, versionOf) }
         val grants = async { grants(client, GatewayPages.crossRefs(kind, obj).map { it.toNamespace }, versionOf) }
-        Related(routes = routes.await(), grants = grants.await())
+        val held = async { HostTls.read(client, GatewayPages.served(obj)) }
+        Related(routes = routes.await(), grants = grants.await(), held = held.await())
       }
       "ReferenceGrant" -> {
         // The kinds and namespaces it lets in that Lookout can read: routes and Gateways.

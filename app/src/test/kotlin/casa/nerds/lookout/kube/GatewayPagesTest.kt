@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.kube.GatewayPages.Obj
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -126,7 +129,7 @@ class GatewayPagesTest {
     val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to listOf(certGrant))).en()
     assertEquals("Programmed", page.headline)
     assertEquals(listOf(Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
-    val (title, rows) = page.lists.single()
+    val (title, rows) = page.lists.last()
     assertEquals("Routes", title)
     assertEquals(listOf("web", "greeter", "secure", "db", "dns"), rows.map { it.title })
     assertEquals(EntryEn("web", "HTTPRoute · gwfx-apps · web.lab.example", ok = true, target = Ref("HTTPRoute", "gwfx-apps", "web", group)), rows[0])
@@ -138,7 +141,7 @@ class GatewayPagesTest {
     assertEquals(EntryEn("secure", "TLSRoute · gwfx-apps · secure.lab.example · no status", target = Ref("TLSRoute", "gwfx-apps", "secure", group)), rows[2])
     assertEquals("TCPRoute · gwfx-apps", rows[3].detail)
     assertFalse(page.entries.any { it.look })
-    assertTrue(page.links.contains("tls" to Ref("Secret", "gwfx-certs", "wildcard")))
+    assertEquals("Certificates" to Ref("Secret", "gwfx-certs", "wildcard"), page.lists.first().let { it.first to it.second.single().target })
   }
 
   @Test
@@ -149,7 +152,7 @@ class GatewayPagesTest {
     assertEquals("*.lab.example · 1 route\nRefused: no ReferenceGrant in gwfx-certs allows Gateways of gwfx-edge", https.detail)
     // A Gateway of another namespace or name lists none of these routes.
     val other = GatewayPages.gateway(JsonObject(fixture("gateway") + ("metadata" to json("""{"name":"edge","namespace":"elsewhere"}"""))), routes).en()
-    assertEquals("Routes" to emptyList<EntryEn>(), other.lists.single())
+    assertEquals("Routes" to emptyList<EntryEn>(), other.lists.last())
   }
 
   @Test
@@ -238,9 +241,52 @@ class GatewayPagesTest {
     assertEquals(listOf(Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
     assertEquals(Entry("http · HTTP :80", "any host · 3 routes", ok = true), page.entries[0])
     assertEquals(false, page.entries[1].ok)
-    assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io"), "tls" to Ref("Secret", "edge", "lab-tls")), page.links)
+    assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io")), page.links)
+    assertEquals(EntryEn("*.lab", target = Ref("Secret", "edge", "lab-tls")), page.lists.single().second.single())
     // Its class is the first chip, and whether it is programmed the headline.
     assertEquals(listOf("Address" to "192.168.0.240"), page.rows)
+  }
+
+  /** A Gateway that serves, whose listener https has [host] and the certificates [secrets], each made for its names and with its days left. */
+  private fun served(host: String?, vararg secrets: Pair<String, Pair<List<String>, Long>>): KindPage {
+    val now = Instant.parse("2026-12-24T18:00:00Z")
+    val refs = secrets.joinToString { """{"name":"${it.first}"}""" }
+    val gateway =
+      json(
+        """{"metadata":{"namespace":"edge","name":"main"},"spec":{"listeners":[{"name":"https","port":443,"protocol":"HTTPS"${host?.let { ""","hostname":"$it"""" }.orEmpty()},"tls":{"certificateRefs":[$refs]}}]},
+        "status":{"conditions":[{"type":"Accepted","status":"True"},{"type":"Programmed","status":"True"}],"listeners":[{"name":"https","attachedRoutes":1,"conditions":[{"type":"Programmed","status":"True"}]}]}}"""
+      )
+    val held = secrets.associate { (name, c) -> Ref("Secret", "edge", name) to HostTls.Held.Certificate(ServedCertificate(c.first, CertificateEnd(now.epochSecond + c.second * 86_400 + 3600, Duration.ofDays(14)))) }
+    return GatewayPages.gateway(gateway, held = held, now = now)
+  }
+
+  private fun KindPage.certificates() = lists.single { it.key == "tls" }.entries.map { Triple(it.title, it.detail?.en(), it.ok) }
+
+  @Test
+  fun aListenerSaysWhenItsCertificateEnds() {
+    val fine = served("tv.lab", "lab-tls" to (listOf("*.lab") to 40L))
+    assertEquals(listOf(Triple("tv.lab", "ends in 40 d", true)), fine.certificates())
+    assertNull(fine.problem)
+    val any = served(null, "lab-tls" to (listOf("*.lab") to 40L))
+    assertEquals("the names tell which one it is", listOf(Triple("https", "*.lab · ends in 40 d", true)), any.certificates())
+  }
+
+  @Test
+  fun aCertificateAClientRefusesIsTheProblemOfTheGateway() {
+    val over = served("tv.lab", "lab-tls" to (listOf("*.lab") to -3L))
+    assertEquals("Certificate of tv.lab: ended 2 d ago" to PageHealth.FAIL, over.problem?.en() to over.health)
+    assertEquals("Programmed", over.headline?.en())
+    val other = served("tv.lab", "old" to (listOf("old.example") to 40L))
+    assertEquals(listOf(Triple("tv.lab", "made for old.example", false)), other.certificates())
+    val soon = served("tv.lab", "lab-tls" to (listOf("*.lab") to 5L))
+    assertEquals("Certificate of tv.lab: ends in 5 d" to PageHealth.WARN, soon.problem?.en() to soon.health)
+  }
+
+  @Test
+  fun oneOfSeveralCertificatesIsEnoughForAHost() {
+    val page = served("tv.lab", "rsa" to (listOf("tv.lab") to 40L), "old" to (listOf("old.example") to 40L))
+    assertEquals(listOf(Triple("tv.lab", "tv.lab · ends in 40 d", true), Triple("tv.lab", "old.example · ends in 40 d", true)), page.certificates())
+    assertNull(page.problem)
   }
 
   @Test

@@ -35,14 +35,14 @@ object GatewayPages {
    * [routes] are, for a Gateway, the routes of every kind; for a ReferenceGrant, the routes and
    * Gateways of the namespaces it lets in; null when none could be read. [unread] are the parents
    * of a route that could not be read (namespace/name), with why. [behind] is what answers behind
-   * the Services of a route.
+   * the Services of a route, [held] what the Secrets of a Gateway's certificates hold.
    */
-  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null, val unread: List<Pair<String, Throwable>> = emptyList(), val behind: Map<Ref, Backend> = emptyMap())
+  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null, val unread: List<Pair<String, Throwable>> = emptyList(), val behind: Map<Ref, Backend> = emptyMap(), val held: Map<Ref, HostTls.Held> = emptyMap())
 
   /** The page of [kind], or null when it has none. */
   fun of(kind: String, obj: JsonObject, related: Related = Related()): KindPage? =
     when (kind) {
-      "Gateway" -> gateway(obj, related.routes, related.grants)
+      "Gateway" -> gateway(obj, related.routes, related.grants, related.held)
       "GatewayClass" -> gatewayClass(obj)
       in ROUTE_KINDS -> route(kind, obj, related.gateways, related.grants, related.behind)
       "ReferenceGrant" -> referenceGrant(obj, related.routes)
@@ -102,8 +102,10 @@ object GatewayPages {
    * A Gateway: its class and addresses, each listener with its state, how many routes attached,
    * and the [routes] of every kind that name it as a parent, with what it said of each. A
    * listener whose certificate is in another namespace that no grant of [grants] opens needs a look.
+   * Its certificates say when they end, as [held] tells; the worst one leads when the Gateway itself
+   * has nothing to say.
    */
-  fun gateway(obj: JsonObject, routes: List<Obj>? = null, grants: Map<String, List<JsonObject>?> = emptyMap()): KindPage {
+  fun gateway(obj: JsonObject, routes: List<Obj>? = null, grants: Map<String, List<JsonObject>?> = emptyMap(), held: Map<Ref, HostTls.Held> = emptyMap(), now: Instant = Instant.now()): KindPage {
     val ns = obj.namespace()
     val name = obj.at("metadata", "name")?.text()
     val cls = obj.at("spec", "gatewayClassName")?.text()
@@ -132,11 +134,8 @@ object GatewayPages {
     val broken = listeners.firstOrNull { it.entry.ok == false }
     val problem = state.problem ?: broken?.let { txt(R.string.intg_listener_problem, it.name, it.unmet.joinToString("\n")) }
     val addresses = obj.list("status", "addresses").ifEmpty { obj.list("spec", "addresses") }.mapNotNull { it.at("value")?.text() }
-    val secrets =
-      obj.list("spec", "listeners").flatMap { it.list("tls", "certificateRefs") }
-        .filter { (it.at("kind")?.text() ?: "Secret") == "Secret" && it.at("group")?.text().isNullOrEmpty() }
-        .mapNotNull { r -> r.at("name")?.text()?.let { Ref("Secret", r.at("namespace")?.text() ?: ns, it) } }
-        .distinct()
+    val certificates = HostTls.lines(served(obj), held, now)
+    val lead = HostTls.lead(certificates).takeIf { problem == null }
     val ok = listeners.count { it.entry.ok == true }
     val mine = routes?.filter { r -> parentRefs(r).any { names(it, r.json.namespace(), ns, name) } }
     return KindPage(
@@ -148,11 +147,27 @@ object GatewayPages {
       txt(R.string.list_listeners),
       listeners.map { it.entry },
       headline = txt(state.headline),
-      problem = problem,
-      links = listOfNotNull(cls?.let { txt(R.string.link_class) to Ref("GatewayClass", null, it, GROUP) }) + secrets.map { txt(R.string.link_tls) to it },
-      lists = listOfNotNull(mine?.let { EntryList("routes", txt(R.string.list_routes), it.map { r -> attachedRoute(r, ns, name) }, empty = txt(R.string.gw_no_route)) }),
+      problem = problem ?: lead?.headline,
+      health = lead?.health,
+      links = listOfNotNull(cls?.let { txt(R.string.link_class) to Ref("GatewayClass", null, it, GROUP) }),
+      lists =
+        listOfNotNull(
+          if (certificates.isEmpty()) null else EntryList("tls", txt(R.string.list_certificates), certificates.map { it.entry }),
+          mine?.let { EntryList("routes", txt(R.string.list_routes), it.map { r -> attachedRoute(r, ns, name) }, empty = txt(R.string.gw_no_route)) },
+        ),
     )
   }
+
+  /** The certificates of the listeners of [gateway], under the host of each, or its name when it takes any. */
+  fun served(gateway: JsonObject): List<HostTls.Served> =
+    gateway.list("spec", "listeners").mapNotNull { l ->
+      val secrets =
+        l.list("tls", "certificateRefs")
+          .filter { (it.at("kind")?.text() ?: "Secret") == "Secret" && it.at("group")?.text().isNullOrEmpty() }
+          .mapNotNull { r -> r.at("name")?.text()?.let { Ref("Secret", r.at("namespace")?.text() ?: gateway.namespace(), it) } }
+      val host = l.at("hostname")?.text()?.ifEmpty { null }
+      if (secrets.isEmpty()) null else HostTls.Served(host, host ?: l.at("name")?.text().orEmpty(), secrets)
+    }
 
   /** Whether a Gateway as a whole is taken and set up: its [headline], why not in [problem], and the condition that says so ([by]), null when none does. */
   private data class Standing(@param:StringRes val headline: Int, val problem: Txt? = null, val by: JsonElement? = null)
