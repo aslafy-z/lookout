@@ -52,13 +52,31 @@ object ObjectStates {
         next != null -> txt(R.string.object_cron_next, ObjectFacts.age(Duration.between(now, next)))
         else -> null
       }
-    val last = jobs.filter { Jobs.ended(it) != null }.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }
-    val failed = last != null && Jobs.ended(last)?.text("type") == Jobs.FAILED
-    val underWay = jobs.filter { Jobs.ended(it) == null }.mapTo(HashSet()) { WorkloadRef("Job", it.text("metadata", "namespace").orEmpty(), it.text("metadata", "name").orEmpty()) }
-    val failing = pods.any { it.problem != null && it.workload in underWay }
-    val problem = if (failing) txt(R.string.object_cron_failing) else txt(R.string.object_cron_failed).takeIf { failed }
+    val problem = if (failingNow(jobs, pods) != null) txt(R.string.object_cron_failing) else txt(R.string.object_cron_failed).takeIf { lastFailed(jobs) != null }
     return ObjectState(headline, problem, PageHealth.FAIL.takeIf { problem != null })
   }
+
+  /**
+   * The pod of [pods] that tells why a CronJob is broken as [cronJob] says it: the failing one of its run under way,
+   * else that of the last run, which failed. A run leaves a pod for each try: the last one tells. Null once it is gone.
+   */
+  fun cronJobBlames(jobs: List<JsonObject>, pods: List<KubePod>): KubePod? =
+    failingNow(jobs, pods) ?: lastFailed(jobs)?.let(::refOf)?.let { run -> lastFailing(pods) { it == run } }
+
+  private fun failingNow(jobs: List<JsonObject>, pods: List<KubePod>): KubePod? {
+    val underWay = jobs.filter { Jobs.ended(it) == null }.mapTo(HashSet(), ::refOf)
+    return lastFailing(pods) { it in underWay }
+  }
+
+  /** The newest of [pods] that fails, among those of a run that is [asked]. */
+  private fun lastFailing(pods: List<KubePod>, asked: (WorkloadRef) -> Boolean): KubePod? =
+    pods.filter { it.problem != null && asked(it.workload) }.maxByOrNull { it.metadata.creationTimestamp.orEmpty() }
+
+  /** The last of [jobs] that ended, when it failed. */
+  private fun lastFailed(jobs: List<JsonObject>): JsonObject? =
+    jobs.filter { Jobs.ended(it) != null }.maxByOrNull { it.text("metadata", "creationTimestamp").orEmpty() }?.takeIf { Jobs.ended(it)?.text("type") == Jobs.FAILED }
+
+  private fun refOf(job: JsonObject) = WorkloadRef("Job", job.text("metadata", "namespace").orEmpty(), job.text("metadata", "name").orEmpty())
 
   /**
    * A workload with a pod of [pods] no node takes, and why ([Scheduling]): under way at first,
