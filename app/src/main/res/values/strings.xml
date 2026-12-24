@@ -3709,6 +3709,16 @@
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
+    <string name="label_runs_on">Runs on</string>
+    <string name="spread_only">only %1$s</string>
+    <plurals name="spread_machines">
+        <item quantity="one">%1$d machine</item>
+        <item quantity="other">%1$d machines</item>
+    </plurals>
+    <plurals name="spread_zones">
+        <item quantity="one">%1$d zone</item>
+        <item quantity="other">%1$d zones</item>
+    </plurals>
     <string name="label_kernel">Kernel</string>
     <string name="label_kubelet">Kubelet</string>
     <string name="label_runtime">Runtime</string>

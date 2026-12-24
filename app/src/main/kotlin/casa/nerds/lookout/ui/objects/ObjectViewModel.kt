@@ -23,6 +23,7 @@ import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.DaemonNodes
+import casa.nerds.lookout.kube.PodSpread
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
@@ -1371,8 +1372,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
       }
+      val nodes = data?.nodes?.last?.value?.value.orEmpty()
+      if (key.kind in PodSpread.KINDS) {
+        PodSpread.of(pods, nodes)?.let { spread ->
+          val line = txt(R.string.label_runs_on) to spread.said
+          // A detail, unless the loss of one machine or one zone takes every copy.
+          if (spread.narrow) page = page?.let { it.copy(rows = it.rows + line) } else facts = facts + line
+        }
+      }
       if (key.kind == "DaemonSet" && podsRefused == null) {
-        val leftOut = DaemonNodes.leftOut(raw, data?.nodes?.last?.value?.value.orEmpty(), pods)
+        val leftOut = DaemonNodes.leftOut(raw, nodes, pods)
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(leftOut)) }
       }
       links += templateLinks(raw, key.kind, ns)

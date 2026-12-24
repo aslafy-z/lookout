@@ -185,7 +185,10 @@ does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
-updated while a partition or OnDelete holds some back), ReplicaSets (the
+updated while a partition or OnDelete holds some back; on how many
+machines and zones its copies run, from two of them on, is under Details
+too, and moves up when a single machine or zone holds them all, "Runs on
+only n1", as its loss stops the workload), ReplicaSets (the
 Deployment revision they hold, containers; no strategy, they roll nothing
 out), Pods
 (containers ready in the headline, its sidecars counted with them as
