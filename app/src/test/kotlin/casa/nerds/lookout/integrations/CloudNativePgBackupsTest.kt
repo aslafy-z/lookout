@@ -95,6 +95,14 @@ class CloudNativePgBackupsTest {
   }
 
   @Test
+  fun aScheduleIsSuspendedAndResumed() {
+    fun actions(suspend: Boolean) = IntegrationModules.actions("postgresql.cnpg.io", "ScheduledBackup", planned("night", null, suspend), "/p")
+    assertEquals(listOf(CloudNativePgWrites.SuspendSchedule("/p", "media", "night", suspend = true)), actions(false))
+    assertEquals(listOf(CloudNativePgWrites.SuspendSchedule("/p", "media", "night", suspend = false)), actions(true))
+    assertEquals("""{"spec":{"suspend":true}}""", CloudNativePgWrites.suspendSchedule(true))
+  }
+
+  @Test
   fun suspendedBackupsAreToldUnlessAnotherScheduleRuns() {
     val paused = schedule("2026-12-21T12:00:00Z", suspend = true)
     assertEquals(amber("Backups are suspended: the last one was planned 3 d ago"), trouble(cluster(), paused))

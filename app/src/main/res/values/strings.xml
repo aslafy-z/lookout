@@ -5566,6 +5566,10 @@
     <string name="write_kopiur_snapshot_created">Snapshot %1$s created</string>
     <string name="write_open_snapshot">Open snapshot</string>
     <string name="write_kopiur_backup_now_effect">Kopiur takes a snapshot now with this policy, as a snapshot made by hand. Its schedule runs as planned.</string>
+    <string name="write_cnpg_suspend_title">Suspend this schedule?</string>
+    <string name="write_cnpg_resume_title">Resume this schedule?</string>
+    <string name="write_cnpg_suspend_effect">It makes no backup until it is resumed. Those it made stay.</string>
+    <string name="write_cnpg_resume_effect">It makes backups again. If it missed a run meanwhile, it makes one backup at once.</string>
     <string name="write_kopiur_suspend_title">Suspend</string>
     <string name="write_kopiur_resume_title">Resume</string>
     <string name="write_kopiur_suspend_schedule_effect">The schedule takes no snapshot until it is resumed.</string>

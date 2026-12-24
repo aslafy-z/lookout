@@ -708,7 +708,9 @@ own tool does:
   (`spec.storage.size`, or `spec.walStorage.size` where the WAL has its own):
   1.5, 2, 3 or 5 times the size, any other one by editing the field. It is
   refused when the Cluster leaves the volumes in use as they are, and when the
-  StorageClass of the primary's claim does not allow expansion.
+  StorageClass of the primary's claim does not allow expansion. A
+  ScheduledBackup is suspended or resumed (`spec.suspend`); resumed after a run
+  it missed, it makes one backup at once, and the sheet says so.
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share), without the labels that change
   when a pod is made again: its `uid`, its address, the pod of the exporter.
