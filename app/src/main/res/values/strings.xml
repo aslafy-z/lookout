@@ -3370,6 +3370,16 @@
     <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
+    <string name="label_probe_startup">Startup probe</string>
+    <string name="label_probe_readiness">Readiness probe</string>
+    <string name="label_probe_liveness">Liveness probe</string>
+    <string name="probe_after">after %1$d s</string>
+    <string name="probe_every">every %1$d s</string>
+    <string name="probe_timeout">timeout %1$d s</string>
+    <plurals name="probe_tries">
+        <item quantity="one">%1$d try</item>
+        <item quantity="other">%1$d tries</item>
+    </plurals>
     <string name="label_ports">Ports</string>
     <string name="label_created">Created</string>
     <string name="label_phase">Phase</string>
