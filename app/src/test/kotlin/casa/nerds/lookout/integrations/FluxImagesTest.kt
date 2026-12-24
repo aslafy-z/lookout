@@ -22,7 +22,7 @@ class FluxImagesTest {
   @Test
   fun aRepositoryTellsItsTagsAndItsLastScan() {
     val page =
-      page("ImageRepository", """{"image":"ghcr.io/acme/web","interval":"5m","secretRef":{"name":"ghcr"}}""", """{"lastScanResult":{"tagCount":42,"scanTime":"2026-12-24T11:57:00Z","latestTags":["1.5.0","1.4.2"]},$ready}""").en()
+      page("ImageRepository", """{"image":"ghcr.io/acme/web","interval":"5m0s","secretRef":{"name":"ghcr"}}""", """{"lastScanResult":{"tagCount":42,"scanTime":"2026-12-24T11:57:00Z","latestTags":["1.5.0","1.4.2"]},$ready}""").en()
     assertEquals("Ready", page.headline)
     assertEquals(listOf("42" to "tags", "3 min ago" to "scanned"), page.stats.map { it.value to it.label })
     assertEquals(listOf("Image" to "ghcr.io/acme/web", "Interval" to "5m"), page.rows)
@@ -45,7 +45,7 @@ class FluxImagesTest {
     val page = page("ImagePolicy", spec, status).en()
     assertEquals(listOf(Stat("main-12", "latest tag")), page.stats)
     assertEquals(
-      listOf("Latest image" to "registry.example.com:5000/web:main-12", "Image before" to "registry.example.com:5000/web:main-9", "Takes" to "the highest number", "Tag filter" to "^main-(?P<ts>.*)"),
+      listOf("Image" to "registry.example.com:5000/web", "Tag before" to "main-9", "Takes" to "the highest number", "Tag filter" to "^main-(?P<ts>.*)"),
       page.rows,
     )
     assertEquals(listOf("image repository" to Ref("ImageRepository", "apps", "web", FluxImages.GROUP)), page.links)
@@ -55,7 +55,7 @@ class FluxImagesTest {
   fun aPolicyOfV1beta2NamesItsImageAsOneText() {
     val page = page("ImagePolicy", """{"imageRepositoryRef":{"name":"web"},"policy":{"semver":{"range":"1.x"}}}""", """{"latestImage":"ghcr.io/acme/web:1.5.0",$ready}""").en()
     assertEquals("1.5.0", page.stats.single().value)
-    assertEquals(listOf("Latest image" to "ghcr.io/acme/web:1.5.0", "Version range" to "1.x"), page.rows)
+    assertEquals(listOf("Image" to "ghcr.io/acme/web", "Version range" to "1.x"), page.rows)
   }
 
   @Test

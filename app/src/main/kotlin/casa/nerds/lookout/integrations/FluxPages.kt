@@ -44,11 +44,12 @@ object FluxPages {
   /** How long a Flux object may wait for another: a large one takes many minutes to be healthy. */
   val WAIT_GRACE: Duration = Duration.ofMinutes(30)
 
-  /** The API group of a Flux [kind]: a Kustomization, a HelmRelease, or a source of either. */
+  /** The API group of a Flux [kind]: a Kustomization, a HelmRelease, a source of either, or what brings new images to Git. */
   fun fluxGroup(kind: String): String =
     when (kind) {
       "Kustomization" -> KUSTOMIZE
       "HelmRelease" -> HELM
+      in FluxImages.KINDS -> FluxImages.GROUP
       else -> SOURCE
     }
 
