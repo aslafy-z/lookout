@@ -94,10 +94,55 @@ class ReplacedPodTest {
     assertNull(line("Evicted", owner = "Job").asPod().problem)
   }
 
+  /** Stopped as its node shut down, with [exit] for its container: one that stops as asked ends with 0. */
+  private fun alone(exit: Int) =
+    pod("debug", "Failed", state = ContainerState(terminated = StateTerminated(if (exit == 0) "Completed" else "Error", exit)), reason = "Terminated", message = "Pod was terminated in response to imminent node shutdown.")
+      .let { it.copy(metadata = it.metadata.copy(uid = "u1", ownerReferences = emptyList())) }
+
+  @Test
+  fun aPodNothingOwnsIsLostWithTheShutdownOfItsNodeHoweverItsContainerEnded() {
+    for (exit in listOf(0, 143)) {
+      val pod = alone(exit)
+      assertTrue("$exit", pod.lost)
+      val item = Attention.items(listOf(pod), emptyList(), now).single() as AttentionItem.FailingWorkload
+      assertEquals("Stopped by a node shutdown, nothing brings it back", PodTrouble.words(item.reason, item.restarts).en())
+      assertEquals("the words say it all", PodFailure(null, null, null, hasLog = false), PodFailure.of(pod))
+      assertEquals("Stopped by a node shutdown", ObjectStates.pod(pod, emptyList(), now).problem?.en())
+    }
+  }
+
+  @Test
+  fun aLineThatCompletedWhileItsPodFailedIsReadWhole() {
+    // The line of a pod prints how its container ended over why the pod did.
+    val row = PodSummary("shop", "debug", "worker-1", "Completed", 0, 1, 0, meta = PodMeta(uid = "u1"))
+    assertTrue(row.mayHaveEnded)
+    assertEquals(PodState.DONE, row.state)
+    assertEquals(emptyList<KubePod>(), Attention.troubled(listOf(row.asPod())))
+    val ended = row.copy(ended = true)
+    assertEquals(PodState.FAIL, ended.state)
+    assertEquals("Failed", ended.shownStatus)
+    val line = ended.asPod()
+    assertEquals("Failed", line.status.phase)
+    assertEquals(listOf(line), Attention.troubled(listOf(line)))
+    val whole = Attention.withDetails(listOf(line), mapOf(("debug" to "shop") to alone(0)))
+    assertEquals(listOf("Terminated"), Attention.items(whole, emptyList(), now).map { (it as AttentionItem.FailingWorkload).reason })
+    assertEquals("told until it is read again", "Terminated", Attention.withTimesOf(listOf(line), whole).single().problem)
+  }
+
+  @Test
+  fun thePodsThatOnlyMayBeLostAreReadAfterTheOthers() {
+    val ended = List(30) { PodSummary("shop", "once-$it", "worker-1", "Completed", 0, 1, 0, ended = true).asPod() }
+    val crashed = List(3) { PodSummary("shop", "web-$it", "worker-1", "CrashLoopBackOff", 0, 1, 9).asPod() }
+    val read = Attention.troubled(ended + crashed)
+    assertEquals(20, read.size)
+    assertEquals(crashed, read.take(3))
+  }
+
   @Test
   fun onlyALineThatCouldHaveEndedAsksForItsPhase() {
     for (status in listOf("Error", "OOMKilled", "ContainerStatusUnknown", "NodeAffinity")) assertTrue(status, line(status).mayHaveEnded)
     for (status in listOf("Running", "CrashLoopBackOff", "ImagePullBackOff", "Init:CrashLoopBackOff", "Pending", "Completed", "Evicted", "Terminating")) assertFalse(status, line(status).mayHaveEnded)
     assertFalse(line("Error", owner = "Job").mayHaveEnded)
+    assertFalse("told already", PodSummary("shop", "debug", "worker-1", "Error", 0, 1, 0).mayHaveEnded)
   }
 }
