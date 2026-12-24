@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.ui.logs.workloadLogs
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
@@ -136,6 +138,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.integrations.shownCritical
+import casa.nerds.lookout.ui.search.KindGrid
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -206,7 +209,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
     val shown = (state as? ObjectUiState.Ready)?.detail
     val alerts = if (shown != null) rememberAlertsAbout(key) else emptyList()
-    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.health, critical = alerts.any { it.critical })) {
+    // The state of what the page lists is known once its rows are read, under the header that shows it.
+    var partHealth by remember(key) { mutableStateOf<PageHealth?>(null) }
+    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.let { it.health ?: partHealth }, critical = alerts.any { it.critical })) {
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
@@ -363,7 +368,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
-        val model = remember(d, context, crashLine) { d.model(context, crashLine) }
+        val model = remember(d, context, crashLine, madeOf) { d.model(context, crashLine, madeOf) }
+        SideEffect { partHealth = model.part?.health }
         // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
         val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
         val instances = rememberInstancesTab(d.customKind, navigate)
@@ -661,18 +667,26 @@ private fun LazyListScope.kindOverview(
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
       d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
     }
+    // Every kind a namespace holds: Search lists the objects themselves.
+    if (page.holds.isNotEmpty()) {
+      item(key = "holds") {
+        Column {
+          SectionTitle(stringResource(R.string.list_holds), trailing = { SeeAll(page.holds.size, "ns:${d.key.name} ", open = false, counted = true, {}, navigate) })
+          KindGrid(page.holds.map { it.kind to it.count }, page.holds.associate { it.kind to it.failing }) { kind -> page.holds.find { it.kind == kind }?.let { navigate(SearchKey(it.search)) } }
+        }
+      }
+    }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim, the Jobs of a CronJob, all a namespace holds and the pods a
-      // policy picks when its key says how; other lists unfold here.
+      // Search lists the pods that mount a claim, the Jobs of a CronJob and the pods a policy picks when its key
+      // says how; other lists unfold here.
       val query = page.search ?: ObjectLists.entriesQuery(d.key)
       val more: (@Composable RowScope.() -> Unit)? =
-        if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
+        if (entries.size > cap) ({ SeeAll(entries.size, query, open, counted = false, { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null || it.look }
-      // A namespace lists every kind it holds: Search lists the objects themselves.
-      rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
       // What the list is read from could not be read: a failed read of the section, never an empty list.
@@ -724,11 +738,12 @@ private fun LazyListScope.kindOverview(
   }
   // The object was read but not the pods it shows, most often for credentials that may not list them: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    // A budget lists the pods it covers, a claim those that mount it, under their own title.
+    // A budget lists the pods it covers, a claim those that mount it, an account those that run as it, under their own title.
     val title =
       when (d.key.kind) {
         "PodDisruptionBudget" -> R.string.list_pods_covered
         "PersistentVolumeClaim" -> R.string.list_mounted_by
+        "ServiceAccount" -> R.string.list_run_as_it
         else -> R.string.object_pods_unread
       }
     // A namespace's own page names itself.

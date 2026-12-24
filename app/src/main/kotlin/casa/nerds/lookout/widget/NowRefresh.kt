@@ -56,7 +56,7 @@ import kotlinx.coroutines.withTimeout
  * Talos, etcd and the volumes the kubelets measure are not asked, as they cost a call per
  * machine, nor the alerting rules: the snapshot keeps what Now last read of them, so the widget
  * counts what Now counts. The admission webhooks are read, and wait out their grace from one
- * read to the next as Now's do.
+ * read to the next as Now's do; so are the APIs of Services that do not answer.
  */
 object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
@@ -204,12 +204,18 @@ object NowRefresh {
       }
     // A module of several integrations is read once, under the first one found.
     val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
-    // Not an integration: a failed read keeps what the last snapshot said of the webhooks.
+    // Not an integration: a failed read keeps what the last snapshot said of the webhooks, and of the APIs below.
     val admission =
       async {
         val at = System.currentTimeMillis()
         data.refresh(data.admission, priority = Priority.BACKGROUND)
         runCatching { data.admission.fresh(at) }.getOrNull()
+      }
+    val apis =
+      async {
+        val at = System.currentTimeMillis()
+        data.refresh(data.apisDown, priority = Priority.BACKGROUND)
+        runCatching { data.apisDown.fresh(at) }.getOrNull()
       }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
@@ -226,6 +232,7 @@ object NowRefresh {
       replicas = data.shortWorkloads.state.value.value.orEmpty(),
       firing = told.values.firstNotNullOfOrNull { it.firing },
       admission = admission.await(),
+      apis = apis.await(),
       modules = told.mapValues { it.value.trouble },
       tiles = told.mapNotNull { (kind, read) -> read.tile?.let { kind to it } }.toMap(),
       failed = failed,

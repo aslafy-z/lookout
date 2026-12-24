@@ -163,6 +163,12 @@ class TalosMachineTest {
     assertEquals(0.9, list[0].fill, 1e-9)
   }
 
+  @Test
+  fun aMountInMemoryIsIdleUntilItIsNearlyFull() {
+    val list = TalosMachine.mounts(listOf(mount("/run", 1000 * MIB, 900 * MIB, "tmpfs"), mount("/system", 1000 * MIB, 100 * MIB, "tmpfs"), mount("/var", 1000 * MIB, 990 * MIB), mount("/etc", 8 * MIB, 7 * MIB, "overlay")))
+    assertEquals(listOf("/run"), list.filter { it.idle }.map { it.mountedOn })
+  }
+
   /** The shape of a worker that runs a hundred pods on Ceph volumes: 547 mounts, a dozen of them worth a line. */
   @Test
   fun mountsOfAMachineThatRunsPodsAreToldOncePerFilesystem() {

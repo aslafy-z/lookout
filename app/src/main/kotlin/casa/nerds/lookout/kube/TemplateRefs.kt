@@ -64,9 +64,15 @@ object TemplateRefs {
     return refs
   }
 
+  /** The ServiceAccount the pods of [spec] run as; null for the default one of their namespace. */
+  fun account(spec: JsonObject?): String? = spec?.at("serviceAccountName").text()?.takeIf { it.isNotEmpty() && it != DEFAULT_ACCOUNT }
+
   /** What each pod of [list], a pod list of [namespace], reads, by the name of the pod. */
   fun byPod(list: JsonObject, namespace: String): Map<String, List<Ref>> =
     (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { p -> p.at("metadata", "name").text().orEmpty() to of(podSpec(p, "Pod"), namespace) }
+
+  /** The ServiceAccount of a pod that names none. */
+  const val DEFAULT_ACCOUNT = "default"
 
   private const val ROOT_CA = "kube-root-ca.crt"
 

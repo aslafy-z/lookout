@@ -541,6 +541,15 @@
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_details">Details</string>
+    <string name="object_spec">Spec</string>
+    <plurals name="object_fields">
+        <item quantity="one">%1$d field</item>
+        <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="object_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
     <string name="details_unfold">Unfold the details</string>
@@ -2491,6 +2500,8 @@
     <string name="machine_sockets_all">All</string>
     <string name="machine_no_sockets">No sockets.</string>
     <string name="machine_mounts">Mounts</string>
+    <!-- Mounts whose filesystem is in memory (tmpfs). -->
+    <string name="machine_mounts_memory">In memory</string>
     <string name="machine_reading_mounts">Reading mounts…</string>
     <string name="machine_no_mounts">No mount with a size reported.</string>
     <string name="machine_mount_full">Above 85 % full</string>
@@ -2585,17 +2596,8 @@
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>
     <string name="talos_meta_updated">Updated</string>
-    <string name="talos_spec">Spec</string>
     <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
-    <plurals name="talos_spec_fields">
-        <item quantity="one">%1$d field</item>
-        <item quantity="other">%1$d fields</item>
-    </plurals>
-    <plurals name="talos_spec_items">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
-    </plurals>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
     <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
     <string name="talos_locked_no_lock">Set a screen lock on this device to open types that hold secrets.</string>
@@ -2815,6 +2817,11 @@
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
+    <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
+    <string name="backend_missing">Service not found</string>
+    <string name="backend_no_port">the Service has no port %1$s</string>
+    <!-- The address of an Ingress while its status has none. -->
+    <string name="ingress_no_address">No controller gave it one</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2852,6 +2859,7 @@
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
+    <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
@@ -2871,8 +2879,6 @@
     <string name="list_groups">Groups</string>
 
     <!-- Kind pages: the label under the number of a tile -->
-    <string name="stat_up_to_date">up to date</string>
-    <string name="stat_available">available</string>
     <string name="stat_current">current</string>
     <string name="stat_status">status</string>
     <string name="stat_capacity">capacity</string>
@@ -3254,6 +3260,8 @@
     <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
+    <string name="link_content">content</string>
+    <string name="link_snapshot">snapshot</string>
     <string name="link_statefulset">statefulset</string>
     <string name="link_daemonset">daemonset</string>
     <string name="link_cronjob">cronjob</string>
@@ -3597,6 +3605,68 @@
     <string name="error_no_log_store">No log store found, or it is turned off</string>
     <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
     <string name="error_no_version">The API server told no version</string>
+    <!-- Why no node takes a pod: "0 of 6 nodes fit: 3 lack cpu, 2 are cordoned, 1 has the taint pool=gpu". -->
+    <plurals name="unfit_nodes">
+        <item quantity="one">0 of %1$d node fits</item>
+        <item quantity="other">0 of %1$d nodes fit</item>
+    </plurals>
+    <plurals name="unfit_lacks">
+        <item quantity="one">%1$d lacks %2$s</item>
+        <item quantity="other">%1$d lack %2$s</item>
+    </plurals>
+    <plurals name="unfit_taint">
+        <item quantity="one">%1$d has the taint %2$s</item>
+        <item quantity="other">%1$d have the taint %2$s</item>
+    </plurals>
+    <plurals name="unfit_taints">
+        <item quantity="one">%1$d has a taint it does not tolerate</item>
+        <item quantity="other">%1$d have a taint it does not tolerate</item>
+    </plurals>
+    <plurals name="unfit_cordoned">
+        <item quantity="one">%1$d is cordoned</item>
+        <item quantity="other">%1$d are cordoned</item>
+    </plurals>
+    <plurals name="unfit_selector">
+        <item quantity="one">%1$d is not among those it asks for</item>
+        <item quantity="other">%1$d are not among those it asks for</item>
+    </plurals>
+    <plurals name="unfit_anti_affinity">
+        <item quantity="one">%1$d runs a pod it stays away from</item>
+        <item quantity="other">%1$d run a pod it stays away from</item>
+    </plurals>
+    <!-- The pod already there has the rule, not the one that waits. -->
+    <plurals name="unfit_kept_away">
+        <item quantity="one">%1$d runs a pod that keeps it away</item>
+        <item quantity="other">%1$d run a pod that keeps it away</item>
+    </plurals>
+    <plurals name="unfit_affinity">
+        <item quantity="one">%1$d lacks the pod it stays by</item>
+        <item quantity="other">%1$d lack the pod it stays by</item>
+    </plurals>
+    <plurals name="unfit_spread">
+        <item quantity="one">%1$d would break its spread</item>
+        <item quantity="other">%1$d would break its spread</item>
+    </plurals>
+    <plurals name="unfit_spread_label">
+        <item quantity="one">%1$d lacks the label it spreads by</item>
+        <item quantity="other">%1$d lack the label it spreads by</item>
+    </plurals>
+    <plurals name="unfit_volume">
+        <item quantity="one">%1$d cannot reach its volume</item>
+        <item quantity="other">%1$d cannot reach its volume</item>
+    </plurals>
+    <plurals name="unfit_ports">
+        <item quantity="one">%1$d has its host port taken</item>
+        <item quantity="other">%1$d have its host port taken</item>
+    </plurals>
+    <plurals name="unfit_volumes">
+        <item quantity="one">%1$d takes no more volumes</item>
+        <item quantity="other">%1$d take no more volumes</item>
+    </plurals>
+    <plurals name="unfit_pods">
+        <item quantity="one">%1$d takes no more pods</item>
+        <item quantity="other">%1$d take no more pods</item>
+    </plurals>
     <string name="pod_ended_shutdown">Stopped by a node shutdown</string>
     <string name="pod_ended_evicted">Evicted by its node</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
@@ -4184,10 +4254,6 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
-    <plurals name="ns_objects">
-        <item quantity="one">%1$d object</item>
-        <item quantity="other">%1$d objects</item>
-    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
@@ -4200,6 +4266,17 @@
     <string name="object_failing_pods">Failing pods (%1$d)</string>
     <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
     <string name="quota_from">quota %1$s</string>
+
+    <!-- The line under the state of an object that is fine, for what its page lists that is not -->
+    <plurals name="page_part_pods">
+        <item quantity="one">%1$d pod fails</item>
+        <item quantity="other">%1$d pods fail</item>
+    </plurals>
+    <string name="page_part_quotas">nearly at the quota: %1$s</string>
+    <plurals name="page_part_more">
+        <item quantity="one">%1$d more needs a look</item>
+        <item quantity="other">%1$d more need a look</item>
+    </plurals>
 
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
@@ -4224,6 +4301,19 @@
     <string name="label_applies_to">Applies to</string>
     <string name="label_provisioner">Provisioner</string>
     <string name="label_reclaim_policy">Reclaim policy</string>
+    <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
+    <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
+    <string name="label_claim">Claim</string>
+    <string name="volume_claim_deleted">%1$s, deleted</string>
+    <string name="volume_kept_for">kept for %1$s</string>
+    <string name="label_driver">Driver</string>
+    <string name="label_volume_handle">Volume handle</string>
+    <string name="label_taken">Taken</string>
+    <string name="label_deletion_policy">Deletion policy</string>
+    <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
+    <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <string name="label_snapshot_handle">Snapshot handle</string>
+    <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
@@ -4235,6 +4325,22 @@
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>
+    <string name="binding_everywhere">in every namespace</string>
+    <string name="binding_in">in %1$s</string>
+    <plurals name="binding_in_more">
+        <item quantity="one">in %1$s and %2$d more</item>
+        <item quantity="other">in %1$s and %2$d more</item>
+    </plurals>
+    <string name="binding_as_account">as every account</string>
+    <string name="binding_as_account_of">as every account of %1$s</string>
+    <string name="label_bindings">Bindings</string>
+    <string name="bindings_unread">not all read: %1$s</string>
+    <string name="list_roles">Roles</string>
+    <string name="account_no_role">No role given to it</string>
+    <string name="list_run_as_it">Pods that run as it</string>
+    <string name="account_no_pod">No pod runs as it</string>
+    <string name="label_token_mounted">Token mounted</string>
+    <string name="link_account">account</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
@@ -4880,6 +4986,9 @@
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
+    <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
+    <string name="now_api_others">Down with it: %1$s</string>
+    <string name="now_group_apis">%1$d APIs that do not answer</string>
     <string name="now_group_webhooks_closed">%1$d webhook configurations making writes fail</string>
     <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>
     <string name="adm_unread">Some admission configurations could not be read: the list may be short.</string>
