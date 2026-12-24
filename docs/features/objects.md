@@ -189,10 +189,13 @@ Now or of a machine: its row comes last on the workload's page, in gray,
 pod evicted in a day, the page of the workload and Now say so in amber,
 the page with why the last one was, from the kubelet's sentence: "The
 machine was short of disk space · app used 12Gi and asks for none",
-`kube/Evictions.kt`); one its node
-evicted and that no object owns is failing instead, on Now too ("Evicted,
-nothing brings it back", then what the node was short of), and its page tells
-how to make it again; an init
+`kube/Evictions.kt`); one that no object owns and that its node evicted, or
+stopped as it shut down, is failing instead, on Now too ("Evicted, nothing
+brings it back", then what the node was short of; "Stopped by a node
+shutdown, nothing brings it back"), and its page tells how to make it again
+(the line of the pod table reads "Completed" when its containers ended with
+0: the phase of such pods is asked for, and those that failed are read
+whole); an init
 container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended

@@ -31,6 +31,7 @@ object PodTrouble {
       Reason.IMAGE -> txt(R.string.now_failing_image)
       Reason.CONFIG -> txt(R.string.now_failing_config)
       Reason.EVICTED -> txt(R.string.now_failing_evicted)
+      Reason.SHUTDOWN -> txt(R.string.now_failing_shutdown)
       else -> txt(if (restarts > 0 || reason == "CrashLoopBackOff") R.string.now_failing_crash else R.string.now_failing_crashed)
     }
 

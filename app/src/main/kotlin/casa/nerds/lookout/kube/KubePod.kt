@@ -26,7 +26,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val problem: String?
     get() {
       if (metadata.deletionTimestamp != null || replaced) return null
-      if (lost) return EVICTED
+      if (lost) return status.reason
       failure(status.containerStatuses)?.let { return it }
       // Once every regular container has ended, the kubelet stops the sidecars: how they end says nothing.
       val ended = status.containerStatuses.isNotEmpty() && status.containerStatuses.all { it.state.terminated != null }
@@ -45,9 +45,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val replaced: Boolean
     get() = status.phase == "Failed" && metadata.ownedByReplicaSet
 
-  /** Evicted by its node and owned by nothing that would run another: what it did stops until someone makes it again. */
+  /** Put out by its node, which evicted it or shut down, and owned by nothing that would run another: what it did stops until someone makes it again. */
   val lost: Boolean
-    get() = status.phase == "Failed" && status.reason == EVICTED && metadata.ownerReferences.isEmpty()
+    get() = status.phase == "Failed" && (status.reason == EVICTED || status.reason == SHUTDOWN) && metadata.ownerReferences.isEmpty()
 
   /** When its last container ended, else when it stopped being ready; null while it says neither. */
   val endedAt: Instant?
@@ -137,6 +137,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   companion object {
     /** Why a pod its node put out ended, as its status and its line of the pod table say it. */
     const val EVICTED = "Evicted"
+
+    /** Why a pod its node stopped as it shut down ended, as its status says it: its line of the pod table says how its containers did. */
+    const val SHUTDOWN = "Terminated"
 
     val FAILING_WAIT_REASONS =
       setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS

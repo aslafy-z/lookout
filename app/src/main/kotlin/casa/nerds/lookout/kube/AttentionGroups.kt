@@ -49,6 +49,7 @@ object Reason {
   const val IMAGE = "image"
   const val CONFIG = "config"
   const val EVICTED = "evicted"
+  const val SHUTDOWN = "shutdown"
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val ISSUER = "issuer"
@@ -90,6 +91,7 @@ object Reason {
       in IMAGE_REASONS -> IMAGE
       in CONFIG_REASONS -> CONFIG
       KubePod.EVICTED -> EVICTED
+      KubePod.SHUTDOWN -> SHUTDOWN
       else -> CRASH
     }
 }
