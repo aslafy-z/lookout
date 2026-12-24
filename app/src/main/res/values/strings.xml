@@ -4529,6 +4529,16 @@
     <string name="bindings_unread">not all read: %1$s</string>
     <string name="list_roles">Roles</string>
     <string name="account_no_role">No role given to it</string>
+    <string name="list_read_by">Read by</string>
+    <string name="reader_nobody">No pod reads it now</string>
+    <string name="reader_environment">environment</string>
+    <string name="reader_file">single file</string>
+    <string name="reader_volume">volume</string>
+    <string name="reader_pull">image pull</string>
+    <plurals name="reader_behind">
+        <item quantity="one">%1$d of %2$d pod started before the last change</item>
+        <item quantity="other">%1$d of %2$d pods started before the last change</item>
+    </plurals>
     <string name="list_run_as_it">Pods that run as it</string>
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>

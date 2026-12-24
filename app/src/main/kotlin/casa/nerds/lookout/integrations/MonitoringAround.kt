@@ -52,7 +52,7 @@ internal object MonitoringAround {
     }
     if (group == Monitoring.PROMETHEUS && MonitoringPages.selectors(kind).isNotEmpty()) {
       val selector = MonitoringPages.podSelector(kind, obj)
-      val pods = async { if (ns == null) null else WorkloadPods.readOrNone { kube.listPods(ns, selector).items } }
+      val pods = async { if (ns == null) null else WorkloadPods.readOrFailure { kube.listPods(ns, selector).items } }
       val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(kube, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.text("metadata", "name") }.sorted() }.getOrDefault(emptyList()) }
       val namespaces = async { MonitoringReads.namespaceLabels(kube) }
       val candidates = MonitoringPages.selectors(kind).map { (k, _, _) -> async { k to runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList()) } }.awaitAll().toMap()
@@ -62,7 +62,7 @@ internal object MonitoringAround {
     }
     if (group == Monitoring.VM && kind == "VMAlertmanager") {
       val selector = MonitoringPages.vmAlertmanagerPods(obj)
-      val pods = async { if (ns == null) null else WorkloadPods.readOrNone { kube.listPods(ns, selector).items } }
+      val pods = async { if (ns == null) null else WorkloadPods.readOrFailure { kube.listPods(ns, selector).items } }
       val claims = async { if (ns == null) emptyList() else runCatching { MonitoringReads.selected(kube, "/api/v1/namespaces/$ns/persistentvolumeclaims", selector).mapNotNull { it.text("metadata", "name") }.sorted() }.getOrDefault(emptyList()) }
       val configs = async { runCatching { MonitoringReads.list(kube, versionOf, group, "VMAlertmanagerConfig") }.getOrDefault(emptyList()) }
       val running = pods.await()

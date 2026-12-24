@@ -296,6 +296,18 @@ the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
 
+A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
+with how: environment, single file (a `subPath` mount), volume or image pull.
+The kubelet writes a change in the volumes of a pod that runs and nowhere
+else, so a workload with containers that read it as they started, before its
+last change, comes first in amber with how many of its pods did; it opens on
+the page that restarts it. The last change is the time its managed fields
+give, so one that wrote only a label with the same tool counts too. Pods that
+ended are left out, and a Secret of another type than `Opaque` that no pod
+reads (a certificate of an Ingress, a release of Helm) has no such list. When
+the pods cannot be read, the section says why, as on the pages of a claim, a
+ServiceAccount, a namespace, a VPA and a monitoring operator's object.
+
 A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
 condition nor phase: they are Ready or Not ready by `readyToUse`, with the
 last error of the driver, on their page and in the list of their kind. The

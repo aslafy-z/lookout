@@ -1,8 +1,89 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
+import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 
-/** The workloads whose pods read a ConfigMap or a Secret, and whether a change of it has reached them. */
+/**
+ * The workloads whose pods read a ConfigMap or a Secret, and whether a change of it has reached
+ * them. The kubelet writes a change in the volumes of a pod that runs and nowhere else: a
+ * variable, or a file mounted alone by its `subPath`, keeps what it held as its container started.
+ */
 object Readers {
-  @Suppress("UNUSED_PARAMETER") fun list(obj: JsonObject, kind: String, pods: List<JsonObject>): EntryList? = null
+  /** How a container reads the object. [atStart] is whether it does so only as it starts. */
+  private enum class By(@StringRes val word: Int, val atStart: Boolean) {
+    ENVIRONMENT(R.string.reader_environment, true),
+    FILE(R.string.reader_file, true),
+    VOLUME(R.string.reader_volume, false),
+    PULL(R.string.reader_pull, false),
+  }
+
+  /** A pod that reads the object, [behind] when one of its containers started before the last change of what it read then. */
+  private class Reader(val pod: KubePod, val by: Set<By>, val behind: Boolean)
+
+  /** The [items] of a pod list as the cluster wrote them, or why they are not known. */
+  class Pods(val items: List<JsonObject>?, val refused: ReadFailure?)
+
+  /** What [list] reads: a [KubePod] leaves out what its containers read. */
+  suspend fun pods(list: suspend () -> List<JsonObject>): Pods {
+    var items: List<JsonObject>? = null
+    val read =
+      WorkloadPods.readOrFailure {
+        items = list()
+        emptyList()
+      }
+    return Pods(items, read.refused)
+  }
+
+  /**
+   * The workloads of [pods], those of its namespace, that read [obj] (a ConfigMap or a Secret, its [kind]),
+   * those behind its last change first. Null for what is not there for a pod to read, or that every pod reads.
+   */
+  fun list(obj: JsonObject, kind: String, pods: List<JsonObject>): EntryList? {
+    val name = obj.text("metadata", "name").orEmpty()
+    if (kind == "ConfigMap" && name == TemplateRefs.ROOT_CA) return null
+    val ref = Ref(kind, obj.text("metadata", "namespace"), name)
+    val changed = (if (kind == "ConfigMap") listOf("data", "binaryData") else listOf("data")).mapNotNull { instant(ManagedFields.last(obj.at("metadata", "managedFields"), it)) }.maxOrNull()
+    val entries = pods.mapNotNull { reader(it, ref, changed) }.groupBy { it.pod.workload }.map { (workload, readers) -> entry(workload, readers) }.sortedWith(compareBy({ !it.look }, { it.title }))
+    if (entries.isEmpty() && kind == "Secret" && obj.text("type").let { it != null && it != OPAQUE }) return null
+    return EntryList("readers", txt(R.string.list_read_by), entries, txt(R.string.reader_nobody))
+  }
+
+  private fun entry(workload: WorkloadRef, readers: List<Reader>): Entry {
+    val behind = readers.count { it.behind }
+    val how = By.entries.filter { by -> readers.any { by in it.by } }.map { txt(it.word) }.joined(", ")
+    val pods = if (behind > 0) plural(R.plurals.reader_behind, readers.size, behind, readers.size) else plural(R.plurals.fleet_pods, readers.size, readers.size)
+    return Entry(workload.name, listOf(raw(workload.kind), how, pods).joined(" · "), target = Ref(workload.kind, workload.namespace, workload.name), look = behind > 0)
+  }
+
+  private fun reader(item: JsonObject, ref: Ref, changed: Instant?): Reader? {
+    val pod = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), item)
+    val spec = TemplateRefs.podSpec(item, "Pod")
+    if (spec == null || pod.status.phase in ENDED) return null
+    val volumes = spec.list("volumes").filter { TemplateRefs.volumeReads(it, ref) }.mapNotNull { it.text("name") }.toSet()
+    val containers =
+      (spec.list("initContainers") + spec.list("containers")).associate { c ->
+        val mounts = c.list("volumeMounts").filter { it.text("name") in volumes }.map { if (it.text("subPath") == null && it.text("subPathExpr") == null) By.VOLUME else By.FILE }
+        c.text("name").orEmpty() to (mounts + listOfNotNull(By.ENVIRONMENT.takeIf { TemplateRefs.environmentReads(c, ref) })).toSet()
+      }
+    val pulls = ref.kind == "Secret" && spec.list("imagePullSecrets").any { it.text("name") == ref.name }
+    val by = containers.values.flatten().toSet() + setOfNotNull(By.PULL.takeIf { pulls })
+    if (by.isEmpty()) return null
+    val started = (pod.status.initContainerStatuses + pod.status.containerStatuses).associate { it.name to instant(it.state.running?.startedAt) }
+    val behind = changed != null && containers.any { (name, how) -> how.any { it.atStart } && started[name]?.isBefore(changed) == true }
+    return Reader(pod, by, behind)
+  }
+
+  private fun instant(time: String?): Instant? = time?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  private val ENDED = setOf("Succeeded", "Failed")
+
+  /** The type of a Secret made for pods to read, which is also that of one that names none. */
+  private const val OPAQUE = "Opaque"
 }
