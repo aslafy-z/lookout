@@ -5,15 +5,17 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 
 /** The page of a PersistentVolume. */
 object PersistentVolumes {
   /**
    * What [volume] holds, where it is and what becomes of it when its claim is deleted. The claim
-   * is a chip while it is bound: a released volume still names the one that is gone.
+   * is a chip while it is bound: a released volume still names the one that is gone. [holds] are the
+   * machines it is attached to.
    */
-  fun page(volume: JsonObject): KindPage {
+  fun page(volume: JsonObject, holds: List<VolumeHold> = emptyList(), now: Instant = Instant.now()): KindPage {
     val claim = volume.text("spec", "claimRef", "name")
     val namespace = volume.text("spec", "claimRef", "namespace")
     val phase = volume.text("status", "phase")
@@ -37,9 +39,19 @@ object PersistentVolumes {
       )
     return KindPage(
       stats = listOfNotNull(volume.text("spec", "capacity", "storage")?.let { stat(it, R.string.stat_capacity) }),
-      rows = rows + where(volume) + listOfNotNull(reachedFrom(volume)?.let { row(R.string.label_only_from, it) }),
-      links = links,
+      rows =
+        rows +
+          where(volume) +
+          listOfNotNull(reachedFrom(volume)?.let { row(R.string.label_only_from, it) }) +
+          holds.flatMap { h -> listOfNotNull(row(R.string.label_attachment, h.said(now)), h.way?.let { row(R.string.label_to_free, it) }) },
+      links = links + holds.flatMap(VolumeHold::links),
     )
+  }
+
+  /** [page] with the machines a volume of a storage driver is attached to, read now. */
+  suspend fun read(kube: KubeClient, volume: JsonObject, now: Instant): KindPage {
+    val name = volume.text("metadata", "name")?.takeIf { volume.at("spec", "csi") != null }
+    return page(volume, name?.let { VolumeHolds.read(kube, it, mine = null) }.orEmpty(), now)
   }
 
   private fun reclaim(policy: String): Txt =

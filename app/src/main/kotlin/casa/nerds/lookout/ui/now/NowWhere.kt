@@ -22,6 +22,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.StuckStarting -> of(item.workload)
     is AttentionItem.NotReadyWorkload -> of(item.workload)
     is AttentionItem.ShortWorkload -> of(item.workload)
+    is AttentionItem.EvictedAgain -> of(item.workload)
     is AttentionItem.FailedJob -> line("Job", item.namespace)
     is AttentionItem.FailingCronJob -> line("CronJob", item.namespace)
     is AttentionItem.MissedRuns -> line("CronJob", item.namespace)

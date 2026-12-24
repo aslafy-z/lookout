@@ -27,6 +27,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.StuckStarting -> ObjectKey("Pod", workload.namespace, pods.first())
     is AttentionItem.NotReadyWorkload -> if (pods.size == 1) ObjectKey("Pod", workload.namespace, pods.first()) else ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.ShortWorkload -> ObjectKey(workload.kind, workload.namespace, workload.name)
+    is AttentionItem.EvictedAgain -> ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.PendingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.LostClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.LeavingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)

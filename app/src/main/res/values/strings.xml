@@ -36,6 +36,7 @@
     <string name="now_quiet">Nothing needs you</string>
     <string name="now_quiet_limited">Nothing found in what you may read</string>
     <string name="now_limited">These credentials may not read everything</string>
+    <string name="now_volumes_unmeasured">Volumes not measured: needs nodes/proxy or a metrics store</string>
     <string name="now_tile_not_allowed">Not allowed</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -214,6 +215,20 @@
     <string name="now_short_detail">%1$d of %2$d available for %3$s</string>
     <string name="now_job_no_pod">No pod for %1$s</string>
     <string name="now_group_short">%1$d workloads short of pods</string>
+    <string name="now_group_evicted_again">%1$d workloads evicted again and again</string>
+    <plurals name="evicted_in_day">
+        <item quantity="one">%1$d pod evicted in a day</item>
+        <item quantity="other">%1$d pods evicted in a day</item>
+    </plurals>
+    <string name="evicted_memory">The machine was short of memory</string>
+    <string name="evicted_disk">The machine was short of disk space</string>
+    <string name="evicted_inodes">The machine was short of inodes</string>
+    <string name="evicted_pids">The machine was short of process IDs</string>
+    <string name="evicted_used">%1$s used %2$s and asks for %3$s</string>
+    <string name="evicted_used_none">%1$s used %2$s and asks for none</string>
+    <string name="evicted_container_limit">%1$s went past its limit of %2$s of disk space</string>
+    <string name="evicted_pod_limit">The pod went past its limit of %1$s of disk space</string>
+    <string name="evicted_volume_limit">The volume %1$s went past its limit of %2$s</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>
@@ -2959,6 +2974,7 @@
     <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
+    <string name="claim_use_source_store">Measured by the kubelet, read from %1$s</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
     <string name="claim_use_refused">Not known: these credentials may not read what tells it (the claims, the nodes, or the kubelets through nodes/proxy).</string>
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>
@@ -3020,7 +3036,6 @@
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
     <string name="link_quota">quota</string>
-    <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>
@@ -3281,6 +3296,13 @@
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
     <string name="state_attached">Attached</string>
+    <string name="volume_attached_to">Attached to %1$s</string>
+    <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>
+    <string name="volume_attached_way">Kubernetes lets it go 6 min after %1$s is deleted, while %2$s does not answer. Force delete only once that machine is off: two writers destroy a volume.</string>
+    <string name="label_attachment">Attachment</string>
+    <string name="label_to_free">To free it</string>
+    <string name="link_attached_to">attached to</string>
+    <string name="link_mounted_by">mounted by</string>
     <string name="state_attaching">Attaching</string>
     <string name="state_not_attached">Not attached</string>
     <string name="state_not_detached">Not detached</string>
