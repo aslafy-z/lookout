@@ -227,10 +227,15 @@ object Helm {
   fun failure(revision: Int, description: String): Notice = saidFailure(txt(R.string.helm_revision_failed, revision), raw(description), body = raw(Causes.of(description)))
 
   /** The newest revision of [release] under its latest that was deployed, the one to go back to; null when none is kept. */
-  @Suppress("UNUSED_PARAMETER") fun lastDeployed(release: HelmRelease): HelmRevision? = null
+  fun lastDeployed(release: HelmRelease): HelmRevision? = release.history.firstOrNull { ran(release, it) }
 
   /** The command that takes [release] back to [revision], for a computer; null for its latest and for one that never was deployed. */
-  @Suppress("UNUSED_PARAMETER") fun rollback(release: HelmRelease, revision: HelmRevision): String? = null
+  fun rollback(release: HelmRelease, revision: HelmRevision): String? =
+    if (!ran(release, revision)) null
+    else (if (revision.storage == HelmStorage.CONFIG_MAP) "HELM_DRIVER=configmap " else "") + "helm rollback ${release.name} ${revision.revision} -n ${release.namespace}"
+
+  /** Whether [revision] is an earlier one of [release] that was deployed: Helm leaves a failed one "failed", and calls a deployed one "superseded" only once another took its place. */
+  private fun ran(release: HelmRelease, revision: HelmRevision): Boolean = revision.revision < release.latest.revision && (revision.status == DEPLOYED || revision.status == SUPERSEDED)
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null

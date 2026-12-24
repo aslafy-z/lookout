@@ -120,7 +120,7 @@ data class WriteEnd(val text: Txt, val trouble: Boolean = false, val waits: Bool
 /** Something to read, shown on [screen]: one read lately is shown without a new request. A read-only cluster is asked nothing, the page gives [command] there. */
 data class Fetch(val screen: NavKey, val command: Command)
 
-/** A command that reads the same on a computer: its [text], under a title and a line that say why. */
+/** A command that does on a computer what Lookout does not here: its [text], under a title and a line that say why. */
 data class Command(@StringRes val title: Int, @StringRes val line: Int, val text: String)
 
 /** What the sheet of a [ModuleWrite] shows of it, over its request. */

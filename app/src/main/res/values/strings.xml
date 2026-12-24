@@ -4131,6 +4131,9 @@
     <string name="helm_last_deployed">Last deployed</string>
     <string name="helm_description">Description</string>
     <string name="helm_section_history">History</string>
+    <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
+    <string name="helm_back_title">Go back to this revision</string>
+    <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
