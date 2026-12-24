@@ -277,7 +277,10 @@ when it began and how long it took; once no pod of the run that failed is
 left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
-and when the cluster removes it on its own),
+and when the cluster removes it on its own; the indexes that failed; what it
+does when a pod fails, "Fails at once: exit code 42 of app", and what is
+enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
+`successPolicy`),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
