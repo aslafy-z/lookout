@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.data.AfterWrite.Shared
 import casa.nerds.lookout.integrations.ArgoWrites
+import casa.nerds.lookout.integrations.CloudNativePgWrites
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.WriteAction
 import kotlinx.serialization.json.JsonObject
@@ -30,6 +31,18 @@ class AfterWriteTest {
     assertEquals(both, AfterWrite.of(WriteAction.Delete("/apis/apps/v1/namespaces/media/deployments/web", "Deployment", "apps", "media", "web", "uid")))
     assertEquals(both, AfterWrite.of(yaml("/apis/apps/v1/namespaces/media/statefulsets/db")))
     assertEquals(setOf(Shared.PODS, Shared.JOBS), AfterWrite.of(WriteAction.RunCronJob("media", "backup", "backup-manual-1")))
+  }
+
+  @Test
+  fun aCronJobTakesItsRunsAlong() {
+    assertEquals(setOf(Shared.CRON_JOBS, Shared.JOBS), AfterWrite.of(WriteAction.Delete("/apis/batch/v1/namespaces/media/cronjobs/backup", "CronJob", "batch", "media", "backup", "uid")))
+    assertEquals(setOf(Shared.CRON_JOBS), AfterWrite.of(WriteAction.CronSuspend("media", "backup", suspend = true)))
+  }
+
+  @Test
+  fun aChangeOfAnIntegrationThatMovesPodsMakesThePodListStale() {
+    assertEquals(setOf(Shared.PODS), AfterWrite.of(CloudNativePgWrites.Restart("/apis/postgresql.cnpg.io/v1/namespaces/media/clusters/db", "media", "db")))
+    assertEquals(emptySet<Shared>(), AfterWrite.of(ArgoWrites.Refresh("argocd", "media", hard = false)))
   }
 
   @Test

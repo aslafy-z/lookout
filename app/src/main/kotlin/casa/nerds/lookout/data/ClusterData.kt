@@ -286,6 +286,7 @@ class ClusterData(
           AfterWrite.Shared.PODS -> pods
           AfterWrite.Shared.WORKLOADS -> shortWorkloads
           AfterWrite.Shared.JOBS -> jobRuns
+          AfterWrite.Shared.CRON_JOBS -> cronJobs
         }
       }
     (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
