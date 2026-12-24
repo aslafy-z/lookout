@@ -181,6 +181,13 @@ object WindowLabel {
   private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
   private val YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
+  /** One moment as [between] writes the ends of a window: "14:02", "3 Dec 14:02". */
+  fun at(moment: Instant, zone: ZoneId, now: Instant): String {
+    val at = moment.atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    return if (at.toLocalDate() == today) TIME.format(at) else "${(if (at.year == today.year) DAY else YEAR).format(at)} ${TIME.format(at)}"
+  }
+
   fun between(start: Instant, end: Instant, zone: ZoneId, now: Instant): String {
     val from = start.atZone(zone)
     val to = end.atZone(zone)

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.kube.NodeUsageParse
 import java.time.Instant
@@ -98,6 +99,7 @@ class DemoMetrics(private val data: DemoData) {
     val machine = NODENAME_IS.find(q)?.groupValues?.get(1)
     val exporter = machine?.let { nodeUsage()[it] }
     return when {
+      "ALERTS{" in q -> ended()
       // node-exporter, for every machine at once (the Machines row) or one machine (its Metrics tab).
       "label_replace" in q && "node_pressure_memory" in q -> nodeUsage().keys.map { n -> of(mapOf("node" to n)) { t -> memoryPressure(n, t) } }
       "label_replace" in q && "node_filesystem_avail_bytes" in q -> nodeUsage().keys.map { n -> of(mapOf("node" to n)) { t -> fill(n, "/var", t) } }
@@ -168,6 +170,22 @@ class DemoMetrics(private val data: DemoData) {
   private fun of(labels: Map<String, String>, value: (Long) -> Double): Pair<Map<String, String>, (Long) -> Double> = labels to value
 
   private fun one(value: (Long) -> Double) = of(emptyMap(), value)
+
+  /** What fired and is over: the load of the daily burst, and the disk of the nightly backup, as [EndedAlerts.QUERY] asks for them. */
+  private fun ended(): List<Pair<Map<String, String>, (Long) -> Double>> =
+    listOf(
+        Triple(mapOf("alertname" to "NodeSystemSaturation", "instance" to "$LOUD_NODE:9100", "severity" to "warning"), 14 * 3600 + 7 * 60L, 14L),
+        Triple(mapOf("alertname" to "NodeDiskIOSaturation", "device" to "sda", "instance" to "worker-2:9100", "severity" to "warning"), 2 * 3600 + 12 * 60L, 19L),
+      )
+      .flatMap { (labels, at, minutes) ->
+        // The last time it was over for ten minutes at least.
+        fun end(t: Long) = (t - t % DAY + at + minutes * 60).let { if (it > t - 600) it - DAY else it }
+        listOf(
+          of(labels + (EndedAlerts.EDGE to EndedAlerts.FROM)) { t -> (end(t) - minutes * 60).toDouble() },
+          of(labels + (EndedAlerts.EDGE to EndedAlerts.TO)) { t -> end(t).toDouble() },
+          of(labels + (EndedAlerts.EDGE to EndedAlerts.MINUTES)) { minutes.toDouble() },
+        )
+      }
 
   private fun loudness(machine: String) = if (machine == LOUD_NODE) 3.0 else 0.4
 

@@ -192,9 +192,10 @@ data class AlertLines(val measured: List<Point>, val bar: List<Point> = emptyLis
     /**
      * The window that shows an alert [started] some time before [now] from its start and before:
      * two hours ahead of it, or a quarter of the time since when that is more, in whole hours, or
-     * in whole days from two on.
+     * in whole days from two on. One that [ended] shows from two hours ahead of it to an hour after.
      */
-    fun window(started: Instant, now: Instant): MetricWindow {
+    fun window(started: Instant, now: Instant, ended: Instant? = null): MetricWindow {
+      if (ended != null) return MetricWindow.between(started.minus(AHEAD), minOf(ended.plus(HOUR), now), now)
       val since = Duration.between(started, now).coerceAtLeast(Duration.ZERO)
       val span = since + maxOf(AHEAD, since.dividedBy(4))
       return MetricWindow(if (span <= DAYS) Duration.ofHours(up(span, HOUR)) else Duration.ofDays(up(span, Duration.ofDays(1))))

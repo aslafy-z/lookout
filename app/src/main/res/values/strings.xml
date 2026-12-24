@@ -1495,6 +1495,9 @@
     <string name="alerts_subtitle">Alertmanager</string>
     <string name="alerts_firing">Firing %1$d</string>
     <string name="alerts_silenced">Silenced %1$d</string>
+    <string name="alerts_ended">Ended %1$d</string>
+    <string name="alerts_ended_what">Fired in the last 24 h, over now. The metrics store keeps their labels, not their text.</string>
+    <string name="alerts_ended_reading">Reading the alerts that ended…</string>
     <string name="alerts_inhibited">Inhibited %1$d</string>
     <string name="alerts_inhibited_what">Alertmanager does not notify for these while the alert that inhibits them fires.</string>
     <string name="alerts_by_design">Always on %1$d</string>
@@ -1516,6 +1519,10 @@
     <string name="alert_title">Alert</string>
     <string name="alert_gone">This alert no longer fires.</string>
     <string name="alert_state_firing">firing</string>
+    <string name="alert_state_ended">ended</string>
+    <string name="alert_ended_until">until %1$s</string>
+    <string name="alert_ended_in_all">%1$s in all</string>
+    <string name="alert_ended_ago">ended %1$s</string>
     <string name="alert_state_silenced">silenced</string>
     <string name="alert_state_inhibited">inhibited</string>
     <string name="alert_since">Firing since %1$s (%2$s)</string>

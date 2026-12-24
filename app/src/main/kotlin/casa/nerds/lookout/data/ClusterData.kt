@@ -39,6 +39,8 @@ import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.AlertRules
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
@@ -811,6 +813,13 @@ class ClusterData(
     withTimeoutOrNull(STORE_TOLD) { integrations.storeClusters.first { it != null } }
     return integrations.of(key, kube).ownStore()
   }
+
+  /** The alerts that fired within the last day and are over, as the metrics store in use remembers them; none without one of this cluster alone. The pages of the alerts read it. */
+  val endedAlerts: Resource<List<AmAlert>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      ownStore(kube)?.let { EndedAlerts.read(Prom(kube, it)) }.orEmpty()
+    }
 
   /**
    * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and

@@ -55,6 +55,7 @@ import casa.nerds.lookout.integrations.AlertGroup
 import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AlertState
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertLinkKey
@@ -70,6 +71,8 @@ import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.ago
+import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -130,7 +133,10 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
           LoadContent(data.alertsRead, navigate) { read ->
             val (am, alerts) = read.of(AlertmanagerModule)
             val counts = remember(alerts) { AlertGroups.counts(alerts) }
-            val inState = remember(alerts, state) { AlertGroups.filter(alerts, state, emptySet()) }
+            // Without a store that remembers them, or while it does not answer, the page is as without this read.
+            val past by data.endedAlerts.collectOnPage()
+            val ended = remember(past.value, alerts) { EndedAlerts.over(past.value.orEmpty(), alerts) }
+            val inState = remember(alerts, ended, state) { AlertGroups.filter(alerts + ended, state, emptySet()) }
             val present = remember(inState) { AlertGroups.severities(inState) }
             // A severity no alert carries any more is no filter.
             val chosen = severities.filter { it in present }.toSet()
@@ -141,6 +147,9 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
               LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 item { FilterChip(selected = state == AlertState.FIRING, onClick = { state = AlertState.FIRING }, label = { Text(stringResource(R.string.alerts_firing, counts[AlertState.FIRING] ?: 0)) }, modifier = Modifier.heightIn(min = 48.dp)) }
                 item { FilterChip(selected = state == AlertState.SILENCED, onClick = { state = AlertState.SILENCED }, label = { Text(stringResource(R.string.alerts_silenced, counts[AlertState.SILENCED] ?: 0)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                if (ended.isNotEmpty() || state == AlertState.ENDED) {
+                  item { FilterChip(selected = state == AlertState.ENDED, onClick = { state = AlertState.ENDED }, label = { Text(stringResource(R.string.alerts_ended, ended.size)) }, modifier = Modifier.heightIn(min = 48.dp)) }
+                }
                 // Shown while an alert is inhibited, and while chosen, so it can be left.
                 val inhibited = counts[AlertState.INHIBITED] ?: 0
                 if (inhibited > 0 || state == AlertState.INHIBITED) {
@@ -167,6 +176,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (gone && wanted != null) item(key = "gone") { GoneAlert(wanted, navigate) }
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
+                if (state == AlertState.ENDED) item(key = "ended") { Text(stringResource(R.string.alerts_ended_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.ELSEWHERE) item(key = "elsewhere") { Text(stringResource(R.string.alerts_elsewhere_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -180,7 +190,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
                     // A silenced group has its silences on each alert's page; an inhibited one is quiet already.
                     onSilence = if (state == AlertState.FIRING) ({ silencing = group }) else null,
                     canSilence = !readOnly,
-                    note = { a -> a.elsewhere?.let { stringResource(R.string.alerts_of_cluster, it) } ?: inhibitedBy(a, alerts) },
+                    note = { a -> if (a.ended != null) EndedAlerts.apart(a, group) else a.elsewhere?.let { stringResource(R.string.alerts_of_cluster, it) } ?: inhibitedBy(a, alerts) },
                     onOpen = { navigate(AlertKey(it.fingerprint)) },
                   )
                 }
@@ -251,15 +261,15 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
   }
 }
 
-/** One alert in a list: what it names, its summary, a [note] about it, and since when it fires. */
+/** One alert in a list: what it names, its summary, a [note] about it, and since when it fires; of one that is over, when it fired and since when it does not. */
 @Composable
 fun AlertRow(a: AmAlert, now: Instant, note: String? = null, onClick: () -> Unit) {
   Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       a.target?.let { Text(listOfNotNull(it, a.targetNamespace).joinToString(" · "), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-      Text(a.summary ?: stringResource(R.string.alerts_no_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      Text(EndedAlerts.span(a, now)?.text() ?: a.summary ?: stringResource(R.string.alerts_no_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
-    Text(ago(a.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+    Text(ago(a.ended?.at ?: a.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
   }
 }

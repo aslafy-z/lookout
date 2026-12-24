@@ -21,6 +21,8 @@ data class AmAlert(
   val status: AmStatus = AmStatus(),
   /** The other cluster this one is about, when several send to the Alertmanager ([AlertClusters]); it counts for nothing here. */
   @Transient val elsewhere: String? = null,
+  /** How it ended, for one the metrics store remembers ([EndedAlerts]); null for those Alertmanager lists. */
+  @Transient val ended: AlertEnd? = null,
 ) {
   val name: String
     get() = labels["alertname"] ?: "alert"
@@ -43,9 +45,9 @@ data class AmAlert(
   val inhibited: Boolean
     get() = status.inhibitedBy.isNotEmpty()
 
-  /** Notified for: neither silenced nor inhibited. */
+  /** Notified for: not over, and neither silenced nor inhibited. */
   val firing: Boolean
-    get() = !silenced && !inhibited
+    get() = !silenced && !inhibited && ended == null
 
   /**
    * Firing and of a severity that asks for someone. Severity `none` marks alerts that always

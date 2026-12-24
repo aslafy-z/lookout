@@ -101,10 +101,10 @@ private fun rememberRule(alert: AmAlert): String? {
   return remember(groups, alert) { AlertRules.expression(groups, alert) }
 }
 
-/** What the rule of [alert] measured of [expr], from before it [started] until now, against what makes it fire. */
+/** What the rule of [alert] measured of [expr], from before it [started] until now or a while after its end, against what makes it fire. */
 @Composable
 fun AlertChart(alert: AmAlert, expr: AlertExpr, started: Instant) {
-  val window = remember(started) { AlertLines.window(started, Instant.now()) }
+  val window = remember(started) { AlertLines.window(started, Instant.now(), alert.ended?.at) }
   val measure = remember(expr) { Measure.of(expr.measured) }
   val title = stringResource(R.string.alert_chart)
   LoneChart(window) {
