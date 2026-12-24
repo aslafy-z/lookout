@@ -19,6 +19,9 @@ object FluxWrites {
 
   /** Asks Flux to reconcile the object at [path] now; [force] makes a HelmRelease ([helm]) upgrade even when nothing changed. */
   data class Reconcile(val path: String, override val namespace: String, override val name: String, val helm: Boolean, val force: Boolean = false) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.FLUX
+
     override val label
       get() = R.string.write_flux_reconcile
 
@@ -42,6 +45,9 @@ object FluxWrites {
 
   /** Suspends the Flux object at [path], or resumes it. */
   data class Suspend(val path: String, override val namespace: String, override val name: String, val suspend: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.FLUX
+
     override val label
       get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
 

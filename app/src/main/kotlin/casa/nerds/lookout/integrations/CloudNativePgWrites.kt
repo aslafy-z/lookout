@@ -29,6 +29,9 @@ object CloudNativePgWrites {
 
   /** A rolling restart of the Cluster at [path]. */
   data class Restart(val path: String, override val namespace: String, override val name: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
     override val label
       get() = R.string.write_restart
 
@@ -46,6 +49,9 @@ object CloudNativePgWrites {
 
   /** A switchover of the Cluster at [path] from [primary] to [instance], one of [candidates]. */
   data class Promote(val path: String, override val namespace: String, override val name: String, val primary: String, val candidates: List<String>, val instance: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
     override val label
       get() = R.string.write_promote
 

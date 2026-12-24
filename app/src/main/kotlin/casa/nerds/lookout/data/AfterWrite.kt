@@ -1,32 +1,69 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.WriteAction
 
 /**
- * The shared lists a change sent to the API server makes stale, beyond the page that sent it,
- * which reads its object again itself: the nodes and the pods the Machines list, a machine's
- * page and Now show.
+ * What a change sent to the API server makes stale beyond the page that sent it, which reads its
+ * object again itself: the shared lists that Now, Machines and a machine's page show ([of]), and
+ * what Now holds of an integration ([module]).
  */
 object AfterWrite {
   enum class Shared {
     NODES,
     PODS,
+
+    /** The workloads short of pods. */
+    WORKLOADS,
+
+    /** The runs of the CronJobs. */
+    JOBS,
   }
 
-  private const val NODES_PATH = "/api/v1/nodes/"
+  private val POD_MAKERS = setOf(Shared.PODS, Shared.WORKLOADS)
 
   fun of(action: WriteAction): Set<Shared> =
     when (action) {
       is WriteAction.Cordon -> setOf(Shared.NODES)
-      is WriteAction.Edit -> if (action.path.startsWith(NODES_PATH)) setOf(Shared.NODES) else emptySet()
-      is WriteAction.EditYaml -> if (action.path.startsWith(NODES_PATH)) setOf(Shared.NODES) else emptySet()
+      is WriteAction.Restart, is WriteAction.Rollback, is WriteAction.RolloutPause, is WriteAction.Scale -> POD_MAKERS
+      is WriteAction.Edit -> edited(action.path)
+      is WriteAction.EditYaml -> edited(action.path)
+      is WriteAction.RunCronJob -> setOf(Shared.PODS, Shared.JOBS)
       is WriteAction.Delete ->
-        when {
-          action.kind == "Node" && action.group.isNullOrEmpty() -> setOf(Shared.NODES, Shared.PODS)
-          action.kind == "Pod" && action.group.isNullOrEmpty() -> setOf(Shared.PODS)
-          else -> emptySet()
-        }
+        if (action.kind == "Node" && action.group.isNullOrEmpty()) setOf(Shared.NODES, Shared.PODS) else listed(resource(action.path))
       is WriteAction.Evict, is WriteAction.DeleteNodeShell -> setOf(Shared.PODS)
       else -> emptySet()
     }
+
+  /** The integration whose objects [action] changes, null for none that Now follows. */
+  fun module(action: WriteAction): IntegrationKind? =
+    when (action) {
+      is ModuleWrite -> action.module
+      is WriteAction.Edit -> follower(action.path)
+      is WriteAction.EditYaml -> follower(action.path)
+      is WriteAction.Delete -> follower(action.path)
+      else -> null
+    }
+
+  /** A pod's own change moves nothing a list shows. */
+  private fun edited(path: String): Set<Shared> = resource(path).let { if (it == "/pods") emptySet() else listed(it) }
+
+  private fun listed(resource: String): Set<Shared> =
+    when (resource) {
+      "/nodes" -> setOf(Shared.NODES)
+      "/pods" -> setOf(Shared.PODS)
+      "apps/deployments", "apps/statefulsets", "apps/daemonsets", "apps/replicasets" -> POD_MAKERS
+      "batch/jobs" -> setOf(Shared.PODS, Shared.JOBS)
+      else -> emptySet()
+    }
+
+  private fun follower(path: String): IntegrationKind? = group(path).takeIf { it.isNotEmpty() }?.let { g -> IntegrationModules.all.firstOrNull { g in it.watched } }?.kind
+
+  /** The group of the object at [path], empty for the core one. */
+  private fun group(path: String): String = path.split('/').let { if (it.getOrNull(1) == "apis") it[2] else "" }
+
+  /** The collection of the object at [path], as `group/plural`. */
+  private fun resource(path: String): String = "${group(path)}/${path.substringBeforeLast('/').substringAfterLast('/')}"
 }

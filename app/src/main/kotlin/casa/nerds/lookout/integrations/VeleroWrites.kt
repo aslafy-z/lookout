@@ -40,6 +40,9 @@ object VeleroWrites {
 
   /** Makes the Backup [backup] now from the Schedule [name]'s template; the name is set when the person asks, see [timestamped]. */
   data class BackupNow(override val namespace: String, override val name: String, val backup: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.VELERO
+
     override val label
       get() = R.string.write_velero_backup_now
 
@@ -66,6 +69,9 @@ object VeleroWrites {
 
   /** Pauses the Schedule at [path], or unpauses it. */
   data class Pause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.VELERO
+
     override val label
       get() = if (pause) R.string.write_velero_pause else R.string.write_velero_unpause
 
@@ -86,6 +92,9 @@ object VeleroWrites {
 
   /** Restores the whole Backup [name] into the namespaces it was taken from, as the Restore [restore], named when the person asks. */
   data class Restore(override val namespace: String, override val name: String, val restore: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.VELERO
+
     override val label
       get() = R.string.write_velero_restore
 
@@ -114,6 +123,9 @@ object VeleroWrites {
 
   /** Asks Velero to delete the Backup [name], [uid], with its files and snapshots, through a DeleteBackupRequest. */
   data class DeleteBackup(override val namespace: String, override val name: String, val uid: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.VELERO
+
     override val label
       get() = R.string.delete
 
@@ -145,6 +157,9 @@ object VeleroWrites {
    * layer then waits for its link, reads the file and deletes the requests it made.
    */
   data class Download(override val namespace: String, override val name: String, val ownerKind: String, val targets: List<String>, val request: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.VELERO
+
     /** The word on its button, by the file. */
     override val label
       get() =
