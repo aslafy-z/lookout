@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
  * instance manager tells it on its status port, which `kubectl cnpg status` reads too. One
  * request through the API server, with no metrics store.
  */
-internal object CloudNativePgReplication {
+object CloudNativePgReplication {
   private const val PORT = 8000
 
   /** Less than this on a replica is the traffic of the moment: a segment of the write-ahead log, a few seconds. */
