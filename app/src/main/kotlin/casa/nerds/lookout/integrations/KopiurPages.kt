@@ -14,6 +14,8 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.failedStat
+import casa.nerds.lookout.kube.countStat
+import casa.nerds.lookout.kube.failedCountStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -177,7 +179,7 @@ object KopiurPages {
           else -> null
         },
         stat(last?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_last_run, trouble != null),
-        stat("${snapshots.size}", R.string.stat_kopiur_snapshots),
+        countStat(snapshots.size, R.plurals.stat_kopiur_snapshots),
         // Kopiur counts the fires that failed, not the snapshots: a zero beside failed snapshots would contradict them.
         failures.takeIf { it > 0 }?.let { failedStat(it, R.string.stat_kopiur_failures) },
       )
@@ -330,7 +332,7 @@ object KopiurPages {
       listOfNotNull(
         stats.long("sizeBytes")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_size) },
         stats.long("bytesNew")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_new) },
-        files?.let { stat("$it", R.string.stat_kopiur_files, (stats.long("filesFailed") ?: 0) > 0) },
+        files?.let { countStat(it, R.plurals.stat_kopiur_files, (stats.long("filesFailed") ?: 0) > 0) },
         started?.let { stat(ObjectFacts.age(Duration.between(it, ended ?: now)), if (ended != null) R.string.stat_took else R.string.stat_running_for) },
       ),
       listOfNotNull(
@@ -464,7 +466,7 @@ object KopiurPages {
     return KindPage(
       listOfNotNull(
         status?.at("progress").long("bytesRestored")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_restored) },
-        status?.at("progress").long("filesRestored")?.let { stat("$it", R.string.stat_kopiur_files) },
+        status?.at("progress").long("filesRestored")?.let { countStat(it, R.plurals.stat_kopiur_files) },
         started?.let { stat(ObjectFacts.age(Duration.between(it, ended ?: now)), if (ended != null) R.string.stat_took else R.string.stat_running_for, ended == null && Duration.between(it, now) > RESTORE_STUCK) },
       ),
       listOfNotNull(
@@ -560,9 +562,9 @@ object KopiurPages {
     val ownOnly = kind == "Repository" && byNamespace.keys.all { it == ns }
     return KindPage(
       listOfNotNull(
-        saved?.let { stat("${it.size}", R.string.stat_kopiur_snapshots) },
+        saved?.let { countStat(it.size, R.plurals.stat_kopiur_snapshots) },
         saved?.let(::underManagement)?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_size) },
-        storage.long("indexBlobCount")?.let { stat("$it", R.string.stat_kopiur_index_blobs, condition(obj, "IndexBlobHealth")?.text("status") == "False") },
+        storage.long("indexBlobCount")?.let { countStat(it, R.plurals.stat_kopiur_index_blobs, condition(obj, "IndexBlobHealth")?.text("status") == "False") },
         time(health?.at("lastHealthyAt"))?.let { stat(ObjectFacts.ago(it, now), R.string.stat_kopiur_healthy, failures > 0) },
       ),
       listOfNotNull(
@@ -683,8 +685,8 @@ object KopiurPages {
         stat(last?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_last_copy, phase == "Failed"),
         next?.let { stat(if (it.isAfter(now)) raw(ObjectFacts.age(Duration.between(now, it))) else txt(R.string.time_now), R.string.stat_velero_next_run) },
         status.long("lastReplicatedBytes")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_copied) },
-        run.int("snapshotsCopied")?.let { stat("$it", R.string.stat_kopiur_snapshots_copied) },
-        run.int("failed")?.takeIf { it > 0 }?.let { failedStat(it, R.string.stat_kopiur_copies_failed) },
+        run.int("snapshotsCopied")?.let { countStat(it, R.plurals.stat_kopiur_snapshots_copied) },
+        run.int("failed")?.takeIf { it > 0 }?.let { failedCountStat(it, R.plurals.stat_kopiur_copies_failed) },
       ),
       listOfNotNull(
         source?.let { row(R.string.label_kopiur_source, listOfNotNull(it.namespace, it.name).joinToString("/")) },

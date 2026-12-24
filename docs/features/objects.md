@@ -571,7 +571,9 @@ that claims devices (Dynamic Resource Allocation, `resource.k8s.io` v1 or
 v1beta2) has a line per claim: the device it got, or that it waits for
 one; open, each device with its model and memory as its driver tells them
 and the other pods that share it, a tap opening the claim. A workload has
-those of its pods. Then its pods under
+those of its pods. The page of a ResourceClaim says whether it is
+allocated, what it asks for, the devices it got, their node and the pods
+that use it; that of a ResourceSlice, the devices it offers. Then its pods under
 their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
