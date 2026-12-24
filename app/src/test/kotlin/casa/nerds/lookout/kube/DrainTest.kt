@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
@@ -219,6 +220,52 @@ class DrainTest {
     assertEquals(1, plan(listOf(pod("web-1")), nodes = nodes).otherNodes)
     assertEquals(0, plan(listOf(pod("web-1")), nodes = listOf(node("n1"))).otherNodes)
     assertEquals(null, plan(listOf(pod("web-1"))).otherNodes)
+  }
+
+  @Test
+  fun aPodThatOnlyThisNodeCanRunSaysWhy() {
+    fun named(name: String, cordoned: Boolean = false, labels: String = "") =
+      json("""{"metadata":{"name":"$name","labels":{"kubernetes.io/hostname":"$name"$labels}},"spec":{"unschedulable":$cordoned},"status":{"conditions":[{"type":"Ready","status":"True"}]}}""")
+    fun here(operator: String, key: String = "kubernetes.io/hostname", value: String = "n1", of: String = "matchExpressions") =
+      """{"required":{"nodeSelectorTerms":[{"$of":[{"key":"$key","operator":"$operator","values":["$value"]}]}]}}"""
+    fun required(affinity: String) = affinity.replace("required", "requiredDuringSchedulingIgnoredDuringExecution").let { ""","affinity":{"nodeAffinity":$it}""" }
+    fun volume(claim: String, affinity: String, namespace: String = "shop") =
+      json("""{"metadata":{"name":"pv-$claim"},"spec":{"claimRef":{"namespace":"$namespace","name":"$claim"},"nodeAffinity":$affinity}}""")
+    fun claims(claim: String) = ""","volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"$claim"}}]"""
+
+    val nodes = listOf(named("n1", labels = ""","pool":"db""""), named("n2", labels = ""","pool":"db""""), named("n3"))
+    fun of(extra: String, nodes: List<JsonObject>, volumes: List<JsonObject> = emptyList(), owner: String = "StatefulSet", phase: String = "Running") =
+      Drain.plan("n1", false, listOf(pod("db-0", owner = owner, extra = extra, phase = phase)), emptyList(), nodes, volumes).pods.single().nowhere
+
+    assertEquals("a disk of this machine", Nowhere.VOLUME, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In")))))
+    assertEquals("the volume of another namespace", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In"), "blog"))))
+    assertEquals("a volume every node reaches", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", "null"))))
+    val scratch = ""","volumes":[{"name":"tmp","ephemeral":{"volumeClaimTemplate":{}}}]"""
+    assertEquals("a claim made for the pod", Nowhere.VOLUME, of(scratch, nodes, listOf(volume("db-0-tmp", here("In")))))
+
+    assertEquals(Nowhere.RULES, of(""","nodeSelector":{"kubernetes.io/hostname":"n1"}""", nodes))
+    assertEquals(Nowhere.RULES, of(required(here("In")), nodes))
+    assertEquals(Nowhere.RULES, of(required(here("In", key = "metadata.name", of = "matchFields")), nodes))
+    assertEquals("the others", null, of(required(here("NotIn")), nodes))
+    assertEquals("a rule not known here is not held against a node", null, of(required(here("Near")), nodes))
+    assertEquals("n2 is of the pool", null, of(""","nodeSelector":{"pool":"db"}""", nodes))
+    assertEquals("n2 is of the pool, cordoned", Nowhere.CLOSED, of(""","nodeSelector":{"pool":"db"}""", listOf(nodes[0], named("n2", cordoned = true, labels = ""","pool":"db""""), nodes[2])))
+    assertEquals("n2 may run it and does not reach its volume", Nowhere.VOLUME, of(claims("data-db-0") + ""","nodeSelector":{"pool":"db"}""", nodes, listOf(volume("data-db-0", here("NotIn", value = "n2")))))
+
+    assertEquals("nothing starts it again", null, of(""","nodeSelector":{"kubernetes.io/hostname":"n1"}""", nodes, phase = "Succeeded"))
+    assertEquals("it stays on the node", null, of(""","nodeSelector":{"kubernetes.io/hostname":"n1"}""", nodes, owner = "DaemonSet"))
+  }
+
+  @Test
+  fun thePlanSaysHowManyPodsHaveNowhereElseToRun() {
+    val nodes = listOf(node("n1"), node("n2"))
+    val held = pod("db-0", extra = ""","nodeSelector":{"disk":"fast"}""")
+    assertEquals(null, plan(listOf(pod("web-1")), nodes = nodes).stranded?.en())
+    assertEquals("1 pod has no other node to run on: it stays Pending until this node is uncordoned.", plan(listOf(pod("web-1"), held), nodes = nodes).stranded?.en())
+    val closed = listOf(node("n1"), node("n2", cordoned = true))
+    assertEquals(true, plan(listOf(pod("web-1")), nodes = closed).stranded?.en()?.startsWith("No other node is Ready, uncordoned"))
+    assertEquals("nothing to evict", null, plan(listOf(pod("proxy", owner = "DaemonSet")), nodes = closed).stranded?.en())
+    assertEquals("the nodes were not read", null, plan(listOf(held)).stranded?.en())
   }
 
   @Test

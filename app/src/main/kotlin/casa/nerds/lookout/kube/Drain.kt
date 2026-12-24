@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -36,11 +38,24 @@ enum class BudgetKeeps(@StringRes val words: Int) {
   ALWAYS(R.string.pdb_keeps_always),
 }
 
+/** Why no other node takes a pod a drain evicts: it stays Pending until this one takes pods again. */
+enum class Nowhere {
+  /** A volume of its claims is not reached from the others that could run it. */
+  VOLUME,
+
+  /** Its node selector or its required affinity picks none of the others. */
+  RULES,
+
+  /** The others that could run it take no pod now: cordoned, not Ready, or tainted against it. */
+  CLOSED,
+}
+
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
  * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
+ * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known.
  */
 data class DrainPod(
   val namespace: String,
@@ -52,6 +67,7 @@ data class DrainPod(
   val blockedBy: List<String> = emptyList(),
   val budgets: List<String> = blockedBy,
   val kept: BudgetKeeps? = null,
+  val nowhere: Nowhere? = null,
 )
 
 /**
@@ -73,6 +89,10 @@ data class DrainPlan(
   /** The kubelet of the node does not answer: what is evicted stays Terminating until it does. */
   val silent: Boolean = false,
 ) {
+
+  /** What the pods to evict are up against, before they are listed: no other node for them; null when each has one. */
+  val stranded: Txt?
+    get() = if (otherNodes == 0 && pods.any { it.fate == DrainFate.EVICT }) txt(R.string.drain_nowhere) else null
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
   fun targets(withBare: Boolean): List<DrainPod> = pods.filter { it.fate == DrainFate.EVICT || (withBare && it.fate == DrainFate.BARE) }
@@ -149,12 +169,13 @@ object Drain {
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
 
-  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it and the cluster's [nodes]. */
-  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan =
-    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes).copy(silent = silent(node))
+  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it, the cluster's [nodes] and its persistent [volumes]. */
+  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan =
+    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes, volumes).copy(silent = silent(node))
 
   /** The same for a node that answers, cordoned or not as [cordoned] says. */
-  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan {
+  @Suppress("UNUSED_PARAMETER")
+  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan {
     val planned =
       pods
         .mapNotNull { pod ->
