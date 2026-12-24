@@ -1015,7 +1015,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
-        "Service" -> ofService(raw, endpointSlices, workloadPods)
+        "Service" -> ofService(raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofRead(raw, modulePage.await() ?: KindPages.configMap(raw), readerPods)
@@ -1373,7 +1373,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>): Family =
+  private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
     Family(raw(key.kind)).apply {
       facts = ObjectFacts.service(raw)
       urls = ObjectFacts.serviceUrls(raw)
@@ -1390,7 +1390,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = state.health
       }
       if (problem == null && LoadBalancers.isStuck(raw, java.time.Instant.now())) {
-        problem = listOfNotNull(txt(R.string.service_no_address), LoadBalancers.why(client, raw)?.let { raw(it) }).joined("\n")
+        problem = listOfNotNull(txt(R.string.service_no_address), LoadBalancers.why(raw) { eventRead.await().getOrNull().orEmpty() }?.let { raw(it) }).joined("\n")
         health = PageHealth.WARN
       }
       // The table of every endpoint is on the page of its slice: the Service lists its pods, its slices, and the endpoints not ready that are none of these pods.

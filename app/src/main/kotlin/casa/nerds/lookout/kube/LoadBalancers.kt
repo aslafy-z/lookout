@@ -29,17 +29,16 @@ object LoadBalancers {
   /** What the controller that gives the addresses says of [service] in its conditions, "Reason: message"; null when it says nothing there. */
   fun said(service: JsonObject): String? = service.list("status", "conditions").lastOrNull { it.text("status") == "False" }?.let(Autoscalers::words)
 
-  /** Why [service] has no address, by its conditions, else by the last warning about it; null when neither tells. */
-  suspend fun why(kube: KubeClient, service: JsonObject): String? {
-    said(service)?.let { return it }
-    val namespace = service.text("metadata", "namespace").orEmpty()
-    val name = service.text("metadata", "name").orEmpty()
-    return try {
-      EventFold.lastServiceWarnings(kube.eventsAbout(namespace, "Service", name).items)[namespace to name]
+  /** Why [service] has no address, by its conditions, else by the last warning about it in [events], read only then; null when neither tells. */
+  suspend fun why(service: JsonObject, events: suspend () -> List<KubeEvent>): String? =
+    said(service) ?: EventFold.lastServiceWarnings(events())[service.text("metadata", "namespace").orEmpty() to service.text("metadata", "name").orEmpty()]
+
+  private suspend fun events(kube: KubeClient, service: JsonObject): List<KubeEvent> =
+    try {
+      kube.eventsAbout(service.text("metadata", "namespace"), "Service", service.text("metadata", "name").orEmpty()).items
     } catch (_: IOException) {
-      null
+      emptyList()
     }
-  }
 
   /** The Services without an address in the cluster of [kube], by name, the first [MOST] with why; none where the credentials may not list them, or where the server does not sort them by type. */
   suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem.NoAddress> =
@@ -49,7 +48,7 @@ object LoadBalancers {
           .list(Listed.SERVICES) { namespace -> kube.raw(KubeClient.collection("/api/v1", "services", namespace) + "?fieldSelector=spec.type%3D$TYPE&resourceVersion=0").list("items").mapNotNull { it as? JsonObject } }
           .filter { isStuck(it, now) }
           .sortedBy { it.text("metadata", "namespace") + "/" + it.text("metadata", "name") }
-      val told = coroutineScope { stuck.take(MOST).map { async { why(kube, it) } }.awaitAll() }
+      val told = coroutineScope { stuck.take(MOST).map { async { why(it) { events(kube, it) } } }.awaitAll() }
       stuck.mapIndexed { i, service -> AttentionItem.NoAddress(service.text("metadata", "namespace").orEmpty(), service.text("metadata", "name").orEmpty(), told.getOrNull(i)) }
     } catch (_: ListRefusedException) {
       emptyList()
