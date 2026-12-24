@@ -37,6 +37,9 @@ data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<
 /** One source of an app with the revision the live state was last compared with, when known. */
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
+/** What came in since the sync [before]: the page of its forge that shows it. */
+data class ArgoCompared(val before: Long, val url: String)
+
 /**
  * An app's page, worked out once per read: its sources, what the last sync did to each object
  * with the [failed] ones first, and its history, the latest sync first. Its resources are the rows of its Resources tab ([ArgoManaged]).
@@ -210,6 +213,14 @@ object Argo {
       }
     return "https://$host/$path/$between/$commit"
   }
+
+  /**
+   * The page of what came in with [line], a source as the sync [entry] of [history] deployed it,
+   * since the sync before it that deployed that source. Null without such a sync, for a revision
+   * one of them deployed already (deployed again, or gone back to), and where the host has no
+   * address of a comparison that is known.
+   */
+  @Suppress("UNUSED_PARAMETER") fun compared(history: List<ArgoHistory>, entry: ArgoHistory, line: ArgoSourceLine): ArgoCompared? = null
 
   /** The host of the Git repository at [address] and its path there; null for an address no browser opens. */
   private fun forge(address: String): Pair<String, String>? =
