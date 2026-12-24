@@ -50,7 +50,7 @@ class AlertTargetsTest {
       val alert = alert(label, *exporter)
       assertEquals(key, AlertObjects.keyOf(alert))
       // The namespace is the exporter's when the object lives in none.
-      val namespace = listOf("namespace" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
+      val namespace = listOf("ns" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
       assertEquals(namespace + (word to key), AlertTargets.objects(alert).map { it.label.en() to it.target })
       assertEquals(1, AlertObjects.about(listOf(alert), key).size)
     }
@@ -98,7 +98,7 @@ class AlertTargetsTest {
     val scraped = arrayOf("name" to "mqtt", "exported_namespace" to "home", "namespace" to "cert-manager", "pod" to "cert-manager-5f-x", "job" to "cert-manager", "instance" to "10.0.0.9:9402")
     val soon = alert("alertname" to "CertManagerCertExpirySoon", *scraped)
     assertEquals(mqtt, AlertObjects.keyOf(soon))
-    assertEquals(listOf("certificate" to mqtt, "namespace" to ObjectKey("Namespace", null, "home")), AlertTargets.objects(soon).map { it.label.en() to it.target })
+    assertEquals(listOf("certificate" to mqtt, "ns" to ObjectKey("Namespace", null, "home")), AlertTargets.objects(soon).map { it.label.en() to it.target })
     assertEquals(1, AlertObjects.about(listOf(soon), mqtt).size)
     assertEquals(0, AlertObjects.about(listOf(soon), mqtt.copy(group = "networking.internal.knative.dev")).size)
     // A rule of one's own is known by the metric its expression reads.
