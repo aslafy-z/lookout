@@ -118,10 +118,10 @@ sealed interface AttentionItem {
   /**
    * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
    * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
-   * cluster has no such class.
+   * cluster has no such class, and [warning] is the last warning event about it, "Reason: message".
    */
   @Serializable
-  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean) : AttentionItem {
+  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean, val warning: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }

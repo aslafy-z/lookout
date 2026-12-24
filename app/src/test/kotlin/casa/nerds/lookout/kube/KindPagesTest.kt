@@ -180,6 +180,19 @@ class KindPagesTest {
   }
 
   @Test
+  fun aClaimLinksItsClassAndItsVolume() {
+    fun page(spec: String) = KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":$spec,"status":{"phase":"Bound"}}"""), emptyList())
+    val bound = page("""{"storageClassName":"fast","volumeName":"pvc-1"}""")
+    assertEquals(listOf(Ref("StorageClass", null, "fast", "storage.k8s.io"), Ref("PersistentVolume", null, "pvc-1")), bound.links.map { it.second })
+    assertEquals("the chips name them", emptyList<Any>(), bound.en().rows)
+    assertEquals(listOf("Storage class" to "default"), page("{}").en().rows)
+    // An empty class asks for a volume made by hand.
+    val byHand = page("""{"storageClassName":""}""")
+    assertEquals(listOf("Storage class" to "none"), byHand.en().rows)
+    assertEquals(emptyList<Any>(), byHand.links)
+  }
+
+  @Test
   fun aClaimWhosePodsAreRefusedCountsNoneThatMountIt() {
     val claim = json("""{"metadata":{"name":"data","namespace":"media"},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}""")
     assertEquals(listOf("Bound", "10Gi", "2"), KindPages.pvc(claim, listOf("app-0", "app-1")).en().stats.map { it.value })

@@ -114,6 +114,10 @@ object ObjectStates {
   /** How many of a pod's containers are ready, its sidecars counted as Kubernetes counts them. */
   fun containersReady(pod: KubePod): Txt = pod.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
+  /** A [claim] without its volume. Pending, it is as [pending] says; one that lost its volume is broken. */
+  fun unbound(claim: Claim, events: Collection<KubeEvent>, listed: List<AttentionItem>?, now: Instant): ObjectState =
+    ObjectState(null, txt(R.string.object_claim_not_bound), if (claim.status.phase == "Pending") pending(claim, listed, now) else PageHealth.FAIL)
+
   /** A claim still Pending: under way, then a look once Now lists it, from its own reads ([listed], null before) or from what [claim] says alone. */
   fun pending(claim: Claim, listed: List<AttentionItem>?, now: Instant): PageHealth {
     val told = (listed.orEmpty() + Attention.claims(listOf(claim), null, now)).any { it is AttentionItem.PendingClaim && it.namespace == claim.metadata.namespace && it.name == claim.metadata.name }
