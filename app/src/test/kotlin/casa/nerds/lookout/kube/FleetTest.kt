@@ -175,6 +175,18 @@ class FleetTest {
   }
 
   @Test
+  fun aCordonedMachineSaysWhatItStillHolds() {
+    fun owned(name: String, kind: String?, status: String = "Running") =
+      pod(name, "jupiter", status).copy(meta = PodMeta(ownerReferences = listOfNotNull(kind?.let { OwnerReference(kind = it, name = "o") })))
+    val stays = listOf(owned("cni", "DaemonSet"), owned("kube-apiserver-jupiter", "Node"))
+    assertEquals("Nothing left to drain: its pods are static or of DaemonSets", Fleet.leftToDrain(stays).en())
+    assertEquals("Nothing left to drain", Fleet.leftToDrain(emptyList()).en())
+    assertEquals("1 pod left to drain", Fleet.leftToDrain(stays + owned("web", "ReplicaSet")).en())
+    val all = stays + owned("web", "ReplicaSet") + owned("lonely", null, "Error") + owned("backup", "Job", "Completed")
+    assertEquals("a pod that ended is not counted among those on it", "2 pods left to drain", Fleet.leftToDrain(Fleet.podsOn("jupiter", all)).en())
+  }
+
+  @Test
   fun podsInTroubleOnASoundMachineLeaveItFine() {
     val up = Fleet.machine(node("jupiter", "space"), now)
     // A pod that fails, is degraded or waits is the pod's trouble, not the machine's.
