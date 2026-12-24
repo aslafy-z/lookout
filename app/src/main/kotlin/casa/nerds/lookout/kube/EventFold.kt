@@ -32,9 +32,14 @@ object EventFold {
   fun warningsSince(events: Collection<KubeEvent>, since: Instant): List<KubeEvent> = events.filter { it.isWarning && (it.lastSeen ?: Instant.MIN).isAfter(since) }
 
   /** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
-  fun lastPodWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> =
+  fun lastPodWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "Pod")
+
+  /** The last warning event of each PersistentVolumeClaim, as [lastPodWarnings] gives those of the pods. */
+  fun lastClaimWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "PersistentVolumeClaim")
+
+  private fun lastWarnings(events: Collection<KubeEvent>, kind: String): Map<Pair<String, String>, String> =
     events
-      .filter { it.isWarning && it.involvedObject.kind == "Pod" && it.involvedObject.group == null }
+      .filter { it.isWarning && it.involvedObject.kind == kind && it.involvedObject.group == null }
       .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
       .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
 

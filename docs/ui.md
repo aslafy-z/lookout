@@ -290,7 +290,9 @@ shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
-larger font), and the tiles of a row keep the height of the tallest.
+larger font), and the tiles of a row keep the height of the tallest. The
+tiles of an object's page are four a row while the words of their labels fit
+(`statsARow`), two by two at a large font.
 
 ### Spacing
 
@@ -701,8 +703,8 @@ same twice: Machines is flat rows there, as for a large cluster.
 phone, one pane from 600 dp included. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
 the menu, and says why some are dimmed in the room they leave at its
-start. A page of flat rows (Settings, a cluster's page) and an Overview
-of one column (a Helm release) keep 640 dp of content from the start of
+start. A page of flat rows (Settings, a cluster's page), an Overview
+of one column (a Helm release) and a form with its buttons keep 640 dp of content from the start of
 the pane; a cluster's page keeps the row of a version still read ("…"),
 Talos's too while a paired talosconfig waits for the nodes to name its
 control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
@@ -2358,6 +2360,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The admission webhooks and policies an object's writes go through, a webhook whose Service has no ready endpoint, and for a workload one down that turns its new pods away | The object's Admission tab, last after YAML and only when a check applies (or turns a workload's pods away, under "On its pods"): a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details. Now lists each configuration with webhooks down for 5 minutes or more, red when one fails closed, amber when all fail open, opening its page. A write sheet names the checks its write goes through ("Through admission"), a row for each one down |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
+| Why a claim has no volume: the last warning event about it, in its provisioner's words | The state of the claim's page (`ObjectStates.unbound`) | Now: under the item of a claim Pending for over 5 min. The Events tab lists every event about it |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | What a Karpenter NodePool uses of its limits | Its page: a bar per limit, amber from 85 %, red from 95 % with "At its limit" | Now: a tile counts the pools that can launch, amber while a pool or a NodeClaim has an item; an item only while pods wait for a node, with how many; its row in Search says "At its limits" or "Not ready" |
 | Cluster Autoscaler's health, its node groups, its nodes of their maximums, scale-up and scale-down | The page of its status ConfigMap | Now: a tile (its node groups healthy and not in backoff, of all), amber while it has an item; an item when it is unhealthy or silent, one per node group in backoff; its integration row on the cluster page |

@@ -62,6 +62,29 @@ class EditFormTest {
     assertEquals(1, JsonPatch.diff(more, to).size)
   }
 
+  private fun core(kind: String, spec: String): EditForm.Start {
+    val text = GZIPInputStream(File("src/main/assets/demo/schemas/openapi/api__v1.json.gz").inputStream()).bufferedReader().use { it.readText() }
+    val obj = Json.parseToJsonElement("""{"apiVersion":"v1","kind":"$kind","metadata":{"name":"web","namespace":"shop"},"spec":$spec}""").jsonObject
+    return EditForm.of(ResourceTypes.forKind(kind)!!, KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, "", "v1", kind)!!, obj)!!
+  }
+
+  @Test
+  fun aServiceShowsWhatCanChangeOfIt() {
+    val spec =
+      """{"clusterIP":"10.100.2.140","clusterIPs":["10.100.2.140"],"internalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack",
+        "ports":[{"name":"main","port":8096,"protocol":"TCP","targetPort":8096}],"selector":{"app":"web"},"sessionAffinity":"None","type":"ClusterIP"}"""
+    val form = core("Service", spec)
+    assertEquals(listOf("spec.ipFamilies", "spec.type"), form.fields.map { it.id })
+    assertEquals(listOf("ports", "selector"), form.added.mapNotNull { it.group?.title }.distinct())
+    assertEquals("ClientIP", core("Service", spec.replace("None", "ClientIP")).typed["spec.sessionAffinity"])
+  }
+
+  @Test
+  fun aClaimShowsItsSizeAlone() {
+    val form = core("PersistentVolumeClaim", """{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"20Gi"}},"storageClassName":"fast","volumeMode":"Filesystem","volumeName":"pvc-1"}""")
+    assertEquals(listOf("storage", "20Gi"), form.typed.values.toList())
+  }
+
   @Test
   fun anItemStartsWithItsNameAndLabelsComeLast() {
     assertEquals(listOf("name", "image"), start.added.filter { it.group?.id == "$containers.[0]" }.map { it.label }.take(2))

@@ -281,6 +281,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 detail?.card()
                   // Its pressures are among its conditions, right under.
                   ?: machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
+              // Worst first: a critical alert comes before a state that only asks for a look.
+              val alertsFirst = card?.tone == Tone.CAUTION && alerts.any { it.critical }
+              if (alertsFirst) AlertsAbout(alerts, navigate)
               card?.let { NoticeView(it, now = rememberNow()) }
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -316,7 +319,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               }
               // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
               (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
-              AlertsAbout(alerts, navigate)
+              if (!alertsFirst) AlertsAbout(alerts, navigate)
             }
           }
           // Charts over time need a metrics store; what the machine uses now is on the Overview.
