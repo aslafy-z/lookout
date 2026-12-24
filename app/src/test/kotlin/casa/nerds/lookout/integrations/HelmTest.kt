@@ -271,6 +271,26 @@ class HelmTest {
     assertFalse(Helm.stores(null, "apps", "shop"))
   }
 
+  @Test
+  fun aReleaseThatFailedSaysTheCommandThatTakesItBack() {
+    val release = releases(stored("shop", "4", "superseded"), stored("shop", "5", "deployed"), stored("shop", "6", "failed"), stored("shop", "7", "failed")).single()
+    assertEquals(5, Helm.lastDeployed(release)?.revision)
+    assertEquals(listOf(null, null, "helm rollback shop 5 -n apps", "helm rollback shop 4 -n apps"), release.history.map { Helm.rollback(release, it) })
+  }
+
+  @Test
+  fun aReleaseThatNeverWasDeployedHasNoWayBack() {
+    val release = releases(stored("shop", "1", "failed"), stored("shop", "2", "pending-upgrade")).single()
+    assertNull(Helm.lastDeployed(release))
+    assertEquals(listOf(null, null), release.history.map { Helm.rollback(release, it) })
+  }
+
+  @Test
+  fun aReleaseKeptInConfigMapsNamesThatDriver() {
+    val release = release(revision(2, storage = HelmStorage.CONFIG_MAP), revision(1, storage = HelmStorage.CONFIG_MAP))
+    assertEquals("HELM_DRIVER=configmap helm rollback shop 1 -n apps", Helm.lastDeployed(release)?.let { Helm.rollback(release, it) })
+  }
+
   private fun revision(n: Int, uid: String = "uid-$n", storage: HelmStorage = HelmStorage.SECRET) = HelmRevision("apps", "shop", n, "superseded", null, storage, uid)
 
   private fun release(vararg revisions: HelmRevision) = Helm.fold(revisions.toList()).single()

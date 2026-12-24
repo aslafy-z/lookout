@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.talos.FolderSizes
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -85,6 +87,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   val pull = rememberPull(read)
   val open: (String) -> Unit = { navigate(TalosFilesKey(key.node, key.machine, TalosFileGate.normalize(it))) }
   val transfer = rememberFileTransfer(data, key.node, key.machine)
+  val count = rememberFolderCount(data, key.node, path)
   var goTo by rememberSaveable { mutableStateOf(false) }
   // The file whose sheet is open: one of a directory that has no preview.
   var sheet by remember { mutableStateOf<FileTarget?>(null) }
@@ -140,7 +143,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       } else {
         LoadContent(read, navigate, talos = true) { at ->
           when (at) {
-            is TalosPath.Directory -> Directory(at, path, open, { sheet = it }, transfer)
+            is TalosPath.Directory -> Directory(at, path, open, { sheet = it }, transfer, count)
             is TalosPath.File -> {
               val shown = revealed ?: at
               when (val content = shown.content) {
@@ -157,9 +160,12 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       }
     }
     if (running != null) TransferLine(running)
+    count.now?.let { CountLine(it) }
     ActionBar(
       listOfNotNull(
         if (running != null) PageAction(stringResource(R.string.files_cancel), ActionRole.READ) { transfer.cancel() } else null,
+        if (count.now != null) PageAction(stringResource(R.string.files_sizes_stop), ActionRole.READ) { count.stop() }
+        else (found as? TalosPath.Directory)?.takeIf { FolderSizes.counted(it.entries).isNotEmpty() }?.let { dir -> PageAction(stringResource(R.string.files_sizes), ActionRole.READ, enabled = running == null) { count.start(dir) } },
         if (locked != null && revealed == null) PageAction(stringResource(R.string.files_preview), ActionRole.READ, primary = true, enabled = unlockable && !revealing, onClick = reveal) else null,
         file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.download(it) } },
         file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.share(it) } },
@@ -167,10 +173,11 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
         PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, enabled = refusal == null) {
           // What was shown after an unlock goes with the refresh: showing it again takes another.
           revealed = null
+          count.forget()
           pull()
         },
       ),
-      reason = transfer.failure ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
+      reason = transfer.failure ?: count.failure?.told(R.string.files_not_counted)?.text() ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
       notice = transfer.notice?.let { ActionNotices.done(raw(it)) },
     )
   }
@@ -208,8 +215,12 @@ private fun Refusal(target: String?, why: String) {
   }
 }
 
+/** The entries of [dir]. Once the sizes of its folders are counted the largest come first; the rows keep their place meanwhile. */
 @Composable
-private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> Unit, sheet: (FileTarget) -> Unit, transfer: FileTransfer) {
+private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> Unit, sheet: (FileTarget) -> Unit, transfer: FileTransfer, count: FolderCount) {
+  val sizes = count.sizes
+  val sized = sizes.isNotEmpty() && count.now == null
+  val entries = remember(dir, sizes, sized) { if (sized) FolderSizes.largestFirst(dir.entries, sizes) else dir.entries }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 24.dp)) {
     if (path != "/") {
       item(key = "..") {
@@ -217,7 +228,8 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
       }
     }
     if (dir.entries.isEmpty()) item { EmptyNote(stringResource(R.string.files_empty)) }
-    items(dir.entries, key = { it.name }) { e -> EntryRow(e, open, sheet, transfer) }
+    items(entries, key = { it.name }) { e -> EntryRow(e, open, sheet, transfer, sizes[e.path], if (sizes.isNotEmpty() && e.isDir) FolderSizes.leftOut(e.path) else null) }
+    if (sizes.isNotEmpty()) item { Note(stringResource(if (FolderSizes.partial(path)) R.string.files_sizes_note_disks else R.string.files_sizes_note), Modifier.padding(top = 12.dp, end = 12.dp)) }
     if (dir.entries.any { it.credentials != null }) item { Note(stringResource(R.string.files_credentials_note), Modifier.padding(top = 12.dp, end = 12.dp)) }
   }
 }
@@ -226,10 +238,11 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
  * One entry. A tap opens a directory, the place a link leads to, or the preview of a file; a
  * file without one opens its sheet. A regular file that may be read has its actions at the end
  * of its row, next to its size; a device says why it is not read and has none. An entry that
- * holds credentials, or leads to some, says so under its name before any tap.
+ * holds credentials, or leads to some, says so under its name before any tap. [counted] is the
+ * size of a folder once it is known, [leftOut] why it has none.
  */
 @Composable
-private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarget) -> Unit, transfer: FileTransfer) {
+private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarget) -> Unit, transfer: FileTransfer, counted: Long?, leftOut: Txt?) {
   val refused = e.refused
   val regular = !e.isDir && e.link == null
   val target = remember(e) { FileTarget(e.path, e.size, TalosFiles.guess(e.name), e.credentials) }
@@ -248,14 +261,17 @@ private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarg
     Column(Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 8.dp)) {
       Text(name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (refused == null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
       if (refused != null) Text(stringResource(R.string.files_refused, refused.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      val uncounted = leftOut?.text() ?: if (counted == FolderCount.UNREAD) stringResource(R.string.files_size_unread) else null
+      if (uncounted != null && refused == null) Text(stringResource(R.string.files_not_counted, uncounted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       e.credentials?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
     }
-    if (regular) Text(fileSize(e.size), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val size = if (regular) e.size else counted?.takeIf { it >= 0 }
+    if (size != null) Text(fileSize(size), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (actions.export) {
       EntryActions(e.name, actions, transfer.running == null, onPreview = { open(e.target) }, onDownload = { transfer.download(target) }, onShare = { transfer.share(target) })
     } else {
       // The sizes of rows without actions line up with the others.
-      Box(Modifier.size(if (regular) 48.dp else 12.dp))
+      Box(Modifier.size(if (size != null) 48.dp else 12.dp))
     }
   }
 }

@@ -25,10 +25,10 @@ class RevisionsTest {
       "ownerReferences":[{"kind":"Deployment","name":"web","uid":"d-1"}]},"spec":{"template":$template}}"""
     )
 
-  private fun kept(revision: Long, created: String) =
+  private fun kept(revision: Long, created: String, template: String = template(web())) =
     json(
       """{"metadata":{"name":"db-$revision","namespace":"shop","creationTimestamp":"$created","ownerReferences":[{"kind":"StatefulSet","name":"db","uid":"s-1"}]},
-      "revision":$revision,"data":{"spec":{"template":${template(web())}}}}"""
+      "revision":$revision,"data":{"spec":{"template":$template}}}"""
     )
 
   private fun revisionRow(kind: String, workload: JsonObject, vararg holders: JsonObject) =
@@ -50,6 +50,51 @@ class RevisionsTest {
     // A ControllerRevision keeps no such history: one made after it has a lower number.
     val db = json("""{"metadata":{"name":"db","namespace":"shop","uid":"s-1"}}""")
     assertEquals("3", revisionRow("StatefulSet", db, kept(2, "2026-12-22T12:00:00Z"), kept(3, "2026-12-01T12:00:00Z")))
+  }
+
+  /** The row of what the revision of [workload] changed, null without one. */
+  private fun changedRow(kind: String, workload: JsonObject, vararg holders: JsonObject) = KindPages.workload(workload, kind, holders.toList(), now).en().rows.toMap()["Changed"]
+
+  private val done = """{"replicas":1,"updatedReplicas":1,"readyReplicas":1,"availableReplicas":1}"""
+
+  @Test
+  fun aRecentRevisionSaysWhatItChangedOfTheOneBefore() {
+    val before = template(web(""","env":[{"name":"LOG_LEVEL","value":"info"}]""", image = "registry.example:5000/web:1.4"))
+    val after = template(web(""","env":[{"name":"LOG_LEVEL","value":"debug"}]""", image = "registry.example:5000/web:1.5"))
+    val sets = arrayOf(replicaSet(12, "2026-12-01T12:00:00Z"), replicaSet(13, "2026-12-20T12:00:00Z", before), replicaSet(14, "2026-12-24T11:48:00Z", after))
+    assertEquals("image 1.4 → 1.5 · env LOG_LEVEL", changedRow("Deployment", deployment(14, after, done), *sets))
+    val db = json("""{"metadata":{"name":"db","namespace":"shop","uid":"s-1"},"spec":{"template":$after},"status":$done}""")
+    assertEquals("image 1.4 → 1.5 · env LOG_LEVEL", changedRow("StatefulSet", db, kept(2, "2026-12-01T12:00:00Z", before), kept(3, "2026-12-24T11:48:00Z", after)))
+  }
+
+  @Test
+  fun anOldRevisionSaysItOnlyWhileItRollsOut() {
+    val sets = arrayOf(replicaSet(13, "2026-12-01T12:00:00Z", template(web(image = "web:1"))), replicaSet(14, "2026-12-22T12:00:00Z"))
+    assertEquals(null, changedRow("Deployment", deployment(14, status = done), *sets))
+    assertEquals("image 1 → 2", changedRow("Deployment", deployment(14, status = """{"replicas":2,"updatedReplicas":1,"readyReplicas":1}"""), *sets))
+  }
+
+  @Test
+  fun aRevisionThatChangedNothingOrWhosePreviousIsGoneSaysNothing() {
+    val new = replicaSet(14, "2026-12-24T11:48:00Z")
+    assertEquals(null, changedRow("Deployment", deployment(14, status = done), new))
+    assertEquals(null, changedRow("Deployment", deployment(14, status = done), replicaSet(13, "2026-12-20T12:00:00Z"), new))
+  }
+
+  @Test
+  fun anImageSaysWhatOfItChanged() {
+    fun changed(from: String, to: String) =
+      changedRow("Deployment", deployment(2, status = done), replicaSet(1, "2026-12-20T12:00:00Z", template(web(image = from))), replicaSet(2, "2026-12-24T11:48:00Z", template(web(image = to))))
+    assertEquals("image latest → 2", changed("web", "web:2"))
+    assertEquals("image nginx:1 → caddy:2", changed("docker.io/library/nginx:1", "caddy:2"))
+    assertEquals("the same tag, built again", "image @aaaaaaaaaaaa → @bbbbbbbbbbbb", changed("web:2@sha256:${"a".repeat(64)}", "web:2@sha256:${"b".repeat(64)}"))
+  }
+
+  @Test
+  fun aRevisionThatChangedMuchSaysTheFirstAndHowManyMore() {
+    val env = (1..6).joinToString(",") { """{"name":"V$it","value":"x"}""" }
+    val row = changedRow("Deployment", deployment(2, status = done), replicaSet(1, "2026-12-20T12:00:00Z"), replicaSet(2, "2026-12-24T11:48:00Z", template(web(""","env":[$env]"""))))
+    assertEquals("env V1 · env V2 · env V3 · env V4 · 2 more", row)
   }
 
   /** What going back from [now] to [then] changes. */

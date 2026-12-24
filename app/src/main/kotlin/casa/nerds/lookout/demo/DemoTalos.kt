@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 /**
  * What the Talos API of the demo cluster answers, from the messages `DemoTalosCapture` recorded
@@ -86,6 +87,7 @@ class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? 
       }
       "machine.MachineService/List" -> files(node, Machine.ListRequest.parseFrom(request).root.ifEmpty { "/" }, "list")
       "machine.MachineService/Read" -> files(node, Machine.ReadRequest.parseFrom(request).path, "read")
+      "machine.MachineService/DiskUsage" -> Answer(Machine.DiskUsageRequest.parseFrom(request).pathsList.map { usage(node, it) })
       "machine.MachineService/Logs" -> {
         val r = Machine.LogsRequest.parseFrom(request)
         val lines = messages((node["logs"] as? JsonObject)?.get(r.id))
@@ -125,6 +127,10 @@ class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? 
     return Answer(messages(held))
   }
 
+  /** What `talosctl usage` tells of [path]; a folder the demo holds no size for is empty but for itself. */
+  private fun usage(node: JsonObject, path: String): ByteArray =
+    Machine.DiskUsageInfo.newBuilder().setName(path).setRelativeName(".").setSize(((node["usage"] as? JsonObject)?.get(path) as? JsonPrimitive)?.longOrNull ?: 4096).build().toByteArray()
+
   private fun shifted(resource: Resource, shift: Duration): Resource {
     if (shift.isZero) return resource
     val m = resource.metadata.toBuilder()
@@ -156,7 +162,7 @@ class DemoTalos(private val root: JsonObject, private val down: () -> DemoDown? 
         "machine.MachineService/LoadAvg", "machine.MachineService/SystemStat", "machine.MachineService/Memory",
         "machine.MachineService/Processes", "machine.MachineService/Mounts", "machine.MachineService/Netstat",
         "machine.MachineService/EtcdMemberList", "machine.MachineService/EtcdStatus", "machine.MachineService/EtcdAlarmList",
-        "machine.MachineService/List", "machine.MachineService/Read", "machine.MachineService/Logs",
+        "machine.MachineService/List", "machine.MachineService/Read", "machine.MachineService/DiskUsage", "machine.MachineService/Logs",
         "machine.MachineService/Dmesg", "machine.MachineService/Events",
       )
     private const val NETSTAT = "machine.MachineService/Netstat"

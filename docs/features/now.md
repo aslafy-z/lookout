@@ -154,8 +154,11 @@ in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
-it; not one that is off while its workload is at 0 replicas, nor one held
-at its maximum.
+it; not one that is off while its workload is at 0 replicas. One that has
+been at its maximum for 15 minutes and asks for more is listed too, with
+the metric that asks ("CPU 92 % / 70 %"): the controller says so
+(`ScalingLimited`, `TooManyReplicas`), so not one whose metric is a little
+past its target, which the controller lets be.
 It lists a CronJob that started no run when one was due, 10 minutes later,
 in amber, the first missed first: since when it has not run and when the
 first missed run was due, or the run that has not ended and lets no other

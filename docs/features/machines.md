@@ -407,6 +407,18 @@ first, and a field to type any path into.
   video, archives and the like) opens a sheet with its name, size and
   type, Download and Share. A device, raw memory or an open descriptor
   says why it is not read and has no action.
+- **Sizes.** On a directory, a tap on Sizes counts the bytes under each of
+  its folders (`talosctl usage`), one after the other, and then puts the
+  largest first; the rows keep their place while it counts. The machine
+  walks each folder whole, so nothing is counted without that tap, Stop
+  ends it (the folders counted keep their size) and so does leaving the
+  page. What was counted is there again on the way back from a folder,
+  until Refresh. Where the kubelet mounts the volumes of pods
+  (`/var/lib/kubelet/pods` and `plugins`) is left out of every folder
+  above it, as other disks and shares across the network would count, and
+  so are `/proc`, `/sys`, `/dev` and `/run`, which are on no disk; their
+  rows say why (`talos/FolderSizes.kt`). Under them the count takes what is
+  mounted. A size is the one the files give, so a sparse file counts whole.
 - **Download and Share** read the file whole through the same `read`
   stream, a chunk at a time as Talos sends it, into a copy in the
   app's cache, so its size never weighs on memory; a line above the action

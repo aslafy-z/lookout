@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transform
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -281,6 +282,19 @@ class TalosClient(private val grpc: Grpc) {
       is Located.File ->
         if (found.credentials != null && !unlocked) TalosPath.File(found.path, found.size, FileContent.Credentials(found.credentials, TalosFiles.guess(found.path)))
         else read(node, found.path, found.size, unlocked)
+    }
+
+  /**
+   * The bytes under the directory at [path] on [node], as its files give their size
+   * (`talosctl usage`), less what [FolderSizes] leaves out; null when the machine cannot read it.
+   * The machine walks the whole tree and answers at its end, so there is no deadline; cancelling
+   * drops the call, and the walk with it.
+   */
+  suspend fun folderSize(node: String?, path: String): Long? =
+    FolderSizes.of(TalosFileGate.admit(path), list = { (open(node, it) as? TalosPath.Directory)?.entries.orEmpty() }) { folder ->
+      val request = Machine.DiskUsageRequest.newBuilder().setRecursionDepth(1).addPaths(folder).build().toByteArray()
+      // What it could not read on the way (a file deleted meanwhile) is told apart, by its own path.
+      grpc.follow("machine.MachineService/DiskUsage", request, headersFor(node)).map(Machine.DiskUsageInfo::parseFrom).toList().lastOrNull { it.name.trimEnd('/') == folder && it.error.isEmpty() }?.size
     }
 
   /**

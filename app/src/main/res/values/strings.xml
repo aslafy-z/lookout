@@ -2350,7 +2350,8 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
-    <string name="actions_credentials_reason">These credentials may only read in this namespace: no changes, no shell, no port forward.</string>
+    <string name="actions_credentials_reason">These credentials may only read here: no changes, no shell, no port forward.</string>
+    <string name="actions_rights_reason">These credentials may not do what is dimmed.</string>
     <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
@@ -2705,6 +2706,15 @@
     <string name="files_download">Download</string>
     <string name="files_share">Share</string>
     <string name="files_cancel">Cancel</string>
+    <string name="files_sizes">Sizes</string>
+    <string name="files_sizes_stop">Stop</string>
+    <string name="files_counting">Counting folder %1$d of %2$d…</string>
+    <string name="files_not_counted">Not counted: %1$s</string>
+    <string name="files_size_volumes">the volumes of pods are mounted there</string>
+    <string name="files_size_no_disk">nothing there is on a disk</string>
+    <string name="files_size_unread">the machine cannot read it</string>
+    <string name="files_sizes_note">Sizes as the files give them: a sparse file counts whole.</string>
+    <string name="files_sizes_note_disks">Sizes as the files give them: a sparse file counts whole. The volumes of pods and what is only in memory are left out.</string>
     <string name="files_actions_of">Actions of %1$s</string>
     <string name="files_downloading">Downloading… %1$s of %2$s</string>
     <string name="files_reading_to_share">Reading to share… %1$s of %2$s</string>
@@ -3182,6 +3192,7 @@
     <!-- Kind pages: the label of a row -->
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
+    <string name="label_revision_changed">Changed</string>
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
@@ -4190,6 +4201,9 @@
     <string name="helm_last_deployed">Last deployed</string>
     <string name="helm_description">Description</string>
     <string name="helm_section_history">History</string>
+    <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
+    <string name="helm_back_title">Go back to this revision</string>
+    <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
@@ -5485,6 +5499,8 @@
     <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
+    <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
     <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>
