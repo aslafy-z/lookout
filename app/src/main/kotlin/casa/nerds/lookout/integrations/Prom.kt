@@ -289,6 +289,13 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
     fun volumeCapacity(namespace: String, claimMatcher: String) = "max by (persistentvolumeclaim) (kubelet_volume_stats_capacity_bytes{namespace=\"$namespace\",$claimMatcher})"
 
     /**
+     * What the kubelets measured of every claim, bytes and inodes in one answer, told apart by the
+     * name of the metric; by `node` where the scrape names it, as a claim several nodes mount is measured on each.
+     */
+    const val VOLUMES =
+      "max by (__name__, namespace, persistentvolumeclaim, node) ({__name__=~\"kubelet_volume_stats_(used_bytes|capacity_bytes|inodes_used|inodes)\"})"
+
+    /**
      * The whole machine: the root cgroup of its node in cAdvisor, else what node-exporter
      * counts, where the kubelet's scrape drops cgroups without a pod (kube-prometheus-stack).
      */
