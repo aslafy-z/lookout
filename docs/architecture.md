@@ -475,7 +475,9 @@ package `casa.nerds.lookout`).
   does: an activity that is destroyed ends it. The sheet also counts itself
   as open there (`Drains.sheet`): the notification of an ended drain goes
   through `LinkActivity`, which comes back to that sheet, or follows the
-  link to the node when it is gone.
+  link to the node when it is gone. A reboot is held the same way from the
+  moment the machine took it (`Drains.reboot`), but runs in the app's scope,
+  as nothing on screen has to last until the machine is back.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through

@@ -71,12 +71,16 @@ object ObjectFacts {
 
   /**
    * An object other than a pod being deleted since [deletionTimestamp] (no grace period: it is
-   * the time of the request), and the [finalizers] that hold it, which whoever set them must
-   * clear.
+   * the time of the request), and what its [finalizers] wait for: the end of its use
+   * ([InUse]), else whoever set them, which must clear them.
    */
   fun deleting(deletionTimestamp: String, finalizers: List<String>, now: Instant): Txt {
     val length = runCatching { Instant.parse(deletionTimestamp) }.getOrNull()?.let { age(java.time.Duration.between(it, now)) } ?: deletionTimestamp
-    return if (finalizers.isEmpty()) txt(R.string.object_deleting, length) else plural(R.plurals.object_deleting_held, finalizers.size, length, finalizers.joinToString())
+    return when (InUse.of(finalizers)) {
+      InUse.CLAIM -> txt(R.string.object_deleting_mounted, length)
+      InUse.VOLUME -> txt(R.string.object_deleting_claimed, length)
+      null -> if (finalizers.isEmpty()) txt(R.string.object_deleting, length) else plural(R.plurals.object_deleting_held, finalizers.size, length, finalizers.joinToString())
+    }
   }
 
   fun conditions(obj: JsonObject): List<Condition> {

@@ -69,6 +69,10 @@ interface ModuleWrite : WriteAction {
   val made: Made?
     get() = null
 
+  /** What the person has still to pick before it can be checked and sent; null for nothing. */
+  val asks: Txt?
+    get() = null
+
   /** What it only asks a controller to hand over, where nothing of the object changes; null for a change. */
   val fetch: Fetch?
     get() = null

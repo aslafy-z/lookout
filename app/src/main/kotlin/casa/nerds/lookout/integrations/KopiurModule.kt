@@ -118,6 +118,10 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   override fun timing(trouble: String): Boolean = trouble == KopiurTrouble.SCHEDULE_LATE || trouble == KopiurTrouble.SCHEDULE_BLOCKED
 
+  /** The Snapshots of a claim, named by the claim they took. */
+  override fun covers(of: Covered, read: KopiurLists?, now: Instant): List<Cover> =
+    if (of.isCore("PersistentVolumeClaim")) read?.snapshots.orEmpty().filter { KopiurPages.holds(it, "${of.namespace}/${of.name}") }.mapNotNull(KopiurPages::cover) else emptyList()
+
   /** Kopiur writes each next run on its schedule. */
   override fun runsAhead(read: KopiurLists, now: Instant): List<ComingUp.Run> = KopiurPages.runsAhead(read.schedules, now)
 

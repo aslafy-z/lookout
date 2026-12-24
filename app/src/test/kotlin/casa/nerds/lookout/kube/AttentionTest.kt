@@ -221,6 +221,15 @@ class AttentionTest {
   }
 
   @Test
+  fun aNodeUnderPressureCountsThePodsThatWaitForIt() {
+    fun waits(name: String, taint: String) =
+      pod(name, unschedulable = true).let { p -> p.copy(status = p.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/1 nodes are available: 1 node(s) had untolerated taint {$taint: }.")))) }
+    val pods = listOf(waits("a", "node.kubernetes.io/disk-pressure"), waits("b", "node.kubernetes.io/disk-pressure"), waits("c", "pool"))
+    val items = Attention.items(pods, listOf(node("full", pressures = listOf("DiskPressure"))), now)
+    assertEquals(AttentionItem.NodePressure("full", listOf("DiskPressure"), waiting = 2), items.filterIsInstance<AttentionItem.NodePressure>().single())
+  }
+
+  @Test
   fun aNodeIsListedAsCordonedOnlyAfterAnHour() {
     val nodes =
       listOf(
@@ -372,5 +381,29 @@ class AttentionTest {
       listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
       folded,
     )
+  }
+
+  @Test
+  fun aMachineRebootedFromHereIsToldOnceAndNeedsNobody() {
+    val node = { name: String, ip: String -> KubeNode(metadata = NodeMeta(name = name), status = NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)))) }
+    val other = AttentionItem.NodeNotReady(node("worker-2", "10.0.0.6"))
+    val cordoned = AttentionItem.NodeCordoned("worker-1", "2026-12-24T09:00:00Z")
+    val items =
+      listOf(
+        AttentionItem.NodeNotReady(node("worker-1", "10.0.0.5"), listOf("kubelet")),
+        other,
+        TalosItem.Stage("worker-1", "10.0.0.5", "booting", "2026-12-24T10:00:00Z"),
+        TalosItem.Time("worker-1", "10.0.0.5", null),
+        cordoned,
+      )
+    val sent = Instant.parse("2026-12-24T10:00:00Z")
+    val told = TalosItems.rebooting(items, mapOf("10.0.0.5" to sent.toEpochMilli()))
+    assertEquals(listOf(TalosItem.Rebooting("worker-1", "10.0.0.5", sent.toString()), other, cordoned), told)
+    assertEquals(Severity.UNDER_WAY, told.first().severity)
+    // A service that has not started yet, on a machine whose Node still says Ready.
+    val service = TalosItem.Services("worker-1", "10.0.0.5", listOf("kubelet"))
+    assertEquals(listOf(TalosItem.Rebooting("worker-1", "10.0.0.5", sent.toString())), TalosItems.rebooting(listOf(service), mapOf("10.0.0.5" to sent.toEpochMilli())))
+    // Its follow over, what is wrong with it is told again.
+    assertEquals(items, TalosItems.rebooting(items, emptyMap()))
   }
 }

@@ -206,4 +206,19 @@ class FleetTest {
     val nodes = listOf(node("wasabi", null, ip = "10.0.0.3"), node("debian", null, os = "Debian GNU/Linux 13", ip = "10.0.0.9"), node("lost", null), node("jupiter", null, ip = "10.0.0.2"))
     assertEquals(listOf("jupiter" to "10.0.0.2", "wasabi" to "10.0.0.3"), Fleet.talosMachines(nodes, now).map { it.name to it.address })
   }
+
+  @Test
+  fun aMachineRebootedFromHereIsUnderWayAndNotDown() {
+    val machines = Fleet.machines(listOf(node("worker-1", null, ready = false, ip = "10.0.0.5"), node("worker-2", null, ready = false, ip = "10.0.0.6"), node("worker-3", null, ip = "10.0.0.7")), now)
+    val sent = now.minusSeconds(60)
+    val told = Fleet.withReboots(machines.map { it.copy(talosError = if (it.ready) null else raw("no answer in 10 s")) }, mapOf("10.0.0.5" to sent.toEpochMilli())).associateBy { it.name }
+    assertEquals(MachineRank.REBOOTING, told.getValue("worker-1").rank)
+    assertEquals(sent, told.getValue("worker-1").rebooting)
+    assertEquals(MachineRank.DOWN, told.getValue("worker-2").rank)
+    assertEquals(MachineRank.FINE, told.getValue("worker-3").rank)
+    // Back, or followed no longer: it is told as it is.
+    assertEquals(MachineRank.DOWN, Fleet.withReboots(told.values.toList(), emptyMap()).first { it.name == "worker-1" }.rank)
+    // After the machines that need a look, before those as expected.
+    assertEquals(listOf("worker-2", "worker-1", "worker-3"), Fleet.worstFirst(told.values.toList()).map { it.name })
+  }
 }

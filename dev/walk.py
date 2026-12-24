@@ -7,17 +7,19 @@ The unit tests run before R8 and the instrumented ones on the debug build: this 
 the build that ships. It installs the APK (Lookout Dev, as CI builds it for a pull request) with a
 clean state, explores the demo from the welcome, opens the tabs, a search, an object, a log and the
 page of a Talos machine, and fails when a page does not come or the app ends. It asks for one
-emulator, and touches no other device. The demo makes no TLS connection: what Bouncy Castle does is
-not seen here (docs/development.md).
+emulator, and touches no other device. A picture of each page is left in walk/. The demo makes no TLS
+connection: what Bouncy Castle does is not seen here (docs/development.md).
 """
 import re
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 PACKAGE = "casa.nerds.lookout.dev"
 TIMEOUT = 90
+PICTURES = Path("walk")
 
 
 def adb(*args, check=True):
@@ -47,6 +49,15 @@ def texts():
     return found
 
 
+def picture(name):
+    """Keeps the screen as walk/<number>-<name>.png. The walk goes on without it when the screen cannot be taken."""
+    PICTURES.mkdir(exist_ok=True)
+    number = len(list(PICTURES.glob("*.png"))) + 1
+    png = subprocess.run(["adb", "-e", "exec-out", "screencap", "-p"], capture_output=True, check=False, timeout=120).stdout
+    if png.startswith(b"\x89PNG"):
+        (PICTURES / f"{number:02}-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')}.png").write_bytes(png)
+
+
 def wait(*wanted):
     """Waits until every text wanted is on screen; the app must still be the process that was started."""
     end = time.time() + TIMEOUT
@@ -57,6 +68,7 @@ def wait(*wanted):
         screen = texts()
         if all(any(w in text for text, _, _ in screen) for w in wanted):
             print("seen", *wanted, sep=" · ", flush=True)
+            picture(wanted[0])
             return screen
         time.sleep(1)
     fail(f"not on screen after {TIMEOUT} s: {wanted}, but {[text for text, _, _ in screen]}")

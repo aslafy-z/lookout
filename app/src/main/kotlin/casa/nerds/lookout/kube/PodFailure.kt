@@ -29,6 +29,8 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
     private val BACK_OFF = Regex("""^back-off (\S+) restarting""")
 
     fun of(pod: KubePod): PodFailure {
+      // The node put it out: its containers say nothing of why, and their logs went with them.
+      if (pod.lost) return PodFailure(null, null, pod.status.message?.trim()?.ifEmpty { null }, hasLog = false)
       val name = PodLogs.target(pod, preferPrevious = true).container
       val status = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name }
       // A line of the pod table names no container: only a container that never started is known to have no log.

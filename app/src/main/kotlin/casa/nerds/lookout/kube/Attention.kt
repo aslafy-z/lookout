@@ -70,9 +70,12 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones that are true. */
+  /**
+   * A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones
+   * that are true, [waiting] the pods without a node that the scheduler kept off one for the same.
+   */
   @Serializable
-  data class NodePressure(val node: String, val conditions: List<String>) : AttentionItem {
+  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -142,6 +145,17 @@ sealed interface AttentionItem {
   data class LostClaim(val namespace: String, val name: String) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
+  }
+
+  /**
+   * A PersistentVolumeClaim being deleted [since] longer than [Attention.LEAVING_GRACE], held by
+   * its [finalizers]: until it goes, its data can still be saved. [policy] is the reclaim policy
+   * of its volume, null when it has none or it could not be read.
+   */
+  @Serializable
+  data class LeavingClaim(val namespace: String, val name: String, val since: String, val finalizers: List<String>, val policy: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
   }
 
   /**
@@ -328,6 +342,9 @@ object Attention {
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
+  /** A claim deleted while a pod mounts it goes with that pod, within this on a rollout: past it, it was forgotten. */
+  val LEAVING_GRACE: Duration = Duration.ofHours(1)
+
   /** A volume this full, in percent of its bytes, needs a look. */
   const val VOLUME_WARN = 85
 
@@ -400,7 +417,9 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
-    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { AttentionItem.NodePressure(it.metadata.name, it.pressures.sorted()) }
+    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
+      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.flatMap { it.pods }.count { p -> p.unschedulableMessage?.let { m -> n.pressures.any { Scheduling.waitsFor(m, it) } } == true })
+    }
     // A long cordon is a reminder: a node already listed for something worse is not listed twice.
     val cordoned =
       nodes
@@ -505,8 +524,9 @@ object Attention {
     claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
 
   /**
-   * The claims of [claims] that lost their volume, then those Pending for over [CLAIM_GRACE] that
-   * nothing will bind as things are, the oldest first. A claim of a class that binds at the
+   * The claims of [claims] that lost their volume, then those being deleted for over
+   * [LEAVING_GRACE], then those Pending for over [CLAIM_GRACE] that nothing will bind as things
+   * are, the oldest first. A claim of a class that binds at the
    * first consumer is waiting as planned until a pod that mounts it is scheduled (the scheduler
    * then names the node on the claim).
    * With [classes] null (they could not be read) only such a claim with its node named is listed.
@@ -515,9 +535,17 @@ object Attention {
     val limit = now.minus(CLAIM_GRACE)
     val byName = classes?.associateBy { it.metadata.name }
     val lost = claims.filter { it.status.phase == "Lost" }.map { AttentionItem.LostClaim(it.metadata.namespace, it.metadata.name) }
-    return lost + claims
+    val leaving =
+      claims
+        .mapNotNull { c ->
+          val asked = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
+          if (asked == null || c.status.phase == "Lost") null else asked to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, asked.toString(), c.metadata.finalizers)
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+    return lost + leaving + claims
       .mapNotNull { c ->
-        if (c.status.phase != "Pending") return@mapNotNull null
+        if (c.status.phase != "Pending" || c.metadata.deletionTimestamp != null) return@mapNotNull null
         val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null
         val name = c.spec.storageClassName?.takeIf { it.isNotEmpty() }
         val nodeChosen = SELECTED_NODE in c.metadata.annotations
@@ -620,6 +648,7 @@ object Attention {
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()
