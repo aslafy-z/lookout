@@ -286,7 +286,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           @Composable { action: WriteAction, primary: Boolean ->
             // What an action only fetches is offered on a read-only cluster too: there the page gives a command instead of a request.
             val fetch = (action as? ModuleWrite)?.fetch
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = part.busy(action)) {
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action, rollout), busy = part.busy(action)) {
               if (fetch != null && off == ActionsOff.READ_ONLY) {
                 command = fetch.command
                 return@PageAction
@@ -305,10 +305,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
         // On a page without logs, what it is opened for comes first.
-        val integration =
-          (part.actions ?: d.actions).map {
-            ask(it, logPod == null && it is ModuleWrite && it.leads)
-          }
+        val (undo, others) = (part.actions ?: d.actions).partition { undoes(it, rollout) }
+        val integration = others.map { ask(it, logPod == null && it is ModuleWrite && it.leads) }
         val general =
           listOfNotNull(
             logPod?.let { pod ->
@@ -342,7 +340,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             removal(d, ns, readOnly) { removing = it },
           )
         // The actions of the integration a page is opened for come before the edits every object has.
-        val actions = if (integration.any { it.primary }) integration + general else general + integration
+        val actions = undo.map { ask(it, false) } + if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             gone != null -> stringResource(R.string.object_gone_actions)

@@ -111,7 +111,8 @@ own tool does:
   ControllerRevisions; the request is the strategic merge patch the revision
   holds (`.data`), which replaces the pod template. Either is refused when the
   revision moved since the page read it. A workload without an earlier
-  revision has no such action. It stays in the menu of the action bar.
+  revision has no such action. It stays in the menu of the action bar, but
+  for a rollout that failed: there it is a button, the first of the changes.
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod

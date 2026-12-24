@@ -2046,6 +2046,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   it dimmed, with why above the buttons. On an object's page Edit is the
   first change, so it keeps its button longest. Roll back and Pause or
   Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  While the rollout is failed, Roll back is what undoes it: it comes first
+  of the changes, before Edit, and keeps its button (`undoes`).
   Schema of this kind is always in the menu (`PageAction.folded`) for a
   built-in kind; on an object of a custom kind, whose fields are told
   nowhere else, it keeps its button while the row has room.
