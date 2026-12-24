@@ -289,7 +289,10 @@ that work under way stays out:
 - workloads with a container that fails again and again and runs in between,
   in amber (`kube/RepeatedFailures.kt`): 3 restarts or more, the last run ended
   in failure after 10 min to 12 h, and the container has not run for twice as
-  long since. The item says how many restarts, when the last one was and how
+  long since. The kubelet counts restarts over the whole life of the pod and
+  keeps one run: a pod that lived less than two such runs, or restarted less
+  than once in 12 h on average, is left out, so an old pod that starts to
+  fail is told late. So is a run its machine stopped as it went down. The item says how many restarts, when the last one was and how
   the run before ended ("Killed for memory · limit 512Mi · Ran 40 min"). A
   shorter run is a crash loop, listed in red as such. Only pods whose line in
   the pod table counts that many restarts, the last within 12 h, are read

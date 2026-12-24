@@ -831,15 +831,15 @@ object Attention {
    * [lines] with, for each running pod still not ready, since when it was not when it was [read]
    * whole before: the line does not say, and its workload would leave Now until it is read again.
    * So does a pod that was [KubePod.lost], which stays so, and one that fails now and then
-   * ([RepeatedFailures.spaced]) until its line counts one more restart or says that it is not ready.
+   * ([RepeatedFailures.spaced] at [now]) until its line counts one more restart, or says that it is not ready or asked to go.
    */
-  fun withTimesOf(lines: List<KubePod>, read: List<KubePod>): List<KubePod> {
+  fun withTimesOf(lines: List<KubePod>, read: List<KubePod>, now: Instant = Instant.now()): List<KubePod> {
     val lost = read.filter { it.metadata.uid.isNotEmpty() && it.lost }.associate { it.metadata.uid to it.status }
     val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
-    val again = read.filter { it.metadata.uid.isNotEmpty() && RepeatedFailures.spaced(it) }.associateBy { it.metadata.uid }
+    val again = read.filter { it.metadata.uid.isNotEmpty() && RepeatedFailures.spaced(it, now) }.associateBy { it.metadata.uid }
     if (since.isEmpty() && lost.isEmpty() && again.isEmpty()) return lines
     return lines.map { line ->
-      again[line.metadata.uid]?.takeIf { it.restarts == line.restarts && line.status.phase == "Running" && line.status.containerStatuses.all { c -> c.ready } }?.let { return@map it }
+      again[line.metadata.uid]?.takeIf { it.restarts == line.restarts && line.metadata.deletionTimestamp == null && line.status.phase == "Running" && line.status.containerStatuses.all { c -> c.ready } }?.let { return@map it }
       lost[line.metadata.uid]?.let { return@map line.copy(status = it) }
       val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
       line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
@@ -851,10 +851,10 @@ object Attention {
    * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
    * while its container runs for a moment is still a crash loop, as its line worked out.
    * Unless it was replaced since: then it is no trouble. Or unless it ran for long before that
-   * restart: it fails now and then, which is another item ([RepeatedFailures]).
+   * restart: at [now] it fails now and then, which is another item ([RepeatedFailures]).
    */
-  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
-    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced || RepeatedFailures.spaced(it) } ?: line }
+  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>, now: Instant = Instant.now()): List<KubePod> =
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced || RepeatedFailures.spaced(it, now) } ?: line }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =
