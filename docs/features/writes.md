@@ -539,7 +539,9 @@ own tool does:
 - Crossplane composites and managed resources, of any kind: Pause and Resume
   (the `crossplane.io/paused` annotation).
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
-  on the status).
+  on the status). When the last try failed, the sheet says to mend its cause
+  first. The page then says "Issuing…" until `status.revision` changes or a
+  new failure is written, which it shows in red.
 - Velero Schedules: Back up now, a Backup made from the schedule's
   template, labelled with `velero.io/schedule-name` and named after the
   second it was asked for, as `velero backup create --from-schedule` and a

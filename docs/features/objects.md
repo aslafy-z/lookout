@@ -334,7 +334,11 @@ Kustomization or a composite too. A kind of Kubernetes' own has no such
 tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
-issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
+issuer and secret; while one is issued or fails, its last request and the
+challenge of each name), Issuers, CertificateRequests and ACME Challenges
+(whether it passed, why not, where the authority looks for the proof); the
+TLS Secret cert-manager fills and the Ingress that asks for it link to the
+Certificate; CloudNativePG Clusters
 (primary, instances, last backup, WAL archiving) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,

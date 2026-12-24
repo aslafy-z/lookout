@@ -72,4 +72,16 @@ class ModuleLinksTest {
     assertTrue(marked("CephBlockPool", "example.com").isEmpty())
     assertTrue(marked("ConfigMap").isEmpty())
   }
+
+  @Test
+  fun aTlsSecretAndAnIngressLinkToTheirCertificate() {
+    val site = ObjectKey("Certificate", "storage", "site-tls", "cert-manager.io")
+    assertEquals(listOf("site-tls" to site), marked("Secret", annotations = mapOf("cert-manager.io/certificate-name" to "site-tls")).map { it.name to it.target })
+    val ingress = """{"spec":{"tls":[{"hosts":["a"],"secretName":"site-tls"},{"hosts":["b"],"secretName":"site-tls"},{"hosts":["c"]}]}}"""
+    assertEquals(listOf(site), marked("Ingress", "networking.k8s.io", ingress, mapOf("cert-manager.io/cluster-issuer" to "letsencrypt")).map { it.target })
+    assertTrue("its Secret is made by hand", marked("Ingress", "networking.k8s.io", ingress).isEmpty())
+    fun read(name: String) = ModuleRead.of(CertManagerModule, CertManagerLists(listOf(KubeClient.json.decodeFromString(JsonObject.serializer(), """{"metadata":{"namespace":"storage","name":"$name"}}"""))), now)
+    assertTrue(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("site-tls") })
+    assertFalse(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("other") })
+  }
 }

@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Conditions.condition
+import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.settingUp
@@ -21,6 +22,7 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -36,34 +38,58 @@ object CertManagerPages {
   /** A certificate this close to its end should have been renewed already. */
   val EXPIRY_WARNING: Duration = Duration.ofDays(7)
 
+  /** How many failed renewals are more than a passing refusal. */
+  private const val RETRIED = 2
+
+  /** cert-manager starts a renewal the minute it is due: one that waits longer than this is stuck. */
+  private val LATE: Duration = Duration.ofDays(1)
+
   /**
-   * Why a Certificate needs a person: it is not Ready, it expired, or it is within
-   * [EXPIRY_WARNING] of its end with its renewal time already past. A short-lived certificate
-   * whose renewal is still ahead is working as planned.
+   * Why a Certificate needs a person: it is not Ready, it expired, or it is not renewed: its
+   * renewal failed [RETRIED] times, is [LATE], or is due within [EXPIRY_WARNING] of its end. A
+   * short-lived certificate whose renewal is still ahead is working as planned. [challenges] are
+   * those of its authority, which say why better than the Certificate.
    */
-  fun certificateTrouble(obj: JsonObject, now: Instant): Trouble? {
+  fun certificateTrouble(obj: JsonObject, now: Instant, challenges: List<JsonObject> = emptyList()): Trouble? {
     val notAfter = time(obj.at("status", "notAfter"))
-    if (notAfter != null && !notAfter.isAfter(now)) return Trouble(txt(R.string.intg_expired_ago, ObjectFacts.ago(notAfter, now)), failing = true)
+    val reason = heldBy(obj, challenges)
+    val said = reason?.let { ": $it" }.orEmpty()
+    if (notAfter != null && !notAfter.isAfter(now)) return Trouble(txt(R.string.intg_expired_ago, ObjectFacts.ago(notAfter, now)) + said, failing = true)
     val ready = obj.condition("Ready")
-    val failure = obj.condition("Issuing")?.takeIf { it.at("reason")?.text() == "Failed" }?.at("message")?.text()
     if (!ready.isTrue()) {
       if (settingUp(obj, now)) return null
       // A failed issuance says why; the Ready condition only says that there is no certificate.
-      return Trouble((failure ?: why(ready))?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
+      return Trouble((reason ?: why(ready))?.let(::raw) ?: txt(R.string.state_not_ready), failing = true)
     }
-    val renewal = time(obj.at("status", "renewalTime"))
-    if (notAfter != null && Duration.between(now, notAfter) <= EXPIRY_WARNING && (renewal == null || !renewal.isAfter(now))) {
-      return Trouble(txt(R.string.intg_expires_not_renewed, ObjectFacts.age(Duration.between(now, notAfter))) + failure?.let { ": $it" }.orEmpty(), failing = false)
-    }
-    return null
+    if (notAfter == null) return null
+    val left = Duration.between(now, notAfter)
+    val attempts = failedAttempts(obj)
+    if (attempts >= RETRIED) return Trouble(plural(R.plurals.intg_renewal_failed, attempts, ObjectFacts.age(left)) + said, failing = false)
+    val late = time(obj.at("status", "renewalTime"))?.let { Duration.between(it, now) } ?: Duration.ZERO
+    return if (late > LATE || (left <= EXPIRY_WARNING && !late.isNegative)) Trouble(txt(R.string.intg_expires_not_renewed, ObjectFacts.age(left)) + said, failing = false) else null
   }
+
+  /** What the last issuance of [obj] failed on, or what the one that runs waits for: null when neither says. */
+  private fun heldBy(obj: JsonObject, challenges: List<JsonObject>): String? = CertManagerAcme.reason(obj, challenges) ?: failedOn(obj)
+
+  /** What the last issuance of [obj] failed on, in the words of cert-manager; null when it did not fail. */
+  fun failedOn(obj: JsonObject): String? = failure(obj).text("message")?.ifEmpty { null }
+
+  /** The Issuing condition of a Certificate whose last issuance failed: it is over, for a reason of the request ("Failed", "Denied"), not "Issued". */
+  private fun failure(obj: JsonObject): JsonElement? = obj.condition("Issuing")?.takeIf { !it.isTrue() && it.at("reason")?.text() != "Issued" }
+
+  /** How many issuances of [obj] failed in a row: cert-manager clears the count once one succeeds. */
+  private fun failedAttempts(obj: JsonObject): Int = obj.at("status").int("failedIssuanceAttempts") ?: 0
+
+  /** Whether [obj] is being issued or could not be: its request and its challenges say more of it. */
+  fun unsettled(obj: JsonObject): Boolean = !obj.condition("Ready").isTrue() || obj.condition("Issuing").isTrue() || failedAttempts(obj) > 0
 
   /**
    * The issuer [obj] waits for: that of a Certificate which was never issued and whose last
    * issuance did not fail. Null for one an issuer of another group signs.
    */
   fun certificateWaitsFor(obj: JsonObject): Subject? {
-    if (obj.condition("Ready").isTrue() || obj.at("status", "notAfter") != null || obj.condition("Issuing")?.at("reason")?.text() == "Failed") return null
+    if (obj.condition("Ready").isTrue() || obj.at("status", "notAfter") != null || failure(obj) != null) return null
     return issuerRef(obj.at("spec", "issuerRef"), obj.namespace())?.takeIf { it.group == GROUP }?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) }
   }
 
@@ -74,15 +100,19 @@ object CertManagerPages {
     return Trouble(why(ready)?.let(::raw) ?: txt(R.string.intg_no_ready_condition), failing = true)
   }
 
-  /** A Certificate: whether it is Ready, when it ends and renews, its names, issuer and secret. */
-  fun certificate(obj: JsonObject, now: Instant = Instant.now()): KindPage {
+  /** What a Certificate that is [unsettled] is told with: its last [request], by name, and the [challenges] of its namespace. */
+  data class Issuance(val request: String? = null, val challenges: List<JsonObject> = emptyList())
+
+  /** A Certificate: whether it is Ready, when it ends and renews, its names, issuer and secret, and what holds its [issuance] back. */
+  fun certificate(obj: JsonObject, now: Instant = Instant.now(), issuance: Issuance = Issuance()): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
     val ready = obj.condition("Ready").isTrue()
     val notAfter = time(status?.at("notAfter"))
     val renewal = time(status?.at("renewalTime"))
-    val trouble = certificateTrouble(obj, now)
+    val trouble = certificateTrouble(obj, now, issuance.challenges)
+    val challenges = CertManagerAcme.of(obj, issuance.challenges)
     val expired = notAfter != null && !notAfter.isAfter(now)
     val stats =
       listOfNotNull(
@@ -115,20 +145,25 @@ object CertManagerPages {
       stats,
       rows,
       txt(R.string.list_names),
-      names.map { Entry(it) },
-      // Since when it is expired is all there is to say of it.
+      names.map { name -> challenges[name]?.let { CertManagerAcme.entry(name, it) } ?: Entry(name) },
       headline =
-        if (expired) trouble?.message
+        if (notAfter != null && expired) txt(R.string.intg_expired_ago, ObjectFacts.ago(notAfter, now))
         else txt(
           when {
             !ready -> if (trouble == null) R.string.state_issuing else R.string.state_not_ready
-            trouble != null -> R.string.state_expiring
+            trouble != null -> if (notAfter != null && Duration.between(now, notAfter) <= EXPIRY_WARNING) R.string.state_expiring else R.string.state_not_renewed
             else -> R.string.state_ready
           }
         ),
-      problem = trouble?.message.takeIf { !expired },
+      // Since when it is expired is in the headline.
+      problem = if (expired) heldBy(obj, issuance.challenges)?.let(::raw) else trouble?.message,
       health = trouble?.health,
-      links = listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }, secret?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) }),
+      links =
+        listOfNotNull(
+          issuer?.let { txt(R.string.link_issuer) to it },
+          secret?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) },
+          issuance.request?.let { txt(R.string.link_request) to Ref("CertificateRequest", ns, it, GROUP) },
+        ),
     )
   }
 
@@ -140,10 +175,7 @@ object CertManagerPages {
     val conf = type?.let { spec?.get(it.first) }
     val ready = obj.condition("Ready")
     val ok = ready.isTrue()
-    val solvers =
-      conf.list("solvers").mapNotNull { s ->
-        listOf("dns01", "http01").firstNotNullOfOrNull { challenge -> (s.at(challenge) as? JsonObject)?.let { c -> "$challenge ${c.keys.filter { it != "cnameStrategy" }.joinToString()}".trim() } }
-      }
+    val solvers = conf.list("solvers").mapNotNull(::solver)
     val rows =
       listOfNotNull(
         conf?.at("server")?.text()?.let { row(R.string.label_server, it) },
@@ -217,7 +249,11 @@ object CertManagerPages {
     )
   }
 
-  private fun issuerRef(ref: JsonElement?, ns: String?): Ref? {
+  /** How [solver] of an ACME issuer answers a challenge: its type, and the provider it goes through. */
+  internal fun solver(solver: JsonElement?): String? =
+    listOf("dns01", "http01").firstNotNullOfOrNull { type -> (solver.at(type) as? JsonObject)?.let { c -> "$type ${c.keys.filter { it != "cnameStrategy" }.joinToString()}".trim() } }
+
+  internal fun issuerRef(ref: JsonElement?, ns: String?): Ref? {
     val name = ref?.at("name")?.text() ?: return null
     val kind = ref.at("kind")?.text() ?: "Issuer"
     return Ref(kind, ns.takeIf { kind != "ClusterIssuer" }, name, ref.at("group")?.text()?.ifEmpty { null } ?: GROUP)

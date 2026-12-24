@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -118,5 +120,82 @@ class CertManagerPagesTest {
     val waiting = CertManagerPages.certificateRequest(json("""{"metadata":{"namespace":"media"}}""")).en()
     assertEquals("Waiting for approval", waiting.headline)
     assertNull(waiting.problem)
+  }
+
+  /** A challenge of the certificate above for [host], of the issuer it names. */
+  private fun challenge(host: String, state: String?, reason: String, type: String = "HTTP-01", wildcard: Boolean = false, issuer: String = "letsencrypt", at: String = "2026-12-05T11:00:00Z", namespace: String = "media") =
+    json(
+      """{"metadata":{"namespace":"$namespace","name":"$host-$at","creationTimestamp":"$at","ownerReferences":[{"kind":"Order","name":"tv-1"}]},
+      "spec":{"dnsName":"$host","wildcard":$wildcard,"type":"$type","token":"tok","issuerRef":{"name":"$issuer","kind":"ClusterIssuer"},"solver":{"${if (type == "HTTP-01") "http01" else "dns01"}":{"cloudflare":{}}}},
+      "status":{"presented":true,"processing":true,${state?.let { """"state":"$it",""" }.orEmpty()}"reason":"$reason"}}"""
+    )
+
+  private val waiting = certificate("2027-02-05T12:00:00Z", "2027-01-06T12:00:00Z", ready = "False")
+
+  @Test
+  fun aChallengeThatFailedIsToldBeforeOneStillTried() {
+    val tried = challenge("tv.lab", "pending", "connection refused")
+    assertEquals("tv.lab, HTTP-01: connection refused", CertManagerAcme.reason(waiting, listOf(tried)))
+    val failed = challenge("tv.lab", "invalid", "no TXT record", type = "DNS-01", wildcard = true)
+    assertEquals("*.tv.lab, DNS-01: no TXT record", CertManagerAcme.reason(waiting, listOf(tried, failed)))
+    assertEquals(Trouble("*.tv.lab, DNS-01: no TXT record", failing = true), CertManagerPages.certificateTrouble(waiting, now, listOf(tried, failed))?.en())
+  }
+
+  @Test
+  fun aChallengeOfAnotherCertificateSaysNothingOfThisOne() {
+    val others = listOf(challenge("tv.lab", "pending", "x", issuer = "staging"), challenge("tv.lab", "pending", "x", namespace = "shop"), challenge("other.lab", "pending", "x"))
+    assertNull(CertManagerAcme.reason(waiting, others))
+    assertNull("one that passed holds nothing back", CertManagerAcme.reason(waiting, listOf(challenge("tv.lab", "valid", "Successfully authorized domain"))))
+    val again = listOf(challenge("tv.lab", "invalid", "old"), challenge("tv.lab", "pending", "new", at = "2026-12-05T11:30:00Z"))
+    assertEquals("the last one counts", "tv.lab, HTTP-01: new", CertManagerAcme.reason(waiting, again))
+  }
+
+  @Test
+  fun theNamesOfACertificateBeingIssuedOpenTheirChallenge() {
+    val page = CertManagerPages.certificate(waiting, now, CertManagerPages.Issuance("tv-7", listOf(challenge("tv.lab", "pending", "connection refused")))).en()
+    assertEquals("tv.lab, HTTP-01: connection refused", page.problem)
+    assertEquals(listOf("tv.lab" to "HTTP-01 · pending", "*.tv.lab" to null), page.entries.map { it.title to it.detail })
+    assertEquals(Ref("Challenge", "media", "tv.lab-2026-12-05T11:00:00Z", "acme.cert-manager.io"), page.entries.first().target)
+    assertEquals("request" to Ref("CertificateRequest", "media", "tv-7", "cert-manager.io"), page.links.last())
+  }
+
+  private fun failedTimes(count: Int, notAfter: String, renewal: String) =
+    certificate(notAfter, renewal, extra = """,{"type":"Issuing","status":"False","reason":"Failed","message":"rate limited"}""").let { c ->
+      JsonObject(c + ("status" to JsonObject(c.getValue("status").jsonObject + ("failedIssuanceAttempts" to JsonPrimitive(count)))))
+    }
+
+  @Test
+  fun aRenewalThatKeepsFailingIsToldWeeksBeforeTheEnd() {
+    val renewal = "2026-12-05T06:00:00Z"
+    assertNull("a first refusal is tried again", CertManagerPages.certificateTrouble(failedTimes(1, "2027-01-04T12:00:00Z", renewal), now))
+    val twice = failedTimes(2, "2027-01-04T12:00:00Z", renewal)
+    assertEquals(Trouble("Renewal failed 2 times, expires in 30 d: rate limited", failing = false), CertManagerPages.certificateTrouble(twice, now)?.en())
+    assertEquals("Not renewed", CertManagerPages.certificate(twice, now).en().headline)
+  }
+
+  @Test
+  fun aRenewalNobodyStartsIsToldAfterADay() {
+    assertNull(CertManagerPages.certificateTrouble(certificate("2027-01-04T12:00:00Z", "2026-12-04T13:00:00Z"), now))
+    assertEquals(Trouble("Expires in 30 d, not renewed", failing = false), CertManagerPages.certificateTrouble(certificate("2027-01-04T12:00:00Z", "2026-12-04T11:00:00Z"), now)?.en())
+  }
+
+  @Test
+  fun anExpiredCertificateSaysWhyItWasNotRenewed() {
+    val over = failedTimes(9, "2026-12-03T12:00:00Z", "2026-11-03T12:00:00Z")
+    assertEquals(Trouble("Expired 2 d ago: rate limited", failing = true), CertManagerPages.certificateTrouble(over, now)?.en())
+    val page = CertManagerPages.certificate(over, now).en()
+    assertEquals("Expired 2 d ago" to "rate limited", page.headline to page.problem)
+  }
+
+  @Test
+  fun aChallengeSaysWhereItsProofIsLookedFor() {
+    val http = CertManagerAcme.challenge(challenge("tv.lab", "pending", "connection refused")).en()
+    assertEquals("Pending" to "connection refused", http.headline to http.problem)
+    assertEquals("http://tv.lab/.well-known/acme-challenge/tok", http.rows.first { it.first == "Looked for at" }.second)
+    assertEquals(listOf(Ref("Order", "media", "tv-1", "acme.cert-manager.io"), Ref("ClusterIssuer", null, "letsencrypt", "cert-manager.io")), http.links.map { it.second })
+    val dns = CertManagerAcme.challenge(challenge("tv.lab", "valid", "Successfully authorized domain", type = "DNS-01", wildcard = true)).en()
+    assertEquals("Passed" to null, dns.headline to dns.problem)
+    assertEquals("_acme-challenge.tv.lab", dns.rows.first { it.first == "TXT record" }.second)
+    assertEquals("*.tv.lab", dns.rows.first { it.first == "Hostname" }.second)
   }
 }
