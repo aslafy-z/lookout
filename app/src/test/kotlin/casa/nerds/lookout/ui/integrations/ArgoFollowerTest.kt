@@ -191,7 +191,7 @@ class ArgoFollowerTest {
 
   @Test
   fun anAppThatBreaksRightAfterItsSyncIsPutOnIt() = runTest {
-    // Argo CD can say Healthy before the controllers have touched what the sync applied.
-    assertEquals(listOf("Healthy", "Progressing", "Degraded", "Degraded"), told(listOf(10, 60, 900, 3_600)) { s -> if (s < 30) "Healthy" else if (s < 600) "Progressing" else if (s < 3_000) "Degraded" else "Healthy" })
+    // Argo CD can say Healthy before the controllers have touched what the sync applied. Mended later, it is told as mended.
+    assertEquals(listOf("Healthy", "Progressing", "Degraded", "Healthy"), told(listOf(10, 60, 900, 3_600)) { s -> if (s < 30) "Healthy" else if (s < 600) "Progressing" else if (s < 3_000) "Degraded" else "Healthy" })
   }
 }
