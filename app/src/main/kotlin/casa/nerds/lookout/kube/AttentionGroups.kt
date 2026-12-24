@@ -163,7 +163,7 @@ val AttentionItem.trouble: String
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
-      is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
+      is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */
