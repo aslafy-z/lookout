@@ -29,6 +29,15 @@ class RollbackPlaceTest {
   }
 
   @Test
+  fun rollBackLeavesTheMenuAsSoonAsANewPodFails() {
+    val failing = rollout(RolloutPhase.RUNNING).copy(failing = true)
+    assertTrue(undoes(rollback, failing))
+    assertFalse(inMenu(rollback, failing))
+    // A paused Deployment refuses it.
+    assertFalse(undoes(rollback, rollout(RolloutPhase.PAUSED).copy(failing = true)))
+  }
+
+  @Test
   fun nothingElseLeavesTheMenuForIt() {
     val failed = rollout(RolloutPhase.FAILED)
     assertFalse(undoes(pause, failed))

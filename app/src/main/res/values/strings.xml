@@ -4107,6 +4107,8 @@
     <string name="rollout_side_update">Update</string>
     <string name="rollout_side_current">Current</string>
     <string name="rollout_side_available">Available</string>
+    <string name="rollout_side_waits">Waits for</string>
+    <string name="rollout_waits_care">No pod changes until this one is ready. Delete it: it comes back on the new revision.</string>
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
