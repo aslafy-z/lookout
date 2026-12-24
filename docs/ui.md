@@ -292,7 +292,8 @@ in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
-failed (`failedStat`), as the glyphs of the rows under it. The
+failed (`failedStat`), as the glyphs of the rows under it. The label of a
+count follows it, "1 backend", "2 backends" (`countStat`). The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 
