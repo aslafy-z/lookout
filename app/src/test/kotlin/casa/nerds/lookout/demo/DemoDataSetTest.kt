@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.integrations.Helm
@@ -33,6 +34,7 @@ import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.FileContent
 import casa.nerds.lookout.talos.TalosPath
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Duration
@@ -154,6 +156,14 @@ class DemoDataSetTest {
     }
     val am = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "alertmanager-operated", 9093))
     assertTrue(Integrations.alerts(kube, am).isNotEmpty())
+  }
+
+  @Test
+  fun holdsACertificateThatIsNotRenewedAndTheChallengeThatSaysWhy() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val read = CertManagerModule.read(kube) { group, kind -> catalog.version(group, kind) }
+    val said = "mqtt.lab.example.com, DNS-01: DNS record for \"mqtt.lab.example.com\" not yet propagated"
+    assertEquals(listOf("mqtt" to "Renewal failed 9 times, expires in 2 d: $said"), CertManagerModule.problems(read, data.capturedAt).map { it.name to it.message.en() })
   }
 
   @Test

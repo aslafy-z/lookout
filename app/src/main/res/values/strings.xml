@@ -214,7 +214,7 @@
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
-    <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
+    <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
@@ -2335,6 +2335,11 @@
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
     <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>
+    <string name="write_renew_failed">The last try failed. Mend its cause first: a public authority refuses for a while after a few failures.</string>
+    <string name="write_renew_going">Issuing…</string>
+    <string name="write_renew_late">Asked, but cert-manager has not taken it yet. Its controller may be busy or stopped.</string>
+    <string name="write_renew_issued">New certificate issued</string>
+    <string name="write_renew_not_issued">Not issued</string>
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
@@ -2907,6 +2912,8 @@
     <string name="link_ca">ca</string>
     <string name="link_account_key">account key</string>
     <string name="link_certificate">certificate</string>
+    <string name="link_request">request</string>
+    <string name="link_order">order</string>
     <string name="link_read_write">read-write</string>
     <string name="link_backup_schedule">backup schedule</string>
     <string name="link_read_only">read-only</string>
@@ -2976,6 +2983,7 @@
     <string name="stat_to_expiry">to expiry</string>
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
+    <string name="stat_presented">presented</string>
     <string name="stat_approval">approval</string>
     <string name="stat_certificate">certificate</string>
     <string name="stat_instances_ready">instances ready</string>
@@ -3087,6 +3095,9 @@
     <string name="label_server">Server</string>
     <string name="label_email">Email</string>
     <string name="label_solvers">Solvers</string>
+    <string name="label_solver">Solver</string>
+    <string name="label_looked_for_at">Looked for at</string>
+    <string name="label_txt_record">TXT record</string>
     <string name="label_ca_secret">CA secret</string>
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
@@ -3155,6 +3166,8 @@
     <string name="state_not_ready">Not ready</string>
     <string name="state_unknown">Unknown</string>
     <string name="state_expiring">Expiring</string>
+    <string name="state_not_renewed">Not renewed</string>
+    <string name="state_passed">Passed</string>
     <string name="state_issuing">Issuing</string>
     <string name="state_denied">Denied</string>
     <string name="state_approved">Approved</string>
@@ -3279,6 +3292,10 @@
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
     <string name="intg_expires_not_renewed">Expires in %1$s, not renewed</string>
+    <plurals name="intg_renewal_failed">
+        <item quantity="one">Renewal failed %1$d time, expires in %2$s</item>
+        <item quantity="other">Renewal failed %1$d times, expires in %2$s</item>
+    </plurals>
     <string name="intg_renewed_before_end">renewed %1$s before the end</string>
     <string name="intg_last">last %1$s</string>
     <string name="intg_since">since %1$s</string>
