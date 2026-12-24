@@ -20,6 +20,7 @@ import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -149,8 +150,8 @@ object ArgoWrites {
     override suspend fun send(api: WriteApi): Sent = operate(api, namespace, name) { rollback(this, it) }
   }
 
-  /** Turns auto-sync on or off, its other settings kept ([autoSync]). */
-  data class AutoSync(override val namespace: String, override val name: String, val on: Boolean) : ModuleWrite {
+  /** Turns auto-sync on or off, its other settings kept ([autoSync]), and writes down when it went off, [at]. */
+  data class AutoSync(override val namespace: String, override val name: String, val on: Boolean, val at: String? = null) : ModuleWrite {
     override val module
       get() = IntegrationKind.ARGO_CD
 
@@ -172,12 +173,15 @@ object ArgoWrites {
     override val admission
       get() = AdmissionOp("UPDATE")
 
+    override fun askedAt(now: Instant) = copy(at = now.truncatedTo(ChronoUnit.SECONDS).toString())
+
     override suspend fun send(api: WriteApi): Sent {
       val path = pathOf(api, namespace, name)
       val current = api.get(path)
       val block = automated(current)
       val inPlace = block != null && ("enabled" in block || automated(api.wouldBe(path, ENABLED_OFF))?.text("enabled") == "false")
-      val body = autoSync(on, current, inPlace)
+      // An ApplicationSet owns the annotations of the apps it makes.
+      val body = autoSync(on, current, inPlace, at.takeIf { madeBy(current) == null })
       val set = madeBy(current) ?: return api.patch(path, body)
       checkTxt(on || inPlace) { txt(R.string.write_argo_auto_sync_of_set, set) }
       return api.patch(path, body).copy(caution = txt(R.string.write_argo_auto_sync_set, set))
@@ -255,6 +259,9 @@ object ArgoWrites {
   /** Where the `automated` block of an app waits while Lookout has auto-sync off. */
   const val AUTO_SYNC_KEPT = "lookout.nerds.casa/auto-sync"
 
+  /** When Lookout turned auto-sync off, while it is. */
+  const val AUTO_SYNC_OFF_AT = "lookout.nerds.casa/auto-sync-off-at"
+
   /** What tells whether the Argo CD of the cluster knows `enabled` (since 3.1): its CRD drops the field otherwise. */
   private const val ENABLED_OFF = """{"spec":{"syncPolicy":{"automated":{"enabled":false}}}}"""
 
@@ -266,10 +273,10 @@ object ArgoWrites {
   /**
    * Turns auto-sync [on] or off on [current], the Application as it is now, so that what its
    * `automated` block sets (prune, self-heal) comes back with it: the block is changed [inPlace]
-   * where its `enabled` is known, else moved to an annotation. Refused off while an operation
-   * runs, which would go on.
+   * where its `enabled` is known, else moved to an annotation. Another annotation says when it
+   * went off, [at]. Refused off while an operation runs, which would go on.
    */
-  fun autoSync(on: Boolean, current: JsonObject, inPlace: Boolean): String {
+  fun autoSync(on: Boolean, current: JsonObject, inPlace: Boolean, at: String? = null): String {
     val automated = automated(current)
     val active = automated != null && automated.text("enabled") != "false"
     checkTxt(active != on) { txt(if (on) R.string.write_argo_auto_sync_is_on else R.string.write_argo_auto_sync_is_off) }
@@ -280,8 +287,13 @@ object ArgoWrites {
     return buildJsonObject {
       putJsonObject("metadata") {
         current.text("metadata", "resourceVersion")?.let { put("resourceVersion", it) }
-        // Settings kept from another time go once the block tells its own.
-        if (!inPlace || annotation != null) putJsonObject("annotations") { put(AUTO_SYNC_KEPT, if (on || inPlace) JsonNull else JsonPrimitive(automated.toString())) }
+        val notes = buildJsonObject {
+          // Settings kept from another time go once the block tells its own.
+          if (!inPlace || annotation != null) put(AUTO_SYNC_KEPT, if (on || inPlace) JsonNull else JsonPrimitive(automated.toString()))
+          if (!on && at != null) put(AUTO_SYNC_OFF_AT, at)
+          else if (current.text("metadata", "annotations", AUTO_SYNC_OFF_AT) != null) put(AUTO_SYNC_OFF_AT, JsonNull)
+        }
+        if (notes.isNotEmpty()) put("annotations", notes)
       }
       putJsonObject("spec") {
         putJsonObject("syncPolicy") {

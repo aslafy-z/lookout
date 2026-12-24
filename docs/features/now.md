@@ -300,8 +300,11 @@ that work under way stays out:
   an app that turned Progressing later, so such an app is not listed;
 - Argo CD apps whose auto-sync a person turned off over 24 h ago, from
   Lookout or from the Argo CD UI, and forgot: nothing is deployed any more.
-  Who and when are read in the managed fields, so one Git keeps off is not
-  listed. An app OutOfSync meanwhile says it as its reason, from the start;
+  Who did is read in the managed fields, so one Git keeps off is not
+  listed. Since when is what Lookout wrote down as it turned it off (the
+  `lookout.nerds.casa/auto-sync-off-at` annotation), else "at least" since
+  the last change of who did: any sync asked for later moves the time of the
+  managed fields. An app OutOfSync meanwhile says it as its reason, from the start;
 - Argo CD apps whose sync has run for over 30 min, whatever their
   health ("Sync running for 2 h"): it waits on something that does not
   come, a hook that hangs or a resource that never turns healthy. Within
