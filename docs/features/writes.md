@@ -636,7 +636,9 @@ own tool does:
   of the claim it was taken from (read when the dry run is made), as
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
-  deleted. A restore in place or of some paths only is left to the plugin.
+  deleted. When that claim is gone the sheet turns to making it again under
+  its own name, ReadWriteOnce, with a size to pick (from half as much again
+  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not

@@ -5315,6 +5315,13 @@
     <string name="write_kopiur_restore_names">Restore %1$s into claim %2$s</string>
     <string name="write_kopiur_restore_effect">Kopiur makes a new claim the size of the one this snapshot was taken from, and writes the snapshot into it. Nothing that exists is written over.</string>
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
+    <string name="write_kopiur_restore_lost_title">Restore the lost claim</string>
+    <string name="write_kopiur_restore_lost_effect">The claim this snapshot was taken from is gone. Kopiur makes it again under its name, and writes the snapshot into it: the pods that ask for it find its data.</string>
+    <string name="write_kopiur_size">Its size:</string>
+    <string name="write_kopiur_size_held">The snapshot holds %1$s. Size of the claim:</string>
+    <string name="write_kopiur_class">StorageClass:</string>
+    <string name="write_kopiur_claim_gone">The claim %1$s is gone</string>
+    <string name="write_kopiur_claim_back">The claim %1$s is there again</string>
     <string name="write_kopiur_no_capacity">The claim the snapshot was taken from tells no size.</string>
     <string name="delete_effect_kopiur_snapshot">Kopiur deletes the kopia snapshot from its repository too, unless the snapshot\'s deletion policy is Retain or Orphan. No restore can use it after.</string>
     <string name="adm_kind_mutating_webhook">Mutating webhook</string>
