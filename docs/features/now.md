@@ -234,6 +234,10 @@ that work under way stays out:
   and whose pods are refused (its FailedCreate events) is told the same
   way, in red, unless a pod of it runs; the runs of one CronJob are one
   item, the oldest;
+- workloads with 3 pods or more made in the last 24 h and evicted by their
+  machines, in amber, with how many, even while a pod of them runs: a
+  ReplicaSet runs another in place of each, which goes the same way; the
+  item opens the workload;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
 - PersistentVolumeClaims being deleted for over 1 h, in amber: a claim
@@ -252,7 +256,11 @@ that work under way stays out:
   `stats/summary` through the API server (`nodes/proxy`, get; an admin
   kubeconfig has it), the same read as the claim's page, every 5 min
   while Now shows and not on a pull, and not at all while no claim is
-  bound. Credentials refused that access list nothing, without a line. A
+  bound. Where that access is refused, or a kubelet does not answer, the
+  metrics store in use is asked for the rest in one query
+  (`kubelet_volume_stats_*`, the last 5 min), as long as its series are known
+  to be of this cluster (`SharedStore.own`); with neither, a Now with nothing
+  to list says "Volumes not measured" in one gray line. A
   volume whose filesystem is over twice its claim (a local path or a host
   path, which lives on the node's disk) is left out: its fill is the
   node's disk, which the node tells as DiskPressure. The home-screen

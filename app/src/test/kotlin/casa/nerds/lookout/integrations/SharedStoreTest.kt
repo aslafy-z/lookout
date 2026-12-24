@@ -23,6 +23,7 @@ class SharedStoreTest {
     assertEquals("""sum(a_b{cluster="prod",pod=~"x{1}|y"})""", asked("""sum(a_b{pod=~"x{1}|y"})"""))
     assertEquals("""count(up{cluster="prod"})""", asked("count(up)"))
     assertEquals("""count(up{cluster="prod"})""", asked("count(up{})"))
+    assertEquals(Prom.VOLUMES.replace("({", """({cluster="prod","""), asked(Prom.VOLUMES))
     assertEquals("""{cluster="prod",__name__=~"ceph_osd_up|ceph_osd_in"}""", asked("""{__name__=~"ceph_osd_up|ceph_osd_in"}"""))
     assertEquals(
       """100 * sum by (node) (rate(a:b{cluster="prod"}[5m]) * on(instance) group_left(nodename) node_uname_info{cluster="prod"}) == 1""",
@@ -79,6 +80,21 @@ class SharedStoreTest {
     assertEquals(prod, SharedStore.pick(listOf(lab, prod), prod.matcher))
     assertNull(SharedStore.pick(listOf(lab, prod), SharedStore.EVERY))
     assertEquals(lab, SharedStore.pick(listOf(lab, prod), "cluster=\"gone\""))
+  }
+
+  @Test
+  fun aStoreSeveralClustersWriteToIsNoneOfThemsUntilOneIsPicked() {
+    val store = Integration(IntegrationKind.MIMIR, raw("found"), ServiceRef("metrics", "mimir", 80))
+    val staging = StoreCluster("cluster", "staging")
+    fun held(vararg clusters: StoreCluster) = StoreClusters(store.id, clusters.toList())
+    assertEquals(store, SharedStore.own(store, held()))
+    assertEquals(store, SharedStore.own(store, held(prod)))
+    assertNull(SharedStore.own(store, held(prod, staging)))
+    assertNull("not asked yet", SharedStore.own(store, null))
+    assertNull("asked of another store", SharedStore.own(store, StoreClusters("OTHER", listOf(prod))))
+    val picked = store.copy(within = prod)
+    assertEquals(picked, SharedStore.own(picked, held(prod, staging)))
+    assertNull(SharedStore.own(null, held(prod)))
   }
 
   @Test
