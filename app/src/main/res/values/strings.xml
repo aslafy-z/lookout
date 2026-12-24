@@ -2069,6 +2069,8 @@
     <string name="edit_resize_ended">The pod has ended</string>
     <string name="edit_resize_static">A static pod: the file on its machine sets them</string>
     <string name="edit_resize_none">This pod has none, and takes none as it runs</string>
+    <string name="edit_resize_windows">A Windows pod takes no others as it runs</string>
+    <string name="edit_resize_node">Its machine cannot change them as it runs</string>
     <string name="edit_resize_together">Request and limit change together: this pod is Guaranteed, and keeps its class as it runs.</string>
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>

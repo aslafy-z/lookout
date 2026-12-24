@@ -120,6 +120,9 @@ object ObjectEdits {
       obj.text("status", "phase") in ENDED -> txt(R.string.edit_resize_ended)
       obj.at("metadata", "annotations", "kubernetes.io/config.mirror") != null -> txt(R.string.edit_resize_static)
       obj.text("status", "qosClass") == "BestEffort" -> txt(R.string.edit_resize_none)
+      obj.text("spec", "os", "name") == "windows" -> txt(R.string.edit_resize_windows)
+      // A kubelet that can change them writes what each running container has.
+      obj.list("status", "containerStatuses").any { it.at("state", "running") != null && it.at("resources") == null } -> txt(R.string.edit_resize_node)
       else -> null
     }
 

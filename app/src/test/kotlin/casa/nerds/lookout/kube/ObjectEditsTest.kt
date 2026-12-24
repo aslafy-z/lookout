@@ -222,14 +222,14 @@ class ObjectEditsTest {
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"nginx:1.28"}]}}}}""", patch.body)
   }
 
-  private fun pod(qos: String, phase: String = "Running", annotations: String = "") =
+  private fun pod(qos: String, phase: String = "Running", annotations: String = "", spec: String = "", web: String = """"resources":{"requests":{"memory":"128Mi"}},""") =
     obj(
       """
       {"apiVersion":"v1","kind":"Pod","metadata":{"name":"shop-1","namespace":"web","resourceVersion":"41","annotations":{$annotations}},
-       "spec":{
+       "spec":{$spec
          "initContainers":[{"name":"migrate","image":"shop-migrate:1.4"},{"name":"proxy","image":"envoy:1.31","restartPolicy":"Always"}],
          "containers":[{"name":"web","image":"nginx:1.27","resources":{"requests":{"memory":"128Mi"},"limits":{"memory":"128Mi"}}}]},
-       "status":{"phase":"$phase","qosClass":"$qos"}}
+       "status":{"phase":"$phase","qosClass":"$qos","containerStatuses":[{"name":"web",$web"state":{"running":{"startedAt":"2026-12-24T10:00:00Z"}}}]}}
       """
     )
 
@@ -245,6 +245,8 @@ class ObjectEditsTest {
     assertEquals("This pod has none, and takes none as it runs", ObjectEdits.resizeBlocked(pod("BestEffort"))?.en())
     assertEquals("The pod has ended", ObjectEdits.resizeBlocked(pod("Burstable", phase = "Failed"))?.en())
     assertEquals("A static pod: the file on its machine sets them", ObjectEdits.resizeBlocked(pod("Burstable", annotations = """"kubernetes.io/config.mirror":"a""""))?.en())
+    assertEquals("A Windows pod takes no others as it runs", ObjectEdits.resizeBlocked(pod("Burstable", spec = """"os":{"name":"windows"},"""))?.en())
+    assertEquals("a kubelet that does not say what the container has", "Its machine cannot change them as it runs", ObjectEdits.resizeBlocked(pod("Burstable", web = ""))?.en())
     assertNull(ObjectEdits.resizeBlocked(deployment))
   }
 
