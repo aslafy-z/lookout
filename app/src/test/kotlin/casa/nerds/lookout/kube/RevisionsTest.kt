@@ -34,6 +34,24 @@ class RevisionsTest {
   private fun revisionRow(kind: String, workload: JsonObject, vararg holders: JsonObject) =
     KindPages.workload(workload, kind, holders.toList(), now).en().rows.toMap()["Revision"]
 
+  /** [workload] with who wrote its pod template, each at its time, and a controller that wrote its status last. */
+  private fun written(workload: JsonObject, vararg writers: Pair<String, String>): JsonObject {
+    val entries = writers.map { (manager, time) -> """{"manager":"$manager","time":"$time","fieldsV1":{"f:spec":{"f:template":{"f:spec":{}}}}}""" }
+    val status = """{"manager":"kube-controller-manager","time":"2026-12-24T11:59:00Z","subresource":"status","fieldsV1":{"f:status":{}}}"""
+    return JsonObject(workload + ("metadata" to JsonObject((workload["metadata"] as JsonObject) + ("managedFields" to Json.parseToJsonElement((entries + status).joinToString(",", "[", "]"))))))
+  }
+
+  @Test
+  fun theOverviewSaysWhichProgramMadeTheRevision() {
+    val sets = arrayOf(replicaSet(13, "2026-12-20T12:00:00Z"), replicaSet(14, "2026-12-24T11:48:01Z"))
+    fun row(vararg writers: Pair<String, String>) = revisionRow("Deployment", written(deployment(14), *writers), *sets)
+    assertEquals("14 · 11 min ago · by kubectl-edit", row("argocd-controller" to "2026-12-20T12:00:00Z", "kubectl-edit" to "2026-12-24T11:48:00Z"))
+    assertEquals("14 · 11 min ago · by argocd-controller", row("argocd-controller" to "2026-12-24T11:48:01Z", "kubectl-edit" to "2026-12-20T12:00:00Z"))
+    assertEquals("it wrote something else since", "14 · 11 min ago", row("argocd-controller" to "2026-12-24T11:55:00Z"))
+    assertEquals("nobody close to it", "14 · 11 min ago", row("helm" to "2026-12-24T11:40:00Z"))
+    assertEquals("two at the same time", "14 · 11 min ago", row("helm" to "2026-12-24T11:48:00Z", "kubectl-edit" to "2026-12-24T11:48:00Z"))
+  }
+
   @Test
   fun theOverviewSaysWhenTheRevisionCame() {
     assertEquals("14 · 12 min ago", revisionRow("Deployment", deployment(14), replicaSet(13, "2026-12-20T12:00:00Z"), replicaSet(14, "2026-12-24T11:48:00Z")))
