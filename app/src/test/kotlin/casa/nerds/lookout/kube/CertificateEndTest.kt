@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.oidc.jwt
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import okhttp3.tls.HeldCertificate
@@ -41,7 +43,7 @@ class CertificateEndTest {
 
   @Test
   fun readsTheEndOfTheKubeconfigClientCertificate() {
-    assertEquals(CertificateEnd(end.epochSecond, 14), certificateOf(kubeconfig(client.certificatePem())))
+    assertEquals(CertificateEnd(end.epochSecond, Duration.ofDays(14)), certificateOf(kubeconfig(client.certificatePem())))
   }
 
   @Test
@@ -81,5 +83,44 @@ class CertificateEndTest {
     assertEquals(Reason.EXPIRING, soon.trouble)
     assertEquals(Reason.FAILING, over.trouble)
     assertEquals(soon.id, over.id)
+  }
+
+  /** A token of [days] days that ends at [end]. */
+  private fun token(days: Long, end: Long) = CertificateEnd.of(Auth.Token(jwt("""{"iat":${end - days * day},"exp":$end,"sub":"system:serviceaccount:kube-system:lookout"}""")))
+
+  @Test
+  fun aTokenIsFlaggedInTheLastQuarterOfItsLifeTwoWeeksAtMost() {
+    val at = 1_800_000_000L
+    val month = token(30, at)!!
+    assertEquals(CertificateEnd.Left.Fine, month.left(at - 8 * day))
+    assertEquals(CertificateEnd.Left.Soon(7), month.left(at - 7 * day))
+    assertEquals(CertificateEnd.Left.Over, month.left(at))
+    assertEquals(CertificateEnd.Left.Soon(14), token(365, at)!!.left(at - 14 * day))
+    assertEquals(CertificateEnd.Left.Fine, token(365, at)!!.left(at - 15 * day))
+    // One of a day in its last six hours.
+    assertEquals(CertificateEnd.Left.Fine, token(1, at)!!.left(at - 7 * 3600))
+    assertEquals(CertificateEnd.Left.Soon(0), token(1, at)!!.left(at - 6 * 3600))
+    // Without the time it was made, as for a certificate.
+    assertEquals(CertificateEnd(at, Duration.ofDays(14), token = true), CertificateEnd.of(Auth.Token(jwt("""{"exp":$at}"""))))
+  }
+
+  @Test
+  fun aTokenThatTellsNoEndIsSilent() {
+    assertNull(CertificateEnd.of(Auth.Token("opaque")))
+    assertNull(CertificateEnd.of(Auth.Token(jwt("""{"sub":"system:serviceaccount:kube-system:lookout"}"""))))
+    assertNull(CertificateEnd.of(null))
+  }
+
+  @Test
+  fun nowSaysThatItIsTheTokenThatEnds() {
+    val at = 1_800_000_000L
+    assertEquals(AttentionItem.KubeconfigCertificate(at, ended = false, token = true), Attention.kubeconfigCertificate(token(30, at), at - day).single())
+    // Told ahead for twice as long as it is flagged, not for its whole life.
+    fun ahead(days: Long) = QuietNow.kubeconfigCertificate(token(30, at), Instant.ofEpochSecond(at - days * day))
+    assertNull(ahead(17))
+    assertEquals(ComingUp.KubeconfigCertificate(Instant.ofEpochSecond(at), token = true), ahead(15))
+    assertNull(ahead(7))
+    // One of a day is not said to end "in 0 days".
+    assertNull(QuietNow.kubeconfigCertificate(token(1, at), Instant.ofEpochSecond(at - 8 * 3600)))
   }
 }

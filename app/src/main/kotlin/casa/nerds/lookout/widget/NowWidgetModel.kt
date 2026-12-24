@@ -152,7 +152,7 @@ object NowWidgetModels {
     val at = serverToTell(cluster, stored)
     val link = Links.text(LinkTarget.Now, cluster.context, at)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
-    val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
+    val certificate = Attention.kubeconfigCertificate(cluster.ends, now / 1000)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, apis, namespaces, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
@@ -208,7 +208,7 @@ object NowWidgetModels {
       is AttentionItem.OfModule -> item.title ?: raw(item.name)
       is TalosItem -> item.title ?: raw(item.id.name)
       is AttentionItem.AlertRules -> txt(R.string.now_rules_title)
-      is AttentionItem.KubeconfigCertificate -> txt(R.string.now_kubeconfig_certificate_title)
+      is AttentionItem.KubeconfigCertificate -> txt(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title)
       else -> raw(item.id.name)
     }
 
