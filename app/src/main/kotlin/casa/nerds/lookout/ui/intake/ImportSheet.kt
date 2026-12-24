@@ -172,7 +172,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
             add {
               app.awsProfiles.import(preview.config)
               asking?.let {
-                if (it.key !in app.cloudToAsk.value) app.cloudToAsk.value += it.key
+                app.cloudToAsk.value = it.key
                 onClose()
               }
               preview.config.names

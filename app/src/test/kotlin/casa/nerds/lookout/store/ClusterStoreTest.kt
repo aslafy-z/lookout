@@ -170,6 +170,14 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun anImportAsksForOneSignInAtMost() {
+    assertEquals("a", KubeImport.toSignIn(listOf("a"), selected = "home"))
+    assertEquals("b", KubeImport.toSignIn(listOf("a", "b", "c"), selected = "b"))
+    assertEquals(null, KubeImport.toSignIn(listOf("a", "b", "c"), selected = "home"))
+    assertEquals(null, KubeImport.toSignIn(emptyList(), selected = "home"))
+  }
+
+  @Test
   fun aContextOnTheDeviceTwiceTakesTheNewCredentialsInBothPlaces() = runTest {
     // Copies made before the contexts were matched one by one.
     File(dir, "11111111-1111-1111-1111-111111111111.enc").also { dir.mkdirs() }.writeBytes(FakeBox().seal(kubeconfig("lab", lab, home, token = "old").toByteArray()))

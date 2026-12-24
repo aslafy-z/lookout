@@ -128,7 +128,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
         val stored = app.clusters.clusters.value.filter { it.context in names && !it.demo }
         val fresh = stored.filter { it.key !in before }.ifEmpty { stored }
         // The next page has a Sign in button per cluster: no sheet asks over it.
-        app.cloudToAsk.value -= fresh.map { it.key }.toSet()
+        app.cloudToAsk.value = null
         fresh.forEach { cluster ->
           val chosen = ticked.firstOrNull { it.line.name == cluster.context } ?: return@forEach
           app.clusters.setName(cluster.key, chosen.name)

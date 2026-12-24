@@ -37,6 +37,12 @@ data class KubeImport(
       return KubeImport(taken, added, home.takeIf { added.isNotEmpty() }, namesakes)
     }
 
+    /**
+     * Whose sign-in opens by itself after an import that left the clusters [signedOut], by key: the one
+     * in use ([selected]), or the only one. The others wait for their Sign in button.
+     */
+    fun toSignIn(signedOut: List<String>, selected: String?): String? = signedOut.singleOrNull() ?: signedOut.firstOrNull { it == selected }
+
     /** Whether [a] and [b] are one server, written with its default port or without. */
     fun sameServer(a: String?, b: String?): Boolean = a == b || (a != null && b != null && a.toHttpUrlOrNull().let { it != null && it == b.toHttpUrlOrNull() })
   }
