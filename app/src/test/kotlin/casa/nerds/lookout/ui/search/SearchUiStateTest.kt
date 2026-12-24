@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.search
 
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.Carried
+import casa.nerds.lookout.kube.Carrier
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.kube.ResourceType
@@ -70,6 +72,8 @@ class SearchUiStateTest {
     assertEquals(listOf("ns:monitoring" to 2, "ns:default" to 0, "ns:media" to 0, "ns:media-dev" to 0), choices("kind:cm ns:"))
     assertEquals(listOf("on:worker-1" to 1, "on:worker-2" to 0), choices("on:"))
     assertEquals(listOf("pool:batch" to 1), choices("pool:"))
+    assertEquals("the closest when none holds it", listOf("ns:monitoring" to 3), choices("ns:monitring"))
+    assertEquals(emptyList<Pair<String, Int>>(), choices("ns:nowhere"))
     // A whole name, a finished word or another filter lists what is found.
     listOf("ns:media", "ns:me ", "kind:", "media").forEach { assertEquals(it, emptyList<Pair<String, Int>>(), choices(it)) }
   }
@@ -471,6 +475,35 @@ class SearchUiStateTest {
     assertFalse(read.indexing)
     assertEquals(listOf("web-1-a"), read.hits.map { it.obj.name })
     assertEquals(raw("forbidden"), family("uses:cm/web-config ", UsesRead(null, raw("forbidden"))).problem)
+  }
+
+  @Test
+  fun aHostOrAnImageListsWhatCarriesIt() {
+    val all = index + listOf(IndexedObject("Ingress", "shop", "web", problem = "no address"), IndexedObject("Service", "db", "pg"), IndexedObject("Deployment", "shop", "cart"))
+    val read =
+      CarriedRead(
+        mapOf(
+          Carried.HOST to listOf(Carrier(IndexedObject("Ingress", "shop", "web"), listOf("shop.example.com"))),
+          Carried.IMAGE to listOf(Carrier(IndexedObject("Deployment", "shop", "cart"), listOf("registry.example.com/cart:2"))),
+        ),
+        null,
+      )
+    fun of(q: String, carried: CarriedRead? = read) = searchUiState("c", all, null, q, 50, null, null, talos = false, carried = carried)
+    val hit = of("https://shop.example.com/cart?id=3").hits.single()
+    assertEquals("shop.example.com", hit.via)
+    assertEquals("the one of the index, with what it says", "no address", hit.obj.problem)
+    assertEquals(listOf("cart"), of("cart:2").hits.map { it.obj.name })
+    assertEquals(listOf("web"), of("ns:shop shop.example.com").hits.map { it.obj.name })
+    assertEquals(emptyList<SearchHit>(), of("ns:media shop.example.com ").hits)
+    assertEquals(emptyList<SearchHit>(), of("kind:svc shop.example.com ").hits)
+    assertTrue("while they are read", of("shop.example.com", null).indexing)
+    assertFalse("a word of a name reads nothing", of("zzz", null).indexing)
+    val failed = of("shop.example.com", CarriedRead(mapOf(Carried.HOST to null), raw("forbidden")))
+    assertFalse(failed.indexing)
+    assertEquals(raw("forbidden"), failed.problem)
+    val local = of("pg.db.svc.cluster.local:5432", null)
+    assertFalse("its Service is in the index", local.indexing)
+    assertEquals(listOf("pg"), local.hits.map { it.obj.name })
   }
 
   @Test

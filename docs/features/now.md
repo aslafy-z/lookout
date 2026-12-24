@@ -87,7 +87,14 @@ Certificates that are not Ready, expired, or not renewed (two failures in
 a row, a renewal a day late, or one overdue within 7 days of the end), each
 with why: the ACME Challenge of the name that does not pass, read only
 while a certificate has a trouble, else what cert-manager wrote of its last
-try, and
+try,
+Gateways that no controller took or programmed for over 5 min, or with a
+listener whose conditions are not met (no certificate, a port in conflict),
+each with the count of the routes that go through nothing else, HTTPRoutes
+and GRPCRoutes that a Gateway refuses or that none answers (red when none
+takes them), or with a backend that is not resolved (amber), in the words of
+their page; a route refused or unanswered because of a Gateway listed is told
+by that Gateway alone, and the other kinds of route by their page, and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows),
@@ -194,7 +201,8 @@ It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 
 - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
-  node with every pressure it reports;
+  node with every pressure it reports, and how many pods without a node wait
+  for it to end;
 - nodes cordoned for over 1 h, dated by the unschedulable taint or, without
   a time on it, by when `spec.unschedulable` was written (managed fields).
   A cordon the cluster does not date is not listed, nor is a node already

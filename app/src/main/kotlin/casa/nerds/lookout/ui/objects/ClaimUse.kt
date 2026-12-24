@@ -54,7 +54,8 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
 /**
  * What gives a claim more room: [open] its size form, null while the cluster takes no change, or
  * the page of what asks for its size ([on], as "Cluster pg-main"). [blocked] says why no size
- * would do. While it is [growing], the form takes back a size its storage cannot give.
+ * would do, and [on] is then what refuses it. While it is [growing], the form takes back a size
+ * its storage cannot give.
  */
 internal class Grow(val on: String?, val blocked: Txt?, val growing: Boolean = false, val open: (() -> Unit)?)
 
@@ -143,11 +144,16 @@ internal fun measuredBy(fill: ClaimFill): Txt = if (fill.store != null) txt(R.st
 
 @Composable
 private fun More(grow: Grow) {
-  if (grow.blocked != null) Text(grow.blocked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  else
-    OutlinedButton(onClick = { grow.open?.invoke() }, enabled = grow.open != null, modifier = Modifier.heightIn(min = 48.dp)) {
-      Text(if (grow.on != null) stringResource(R.string.claim_use_grow_on, grow.on) else stringResource(if (grow.growing) R.string.claim_use_grow_other else R.string.claim_use_grow))
-    }
+  grow.blocked?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+  if (grow.blocked != null && grow.on == null) return
+  OutlinedButton(onClick = { grow.open?.invoke() }, enabled = grow.open != null, modifier = Modifier.heightIn(min = 48.dp)) {
+    Text(
+      when {
+        grow.on != null -> stringResource(if (grow.blocked != null) R.string.owner_open else R.string.claim_use_grow_on, grow.on)
+        else -> stringResource(if (grow.growing) R.string.claim_use_grow_other else R.string.claim_use_grow)
+      }
+    )
+  }
 }
 
 /** A share in whole percent, cut down as Now cuts it, so both say the same number. */
