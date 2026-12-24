@@ -94,7 +94,7 @@ object FluxPages {
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
       urls = commits,
       lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
-      health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health,
+      health = health(obj, headline, Instant.now()),
     )
   }
 
@@ -169,7 +169,7 @@ object FluxPages {
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health)
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()))
   }
 
   /**
@@ -214,7 +214,7 @@ object FluxPages {
   /** What Flux fetches for [obj], a release's chart being an object of its own; null when it fetches nothing, or what no controller of Flux does. */
   fun fluxFetches(obj: JsonObject): Ref? {
     val chart = obj.at("status", "helmChart")?.text()?.split('/')?.takeIf { it.size == 2 }
-    if (chart != null) return Ref(FluxModule.HELM_CHART, chart[0], chart[1], SOURCE)
+    if (chart != null) return Ref(FluxSources.HELM_CHART, chart[0], chart[1], SOURCE)
     return fluxReads(obj)?.takeIf { it.kind in FluxModule.SOURCES }
   }
 
@@ -275,7 +275,7 @@ object FluxPages {
   }
 
   /** What a Flux object is doing in a word (the string that says it), and what is wrong when it is not Ready. */
-  private fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
+  internal fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
     val ready = obj.condition("Ready")
     return when {
       fluxSuspended(obj) -> R.string.state_suspended to null
@@ -285,8 +285,8 @@ object FluxPages {
     }
   }
 
-  /** A Flux object that reconciles is under way. */
-  private fun fluxHealth(headline: Int): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling }
+  /** The health of the page of [obj], whose state is [headline]: one that reconciles is under way. */
+  internal fun health(obj: JsonObject, headline: Int?, now: Instant): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling } ?: fluxTrouble(obj, now)?.health
 
   private fun fluxSource(ref: JsonElement?, ns: String?): Ref? {
     val name = ref?.at("name")?.text() ?: return null

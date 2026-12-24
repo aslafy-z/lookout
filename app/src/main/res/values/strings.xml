@@ -3078,6 +3078,17 @@
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
     <string name="list_flux_failed">Objects that failed</string>
+    <string name="stat_revision">revision</string>
+    <string name="stat_fetched">fetched</string>
+    <string name="label_flux_bucket">Bucket</string>
+    <string name="label_endpoint">Endpoint</string>
+    <string name="label_branch">Branch</string>
+    <string name="label_tag">Tag</string>
+    <string name="label_semver">Version range</string>
+    <string name="label_commit">Commit</string>
+    <string name="label_digest">Digest</string>
+    <string name="label_git_ref">Reference</string>
+    <string name="intg_flux_source_unused">No Kustomization or HelmRelease is made from it.</string>
     <string name="label_attempted_revision">Attempted revision</string>
     <string name="label_interval">Interval</string>
     <string name="label_prune">Prune</string>
