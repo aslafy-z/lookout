@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KeptItems
 import casa.nerds.lookout.kube.Labels
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -205,9 +206,19 @@ enum class ArgoDrift {
   MANUAL,
 }
 
-/** [annotations] hold `argocd.argoproj.io/refresh` while a refresh is asked and the controller has not done it yet. */
+/**
+ * [annotations] hold `argocd.argoproj.io/refresh` while a refresh is asked and the controller has
+ * not done it yet. [autoSyncOffAt] is when a person turned auto-sync off, empty when nobody did
+ * ([ArgoSyncOff]).
+ */
 @Serializable
-data class ArgoMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null, val annotations: Map<String, String> = emptyMap())
+data class ArgoMeta(
+  val name: String = "",
+  val namespace: String = "",
+  val creationTimestamp: String? = null,
+  val annotations: Map<String, String> = emptyMap(),
+  @SerialName("managedFields") @Serializable(with = ArgoSyncOff::class) val autoSyncOffAt: String = "",
+)
 
 @Serializable
 data class ArgoSpec(
