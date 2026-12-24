@@ -1,7 +1,10 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.data.ActionNotices
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
@@ -487,6 +490,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           rolling.value && (before == null || specGeneration() != before)
         }
       }
+  }
+
+  /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
+  fun sent(op: TalosOp, said: Notice) {
+    val data = data ?: return last.told(said)
+    refresh()
+    viewModelScope.launch {
+      last.until(said) { data.talosEnd(op)?.let { TalosAfter.told(op, key.name, it) } ?: said }
+      refresh()
+    }
   }
 
   /** The generation of the object as last read, which a change of its spec moves; null where the page cannot tell. */

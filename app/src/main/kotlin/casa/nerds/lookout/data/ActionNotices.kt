@@ -18,6 +18,9 @@ object ActionNotices {
   /** The person stopped it before it ended: no failure, but amber, as what it started is left half done. Nothing to retry from the page. */
   fun stopped(title: Txt, text: Txt): Notice = Notice(Cause.INFO, title, text, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
 
+  /** It was accepted, and what it changed was not seen to settle: amber, nothing to retry from the page. */
+  fun unsettled(text: Txt): Notice = Notice(Cause.INFO, text, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
+
   /** It did only part of what was asked: amber. */
   fun partial(text: Txt): Notice = Notice(Cause.FAILED, txt(R.string.notice_action_partial), text, tone = Tone.CAUTION, recovery = Recovery.NONE, scope = Scope.SECTION)
 }

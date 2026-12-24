@@ -782,7 +782,10 @@ every screen: its row in Machines, its page and its System tab, and etcd
 read every 3 s, with what shows it, until the restarted service runs again
 without a failing health check (2 min at most), or until the rebooted
 machine went away and answers again with every service settled (10 min at
-most, the node and pod lists read once more at the end). The end of a debug
+most, the node and pod lists read once more at the end). The action bar of the
+machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
+the machine or the service has not settled in that time, or when a machine told
+to reboot answered all along. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

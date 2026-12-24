@@ -49,6 +49,34 @@ class LastActionTest {
   }
 
   @Test
+  fun whatStillRunsIsThereOnTheWayBack() = runTest {
+    val back = CompletableDeferred<Unit>()
+    val accepted = ActionNotices.info(raw("accepted"))
+    launch {
+      last.until(accepted) {
+        back.await()
+        ActionNotices.done(raw("back"))
+      }
+    }
+    runCurrent()
+    last.left()
+    assertEquals(accepted, last.notice)
+    last.shown()
+    back.complete(Unit)
+    runCurrent()
+    assertEquals(ActionNotices.done(raw("back")), last.notice)
+  }
+
+  @Test
+  fun aGoodEndIsNotToldToAPageThatIsAway() = runTest {
+    last.left()
+    last.until(ActionNotices.info(raw("accepted"))) { ActionNotices.done(raw("back")) }
+    assertNull(last.notice)
+    last.until(ActionNotices.info(raw("accepted"))) { ActionNotices.unsettled(raw("not back")) }
+    assertEquals(ActionNotices.unsettled(raw("not back")), last.notice)
+  }
+
+  @Test
   fun whatStillAsksForSomethingIsThereOnTheWayBack() {
     last.told(ActionNotices.done(raw("Done: web")))
     last.left()

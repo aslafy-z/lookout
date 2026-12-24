@@ -195,7 +195,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   val last = viewModel.last
-  DisposableEffect(last) { onDispose { last.left() } }
+  DisposableEffect(last) {
+    last.shown()
+    onDispose { last.left() }
+  }
   var nodeShell by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
@@ -441,6 +444,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
       key.name,
       guarded = (op is TalosOp.Reboot && !worker) || (op is TalosOp.ServiceRestart && op.service == ETCD),
       drainNode = kubeNode?.takeIf { op is TalosOp.Reboot && it.isReady }?.metadata?.name,
+      onSent = {
+        talosOp = null
+        viewModel.sent(op, it)
+      },
     ) { answer, budget ->
       talosOp = null
       answer?.let { told(it, budget) }
