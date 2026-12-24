@@ -1304,12 +1304,14 @@ A failed read becomes a notice in one place, `FailureKind.toNotice()` and
 that does not resolve, refused, no answer, a 5xx, a failure of no known
 kind) is **amber** and passes by itself, with Retry, and Cluster settings
 too when nothing answers at the address or the name does not resolve (the
-address may be wrong); credentials, a client or server certificate, a
-sign-in or a handshake refused are **red** until a person imports a new
-config or signs in, with Cluster settings, Sign in or Talos settings and
-no Retry; a role that may not read something is **gray**, a fact of the
-credentials rather than a fault, with See access. A page that timed out is
-amber. The title is short and natural ("Connection timed out", "Access
+address may be wrong), and VPN settings beside Retry when Lookout goes
+through no VPN and the server may need one (a private address, a name that
+does not resolve; `ReadFailure.vpnOff`), which its sentence says;
+credentials, a client or server certificate, a sign-in or a handshake
+refused are **red** until a person imports a new config or signs in, with
+Cluster settings, Sign in or Talos settings and no Retry; a role that may
+not read something is **gray**, a fact of the credentials rather than a
+fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the

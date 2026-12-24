@@ -302,6 +302,7 @@
     <string name="notice_fix_sign_in">Sign in</string>
     <string name="notice_fix_cluster">Cluster settings</string>
     <string name="notice_fix_talos">Talos settings</string>
+    <string name="notice_fix_vpn">VPN settings</string>
     <string name="notice_fix_resources">See resources</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
@@ -361,8 +362,11 @@
     <string name="day_yesterday">yesterday</string>
     <string name="read_offline">This device is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="read_no_name_no_vpn">The server\'s name does not resolve and Lookout is on no VPN: turn yours on, or check the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
+    <string name="read_refused_no_vpn">Nothing answers at the server\'s address and Lookout is on no VPN: check that the server runs and its port, or turn your VPN on.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
+    <string name="read_no_answer_no_vpn">The server does not answer in time and Lookout is on no VPN: turn yours on, or check the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
     <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>

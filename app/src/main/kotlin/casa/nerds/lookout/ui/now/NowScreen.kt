@@ -56,6 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.openVpnSettings
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
@@ -423,9 +424,10 @@ private fun NowContent(
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
       val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
       // The fixes open this cluster's page, even while the cluster in use switches.
-      val fixes = remember(s.key, onRetry, navigate) {
+      val context = LocalContext.current
+      val fixes = remember(s.key, onRetry, navigate, context) {
         val page = { navigate(ClusterKey(s.key)) }
-        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) })
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }, Fix.VPN_SETTINGS to { openVpnSettings(context) })
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
