@@ -387,7 +387,7 @@ class IntegrationWritesTest {
     assertEquals(emptyList<String>(), CloudNativePgWrites.larger("much"))
     val grow = CloudNativePgWrites.Grow("/p", "media", "pg", mapOf(CloudNativePgWrites.Volume.DATA to "10Gi", CloudNativePgWrites.Volume.WAL to "2Gi"))
     assertEquals("15Gi", grow.to)
-    val wal = (grow.parts.first() as WritePart.Pick).pick("walStorage") as CloudNativePgWrites.Grow
+    val wal = grow.parts.first().pick("walStorage") as CloudNativePgWrites.Grow
     assertEquals("the sizes follow the volume", "3Gi", wal.to)
     assertEquals("one volume needs no choice", 1, grow.copy(sizes = mapOf(CloudNativePgWrites.Volume.DATA to "10Gi")).parts.size)
   }
