@@ -214,6 +214,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * The certificate requests of one [requester] to one [signer] that wait for an approval: how
+   * many ([count]), the newest of them ([request]), and [since] when the first waits.
+   */
+  @Serializable
+  data class WaitingRequest(val requester: String, val signer: String, val request: String, val count: Int, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * An autoscaler that has not set the replicas of its workload [since]: its metrics are not read
    * ([unread]), or it cannot scale; [message] is what the cluster says of it, "Reason: message".
    */
@@ -286,6 +296,9 @@ object Attention {
 
   /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
   val DELETION_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** A certificate request younger than this may wait for the controller that approves it. */
+  val REQUEST_GRACE: Duration = Duration.ofMinutes(10)
 
   /** An autoscaler that sets nothing for less than this may wait for the first metrics of new pods. */
   val AUTOSCALER_GRACE: Duration = Duration.ofMinutes(10)
@@ -586,6 +599,7 @@ object Attention {
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))

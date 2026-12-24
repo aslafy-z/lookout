@@ -85,6 +85,7 @@ data class NowChecking(
         is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
         is AttentionItem.ApiDown -> NowPart.OfWatch(ClusterWatch.APIS)
         is AttentionItem.StuckNamespace -> NowPart.OfWatch(ClusterWatch.NAMESPACES)
+        is AttentionItem.WaitingRequest -> NowPart.OfWatch(ClusterWatch.REQUESTS)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
       }
   }

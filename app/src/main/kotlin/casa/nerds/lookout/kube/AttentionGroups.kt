@@ -38,6 +38,7 @@ object ReasonClass {
   const val API = "api"
   const val STUCK_NAMESPACE = "stuck-namespace"
   const val AUTOSCALER = "autoscaler"
+  const val SIGNING_REQUEST = "signing-request"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -107,6 +108,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
+      is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
@@ -154,6 +156,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
+      is AttentionItem.WaitingRequest -> Reason.PENDING
       is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 

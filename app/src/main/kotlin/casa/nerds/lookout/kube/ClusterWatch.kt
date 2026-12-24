@@ -11,7 +11,9 @@ enum class ClusterWatch(val read: suspend (KubeClient) -> List<AttentionItem>) {
   /** The namespaces whose deletion does not end. */
   NAMESPACES({ StuckNamespaces.read(it) }),
   /** The autoscalers that no longer scale. */
-  AUTOSCALERS({ StuckAutoscalers.read(it) });
+  AUTOSCALERS({ StuckAutoscalers.read(it) }),
+  /** The certificate requests that wait for an approval. */
+  REQUESTS({ SigningRequests.read(it) });
 
   companion object {
     /** The items of [watches] in the order of the entries, whichever answered first. */

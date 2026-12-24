@@ -130,6 +130,7 @@ import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
@@ -897,6 +898,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val detail = listOfNotNull(down, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.WaitingRequest -> {
+      val waits = pluralStringResource(R.plurals.now_request_waits, item.count, item.count, ago(instant(item.since), now))
+      val use = if (item.signer == SigningRequests.KUBELET_SERVING) stringResource(R.string.now_request_kubelet) else null
+      SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val said = stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, ago(instant(item.since), now))
       SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -1011,6 +1017,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
+    ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
     ReasonClass.AUTOSCALER -> stringResource(if (group.trouble == Reason.UNREAD) R.string.now_group_autoscalers_unread else R.string.now_group_autoscalers_cannot, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }

@@ -30,6 +30,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)
     is AttentionItem.StuckNamespace -> raw("Namespace")
+    is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
     is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
     is AttentionItem.OfModule ->
       if (item.title != null) null

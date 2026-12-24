@@ -4935,6 +4935,12 @@
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
+    <plurals name="now_request_waits">
+        <item quantity="one">Certificate request not approved for %2$s</item>
+        <item quantity="other">%1$d certificate requests not approved, the first for %2$s</item>
+    </plurals>
+    <string name="now_request_kubelet">The machine needs it to give its logs and metrics</string>
+    <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
