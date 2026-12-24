@@ -2693,6 +2693,15 @@
     <string name="files_download">Download</string>
     <string name="files_share">Share</string>
     <string name="files_cancel">Cancel</string>
+    <string name="files_sizes">Sizes</string>
+    <string name="files_sizes_stop">Stop</string>
+    <string name="files_counting">Counting folder %1$d of %2$d…</string>
+    <string name="files_not_counted">Not counted: %1$s</string>
+    <string name="files_size_volumes">the volumes of pods are mounted there</string>
+    <string name="files_size_no_disk">nothing there is on a disk</string>
+    <string name="files_size_unread">the machine cannot read it</string>
+    <string name="files_sizes_note">Sizes as the files give them: a sparse file counts whole.</string>
+    <string name="files_sizes_note_disks">Sizes as the files give them: a sparse file counts whole. The volumes of pods and what is only in memory are left out.</string>
     <string name="files_actions_of">Actions of %1$s</string>
     <string name="files_downloading">Downloading… %1$s of %2$s</string>
     <string name="files_reading_to_share">Reading to share… %1$s of %2$s</string>
