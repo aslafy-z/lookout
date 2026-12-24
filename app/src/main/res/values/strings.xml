@@ -3520,7 +3520,7 @@
     </plurals>
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_merged">Merged with that of</string>
-    <string name="envoy_no_answer">No Gateway took it: what it targets is missing or attached to none.</string>
+    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
     <string name="envoy_unread">Not read: %1$s</string>
     <string name="envoy_api_key">API key</string>
     <string name="envoy_basic_auth">basic auth</string>

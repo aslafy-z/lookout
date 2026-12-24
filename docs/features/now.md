@@ -98,7 +98,7 @@ by that Gateway alone, and the other kinds of route by their page,
 policies of Envoy Gateway that a Gateway refuses for over 5 min, in its
 words (red for a SecurityPolicy, as who may enter is not checked as asked,
 amber for the others and for one in conflict with another), or that no
-Gateway took (amber: a target misspelt or gone leaves no other trace), and
+Gateway has answered (amber: its target may be misspelt or gone), and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows),
