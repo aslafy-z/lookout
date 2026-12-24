@@ -13,6 +13,10 @@ import org.bouncycastle.cert.X509CertificateHolder
 
 /** What the certificate a server shows says of itself, read from the public half of a TLS Secret: the [names] it holds for, and its [end]. */
 data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
+  /** Whether a client that asks for [host] takes it: a wildcard stands for one label, the first. A certificate whose names do not read is not judged. */
+  fun covers(host: String): Boolean =
+    names.isEmpty() || names.any { it.equals(host, ignoreCase = true) || (it.startsWith("*.") && !host.startsWith("*.") && it.drop(2).equals(host.substringAfter('.', ""), ignoreCase = true)) }
+
   companion object {
     /** The longest before its end that a certificate is flagged. */
     private val SOON: Duration = Duration.ofDays(14)
