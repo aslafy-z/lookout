@@ -443,9 +443,10 @@ what the policy makes of each direction ("All incoming denied", "Outgoing
 restricted"); tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
-incoming and outgoing rules, one line per peer, the ports as title and the
-rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
-"Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+incoming and outgoing rules, one line per peer, the ports as title and
+under it with whom, and what the rule does when that is not to let it
+through: "From pods app=web in namespace shop",
+"Denied from 192.0.2.0/24, on any port", Cilium entities ("anywhere outside
 the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
 an incoming rule shows the number it stands for on the selected pods
 (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
