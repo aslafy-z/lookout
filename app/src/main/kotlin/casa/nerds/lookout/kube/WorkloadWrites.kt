@@ -18,10 +18,11 @@ import kotlinx.serialization.json.putJsonObject
 
 /**
  * A revision a workload can go back to: what keeps it ([holder], a ReplicaSet of a Deployment or
- * a ControllerRevision of a StatefulSet or a DaemonSet), the images it runs and when it was
- * [created].
+ * a ControllerRevision of a StatefulSet or a DaemonSet), the images it runs, when it was
+ * [created], what its pod template [changes] from the one that runs now (null when that cannot be
+ * told, empty when nothing differs) and the [cause] its change was given.
  */
-data class RollbackTarget(val holder: String, val revision: Long, val images: List<String>, val created: String? = null)
+data class RollbackTarget(val holder: String, val revision: Long, val images: List<String>, val created: String? = null, val changes: List<String>? = null, val cause: String? = null)
 
 /**
  * The changes Lookout makes to nodes, CronJobs and workloads, each as kubectl sends it: cordon
