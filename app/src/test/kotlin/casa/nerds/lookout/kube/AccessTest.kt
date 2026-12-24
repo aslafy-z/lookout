@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -89,6 +90,24 @@ class AccessTest {
     val rules = NamespaceRules.parse("""{"status":{"incomplete":true,"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["pods"]}]}}""")
     assertTrue(rules.mayList(Listed.JOBS))
     assertTrue(NamespaceRules.parse("{}").rules.isEmpty())
+  }
+
+  @Test
+  fun theApiServerSaysWhoTheCredentialsAreOnce() = runTest {
+    serve { target -> if (target == "/apis/authentication.k8s.io/v1/selfsubjectreviews") MockResponse(body = """{"status":{"userInfo":{"username":"alice","groups":["ops"]}}}""") else null }
+    val kube = client()
+    assertEquals("alice", kube.access.user())
+    assertEquals("alice", kube.access.user())
+    assertEquals(listOf("POST /apis/authentication.k8s.io/v1/selfsubjectreviews"), asked.toList())
+  }
+
+  @Test
+  fun anApiServerThatDoesNotSayWhoIsNotAskedAgain() = runTest {
+    serve { null }
+    val kube = client()
+    assertNull(kube.access.user())
+    assertNull(kube.access.user())
+    assertEquals(1, asked.size)
   }
 
   @Test

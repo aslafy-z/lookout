@@ -2230,7 +2230,7 @@ What stays out of the bar:
   of etcd, File, Paste and Scan where a config is added (`AddConfigRow` next
   to what they add, `AddConfigButtons` side by side under a section title,
   both in `ui/settings/AddConfig.kt`), Silence
-  on a group of alerts, Expire on a silence of an alert's page, Delete on a
+  on a group of alerts, Longer and Expire on a silence of an alert's page, Delete on a
   node shell pod of a cluster's Safety section, Open in browser and Stop on a
   port-forward of the Port forwards sheet, the menu at the end of a file's
   row on Files with Preview, Download and Share). They act on that card or row, not on the page.

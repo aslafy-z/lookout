@@ -93,6 +93,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
   var silencing by remember { mutableStateOf(false) }
   var expiring by remember { mutableStateOf<AmSilence?>(null) }
+  var extending by remember { mutableStateOf<AmSilence?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
   val uri = LocalUriHandler.current
@@ -116,7 +117,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             } else {
               // Only an alert that names its machine by an address needs the list of nodes.
               val nodes = if (alert.machine != null) data.nodes.collectOnPage().value.value.orEmpty() else emptyList()
-              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open) { expiring = it }
+              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open, onLonger = { extending = it }) { expiring = it }
             }
           }
         }
@@ -140,18 +141,20 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val done = { message: String? ->
     silencing = false
     expiring = null
+    extending = null
     if (message != null) {
       notice = message
       scope.launch { data.refresh(data.alertsRead, data.silences.all) }
     }
   }
-  if (silencing && alert != null) SilenceSheet(alert.labels, alerts, alertmanager, data.silences::write, done)
+  if (silencing && alert != null) SilenceAlertsSheet(listOf(alert), alerts, alertmanager, data.silences::write, done)
+  extending?.let { LongerSilenceSheet(it, alertmanager, data.silences::write, done) }
   expiring?.let { ExpireSilenceSheet(it, alertmanager, data.silences::write, done) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<KubeNode>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
+private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<KubeNode>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onLonger: (AmSilence) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
   val objects = remember(alert, nodes) { AlertTargets.objects(alert, nodes) }
   val summary = alert.annotations["summary"]
@@ -179,7 +182,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { objects.forEach { link -> LinkChip(link) { navigate(link.target) } } }
       }
     }
-    if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onExpire) }
+    if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onLonger, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
     // The first label names the alert: its menu also copies the link to this page and the addresses its buttons open.
     item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, listOf(PageCopy(txt(R.string.copy_link), link)) + AlertTargets.addresses(alert)) }
@@ -223,7 +226,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
 
 /** The silences that hold [alert] back, read while they show. */
 @Composable
-private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire: (AmSilence) -> Unit) {
+private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onLonger: (AmSilence) -> Unit, onExpire: (AmSilence) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val loaded by app.data(cluster).silences.all.collectOnPage()
@@ -238,8 +241,9 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onExpire
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
           SilenceFacts(s, now)
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             CopyButton(stringResource(R.string.alert_silence_id)) { s.id }
+            OutlinedButton(onClick = { onLonger(s) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_longer)) }
             OutlinedButton(onClick = { onExpire(s) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_expire)) }
           }
         }
