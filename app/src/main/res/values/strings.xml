@@ -3178,6 +3178,7 @@
     <string name="tls_refused">Secret not readable with these credentials</string>
     <string name="tls_of_controller">the certificate of the controller</string>
     <string name="object_not_condition">Not %1$s</string>
+    <string name="object_unseen_change">Its controller has not reported on the change made %1$s: this state is from before it</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>

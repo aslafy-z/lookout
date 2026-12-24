@@ -139,6 +139,7 @@ import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
+import casa.nerds.lookout.kube.UnseenChange
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
@@ -1578,6 +1579,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = designedObject?.health
       }
       if (designedObject == null) page = page ?: PlainFields.page(raw)
+      if (designedPage?.stopped == null)
+        UnseenChange.told(ObjectState(headline, problem, health), raw, java.time.Instant.now()).let { state ->
+          problem = state.problem
+          health = state.health
+        }
     }
   }
 
