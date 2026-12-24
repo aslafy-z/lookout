@@ -226,7 +226,7 @@ private fun SourceCard(line: ArgoSourceLine) {
  * resources, a row that opens them on the Resources tab.
  */
 @Composable
-private fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
+internal fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
   Column(Modifier.fillMaxWidth()) {
     // A row of the section like the one under it, glyph first; it is no control.
     ListRow(onClick = null, leading = { HealthGlyph(healthOf(op.phase)) }) {
