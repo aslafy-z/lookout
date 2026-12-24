@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 
 /**
  * What a pod uses of its machine, as the kubelet measures it: its [memory] that cannot be taken
@@ -11,20 +13,27 @@ import casa.nerds.lookout.text.Txt
 data class PodUse(val memory: Double?, val cores: Double?, val disk: Double?)
 
 /** What orders the pods of a machine: their state, or the one that uses the most first. Each is shown with what it uses [of] a resource: their memory where the state orders them. */
-enum class PodSort(private val resource: String, val of: (PodUse) -> Double?) {
-  STATE("memory", { it.memory }),
-  MEMORY("memory", { it.memory }),
-  CPU("cpu", { it.cores }),
-  DISK("memory", { it.disk });
+enum class PodSort(private val resource: String, private val asked: String?, private val pressure: String?, val of: (PodUse) -> Double?) {
+  STATE("memory", null, null, { it.memory }),
+  MEMORY("memory", "memory", "MemoryPressure", { it.memory }),
+  CPU("cpu", "cpu", null, { it.cores }),
+  DISK("memory", "ephemeral-storage", "DiskPressure", { it.disk });
 
   /** What [use] has of it, in a few characters. */
   fun said(use: PodUse): String? = of(use)?.let { ContainerResources.showUse(resource, it) }
 
   /** What a pod that has this [use] asks for of the same resource, by its [requests], to compare the two; null where the state orders the pods or the use is not known. */
-  @Suppress("UNUSED_PARAMETER") fun beside(use: PodUse, requests: PodRequests): AskedFor? = null
+  fun beside(use: PodUse, requests: PodRequests): AskedFor? {
+    val over = over(use, requests) ?: return null
+    val request = requests.of[asked] ?: return AskedFor(txt(R.string.machine_pods_asks_none), over > 0)
+    return AskedFor(txt(R.string.machine_pods_asks, ContainerResources.showUse(resource, request)), over > 0)
+  }
+
+  /** How much more than it asks for a pod uses, below zero when it uses less; null as [beside] is. */
+  internal fun over(use: PodUse, requests: PodRequests): Double? = if (asked == null) null else of(use)?.minus(requests.of[asked] ?: 0.0)
 
   /** Whether a machine under [pressures] evicts pods for what this order is about. */
-  @Suppress("UNUSED_PARAMETER") fun evicts(pressures: List<String>): Boolean = false
+  fun evicts(pressures: List<String>): Boolean = pressure in pressures
 
   companion object {
     /** The order to open on: what a machine under pressure is short of, by its [pressures]. */
@@ -57,7 +66,17 @@ object PodUses {
    * that use more than they ask for ([asks]) first, then the lowest priority, then the most over what
    * they ask for. The ones whose use or requests are not known come last.
    */
-  @Suppress("UNUSED_PARAMETER") fun evicted(pods: List<PodSummary>, uses: Map<String, PodUse>, asks: Map<String, PodRequests>, sort: PodSort): List<PodSummary> = pods
+  fun evicted(pods: List<PodSummary>, uses: Map<String, PodUse>, asks: Map<String, PodRequests>, sort: PodSort): List<PodSummary> {
+    val (known, others) =
+      pods
+        .map { p ->
+          val at = "${p.namespace}/${p.name}"
+          val requests = asks[at]
+          Triple(p, uses[at]?.let { use -> requests?.let { sort.over(use, it) } }, requests?.priority ?: 0)
+        }
+        .partition { (_, over, _) -> over != null }
+    return known.sortedWith(compareBy({ (_, over, _) -> over!! <= 0 }, { it.third }, { -it.second!! })).map { it.first } + others.map { it.first }
+  }
 
   private const val NANO = 1e9
 }

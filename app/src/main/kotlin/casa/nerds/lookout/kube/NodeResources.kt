@@ -36,15 +36,19 @@ object NodeResources {
 
   /** What [pods], those bound to a node, ask for as the scheduler counts it; one that ended holds nothing. */
   fun asks(pods: List<JsonObject>): NodeAsks {
-    val held = pods.filter { (it["status"] as? JsonObject)?.get("phase").text() !in ENDED }.map { p -> (p["metadata"] as? JsonObject)?.get("name").text().orEmpty() to ContainerResources.pod(p["spec"]).asks }
+    val held = pods.filter { it.at("status", "phase").text() !in ENDED }.map { it to requests(it) }
     val total = HashMap<String, Double>()
     val holders = HashMap<String, MutableList<String>>()
-    for ((name, asks) in held) for ((resource, ask) in asks) {
-      val request = ask.request?.takeIf { it > 0 } ?: continue
+    for ((pod, asks) in held) for ((resource, request) in asks.of) {
       total[resource] = (total[resource] ?: 0.0) + request
-      if (counted(resource)) holders.getOrPut(resource) { mutableListOf() } += name
+      if (counted(resource)) holders.getOrPut(resource) { mutableListOf() } += pod.text("metadata", "name").orEmpty()
     }
-    return NodeAsks(total, holders)
+    return NodeAsks(total, holders, held.associate { (pod, asks) -> "${pod.text("metadata", "namespace")}/${pod.text("metadata", "name")}" to asks })
+  }
+
+  private fun requests(pod: JsonObject): PodRequests {
+    val asks = ContainerResources.pod(pod["spec"]).asks.mapNotNull { (resource, ask) -> ask.request?.takeIf { it > 0 }?.let { resource to it } }.toMap()
+    return PodRequests(asks, pod.text("spec", "priority")?.toIntOrNull() ?: 0)
   }
 
   /**

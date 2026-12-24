@@ -2595,6 +2595,9 @@
     <!-- What orders the pods of a machine, beside Memory and CPU. -->
     <string name="machine_pods_state">State</string>
     <string name="machine_pods_disk">Disk</string>
+    <string name="machine_pods_asks">asks %1$s</string>
+    <string name="machine_pods_asks_none">asks none</string>
+    <string name="machine_pods_evicts">First to be evicted on top</string>
     <string name="machine_reading_services">Reading services…</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>
