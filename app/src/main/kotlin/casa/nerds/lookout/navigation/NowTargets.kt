@@ -41,6 +41,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
     is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
+    is AttentionItem.ServerCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey
     is AttentionItem.Unschedulable -> ObjectKey(workload.kind, workload.namespace, workload.name)
   }
