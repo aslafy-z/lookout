@@ -271,6 +271,8 @@ class WorkloadWritesTest {
     server.enqueue(MockResponse(body = controllerRevision("pg-b", 2, "pg:16").toString()))
     server.enqueue(MockResponse(body = statefulSet.toString()))
     server.enqueue(MockResponse(body = "{}"))
+    // The LimitRanges of the namespace, for the pods of the revision.
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
     val sent = writes().apply(WriteAction.Rollback("db", "pg", "pg-b", 3, listOf("pg:17"), 2, listOf("pg:16"), kind = "StatefulSet"), dryRun = true)
     assertEquals("/apis/apps/v1/namespaces/db/controllerrevisions/pg-b", server.takeRequest().target)
     assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg", server.takeRequest().target)

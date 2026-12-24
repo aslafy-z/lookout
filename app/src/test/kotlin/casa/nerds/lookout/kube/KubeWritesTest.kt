@@ -12,7 +12,7 @@ import org.junit.Test
 
 class KubeWritesTest {
 
-  /** What a test queues no answer for is a list of quotas a dry run reads after it: there are none. */
+  /** What a test queues no answer for is a list of quotas or limits a dry run reads after it: there are none. */
   private val server = FakeServer().apply { dispatcher = { MockResponse(body = """{"items":[]}""") } }
 
   private fun writes() = KubeWrites(server.url("").toString().trimEnd('/'), server.client)
