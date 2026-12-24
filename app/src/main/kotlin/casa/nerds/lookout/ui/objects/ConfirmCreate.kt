@@ -63,7 +63,7 @@ import casa.nerds.lookout.ui.components.SheetTitle
 /**
  * The confirmation of a creation: every document of the text with its dry run and the exact
  * request, then one screen lock for all, then each request in order with its result. Nothing is
- * sent unless every dry run passed, and the first request that fails stops the rest; what was
+ * sent unless every dry run passed, but for those that wait for a namespace of the text, and the first request that fails stops the rest; what was
  * created stays. Before anything is sent, leaving goes back to the text ([onBack]); after, the
  * sheet closes with its button only ([onDone]), and a created object opens with [onOpen]: both
  * are told whether every document was created.
@@ -112,7 +112,8 @@ fun ConfirmCreate(
       }
       val status =
         when {
-          !batch.checked -> pluralStringResource(R.plurals.create_status_checking, count, count)
+          !batch.started && !batch.checked -> pluralStringResource(R.plurals.create_status_checking, count, count)
+          !batch.started && batch.accepted && batch.later > 0 -> pluralStringResource(R.plurals.create_status_later, batch.later, batch.later)
           !batch.started && batch.accepted -> pluralStringResource(R.plurals.create_status_accepted, count, count)
           !batch.started -> batch.steps.count { it == CreateStep.REFUSED }.let { pluralStringResource(R.plurals.create_status_refused, it, it) }
           !batch.done -> stringResource(R.string.create_status_sending)
@@ -184,6 +185,7 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
           when (step) {
             CreateStep.CHECKING -> stringResource(R.string.create_step_checking)
             CreateStep.ACCEPTED -> stringResource(R.string.create_step_accepted)
+            CreateStep.LATER -> stringResource(R.string.create_step_later)
             CreateStep.REFUSED -> stringResource(R.string.create_step_refused, said.orEmpty())
             CreateStep.WAITING -> stringResource(R.string.create_step_waiting)
             CreateStep.SENDING -> stringResource(R.string.create_step_sending)

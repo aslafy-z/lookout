@@ -564,8 +564,11 @@ own tool does:
   something was sent the sheet closes with its button only. Lookout
   creates, it does not apply: an object that exists already is refused
   (AlreadyExists) and left as it is. All dry runs come before any request,
-  so a document that needs an earlier one to exist (a Namespace and the
-  objects in it) fails its dry run: create that one first. A Secret can be
+  so a document that needs an earlier one to exist fails its dry run:
+  create that one first. Only what goes in a namespace the text creates
+  before it may wait (a whole app pasted with its Namespace): it says so,
+  and once the namespace is there all of it is checked before any of it is
+  sent; one refused leaves the namespace and sends nothing more. A Secret can be
   created; the request on the confirmation shows `••••••••` in place of
   each value of `data` and `stringData`, and `<hidden>` for the
   `kubectl apply` copy. Nothing is created on Talos.

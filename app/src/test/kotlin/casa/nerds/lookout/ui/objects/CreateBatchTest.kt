@@ -77,6 +77,78 @@ class CreateBatchTest {
     assertTrue(cluster.sent.all { it.second })
   }
 
+  private val app =
+    """
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: shop
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: a
+      namespace: shop
+    ---
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: b
+      namespace: shop
+    """.trimIndent()
+
+  /** A cluster without the namespace `shop` until it is created, which refuses the documents named in [refuse] once it is there. */
+  private class Empty(val refuse: Set<String> = emptySet()) {
+    val sent = mutableListOf<Pair<String, Boolean>>()
+    var there = false
+
+    suspend fun write(action: WriteAction, dryRun: Boolean): Sent {
+      val create = action as WriteAction.Create
+      sent += create.name to dryRun
+      if (create.name == "shop") there = there || !dryRun
+      else if (!there) throw KubeApiException(404, "namespaces \"shop\" not found")
+      if (create.name in refuse) throw KubeApiException(403, "exceeded quota")
+      return Sent("POST", create.path, "{}", created = create.name)
+    }
+  }
+
+  private fun app() = CreateBatch((YamlCreate.read(app, null, "default") as CreateRead.Ok).objects)
+
+  @Test
+  fun whatGoesInANamespaceOfTheTextIsCheckedOnceItIsThere() = runTest {
+    val cluster = Empty()
+    val b = app()
+    b.check(cluster::write)
+    assertEquals(listOf(CreateStep.ACCEPTED, CreateStep.LATER, CreateStep.LATER), b.steps.toList())
+    assertTrue(b.accepted)
+    assertEquals(2, b.later)
+    cluster.sent.clear()
+    b.send(cluster::write)
+    assertEquals("both checked before one is sent", listOf("shop" to false, "a" to true, "b" to true, "a" to false, "b" to false), cluster.sent)
+    assertTrue(b.all)
+  }
+
+  @Test
+  fun oneRefusedInTheNewNamespaceLeavesTheOthersUnsent() = runTest {
+    val cluster = Empty(refuse = setOf("b"))
+    val b = app()
+    b.check(cluster::write)
+    b.send(cluster::write)
+    assertEquals(listOf(CreateStep.CREATED, CreateStep.NOT_SENT, CreateStep.FAILED), b.steps.toList())
+    assertEquals("exceeded quota", b.said[2])
+    assertTrue(b.done)
+    assertEquals(listOf("shop" to false), cluster.sent.filter { !it.second })
+  }
+
+  @Test
+  fun aNamespaceNobodyCreatesStillRefuses() = runTest {
+    val cluster = Empty()
+    val b = CreateBatch((YamlCreate.read(app.substringAfter("---\n"), null, "default") as CreateRead.Ok).objects)
+    b.check(cluster::write)
+    assertEquals(List(2) { CreateStep.REFUSED }, b.steps.toList())
+    assertFalse(b.accepted)
+  }
+
   @Test
   fun theFirstFailureStopsTheRestAndUndoesNothing() = runTest {
     val cluster = Cluster(refuseSend = setOf("b"))
