@@ -174,7 +174,15 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           SheetTitle(stringResource(R.string.edit))
           refused?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-          source.kinds.forEach { k ->
+          val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(SecretText.open(source.obj)) }
+          // A Secret may hold a Helm release, hundreds of kilobytes on one line.
+          val whole = onForm?.takeUnless { secret && yamlLong }
+          val credential = remember(source.obj, offered) { offered.any { InlineCredentials.isSpecField(source.obj, it.name) } }
+          editRows(source.kinds, form = whole != null, credential).forEach { k ->
+            if (k == null) {
+              Choice(stringResource(R.string.edit_form)) { whole?.invoke() }
+              return@forEach
+            }
             val reason =
               when {
                 k == ObjectEdits.Kind.SIZE -> ObjectEdits.sizeBlocked(source.expansion)?.text()
@@ -188,9 +196,6 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
               kind = k
             }
           }
-          val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(SecretText.open(source.obj)) }
-          // A Secret may hold a Helm release, hundreds of kilobytes on one line.
-          if (onForm != null && !(secret && yamlLong)) Choice(stringResource(R.string.edit_form), enabled = true, reason = null, onClick = onForm)
           Choice(stringResource(R.string.edit_yaml), enabled = !yamlLong, reason = if (yamlLong) stringResource(R.string.edit_yaml_long) else null, onClick = onYaml)
         }
       } else {
@@ -350,6 +355,19 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
     }
   }
 }
+
+/**
+ * The rows of the list for [kinds], null standing for the form of all the fields, there with
+ * [form]. That form takes the place of the one of a single `spec` field, at the same spot so no
+ * row moves under a finger. Both stay when one of those fields is a [credential], which the form
+ * of all the fields leaves out.
+ */
+internal fun editRows(kinds: List<ObjectEdits.Kind>, form: Boolean, credential: Boolean): List<ObjectEdits.Kind?> =
+  when {
+    !form -> kinds
+    ObjectEdits.Kind.FIELD !in kinds -> kinds + null
+    else -> kinds.flatMap { if (it != ObjectEdits.Kind.FIELD) listOf(it) else if (credential) listOf(it, null) else listOf(null) }
+  }
 
 /** Says that the value the form was filled with is another one on the cluster now, and what to do of it. */
 @Composable

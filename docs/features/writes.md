@@ -211,7 +211,8 @@ own tool does:
     ConfigMap's `binaryData`) is refused, and so is any change to an
     object marked `immutable`.
   - Spec field (custom resources, and every built-in kind outside the core
-    group): one plain field directly under `spec`, with the input its
+    group), where All its fields below is not offered, or leaves out a
+    credential set in `spec`: one plain field directly under `spec`, with the input its
     schema asks for: a switch for a boolean, a number field for an integer
     (held to the schema's `minimum` and `maximum`), the list of values of
     an `enum`, a text field for any other string (a duration such as
