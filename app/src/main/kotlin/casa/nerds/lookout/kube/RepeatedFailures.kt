@@ -30,8 +30,8 @@ object RepeatedFailures {
   fun suspected(pod: KubePod): Boolean =
     pod.status.phase == "Running" && pod.problem == null && pod.metadata.deletionTimestamp == null && pod.status.containerStatuses.any { it.restartCount >= TIMES && it.lastState.terminated != null }
 
-  /** Whether [pod], read whole, fails now and then rather than in a loop: its line reads as one for a while after each restart. */
-  fun spaced(pod: KubePod): Boolean = failures(pod).isNotEmpty()
+  /** Whether [pod], read whole, fails now and then rather than in a loop at [now]: its line reads as one for a while after each restart. No container of it may be in one. */
+  fun spaced(pod: KubePod, now: Instant): Boolean = failures(pod).isNotEmpty() && statuses(pod).none { inLoop(it, now) }
 
   /** The workloads of [pods] that keep failing at [now], the last to fail first. One that has run for twice as long as it did before is taken for mended. */
   fun of(pods: List<KubePod>, now: Instant): List<AttentionItem.RestartsAgain> =
@@ -52,13 +52,31 @@ object RepeatedFailures {
 
   private fun failures(pod: KubePod): List<Failure> {
     if (pod.status.phase != "Running" || pod.problem != null || pod.metadata.deletionTimestamp != null) return emptyList()
-    return (pod.status.containerStatuses + pod.status.initContainerStatuses).mapNotNull { status ->
-      val before = status.lastState.terminated?.takeIf { it.failed && status.restartCount >= TIMES && status.state.running != null } ?: return@mapNotNull null
-      val started = instant(before.startedAt) ?: return@mapNotNull null
-      val ended = instant(before.finishedAt) ?: return@mapNotNull null
-      Failure(status, ended, Duration.between(started, ended)).takeIf { it.ran in RESET..WINDOW }
-    }
+    val made = pod.startedAt ?: return emptyList()
+    return statuses(pod).mapNotNull { status -> last(status)?.takeIf { status.state.running != null && it.ran in RESET..WINDOW && again(it, Duration.between(made, it.ended)) } }
   }
+
+  /**
+   * Whether [failure] is one of many, of a pod that had [lived] until then. The restarts count its whole life, and only the
+   * last run is known: a single failure of an app that had waited for its database at its start ran for most of that life,
+   * and three over months are accidents.
+   */
+  private fun again(failure: Failure, lived: Duration): Boolean = failure.ran.multipliedBy(2) <= lived && lived.dividedBy(failure.status.restartCount.toLong()) <= WINDOW
+
+  private fun inLoop(status: ContainerStatus, now: Instant): Boolean = last(status)?.let { it.ran < RESET && Duration.between(it.ended, now) < RESET } == true
+
+  /** How the run before of a container that restarted [TIMES] or more failed. One its machine stopped as it went down did not. */
+  private fun last(status: ContainerStatus): Failure? {
+    val before = status.lastState.terminated?.takeIf { it.failed && it.reason !in LOST && status.restartCount >= TIMES } ?: return null
+    val started = instant(before.startedAt) ?: return null
+    val ended = instant(before.finishedAt) ?: return null
+    return Failure(status, ended, Duration.between(started, ended))
+  }
+
+  private fun statuses(pod: KubePod): List<ContainerStatus> = pod.status.containerStatuses + pod.status.initContainerStatuses
+
+  /** What containerd and the kubelet say of a container whose end they did not see. */
+  private val LOST = setOf("Unknown", "ContainerStatusUnknown")
 
   private fun why(pod: KubePod, failure: Failure): Txt {
     val said = PodFailure.of(pod, container = failure.status.name)
