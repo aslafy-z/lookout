@@ -44,8 +44,8 @@ object DraPages {
     val node = obj.text("spec", "nodeName")
     val pool = obj.text("spec", "pool", "name")?.takeIf { it != node }
     val owned = obj.list("metadata", "ownerReferences").any { it.text("kind") == "Node" && it.text("name") == node }
-    val named = txt(R.string.label_dra_pool)
-    val devices = Dra.node(listOf(obj), null).flatMap { it.devices }.map { d -> d.copy(more = d.more.filter { (label, _) -> label != named }) }
+    val poolLabel = txt(R.string.label_dra_pool)
+    val devices = Dra.node(listOf(obj), null).flatMap { it.devices }.map { d -> d.copy(more = d.more.filter { (label, _) -> label != poolLabel }) }
     return KindPage(
       rows = listOfNotNull(obj.text("spec", "driver")?.let { row(R.string.label_driver, it) }, pool?.let { row(R.string.label_dra_pool, it) }),
       listTitle = txt(R.string.list_devices).takeIf { devices.isNotEmpty() },
