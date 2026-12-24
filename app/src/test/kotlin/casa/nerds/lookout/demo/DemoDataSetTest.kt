@@ -174,7 +174,7 @@ class DemoDataSetTest {
     assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
     val read = GatewayApiModule.read(kube, versionOf)
     assertEquals(1 to 11, read.gateways.size to read.routes.size)
-    assertEquals(listOf("frigate-detector" to GatewayWord.UNRESOLVED), GatewayApiModule.problems(read, data.capturedAt).map { it.name to it.trouble })
+    assertEquals(listOf("frigate-detector" to GatewayWord.UNRESOLVED), GatewayApiModule.problems(read, Instant.now()).map { it.name to it.trouble })
   }
 
   @Test
