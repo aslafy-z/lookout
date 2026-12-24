@@ -71,6 +71,9 @@ interface Saved<T> {
   suspend fun write(value: T, readAt: Long, epoch: Int)
 }
 
+/** Whether the read answered since [since], and has not failed after that: the value a failed read keeps is no answer. */
+fun Loaded<*>.answeredSince(since: Long): Boolean = value != null && error == null && fetchedAt >= since
+
 /** Whether nothing was ever read because the credentials may not read it ([FailureKind.FORBIDDEN]). */
 val Loaded<*>.refused: Boolean
   get() = value == null && error?.kind == FailureKind.FORBIDDEN

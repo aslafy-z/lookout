@@ -1,6 +1,7 @@
 package casa.nerds.lookout.talos
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TalosRosterTest {
@@ -31,6 +32,16 @@ class TalosRosterTest {
   fun withoutTheMemberListMembershipIsUnknown() {
     val roster = TalosRoster.of(listOf(member("cp-1", "controlplane", "10.9.0.11")), null, emptyList())
     assertEquals(listOf(RosterMachine("10.9.0.11", "cp-1", controlPlane = true, etcdMember = null)), roster)
+  }
+
+  @Test
+  fun aMachineIsFoundByTheNameOfItsNode() {
+    fun machine(address: String, hostname: String?) = RosterMachine(address, hostname, controlPlane = null, etcdMember = null)
+    val roster = listOf(machine("10.9.0.11", "cp-1"), machine("10.9.0.21", "worker-1.lab.example"), machine("10.9.0.22", null))
+    assertEquals("10.9.0.11", TalosRoster.addressOf("cp-1", roster))
+    assertEquals("without its domain", "10.9.0.21", TalosRoster.addressOf("worker-1", roster))
+    assertNull(TalosRoster.addressOf("worker-2", roster))
+    assertNull("two could be it", TalosRoster.addressOf("worker-1", roster + machine("10.9.0.23", "worker-1.other.example")))
   }
 
   @Test

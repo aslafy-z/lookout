@@ -63,7 +63,7 @@ def safety():
 
 def writable():
     """The demo cluster with its read-only switch off."""
-    if any(text.startswith(READ_ONLY) for text, _ in link(WORKLOAD, "Deployment", "Strategy")):
+    if any(text.startswith(READ_ONLY) for text, _ in link(WORKLOAD, "Deployment", "Revision")):
         safety()
         exact("Read-only")
         time.sleep(1)
