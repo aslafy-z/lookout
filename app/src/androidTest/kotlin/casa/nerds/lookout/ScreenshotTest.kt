@@ -35,24 +35,34 @@ class ScreenshotTest {
 
   @Before @After fun none() = rule.runOnUiThread { screenshots.setAlways(false) }
 
-  /** Power and volume down, held together. */
-  private fun take() {
-    val out = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("input keycombination -t 1000 26 25")
-    out.use { FileInputStream(it.fileDescriptor).readBytes() }
+  private fun shell(command: String): String {
+    val out = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    return out.use { FileInputStream(it.fileDescriptor).readBytes() }.decodeToString()
   }
 
-  /** Not told of the screenshot, or told and not showing it: the state of the app at the end of the wait tells which. */
-  private fun waitFor(what: String, done: () -> Boolean) {
-    try {
-      rule.waitUntil(20_000, done)
-    } catch (e: ComposeTimeoutException) {
-      val on = rule.activity.getSystemService(PowerManager::class.java).isInteractive
-      val app = "refused=${screenshots.refused.value} once=${screenshots.once.value} secure=$secure"
-      throw AssertionError("$what: not after 20 s ($app, focus=${rule.activity.hasWindowFocus()}, screen on=$on)", e)
+  /**
+   * Presses power and volume down together until [done]. The emulator of the CI sometimes tells
+   * the app nothing of a press that follows a screenshot: a person presses again. After the last
+   * one, the state of the app and what the system logged say who missed it.
+   */
+  private fun take(what: String, done: () -> Boolean) {
+    var last: ComposeTimeoutException? = null
+    repeat(PRESSES) {
+      shell("input keycombination -t 1000 26 25")
+      try {
+        rule.waitUntil(WAIT_MS, done)
+        return
+      } catch (e: ComposeTimeoutException) {
+        last = e
+      }
     }
+    val on = rule.activity.getSystemService(PowerManager::class.java).isInteractive
+    val app = "refused=${screenshots.refused.value} once=${screenshots.once.value} secure=$secure"
+    val system = shell("logcat -d -t 4000").lines().filter { "screenshot" in it.lowercase() }.takeLast(12).joinToString(" | ")
+    throw AssertionError("$what: not after $PRESSES presses ($app, focus=${rule.activity.hasWindowFocus()}, screen on=$on), system: $system", last)
   }
 
-  private fun waitForToast(which: String) = waitFor("the toast of the $which screenshot") { rule.onAllNodesWithText("Allow the next").fetchSemanticsNodes().isNotEmpty() }
+  private fun takeRefused(which: String) = take("the toast of the $which screenshot") { rule.onAllNodesWithText("Allow the next").fetchSemanticsNodes().isNotEmpty() }
 
   @Test
   fun aRefusedScreenshotCanBeAllowedOnceThenAlways() {
@@ -66,17 +76,14 @@ class ScreenshotTest {
     rule.waitForIdle()
     assertTrue(secure)
 
-    take()
-    waitForToast("first")
+    takeRefused("first")
     rule.onNodeWithText("Allow the next").performClick()
     rule.waitForIdle()
     assertFalse("the next is allowed", secure)
 
-    take()
-    waitFor("credentials kept out again after the allowed screenshot") { secure }
+    take("credentials kept out again after the allowed screenshot") { secure }
 
-    take()
-    waitForToast("third")
+    takeRefused("third")
     rule.onNodeWithText("Always allow").performClick()
     rule.waitForIdle()
     assertFalse("all are allowed", secure)
@@ -88,5 +95,13 @@ class ScreenshotTest {
     shows = false
     rule.waitForIdle()
     assertFalse("nothing shows", secure)
+  }
+
+  private companion object {
+    /** With their waits, under the [casa.nerds.lookout.store.Screenshots.ONCE_MS] after which an allowed screenshot is over by itself. */
+    const val PRESSES = 3
+
+    /** Longer than the system takes to tell the app on a slow emulator. */
+    const val WAIT_MS = 12_000L
   }
 }

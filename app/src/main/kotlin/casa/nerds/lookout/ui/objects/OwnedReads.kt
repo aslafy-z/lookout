@@ -6,7 +6,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.ClusterData
-import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubePod
@@ -26,25 +25,21 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
-/** The rows of a Resources tab, null while they are read or when there is none, and the [reads] they come from, which a pull asks again. */
-class OwnedRows(val rows: Managed?, val reads: List<Resource<*>>)
-
 /**
  * What the object of [key], of a custom kind, owns in its namespace ([Owned]), for its Resources
  * tab: the pods from the cluster's own list, as current as on Now, those that are not ready read
  * whole once, for since when; the other kinds from one read
  * of the namespace shared by the pages of its objects, every 5 minutes while one shows; and with
  * a claim among them the fill of the cluster's volumes, the read Now shares. Null for a built-in
- * kind or a cluster-wide object; no rows while it is read, or when it owns none.
+ * kind or a cluster-wide object, while it is read, or when it owns none.
  */
 @Composable
-fun rememberOwned(key: ObjectKey, uid: String): OwnedRows? {
+fun rememberOwned(key: ObjectKey, uid: String): Managed? {
   val namespace = key.namespace
   if (namespace == null || uid.isEmpty() || !Owned.reads(key.kind, key.group)) return null
   val data = rememberClusterData() ?: return null
-  val podList = data.pods
   val otherKinds = rememberRead("owned|$namespace", ClusterData.SLOW_POLL) { ownedIndex(namespace) } ?: return null
-  val pods = podList.collectOnPage().value
+  val pods = data.pods.collectOnPage().value
   val others = otherKinds.collectOnPage().value.value
   // The pods as last told, for since when one of them is not ready.
   val told = remember(uid) { AtomicReference(emptyList<KubePod>()) }
@@ -63,7 +58,7 @@ fun rememberOwned(key: ObjectKey, uid: String): OwnedRows? {
       value = withContext(Dispatchers.Default) { Owned.of(uid, others, dated, Instant.now()) }
     }
   val use = if (owned?.let(Owned::hasClaim) == true) rememberVolumeUse()?.collectOnPage()?.value?.value else null
-  return remember(owned, use, podList, otherKinds) { OwnedRows(owned?.let { o -> use?.let { Owned.filled(o, it) } ?: o }, listOf(podList, otherKinds)) }
+  return remember(owned, use) { owned?.let { o -> use?.let { Owned.filled(o, it) } ?: o } }
 }
 
 /** The objects of [namespace] of the kinds an operator makes, pods aside; a kind the credentials may not list there is left out. */

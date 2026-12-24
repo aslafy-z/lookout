@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.itemsIndexed
 import casa.nerds.lookout.ui.components.rememberRead
@@ -54,6 +55,7 @@ import casa.nerds.lookout.integrations.ArgoSourceLine
 import casa.nerds.lookout.navigation.ObjectKey
 import androidx.compose.ui.platform.LocalContext
 import casa.nerds.lookout.ui.components.CopyButton
+import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.objects.OpenInBrowser
 import casa.nerds.lookout.ui.components.Health
@@ -222,18 +224,38 @@ private fun SourceCard(line: ArgoSourceLine) {
 
 /**
  * How the last sync ended, as flat lines under its title: its phase and when, the cause in Argo
- * CD's message cut to three lines (the title copies the message whole when it failed), and, when it failed on [failed]
- * resources, a row that opens them on the Resources tab.
+ * CD's message cut to [MESSAGE_LINES] lines, and, when it failed on [failed] resources, a row that
+ * opens them on the Resources tab. The message of one that failed unfolds on a tap when the row
+ * leaves some of it out; the title copies it.
  */
 @Composable
-private fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
+internal fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
+  val message = op.message?.takeIf { it.isNotBlank() }
+  val cause = message?.let(ArgoConditions::cause)
+  // The next sync starts folded.
+  var open by rememberSaveable(op.startedAt) { mutableStateOf(false) }
+  var cut by rememberSaveable(op.startedAt) { mutableStateOf(false) }
+  val whole = Argo.operationCopy(op)?.takeIf { cut || it.trim() != cause }
   Column(Modifier.fillMaxWidth()) {
-    // A row of the section like the one under it, glyph first; it is no control.
-    ListRow(onClick = null, leading = { HealthGlyph(healthOf(op.phase)) }) {
+    // A row of the section like the one under it, glyph first; it is a control only when it unfolds.
+    ListRow(
+      onClick = if (whole == null) null else ({ open = !open }),
+      verticalAlignment = if (whole == null) Alignment.CenterVertically else Alignment.Top,
+      leading = { HealthGlyph(healthOf(op.phase), if (whole == null) Modifier else Modifier.padding(top = 4.dp)) },
+      trailing = if (whole == null) null else ({ FoldChevron(open, Modifier.padding(end = 8.dp)) }),
+    ) {
       Text(listOf(op.phase ?: stringResource(R.string.argo_unknown), agoPhrase(instant(op.finishedAt ?: op.startedAt), now)).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-      op.message?.takeIf { it.isNotBlank() }?.let {
-        Selectable { Text(ArgoConditions.cause(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+      if (cause != null && !(open && whole != null)) {
+        val line: @Composable () -> Unit = {
+          Text(cause, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = MESSAGE_LINES, overflow = TextOverflow.Ellipsis, onTextLayout = { cut = it.hasVisualOverflow })
+        }
+        // A row that unfolds keeps its taps: its message is selected once whole.
+        if (whole == null) Selectable { line() } else line()
       }
+    }
+    // The whole width of the section: the message is long.
+    if (open && whole != null) {
+      Selectable(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { Text(whole, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (failed > 0) {
       Hairline()
@@ -315,3 +337,6 @@ private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
     }
   }
 }
+
+/** How many lines of the last sync's message show before it is unfolded. */
+private const val MESSAGE_LINES = 3

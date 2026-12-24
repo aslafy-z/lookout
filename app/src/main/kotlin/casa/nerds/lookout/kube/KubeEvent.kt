@@ -84,6 +84,10 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   val isReady: Boolean
     get() = status.conditions.any { it.type == "Ready" && it.status == "True" }
 
+  /** Its kubelet stopped answering: what the API server asks of it waits until it is back. */
+  val isSilent: Boolean
+    get() = status.conditions.any { it.type == "Ready" && it.status == SILENT }
+
   val runsTalos: Boolean
     get() = status.nodeInfo.osImage.startsWith("Talos")
 
@@ -106,6 +110,9 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   companion object {
     val PRESSURES = setOf("MemoryPressure", "DiskPressure", "PIDPressure")
     const val UNSCHEDULABLE_TAINT = "node.kubernetes.io/unschedulable"
+
+    /** The status of the Ready condition of a node whose kubelet stopped answering. */
+    const val SILENT = "Unknown"
   }
 }
 

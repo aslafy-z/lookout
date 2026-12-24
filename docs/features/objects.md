@@ -221,6 +221,7 @@ Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
+in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
 kind, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a

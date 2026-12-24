@@ -286,6 +286,7 @@ class ClusterData(
           AfterWrite.Shared.PODS -> pods
           AfterWrite.Shared.WORKLOADS -> shortWorkloads
           AfterWrite.Shared.JOBS -> jobRuns
+          AfterWrite.Shared.CRON_JOBS -> cronJobs
         }
       }
     (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
@@ -321,7 +322,7 @@ class ClusterData(
       node,
       readPlan = {
         call(Priority.USER) { kube ->
-          val unschedulable = ((kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))["spec"] as? JsonObject)?.get("unschedulable") as? JsonPrimitive)?.contentOrNull == "true"
+          val read = kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))
           val pods = items(kube.raw(podsOn(node)))
           val budgets =
             try {
@@ -330,7 +331,7 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets), nodes) }
+          withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
@@ -722,7 +723,7 @@ class ClusterData(
    * is asked while no claim is bound.
    */
   val volumeUse: Resource<VolumeUse> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
       val kube = kube()
       // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
       val claims =
