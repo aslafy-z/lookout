@@ -30,7 +30,13 @@ leads or what keeps it from working (the field, its line, the fix; a file
 that is not YAML, or holds a character YAML does not allow, such as a
 pasted control character, is refused with its line), says when
 it replaces a stored file and which cluster a talosconfig is paired with,
-and stores it on **Add** only. A talosconfig replaces the stored contexts
+and stores it on **Add** only. The clusters of a kubeconfig come ticked, with
+the rows of the first run: what is unticked is not stored, and leaves a
+cluster already on the device as it is; one that cannot open cannot be
+ticked; a new one can take a name and a color. **Start read-only**, on, is
+for the new ones. Once added, a cluster that came alone is tried: the sheet
+shows its version and nodes, or why it does not answer, and **Use this
+cluster** when another is in use. A talosconfig replaces the stored contexts
 of its names, one by one, wherever they are stored: a context that comes
 in again takes the place of the stored one and the clusters paired with it
 keep it, a new one is added, and no context shows twice. Where two stored

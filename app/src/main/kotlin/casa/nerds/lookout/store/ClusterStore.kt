@@ -193,12 +193,13 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun awaitLoaded() = loaded.await()
 
   /**
-   * Validates and stores [text]; returns the contexts found. Selects one if none or the demo is in use. A
+   * Validates and stores [text]; returns the clusters it added, [readOnly] when asked, and those it gave
+   * new credentials to. Selects one if none or the demo is in use. A
    * context stored already for the same server takes its new credentials where it is, whatever
    * else either file holds ([KubeImport]), so what is kept per cluster stays. One stored for
    * another server under the name of a read-only cluster starts read-only: it may be that cluster, moved.
    */
-  suspend fun import(text: String): List<String> =
+  suspend fun import(text: String, readOnly: Boolean = false): List<StoredCluster> =
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
@@ -210,7 +211,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
           (if (plan.added.isNotEmpty() && plan.home == null) mapOf(own to Kubeconfig.keeping(text, plan.added)) else emptyMap())
       written.forEach { (id, kept) -> File(dir, "$id.enc").writeWhole(box.seal(kept.toByteArray())) }
       // Before the list has them, so none is writable for a moment.
-      val guarded = plan.namesakes.filterValues { same -> same.any { it.key in _readOnly.value } }.keys
+      val guarded = if (readOnly) plan.added else plan.namesakes.filterValues { same -> same.any { it.key in _readOnly.value } }.keys
       if (guarded.isNotEmpty()) keepReadOnly(_readOnly.value + guarded.map { "${plan.home ?: own}/$it" })
       refresh()
       // An imported cluster takes over from the demo in use.
@@ -219,7 +220,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
         val usable = _clusters.value.filter { it.fileId in written && it.context in config.servers && it.problem == null }
         (usable.firstOrNull { it.context == config.currentContext } ?: usable.firstOrNull())?.let(::select)
       }
-      config.contexts.map { it.name }
+      _clusters.value.filter { plan.takes(it) || (it.fileId == (plan.home ?: own) && it.context in plan.added) }
     }
 
   /** Adds the demo cluster, if it is not there yet, and puts it in use. */
