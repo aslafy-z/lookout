@@ -1,6 +1,9 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.OwnerReference
+import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.raw
 import java.time.Duration
@@ -13,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SilencesTest {
@@ -34,6 +38,96 @@ class SilencesTest {
     val group = listOf(alert("alertname" to "Crash", "namespace" to "media", "pod" to "a", "severity" to "warning"), alert("alertname" to "Crash", "namespace" to "media", "pod" to "b"))
     assertEquals(mapOf("alertname" to "Crash", "namespace" to "media"), Silences.commonLabels(group))
     assertEquals(emptyMap<String, String>(), Silences.commonLabels(emptyList()))
+  }
+
+  private fun start(vararg labels: Pair<String, String>) = Silences.start(listOf(alert(*labels))).associate { it.name to it.value }
+
+  @Test
+  fun aSilenceDoesNotEndWithTheLifeOfAPodOrOfItsExporter() {
+    val pod = arrayOf("alertname" to "KubePodCrashLooping", "namespace" to "shop", "pod" to "cart-7d9f8c6b5-x2x9z", "container" to "app")
+    assertEquals(mapOf(*pod), start(*pod, "uid" to "0f9d", "instance" to "10.0.3.4:8080", "node" to "w-1", "container_id" to "containerd://a"))
+    val claim = arrayOf("alertname" to "KubePersistentVolumeFillingUp", "namespace" to "db", "persistentvolumeclaim" to "data-pg-0")
+    assertEquals(mapOf(*claim), start(*claim, "pod" to "kube-state-metrics-6c5b4-z7k2p", "instance" to "10.0.3.9:8080"))
+    val exported = arrayOf("alertname" to "KubePodNotReady", "exported_namespace" to "shop", "exported_pod" to "cart-7d9f8c6b5-x2x9z", "namespace" to "monitoring")
+    assertEquals(mapOf(*exported), start(*exported, "pod" to "metrics-0", "instance" to "10.0.3.9:8080"))
+  }
+
+  @Test
+  fun aSilenceKeepsTheAddressTheAlertIsAbout() {
+    val disk = arrayOf("alertname" to "NodeFilesystemAlmostOutOfSpace", "instance" to "10.0.0.1:9100", "mountpoint" to "/var")
+    assertEquals(mapOf(*disk), start(*disk))
+    assertEquals("without the pod of the node exporter", mapOf(*disk, "job" to "node-exporter"), start(*disk, "job" to "node-exporter", "pod" to "node-exporter-x2x9z"))
+    val own = arrayOf("alertname" to "KubePodCrashLooping", "namespace" to "monitoring", "pod" to "kube-state-metrics-6c5b4-z7k2p")
+    assertEquals("the pod of the exporter is what this one is about", mapOf(*own), start(*own))
+  }
+
+  private fun pod(name: String, owner: Pair<String, String>?) =
+    KubePod(PodMeta(name = name, namespace = "shop", ownerReferences = listOfNotNull(owner?.let { (kind, by) -> OwnerReference(kind = kind, name = by) }), labels = mapOf("pod-template-hash" to "7d9f8c6b5")))
+
+  @Test
+  fun aPodOrEveryPodOfItsWorkload() {
+    fun scope(name: String, pods: List<KubePod>, vararg more: Pair<String, String>) = Silences.podScope(alert("namespace" to "shop", "pod" to name, *more), pods)
+    val cart = pod("cart-7d9f8c6b5-x2x9z", "ReplicaSet" to "cart-7d9f8c6b5")
+    val choice = scope("cart-7d9f8c6b5-x2x9z", listOf(cart))!!
+    assertEquals("cart", choice.workload)
+    assertEquals(AmMatcher("pod", "cart-7d9f8c6b5-x2x9z"), choice.one)
+    assertTrue(choice.renamed)
+    fun covers(pod: String) = Silences.matches(choice.every, mapOf("pod" to pod))
+    assertEquals("the one that replaces it", true, covers("cart-6c5b4f7d8-k9m4n"))
+    assertEquals("not those of another workload", false, covers("cart-api-6c5b4f7d8-k9m4n"))
+    assertEquals("told by another pod once it is gone", choice, scope("cart-7d9f8c6b5-x2x9z", listOf(pod("cart-7d9f8c6b5-k9m4n", "ReplicaSet" to "cart-7d9f8c6b5"))))
+    assertEquals("a StatefulSet makes its pod again under the same name", false, scope("pg-0", listOf(pod("pg-0", "StatefulSet" to "pg")))!!.renamed)
+    assertNull("a pod of its own", scope("lone", listOf(pod("lone", null))))
+    assertNull("a static pod is not named after its Node", scope("kube-apiserver-cp-1", listOf(pod("kube-apiserver-cp-1", "Node" to "cp-1"))))
+    assertNull("about a claim", scope("cart-7d9f8c6b5-x2x9z", listOf(cart), "persistentvolumeclaim" to "data"))
+  }
+
+  @Test
+  fun aChosenMatcherTakesThePlaceOfItsLabel() {
+    val every = AmMatcher("pod", "cart-.*", isRegex = true)
+    val name = AmMatcher("alertname", "Crash")
+    assertEquals(listOf(name, every, AmMatcher("severity", "warning")), Silences.with(listOf(name, AmMatcher("pod", "cart-1"), AmMatcher("severity", "warning")), every))
+    assertEquals(listOf(name, every), Silences.with(listOf(name), every))
+  }
+
+  @Test
+  fun aSilenceIsMadeLongerAsItIs() {
+    val silence =
+      AmSilence("0c2f6b2e-8a51-4f0e-9d3a-6f1d0e3f9a11", listOf(AmMatcher("alertname", "Crash", isEqual = false)), startsAt = "2026-12-05T10:00:00.123Z", endsAt = "2026-12-05T14:00:00Z", createdBy = "ops", comment = "node swap")
+    val sent = Silences.request(am, Silences.longer(silence, Duration.ofHours(4))!!, "alice")
+    val body = KubeClient.json.decodeFromString(JsonObject.serializer(), sent.body!!)
+    fun said(name: String) = body.getValue(name).jsonPrimitive.content
+    assertEquals("the same silence", silence.id, said("id"))
+    assertEquals("its start as it was: Alertmanager makes another one otherwise", "2026-12-05T10:00:00.123Z", said("startsAt"))
+    assertEquals("2026-12-05T18:00:00Z", said("endsAt"))
+    assertEquals("ops", said("createdBy"))
+    assertEquals("node swap", said("comment"))
+    assertEquals(silence.matchers, KubeClient.json.decodeFromJsonElement(ListSerializer(AmMatcher.serializer()), body.getValue("matchers")))
+    assertNull(Silences.longer(silence.copy(endsAt = null), Duration.ofHours(4)))
+  }
+
+  @Test
+  fun theFirstOfTheSilencedAlertsRingsWhenItsLastSilenceEnds() {
+    fun silence(id: String, ends: String?) = AmSilence(id, listOf(AmMatcher("alertname", "Crash")), endsAt = ends)
+    fun held(vararg by: String) = AmAlert(status = AmStatus(silencedBy = by.toList()))
+    val silences = listOf(silence("a", "2026-12-25T02:00:00Z"), silence("b", "2026-12-25T06:00:00Z"), silence("c", "2026-12-25T04:00:00Z"), silence("d", null))
+    assertEquals(Instant.parse("2026-12-25T06:00:00Z"), Silences.ringsAgain(listOf(held("a", "b")), silences))
+    assertEquals(Instant.parse("2026-12-25T04:00:00Z"), Silences.ringsAgain(listOf(held("a", "b"), held("c")), silences))
+    assertNull(Silences.ringsAgain(listOf(held("d"), held("gone")), silences))
+  }
+
+  @Test
+  fun aSilenceIsByThePersonTheClusterKnows() {
+    val hour = Instant.parse("2026-12-05T10:00:00Z")
+    val silence = AlertWrite.Silence(listOf(AmMatcher("alertname", "Crash")), hour, hour.plusSeconds(3600), "swap")
+    assertTrue(Silences.body(silence, "alice").contains(""""createdBy": "alice (lookout)""""))
+    assertTrue(Silences.body(silence).contains(""""createdBy": "lookout""""))
+  }
+
+  @Test
+  fun aMatcherShowsHowItCompares() {
+    assertEquals(listOf("=", "=~", "!=", "!~"), listOf(true, false).flatMap { equal -> listOf(false, true).map { regex -> AmMatcher("a", "b", regex, equal).operator } })
+    assertEquals("a!~\"b\"", AmMatcher("a", "b", isRegex = true, isEqual = false).text)
   }
 
   @Test

@@ -1,12 +1,17 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Subject
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -22,7 +27,7 @@ class CertManagerModuleTest {
   private fun certificate(name: String, issuer: String, kind: String = "ClusterIssuer", end: String? = null, issuing: String = "DoesNotExist", group: String = "cert-manager.io") =
     json(
       """{"metadata":{"namespace":"web","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"issuerRef":{"name":"$issuer","kind":"$kind","group":"$group"}},
-      "status":{${end?.let { """"notAfter":"$it",""" }.orEmpty()}"conditions":[{"type":"Ready","status":"False","message":"no secret"},{"type":"Issuing","status":"True","reason":"$issuing","message":"why"}]}}"""
+      "status":{${end?.let { """"notAfter":"$it",""" }.orEmpty()}"conditions":[{"type":"Ready","status":"False","message":"no secret"},{"type":"Issuing","status":"${if (issuing == "Failed") "False" else "True"}","reason":"$issuing","message":"why"}]}}"""
     )
 
   private fun problems(certificates: List<JsonObject>, cluster: List<JsonObject> = emptyList(), own: List<JsonObject> = emptyList()): List<AttentionItem.OfModule> =
@@ -54,5 +59,34 @@ class CertManagerModuleTest {
   fun anIssuerIsTheOneOfTheNamespaceOfTheCertificate() {
     val items = problems(listOf(certificate("a", "ca", kind = "Issuer")), own = listOf(issuer("ca", "False", "web"), issuer("ca", "False", "shop")))
     assertEquals(listOf(Triple("Issuer", "shop", 0), Triple("Issuer", "web", 1)), items.map { Triple(it.kind, it.namespace, it.holds) })
+  }
+
+  @Test
+  fun aChallengeSaysWhyACertificateIsNotIssued() {
+    val challenge =
+      json("""{"metadata":{"namespace":"web","name":"a-1","creationTimestamp":"2026-12-08T11:00:00Z"},"spec":{"dnsName":"a.example.com","type":"HTTP-01","issuerRef":{"name":"acme"}},"status":{"state":"pending","reason":"connection refused"}}""")
+    val waiting = certificate("a", "acme").let { c -> JsonObject(c + ("spec" to json("""{"dnsNames":["a.example.com"],"issuerRef":{"name":"acme","kind":"ClusterIssuer"}}"""))) }
+    assertEquals(listOf("a.example.com, HTTP-01: connection refused"), CertManagerModule.problems(CertManagerLists(listOf(waiting), challenges = listOf(challenge)), now).map { it.message.en() })
+  }
+
+  /** What is asked of a cluster whose only certificate is [certificate]. */
+  private fun asked(certificate: JsonObject): List<String> {
+    val server = FakeServer()
+    val paths = CopyOnWriteArrayList<String>()
+    server.dispatcher = { request ->
+      paths += request.url.encodedPath
+      MockResponse(body = if (request.url.encodedPath.endsWith("/certificates")) """{"items":[$certificate]}""" else """{"items":[]}""")
+    }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    runBlocking { CertManagerModule.read(kube) { _, _ -> "v1" } }
+    return paths
+  }
+
+  @Test
+  fun challengesAreReadOnlyForACertificateInTrouble() {
+    val challenges = "/apis/acme.cert-manager.io/v1/challenges"
+    val fine = json("""{"metadata":{"namespace":"web","name":"a"},"status":{"notAfter":"2099-01-01T00:00:00Z","renewalTime":"2098-12-01T00:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""")
+    assertEquals(false, challenges in asked(fine))
+    assertEquals(true, challenges in asked(certificate("a", "acme")))
   }
 }

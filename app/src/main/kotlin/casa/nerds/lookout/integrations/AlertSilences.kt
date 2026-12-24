@@ -36,7 +36,7 @@ class AlertSilences(
   suspend fun write(write: AlertWrite, send: Boolean, proof: Proof?): Sent =
     gate.write(dryRun = !send, proof = proof) {
       val kube = connect()
-      val request = Silences.request(alertmanager(kube), write)
+      val request = Silences.request(alertmanager(kube), write, if (write is AlertWrite.Silence && write.by == null) kube.access.user() else null)
       if (send) kube.writes.toService(request) else request
     }
 }

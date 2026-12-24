@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
@@ -179,7 +180,7 @@ private fun timing(silence: AmSilence, state: SilenceState, now: Instant): Strin
     SilenceState.EXPIRED -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
   }
 
-/** One silence: its state, comment, author, times and matchers, the alerts it covers, and Expire. */
+/** One silence: its state, comment, author, times and matchers, the alerts it covers; Longer and Expire, or the same again once it is over. */
 @Composable
 fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -195,7 +196,7 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val silence = loaded.value?.firstOrNull { it.id == key.id }
   val now = Instant.now()
   val state = silence?.let { Silences.stateOf(it, now) }
-  var expiring by remember { mutableStateOf(false) }
+  var asked by remember { mutableStateOf<SilenceAsk?>(null) }
   var notice by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
 
@@ -214,26 +215,39 @@ fun SilenceScreen(key: SilenceKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         }
         if (silence != null && state != null) {
-          val over = state == SilenceState.EXPIRED
+          val asks = if (state == SilenceState.EXPIRED) listOf(SilenceAsk.AGAIN) else listOf(SilenceAsk.LONGER, SilenceAsk.EXPIRE)
           ActionBar(
-            listOf(PageAction(stringResource(R.string.silence_expire), ActionRole.CHANGE, enabled = !readOnly && !over && alertmanager.isNotEmpty()) { expiring = true }),
-            reason = if (over) stringResource(R.string.silence_expired_reason) else off?.reason(),
+            asks.map { ask -> PageAction(stringResource(ask.label), ActionRole.CHANGE, enabled = !readOnly && alertmanager.isNotEmpty()) { asked = ask } },
+            reason = off?.reason(),
             notice = notice?.let { ActionNotices.done(raw(it)) },
           )
         }
       }
     }
   }
-  if (expiring && silence != null) {
-    // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-    ExpireSilenceSheet(silence, alertmanager, data.silences::write) { message ->
-      expiring = false
+  if (silence != null) {
+    val done = { message: String? ->
+      asked = null
       if (message != null) {
         notice = message
         scope.launch { data.refresh(data.alertsRead, data.silences.all) }
       }
     }
+    // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
+    when (asked) {
+      SilenceAsk.LONGER -> LongerSilenceSheet(silence, alertmanager, data.silences::write, done)
+      SilenceAsk.EXPIRE -> ExpireSilenceSheet(silence, alertmanager, data.silences::write, done)
+      SilenceAsk.AGAIN -> SilenceSheet(silence.matchers, silence.comment, alerts.orEmpty(), alertmanager, data.silences::write, done)
+      null -> {}
+    }
   }
+}
+
+/** What the bar of a silence's page asks for. */
+private enum class SilenceAsk(@StringRes val label: Int) {
+  LONGER(R.string.silence_longer),
+  EXPIRE(R.string.silence_expire),
+  AGAIN(R.string.silence_again),
 }
 
 @Composable

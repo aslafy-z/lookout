@@ -42,6 +42,10 @@ object AlertObjects {
   fun about(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
     alerts.filter { a -> a.counted && (names(a, key) || (hosts.isNotEmpty() && a.machine in hosts)) }.sortedWith(ORDER)
 
+  /** The alerts of [alerts] about the object at [key], as [about] finds them, that a silence holds back: what is wrong with it that rings no one. */
+  fun silenced(alerts: List<AmAlert>, key: ObjectKey, hosts: Set<String> = emptySet()): List<AmAlert> =
+    alerts.filter { a -> a.silenced && a.elsewhere == null && a.severity != "none" && (names(a, key) || (hosts.isNotEmpty() && a.machine in hosts)) }.sortedWith(ORDER)
+
   /**
    * The critical alerts of [alerts] about a machine, by each name the alert gives it: its Node, or the host its node
    * exporter was read from. They are those [about] finds for that machine, in the same order, for a list of many machines.

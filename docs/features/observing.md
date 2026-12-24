@@ -310,9 +310,13 @@ alerts of cert-manager, and what kube-state-metrics is set to read of a kind
 object is not among them. Then the silences that hold it back (comment, author, end, matchers),
 the alerts that inhibit it, each opening its own page (one Alertmanager no
 longer lists shows as its fingerprint), every label with its copies, and
-the annotations not told above. Runbook (`runbook_url`) and
+the annotations not told above. Logs, for an alert about a pod or a workload,
+opens on its container: what the log store kept in the hour up to 5 minutes
+after the alert started, or the live log without a store or while that is
+still to come. A pod that is gone gives way to its workload, whose history
+has its lines. Runbook (`runbook_url`) and
 Generator open in the browser; the copy menu of `alertname` has both
-addresses. Silence, on an alert or a group, and
+addresses. Silence, on an alert or a group, and Longer and
 Expire, on a silence, are described under Actions.
 
 ## Silences
@@ -326,5 +330,5 @@ start and end, what is left, and how many of the current alerts it
 covers: for an active silence those Alertmanager says it holds back, for a
 pending one those its matchers match, counted on the device. A silence
 opens on a page of its own with each of these and its id to copy, the
-alerts it covers, each opening its page, and Expire in the bar, dimmed
-once the silence has ended or on a read-only cluster.
+alerts it covers, each opening its page, and Longer and Expire in the bar,
+or Silence again once it has ended.

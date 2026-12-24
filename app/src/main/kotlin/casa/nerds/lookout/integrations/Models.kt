@@ -89,6 +89,10 @@ data class AmAlert(
   val measured: Boolean
     get() = subject("pod").orEmpty().let { pod -> EXPORTERS.any { it in pod } }
 
+  /** The container the alert is about, when it says which: that of an exporter which measured another pod is none. */
+  val container: String?
+    get() = labels["exported_container"] ?: labels["container"]?.takeIf { name -> "exported_pod" !in labels && (measured || EXPORTERS.none { it in name }) }
+
   /** The object the alert names. */
   val target: String?
     get() = targetLabel?.let(::subject)
@@ -124,7 +128,11 @@ data class AmStatus(val state: String = "", val silencedBy: List<String> = empty
 data class AmMatcher(val name: String, val value: String, val isRegex: Boolean = false, val isEqual: Boolean = true) {
   /** The matcher as Alertmanager writes it: `name="value"`, `name=~"value"`, `name!="value"`, `name!~"value"`. */
   val text: String
-    get() = name + (if (isEqual) "=" else "!") + (if (isRegex) "~" else if (isEqual) "" else "=") + "\"" + value + "\""
+    get() = "$name$operator\"$value\""
+
+  /** `=`, `=~`, `!=` or `!~`. */
+  val operator: String
+    get() = (if (isEqual) "=" else "!") + (if (isRegex) "~" else if (isEqual) "" else "=")
 }
 
 @Serializable

@@ -56,9 +56,12 @@ import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AlertState
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.navigation.AlertKey
+import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.SilencesKey
+import casa.nerds.lookout.ui.objects.LinkChip
+import casa.nerds.lookout.ui.objects.Link
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.Health
@@ -80,9 +83,18 @@ internal val ClusterData.alertsRead: Resource<ModuleRead>
 /** How many alerts of a group show before it is opened whole. */
 private const val SHOWN = 3
 
-/** With [wanted], the fingerprint a link names, that alert opens once the list is read again; when it is not listed, a line says so. */
+/** The alert of a link that Alertmanager lists no more: its name when [link] has it, else its fingerprint, and the object it was about. */
 @Composable
-fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String? = null) {
+private fun GoneAlert(link: AlertLinkKey, navigate: (NavKey) -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(link.name?.let { stringResource(R.string.alerts_link_over, it) } ?: stringResource(R.string.alerts_link_gone, link.fingerprint), style = MaterialTheme.typography.bodyMedium)
+    link.about?.let { about -> LinkChip(Link(raw(about.kind.lowercase()), about.name, about)) { navigate(about) } }
+  }
+}
+
+/** With [wanted], what a link names, that alert opens once the list is read again; when it is not listed, a line says so. */
+@Composable
+fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLinkKey? = null) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
@@ -108,7 +120,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
         val read = data.alertsRead.state.value
         looked = true
         when {
-          read.value?.of(AlertmanagerModule)?.second.orEmpty().any { it.fingerprint == wanted } -> navigate(AlertKey(wanted))
+          read.value?.of(AlertmanagerModule)?.second.orEmpty().any { it.fingerprint == wanted.fingerprint } -> navigate(AlertKey(wanted.fingerprint))
           // A read that failed tells nothing about the alert: the list shows the failure.
           read.error == null && read.value != null -> gone = true
         }
@@ -153,7 +165,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
                 }
               }
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (gone && wanted != null) item(key = "gone") { Text(stringResource(R.string.alerts_link_gone, wanted), style = MaterialTheme.typography.bodyMedium) }
+                if (gone && wanted != null) item(key = "gone") { GoneAlert(wanted, navigate) }
                 notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -176,7 +188,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
             }
             silencing?.let { group ->
               // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-              SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), data.silences::write) { message ->
+              SilenceAlertsSheet(group.alerts, alerts, am.service.toString(), data.silences::write) { message ->
                 silencing = null
                 if (message != null) {
                   notice = message

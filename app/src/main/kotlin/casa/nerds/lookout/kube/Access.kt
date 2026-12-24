@@ -134,6 +134,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** The rules of each namespace and when they were asked. */
   private val rules = ConcurrentHashMap<String, Pair<Long, NamespaceRules>>()
   private val learning = Mutex()
+  private val who = Mutex()
+  private var whoAsked = false
+  private var user: String? = null
   @Volatile private var asked = false
 
   /** Whether the API server told anything: an access review answered, or a list was answered or refused. */
@@ -228,6 +231,28 @@ class Access(private val server: String, private val http: OkHttpClient, private
     }
   }
 
+  /**
+   * The user the API server takes these credentials for, asked once; null when it does not say
+   * (before Kubernetes 1.28). Fails when it cannot be reached.
+   */
+  suspend fun user(): String? =
+    who.withLock {
+      if (!whoAsked) {
+        val review = buildJsonObject {
+          put("apiVersion", "$AUTHENTICATION/v1")
+          put("kind", "SelfSubjectReview")
+        }
+        user =
+          try {
+            KubeClient.json.parseToJsonElement(post("selfsubjectreviews", review.toString(), AUTHENTICATION)).at("status", "userInfo", "username")?.text()?.ifBlank { null }
+          } catch (_: KubeApiException) {
+            null
+          }
+        whoAsked = true
+      }
+      user
+    }
+
   private suspend fun rulesOf(namespace: String): NamespaceRules {
     rules[namespace]?.let { (at, known) -> if (clock() - at < ASK_AGAIN_MOST) return known }
     return (runCatching { reviewRules(namespace) }.getOrNull() ?: NamespaceRules.UNKNOWN).also { rules[namespace] = clock() to it }
@@ -257,9 +282,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
     return NamespaceRules.parse(post("selfsubjectrulesreviews", review.toString()))
   }
 
-  private suspend fun post(resource: String, body: String): String =
+  private suspend fun post(resource: String, body: String, group: String = AUTHORIZATION): String =
     withContext(Dispatchers.IO) {
-      val request = Request.Builder().url("$server/apis/authorization.k8s.io/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).build()
+      val request = Request.Builder().url("$server/apis/$group/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).build()
       http.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
@@ -268,6 +293,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
 
   companion object {
     private const val FORBIDDEN = 403
+    private const val AUTHORIZATION = "authorization.k8s.io"
+    private const val AUTHENTICATION = "authentication.k8s.io"
 
     /** How long a first refusal across the cluster holds: about one poll, so what an API server refuses as it starts is read whole soon after. */
     const val ASK_AGAIN_FIRST = 25_000L

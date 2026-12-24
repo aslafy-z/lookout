@@ -215,7 +215,7 @@
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
-    <string name="now_group_certificates_expiring">%1$d certificates close to their end, not renewed</string>
+    <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
@@ -1429,7 +1429,12 @@
     <string name="silence_mode_equal">%1$s matches exactly; switch to a regular expression</string>
     <string name="silence_mode_regex">%1$s matches a regular expression; switch to exact</string>
     <string name="silence_regex_of">Regular expression for %1$s</string>
+    <string name="silence_mode_not_equal">%1$s is anything but this; switch to a regular expression</string>
+    <string name="silence_mode_not_regex">%1$s does not match a regular expression; switch to exact</string>
     <string name="silence_remove">Remove</string>
+    <string name="silence_one_pod">This pod</string>
+    <string name="silence_every_pod">Any pod of %1$s</string>
+    <string name="silence_one_pod_ends">The pod that replaces it has another name: its alerts ring again.</string>
     <string name="silence_coverage">Covers %1$d of the %2$d alerts firing now.</string>
     <string name="silence_coverage_unknown">Cannot count the alerts covered: a value is not a regular expression.</string>
     <string name="silence_duration">Duration</string>
@@ -1440,6 +1445,8 @@
     <string name="silence_custom_label">Duration, such as 90m, 2h30m or 3d</string>
     <string name="silence_until">Until %1$s</string>
     <string name="silence_comment">Comment (required)</string>
+    <!-- The comment a new silence starts with; %1$s is the name of the alert. -->
+    <string name="silence_comment_start">%1$s, silenced from Lookout</string>
     <string name="silence_no_dry_run">Alertmanager has no dry run: nothing checks this request before it is sent.</string>
     <string name="silence_problem_no_matcher">A silence needs at least one matcher.</string>
     <string name="silence_problem_regex">A value is not a regular expression.</string>
@@ -1449,6 +1456,10 @@
     <string name="silence_done">Silenced until %1$s</string>
     <string name="silence_by">by %1$s</string>
     <string name="silence_until_left">until %1$s (%2$s left)</string>
+    <string name="silence_longer">Longer</string>
+    <string name="silence_longer_title">Make this silence longer?</string>
+    <string name="silence_more">+%1$s</string>
+    <string name="silence_again">Silence again</string>
     <string name="silence_expire">Expire</string>
     <string name="silence_expire_title">Expire this silence?</string>
     <string name="silence_expire_effect">The silence ends now: Alertmanager notifies again for the alerts it held back.</string>
@@ -1493,7 +1504,6 @@
     <string name="silence_covered_title">Alerts it covers</string>
     <string name="silence_would_cover_title">Alerts it would cover</string>
     <string name="silence_covered_none">No active alerts.</string>
-    <string name="silence_expired_reason">This silence has ended.</string>
     <string name="silence_matcher">matcher</string>
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
@@ -2334,6 +2344,11 @@
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
     <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>
+    <string name="write_renew_failed">The last try failed. Mend its cause first: a public authority refuses for a while after a few failures.</string>
+    <string name="write_renew_going">Issuing…</string>
+    <string name="write_renew_late">Asked, but cert-manager has not taken it yet. Its controller may be busy or stopped.</string>
+    <string name="write_renew_issued">New certificate issued</string>
+    <string name="write_renew_not_issued">Not issued</string>
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
@@ -2643,6 +2658,7 @@
     <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
     <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
+    <string name="alerts_link_over">%1$s is not listed any more: it resolved, or its labels changed.</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">address</string>
     <string name="talos_live">Live</string>
@@ -2901,6 +2917,11 @@
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
     <string name="link_alerts_more">more alerts</string>
+    <!-- Before the name of the alert, on the page of the object it is about; %1$s is a clock time. -->
+    <string name="link_silenced_until">silenced until %1$s</string>
+    <!-- Before a number of alerts, as "alerts". -->
+    <string name="link_alerts_silenced">alerts silenced</string>
+    <string name="link_alerts_silenced_until">alerts silenced until %1$s</string>
     <string name="alert_critical">Critical alert</string>
     <string name="alert_critical_for">Critical alert for %1$s</string>
     <string name="link_member_of">member of</string>
@@ -2914,6 +2935,8 @@
     <string name="link_ca">ca</string>
     <string name="link_account_key">account key</string>
     <string name="link_certificate">certificate</string>
+    <string name="link_request">request</string>
+    <string name="link_order">order</string>
     <string name="link_read_write">read-write</string>
     <string name="link_backup_schedule">backup schedule</string>
     <string name="link_read_only">read-only</string>
@@ -2984,6 +3007,7 @@
     <string name="stat_to_expiry">to expiry</string>
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
+    <string name="stat_presented">presented</string>
     <string name="stat_approval">approval</string>
     <string name="stat_certificate">certificate</string>
     <string name="stat_instances_ready">instances ready</string>
@@ -3095,6 +3119,9 @@
     <string name="label_server">Server</string>
     <string name="label_email">Email</string>
     <string name="label_solvers">Solvers</string>
+    <string name="label_solver">Solver</string>
+    <string name="label_looked_for_at">Looked for at</string>
+    <string name="label_txt_record">TXT record</string>
     <string name="label_ca_secret">CA secret</string>
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
@@ -3163,6 +3190,8 @@
     <string name="state_not_ready">Not ready</string>
     <string name="state_unknown">Unknown</string>
     <string name="state_expiring">Expiring</string>
+    <string name="state_not_renewed">Not renewed</string>
+    <string name="state_passed">Passed</string>
     <string name="state_issuing">Issuing</string>
     <string name="state_denied">Denied</string>
     <string name="state_approved">Approved</string>
@@ -3287,6 +3316,10 @@
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
     <string name="intg_expires_not_renewed">Expires in %1$s, not renewed</string>
+    <plurals name="intg_renewal_failed">
+        <item quantity="one">Renewal failed %1$d time, expires in %2$s</item>
+        <item quantity="other">Renewal failed %1$d times, expires in %2$s</item>
+    </plurals>
     <string name="intg_renewed_before_end">renewed %1$s before the end</string>
     <string name="intg_last">last %1$s</string>
     <string name="intg_since">since %1$s</string>

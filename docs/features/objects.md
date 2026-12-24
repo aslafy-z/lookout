@@ -351,7 +351,11 @@ Kustomization or a composite too. A kind of Kubernetes' own has no such
 tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
-issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
+issuer and secret; while one is issued or fails, its last request and the
+challenge of each name), Issuers, CertificateRequests and ACME Challenges
+(whether it passed, why not, where the authority looks for the proof); the
+TLS Secret cert-manager fills and the Ingress that asks for it link to the
+Certificate; CloudNativePG Clusters
 (primary, instances with the fenced ones, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
@@ -682,8 +686,9 @@ container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
-the machine it measured), and an "alerts N" chip that opens Alerts while
-others name it. The other tabs keep that room for themselves; a glyph
+the machine it measured), an "alerts N" chip that opens Alerts while
+others name it, and a chip for those a silence holds back ("silenced until
+06:00 KubePodCrashLooping"), which say why a quiet object is not well. The other tabs keep that room for themselves; a glyph
 beside the name says on each of them that the object is broken, asks for a
 look or is under way.
 A CustomResourceDefinition's page has an Instances tab after the

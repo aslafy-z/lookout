@@ -37,9 +37,9 @@ data object AlertsKey : IntegrationScreen {
 /** One alert of the Alertmanager in use, named by its fingerprint. */
 @Serializable data class AlertKey(val fingerprint: String) : IntegrationScreen
 
-/** The alert a link names: the alert list, which opens that alert once it is read, or says that it is gone. */
+/** The alert a link names: the alert list, which opens that alert once it is read, or says that it is gone, by its [name] and with the way to what it was [about] when the link has them. */
 @Serializable
-data class AlertLinkKey(val fingerprint: String) : IntegrationScreen {
+data class AlertLinkKey(val fingerprint: String, val name: String? = null, val about: ObjectKey? = null) : IntegrationScreen {
   override val pane get() = Pane.LIST
 
   /** The plain list: the alert it opened is a screen of its own on the stack. */
