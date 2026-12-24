@@ -79,13 +79,8 @@ object VolumeSnapshots {
         }
       }
     }
-    val notes =
-      listOfNotNull(
-        if (made == old) txt(R.string.snapshot_claim_back, made) else txt(R.string.snapshot_claim_unused, made),
-        if (spec == null) txt(R.string.snapshot_claim_class) else null,
-        if (size == null) txt(R.string.snapshot_claim_size) else null,
-      )
-    return Drafted(txt(R.string.snapshot_claim), claim, notes)
+    val fill = listOfNotNull(if (spec == null) txt(R.string.snapshot_claim_class) else null, if (size == null) txt(R.string.snapshot_claim_size) else null)
+    return Drafted(txt(R.string.snapshot_claim), claim, listOf(if (made == old) txt(R.string.snapshot_claim_back, made) else txt(R.string.snapshot_claim_unused, made)), fill)
   }
 
   /** The page of the VolumeSnapshot [obj], with the claim that can be made from it, filled as the one it was taken from is now. */

@@ -12,11 +12,11 @@ import kotlinx.serialization.json.JsonObject
 data class Drafted(val label: Txt, val obj: JsonObject, val notes: List<Txt> = emptyList(), val fill: List<Txt> = emptyList()) {
   /** What stands over the text: what is left to set, or the first thing to know when nothing is. */
   val said: List<Txt>
-    get() = notes
+    get() = fill.ifEmpty { notes.take(1) }
 
   /** What is folded under it. */
   val folded: List<Txt>
-    get() = emptyList()
+    get() = if (fill.isEmpty()) notes.drop(1) else notes
 }
 
 /** What a backup was taken from, as it is now: [obj], null when it is [gone] or could not be read. */
