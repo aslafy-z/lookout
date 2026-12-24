@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PodEndsTest {
-  private fun event(reason: String, message: String, pod: String = "web-7d9f8c6b5-old42", uid: String = "old", at: String = "2026-12-25T00:10:00Z", kind: String = "Pod") =
+  private fun event(reason: String, message: String, pod: String = "web-7d9f8c6b5-kx42d", uid: String = "old", at: String = "2026-12-25T00:10:00Z", kind: String = "Pod") =
     KubeEvent(ObjectMeta(name = "$pod.$reason.$at", namespace = "shop", uid = "$pod/$reason/$at"), ObjectReference(kind = kind, name = pod, namespace = "shop", uid = uid), reason = reason, message = message, type = "Normal", lastTimestamp = at)
 
   private val train = PodMeta(name = "train-0", namespace = "batch", uid = "f3a1")
@@ -32,16 +32,16 @@ class PodEndsTest {
 
   @Test
   fun whatThePodWasPutOutForIsSaid() {
-    assertEquals("Its machine got a taint that it does not tolerate", said(event("TaintManagerEviction", "Marking for deletion Pod shop/web-7d9f8c6b5-old42")))
+    assertEquals("Its machine got a taint that it does not tolerate", said(event("TaintManagerEviction", "Marking for deletion Pod shop/web-7d9f8c6b5-kx42d")))
     assertEquals("It made room on its machine for a critical pod", said(event("Preempting", "Preempted in order to admit critical pod")))
     assertEquals("The machine was short of memory", said(event("Evicted", "The node was low on resource: memory. ")))
-    assertNull("nothing says why", said(event("Killing", "Stopping container web"), event("Scheduled", "Successfully assigned shop/web-7d9f8c6b5-old42 to worker-1")))
+    assertNull("nothing says why", said(event("Killing", "Stopping container web"), event("Scheduled", "Successfully assigned shop/web-7d9f8c6b5-kx42d to worker-1")))
   }
 
   @Test
   fun theLastWordCounts() {
-    val marked = event("TaintManagerEviction", "Marking for deletion Pod shop/web-7d9f8c6b5-old42", at = "2026-12-25T00:12:00Z")
-    val stays = event("TaintManagerEviction", "Cancelling deletion of Pod shop/web-7d9f8c6b5-old42", at = "2026-12-25T00:13:00Z")
+    val marked = event("TaintManagerEviction", "Marking for deletion Pod shop/web-7d9f8c6b5-kx42d", at = "2026-12-25T00:12:00Z")
+    val stays = event("TaintManagerEviction", "Cancelling deletion of Pod shop/web-7d9f8c6b5-kx42d", at = "2026-12-25T00:13:00Z")
     assertEquals("Its machine got a taint that it does not tolerate", said(room, marked))
     assertNull("its taint went", said(marked, stays))
   }
@@ -56,9 +56,9 @@ class PodEndsTest {
   @Test
   fun aWorkloadHasTheEndsOfItsPodsThatAreGone() {
     val names = Regex(LogQueries.podPattern("Deployment", "web"))
-    val there = event("Evicted", "The node was low on resource: memory. ", pod = "web-7d9f8c6b5-here2", uid = "here")
-    val other = event("Preempted", "Preempted by pod f3a1 on node worker-1", pod = "web-api-7d9f8c6b5-old42", uid = "other")
-    val stays = event("TaintManagerEviction", "Cancelling deletion of Pod shop/web-7d9f8c6b5-old42")
+    val there = event("Evicted", "The node was low on resource: memory. ", pod = "web-7d9f8c6b5-hr5c2", uid = "here")
+    val other = event("Preempted", "Preempted by pod f3a1 on node worker-1", pod = "web-api-7d9f8c6b5-kx42d", uid = "other")
+    val stays = event("TaintManagerEviction", "Cancelling deletion of Pod shop/web-7d9f8c6b5-kx42d")
     val killed = event("Killing", "Stopping container web")
     assertEquals(listOf(room), PodEnds.among(listOf(room, there, other, stays, killed), names, setOf("here")))
   }
