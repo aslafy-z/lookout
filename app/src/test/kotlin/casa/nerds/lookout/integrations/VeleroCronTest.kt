@@ -63,7 +63,11 @@ class VeleroCronTest {
     assertEquals("Every 6 h at :15", words("15 */6 * * *"))
     assertEquals("Every 10 min", words("*/10 * * * *"))
     assertEquals("Every 1 h", words("@every 1h"))
-    assertNull(words("0 2 * * 1-5"))
+    assertEquals("Monday to Friday at 02:00 UTC", words("0 2 * * 1-5"))
+    assertEquals("Every 1 min", words("* * * * *"))
+    assertNull(words("0 2 * * 1,3"))
+    // At :00 and :45, not every 45 minutes.
+    assertNull(words("*/45 * * * *"))
     assertNull(words("0 2 1 6 *"))
   }
 
