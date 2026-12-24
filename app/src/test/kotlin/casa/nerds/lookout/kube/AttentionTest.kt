@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CloudNativePgModule
+import casa.nerds.lookout.integrations.Databases
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -137,11 +138,11 @@ class AttentionTest {
     fun pg(name: String, status: String) = json("""{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"instances":3},"status":$status}""")
     val items =
       CloudNativePgModule.problems(
-        listOf(
+        Databases(listOf(
           pg("ok", """{"readyInstances":3,"currentPrimary":"ok-1","targetPrimary":"ok-1"}"""),
           pg("short", """{"readyInstances":2,"currentPrimary":"short-1","targetPrimary":"short-1"}"""),
           pg("headless", """{"readyInstances":0}"""),
-        ),
+        )),
         now,
       )
     assertEquals(listOf(CloudNativePgModule.item("media", "headless", raw("No primary"), failing = true), CloudNativePgModule.item("media", "short", raw("2 of 3 instances ready"), failing = false)), items.map { it.en() })

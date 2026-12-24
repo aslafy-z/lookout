@@ -263,8 +263,10 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
     if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services), fixes = talosFixes(retryInfo)) }
-    items(info.value?.services.orEmpty(), key = { "svc-" + it.id }) { s ->
-      val ok = s.healthy != false && s.state in setOf("Running", "Finished")
+    // The ones at fault first.
+    val unhealthy = info.value?.unhealthyServices.orEmpty().toSet()
+    items(info.value?.services.orEmpty().sortedBy { it.id !in unhealthy }, key = { "svc-" + it.id }) { s ->
+      val ok = s.id !in unhealthy
       // A service row opens its log.
       Row(
         verticalAlignment = Alignment.CenterVertically,

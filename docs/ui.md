@@ -664,7 +664,8 @@ A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer, only rows whose page waits for a tap) shows the page of the cluster in use, which
 says why and where its access is fixed; Now then says "Cluster not read"
 and leaves the why to that page. A page that reads a Secret is never
-shown at rest, a Secret's or a Helm release's (which reads the Secret
+shown at rest, a Secret's, an Ingress's (which reads those of its
+certificates) or a Helm release's (which reads the Secret
 that stores it): it would be read without a tap.
 
 The page shown keeps its place while it is still a row of the list, and
@@ -2177,6 +2178,14 @@ it a list of `PageAction` and never lays out action buttons itself.
   reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
+  On an object's page, credentials that may only read in its namespace turn
+  the changes off too (`rememberChangesOff`, "These credentials may only read
+  in this namespace: ..."), told before read-only. That comes from the
+  SelfSubjectRulesReview of the namespace, asked every 5 min while a page of
+  it shows, and holds only when no rule allows more than reading: one right
+  to change leaves every action on, and its sheet tells what the API server
+  refuses. A copy (Duplicate, Create again) stays on, as it may go to another
+  namespace.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind. The one

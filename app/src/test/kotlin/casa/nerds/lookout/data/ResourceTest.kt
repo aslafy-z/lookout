@@ -386,6 +386,15 @@ class ResourceTest {
   }
 
   @Test
+  fun onlyAnAnswerSinceThenCounts() {
+    assertTrue(Loaded("v1", fetchedAt = START).answeredSince(START))
+    assertFalse(Loaded("v1", fetchedAt = START - 1).answeredSince(START))
+    // What a failed read keeps was read before it failed.
+    assertFalse(Loaded("v1", fetchedAt = START, error = ReadFailure(FailureKind.NO_ANSWER, raw("timeout"), raw("timeout"))).answeredSince(START))
+    assertFalse(Loaded<String>().answeredSince(START))
+  }
+
+  @Test
   fun whatIsKeptWaitsForItsReadUntilItAnswersOrFails() {
     fun behind(l: Loaded<String>) = l.behind(now = START, window = 60_000)
     assertTrue("never read", behind(Loaded()))

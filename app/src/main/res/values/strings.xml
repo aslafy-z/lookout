@@ -2200,6 +2200,7 @@
     <string name="talos_restart_unlock">Unlock and restart</string>
     <string name="talos_reboot">Reboot</string>
     <string name="talos_reboot_title">Reboot this machine?</string>
+    <string name="talos_reboot_staged">An upgrade is staged: this reboot installs %1$s, and takes longer.</string>
     <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
@@ -2270,6 +2271,7 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
+    <string name="actions_credentials_reason">These credentials may only read in this namespace: no changes, no shell, no port forward.</string>
     <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
@@ -2345,6 +2347,9 @@
     <string name="write_promote_title">Switch the primary?</string>
     <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
+    <string name="write_promote_lag">%1$s is %2$s: what it has not received is lost if the primary cannot hand it over.</string>
+    <string name="write_promote_not_streaming">%1$s does not stream from the primary: what it has not received is lost.</string>
+    <string name="write_promote_lag_unknown">How far %1$s is behind the primary cannot be read.</string>
     <string name="write_promote_pick">Primary now: %1$s. New primary:</string>
     <string name="write_cordon">Cordon</string>
     <string name="write_uncordon">Uncordon</string>
@@ -2519,6 +2524,10 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <string name="machine_dead">The machine does not answer</string>
+    <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
+    <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
+    <string name="machine_talos_silent_what">Its kubelet does, so the node is still Ready. Its logs, its files and a reboot wait for the Talos API.</string>
     <string name="machine_no_node">Not a Kubernetes node</string>
     <string name="machine_node_not_read">Kubernetes node not read</string>
     <string name="machine_kubernetes">Kubernetes</string>
@@ -2687,7 +2696,7 @@
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
-    <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>
+    <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
     <string name="fleet_link_state">link %1$s</string>
     <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
@@ -2883,6 +2892,16 @@
     <string name="backend_no_port">the Service has no port %1$s</string>
     <!-- The address of an Ingress while its status has none. -->
     <string name="ingress_no_address">No controller gave it one</string>
+    <string name="ingress_no_class">No class %1$s in this cluster</string>
+    <string name="ingress_class_missing">not in this cluster</string>
+    <string name="tls_certificate_of">Certificate of %1$s: %2$s</string>
+    <string name="tls_ends_in">ends in %1$s</string>
+    <string name="tls_ended">ended %1$s</string>
+    <string name="tls_other_names">made for %1$s</string>
+    <string name="tls_no_secret">no Secret %1$s</string>
+    <string name="tls_no_certificate">no certificate in the Secret %1$s</string>
+    <string name="tls_refused">Secret not readable with these credentials</string>
+    <string name="tls_of_controller">the certificate of the controller</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2902,6 +2921,7 @@
     <string name="link_account_key">account key</string>
     <string name="link_certificate">certificate</string>
     <string name="link_read_write">read-write</string>
+    <string name="link_backup_schedule">backup schedule</string>
     <string name="link_read_only">read-only</string>
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
@@ -2922,6 +2942,7 @@
     <string name="list_keys">Keys</string>
     <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
+    <string name="list_certificates">Certificates</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
     <string name="object_cron_failing">The run under way is failing</string>
@@ -3090,6 +3111,7 @@
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
     <string name="label_target_primary">Target primary</string>
+    <string name="label_backups_planned">Backups planned</string>
     <string name="label_last_successful_backup">Last successful backup</string>
     <string name="label_last_failed_backup">Last failed backup</string>
     <string name="label_recoverable_from">Recoverable from</string>
@@ -3293,6 +3315,14 @@
     <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>
+    <string name="intg_replica_behind">%1$s behind</string>
+    <string name="intg_replica_up_to_date">up to date</string>
+    <string name="intg_replica_not_streaming">not streaming</string>
+    <string name="intg_last_backup_failed_undated">The last backup failed</string>
+    <string name="intg_backups_suspended">Backups are suspended: the last one was planned %1$s</string>
+    <string name="intg_backups_suspended_new">Backups are suspended, and none ever started</string>
+    <string name="intg_backups_missed">Backups stopped: the last one was planned %1$s</string>
+    <string name="intg_backups_missed_new">Backups are planned, and none ever started</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>
     <string name="intg_backup_failed">The backup failed.</string>
     <string name="intg_any_host">any host</string>
@@ -3512,6 +3542,8 @@
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
     <string name="write_argo_no_operation">No operation is in progress on this application</string>
+    <string name="write_cnpg_backup_now_effect">The operator makes a backup now, the way the schedule of this cluster does. The schedule stays as it is.</string>
+    <string name="write_cnpg_backup_no_way">Nothing says how to back this cluster up: it has no schedule, no backup plugin and no volume snapshots set</string>
     <string name="write_cnpg_grow">Grow volumes</string>
     <string name="write_cnpg_grow_title">Give its volumes more room?</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
@@ -3688,6 +3720,7 @@
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
     <string name="talos_op_back">%1$s is back after %2$s</string>
+    <string name="talos_op_back_cordoned">%1$s is back after %2$s, still cordoned: no new pod starts on it</string>
     <string name="talos_op_runs_again">%1$s runs again after %2$s</string>
     <string name="talos_op_late">%1$s has not settled after %2$s</string>
     <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>

@@ -397,7 +397,7 @@ class ClusterData(
   val talosDebug = TalosDebugShells(gate, talosTarget, ::covers, ::opened, { talos().pullImage(it.node, it.image) }, { run, image -> talos().debug(run, image) }) { run -> machineChanged(run.node) }
 
   /** The machines followed after a change sent to them, so what shows them is read again until they settle. */
-  private val talosFollows = TalosFollows(scope, { afterTalos(it) }, { talosNode(it) })
+  private val talosFollows = TalosFollows(scope, { afterTalos(it) }, { talosNode(it) }, { nodeAt(it) })
 
   /**
    * A service restart, a reboot or etcd leadership handed over on a Talos machine; each passes
@@ -414,6 +414,14 @@ class ClusterData(
    */
   private fun afterTalos(op: TalosOp): List<Resource<*>> =
     reads.matching { TalosAfter.touches(it, op) } + listOfNotNull(talosRoster.takeIf { TalosAfter.touchesEtcd(op) }) + if (op is TalosOp.Reboot) listOf(nodes, pods, nodeUsage) else emptyList()
+
+  /** The Node of the machine at [address], read again now; null when no Node known has that address. */
+  private suspend fun nodeAt(address: String?): Loaded<KubeNode>? {
+    val name = nodes.last.value.value?.firstOrNull { address != null && it.address == address }?.metadata?.name ?: return null
+    nodes.refresh(Priority.VISIBLE).await()
+    val read = nodes.last.value
+    return Loaded(value = read.value?.firstOrNull { it.metadata.name == name }, error = read.error)
+  }
 
   /** What the machine at [node] runs changed: its reads are stale. */
   private fun machineChanged(node: String?) = reads.matching { TalosAfter.ofMachine(it, node) }.forEach { it.stale() }
@@ -451,6 +459,9 @@ class ClusterData(
 
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
+
+  /** Whether the credentials in use may change anything in [namespace] (`Access.mayWrite`); true while that is not known. */
+  fun mayWrite(namespace: String): Resource<Boolean> = read("mayWrite|$namespace", SLOW_POLL) { kube().access.mayWrite(namespace) }
 
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)

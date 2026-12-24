@@ -618,7 +618,12 @@ own tool does:
   `helm`, or the Flux HelmRelease when there is one.
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
-  risky. Grow volumes gives the volumes of every instance more room
+  risky; its sheet says how far the chosen replica is behind once it is more
+  than the traffic of the moment, or that it does not stream or cannot be
+  read. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  method, the plugin and the target of the ScheduledBackup that ran last; of a
+  cluster without one, with the plugin that archives its WAL, its volume
+  snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room
   (`spec.storage.size`, or `spec.walStorage.size` where the WAL has its own):
   1.5, 2, 3 or 5 times the size, any other one by editing the field. It is
   refused when the Cluster leaves the volumes in use as they are, and when the
@@ -797,7 +802,8 @@ roles that may ask (`os:admin`, `os:operator`).
   the drain's plan and dry run, the drain runs after the screen lock as from
   Drain, and the reboot is sent only once every pod to evict is gone.
   A drain that is stopped, or left with pods held or failed, sends no
-  reboot.
+  reboot. When an upgrade is staged on the machine, the sheet says in amber
+  that this reboot installs it, with its version.
 - **Hand off leadership** in the bar of the etcd screen
   (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
   forfeit-leadership`), sent to the leader's machine; the answer names the
@@ -810,9 +816,10 @@ every screen: its row in Machines, its page and its System tab, and etcd
 `etcd`, a reboot or a leadership handed over. Then the machine is followed:
 read every 3 s, with what shows it, until the restarted service runs again
 without a failing health check (2 min at most), or until the rebooted
-machine went away and answers again with every service settled (10 min at
-most, the node and pod lists read once more at the end). The action bar of the
+machine went away and answers again with every service settled and its Node
+Ready (10 min at most, the node and pod lists read once more at the end). The action bar of the
 machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
+its node is still cordoned, with Uncordon in the bar beside it, when
 the machine or the service has not settled in that time, or when a machine told
 to reboot answered all along. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a

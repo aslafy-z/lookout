@@ -219,8 +219,12 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one with a `tls.crt` says the names
 that certificate holds for and when it ends, amber in its last 14 days, or
 the last quarter of a shorter life, and red once over), Ingresses (each
-route to its Service, the default backend last, a chip to the Secret of each
-certificate, and an Address row that says when no controller gave it one) and
+route to its Service, the default backend last; a line per TLS host, which
+opens its Secret and says when its certificate ends, or in red that it is
+over, missing or made for other names: of the Secrets read for it, only the
+names and the end of `tls.crt` are kept; a chip to its class, or "No class
+nginx in this cluster" while it has no address; and an Address row that says
+when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words too when it has a common shape
@@ -360,7 +364,11 @@ tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
 issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
-(primary, instances with the fenced ones, last backup, WAL archiving) and Backups; Gateways
+(primary, instances with the fenced ones, WAL archiving, what plans their
+backups, the last one that succeeded and those kept, and how far each healthy
+replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
+is asked of the primary's status port through the API server, so it needs
+`pods/proxy` and is left out without it) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each

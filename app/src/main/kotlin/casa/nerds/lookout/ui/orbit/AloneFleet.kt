@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +76,7 @@ private fun why(m: TalosAlone): Why? {
   return when {
     t.error != null -> Why(t.error.text(), failing = true)
     m.machine.etcdMember == false && m.controlPlane == true -> Why(stringResource(R.string.fleet_not_etcd_member))
-    t.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, t.unhealthyServices.size, t.unhealthyServices.size))
+    t.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, t.unhealthyServices.joinToString(", ")))
     finding != null -> Why(finding.line(Instant.now()).text())
     t.load1 != null && LoadLevel.of(t.load1, t.cpus) != LoadLevel.OK -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(t.load1), t.cpus))
     else -> null

@@ -243,6 +243,12 @@ object FleetHealth {
     return out
   }
 
+  /** What is found on the machine named [name] by itself, reached at [address], for its page. */
+  fun of(name: String, address: String?, health: MachineHealth?): List<FleetFinding> = findings(listOf(FleetSubject(name, address, null, "", health)), null)
+
+  /** The Talos version of an installer [image], its tag; the image itself when it is named by a digest. */
+  fun installs(image: String): String = image.takeIf { '@' !in it }?.substringAfterLast('/')?.substringAfter(':', "")?.ifEmpty { null } ?: image
+
   /** The Talos versions of [machines] with how many run each, the most common first; null when they all run the same, or none is known. */
   fun drift(machines: List<FleetSubject>): List<Pair<String, Int>>? =
     machines

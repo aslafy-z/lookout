@@ -56,6 +56,7 @@ import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.FindingLevel
+import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
@@ -306,8 +307,11 @@ internal fun MachineLine(name: String, health: Health, why: Why?, selected: Bool
 @Composable
 private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
 
-/** What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look. */
-internal class Why(val text: String, val failing: Boolean = false, val look: Boolean = true)
+/**
+ * What a compact row says of its machine: [failing] for the words of a machine that is down, [look] for what makes it need a look.
+ * [services] when it tells the unhealthy services, [finding] when it is one of the health rules': the page lists the others.
+ */
+internal class Why(val text: String, val failing: Boolean = false, val look: Boolean = true, val services: Boolean = false, val finding: FleetFinding? = null)
 
 /**
  * The one thing to know of [m], the worst first: that it is down, then a critical alert, then what is said of the
@@ -326,9 +330,9 @@ internal fun why(m: FleetMachine): Why? {
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
     m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
-    m.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, m.unhealthyServices.size, m.unhealthyServices.size))
+    m.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, m.unhealthyServices.joinToString(", ")), services = true)
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
-    finding != null -> Why(finding.line(Instant.now()).text())
+    finding != null -> Why(finding.line(Instant.now()).text(), finding = finding)
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
     (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
     (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
