@@ -66,7 +66,6 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
-import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -79,7 +78,9 @@ import casa.nerds.lookout.ui.objects.ResourcesRow
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.text
 
 private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -303,7 +304,7 @@ private fun HistorySheet(entry: ArgoHistory, reason: String?, onAutoSyncOff: (()
       SheetTitle(stringResource(R.string.argo_history_title, entry.id))
       val deployed = instant(entry.deployedAt)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Fact(stringResource(R.string.argo_history_deployed), deployed?.let { "${clock(it)} (${agoPhrase(it, now)})" } ?: entry.deployedAt ?: stringResource(R.string.argo_unknown))
+        Fact(stringResource(R.string.argo_history_deployed), deployed?.let { ObjectFacts.moment(it, now).text() } ?: entry.deployedAt ?: stringResource(R.string.argo_unknown))
         entry.initiatedBy?.let { by -> (if (by.automated) stringResource(R.string.argo_history_automated) else by.username?.takeIf { it.isNotEmpty() })?.let { Fact(stringResource(R.string.argo_history_by), it) } }
       }
       val sources = Argo.sources(entry)

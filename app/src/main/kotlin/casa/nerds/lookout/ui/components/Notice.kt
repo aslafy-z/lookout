@@ -72,6 +72,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.TalosKey
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono

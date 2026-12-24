@@ -1891,6 +1891,7 @@
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
     <string name="edit_refused_size_unbound">Only a bound claim can grow.</string>
@@ -2328,6 +2329,9 @@
     <string name="write_promote_title">Switch the primary?</string>
     <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
+    <string name="write_promote_lag">%1$s is %2$s: what it has not received is lost if the primary cannot hand it over.</string>
+    <string name="write_promote_not_streaming">%1$s does not stream from the primary: what it has not received is lost.</string>
+    <string name="write_promote_lag_unknown">How far %1$s is behind the primary cannot be read.</string>
     <string name="write_promote_pick">Primary now: %1$s. New primary:</string>
     <string name="write_cordon">Cordon</string>
     <string name="write_uncordon">Uncordon</string>
@@ -2809,6 +2813,7 @@
 
     <!-- Words shared by the text built outside the UI (casa.nerds.lookout.text.Txt) -->
     <string name="time_ago">%1$s ago</string>
+    <string name="time_in">in %1$s</string>
     <string name="time_now">now</string>
     <string name="time_just_now">just now</string>
     <string name="word_yes">yes</string>
@@ -2887,6 +2892,7 @@
     <string name="link_request">request</string>
     <string name="link_order">order</string>
     <string name="link_read_write">read-write</string>
+    <string name="link_backup_schedule">backup schedule</string>
     <string name="link_read_only">read-only</string>
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
@@ -3079,6 +3085,7 @@
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
     <string name="label_target_primary">Target primary</string>
+    <string name="label_backups_planned">Backups planned</string>
     <string name="label_last_successful_backup">Last successful backup</string>
     <string name="label_last_failed_backup">Last failed backup</string>
     <string name="label_recoverable_from">Recoverable from</string>
@@ -3283,6 +3290,14 @@
     <string name="intg_replica">replica</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>
+    <string name="intg_replica_behind">%1$s behind</string>
+    <string name="intg_replica_up_to_date">up to date</string>
+    <string name="intg_replica_not_streaming">not streaming</string>
+    <string name="intg_last_backup_failed_undated">The last backup failed</string>
+    <string name="intg_backups_suspended">Backups are suspended: the last one was planned %1$s</string>
+    <string name="intg_backups_suspended_new">Backups are suspended, and none ever started</string>
+    <string name="intg_backups_missed">Backups stopped: the last one was planned %1$s</string>
+    <string name="intg_backups_missed_new">Backups are planned, and none ever started</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>
     <string name="intg_backup_failed">The backup failed.</string>
     <string name="intg_any_host">any host</string>
@@ -3502,6 +3517,16 @@
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
     <string name="write_argo_no_operation">No operation is in progress on this application</string>
+    <string name="write_cnpg_backup_now_effect">The operator makes a backup now, the way the schedule of this cluster does. The schedule stays as it is.</string>
+    <string name="write_cnpg_backup_no_way">Nothing says how to back this cluster up: it has no schedule, no backup plugin and no volume snapshots set</string>
+    <string name="write_cnpg_grow">Grow volumes</string>
+    <string name="write_cnpg_grow_title">Give its volumes more room?</string>
+    <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
+    <string name="write_cnpg_grow_volume">The volumes sized by:</string>
+    <string name="write_cnpg_grow_size">Size now: %1$s. New size:</string>
+    <string name="write_cnpg_grow_has">Its volumes have %1$s already</string>
+    <string name="write_cnpg_grow_kept">This cluster does not resize the volumes in use (resizeInUseVolumes is false): only a new instance would get the size</string>
+    <string name="write_cnpg_grow_unknown">The StorageClass of its volumes cannot be read. When it does not allow expansion, the volumes stay as they are.</string>
     <string name="write_cnpg_already_primary">%1$s is already the primary</string>
     <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
     <string name="write_job_no_name">The Job to create has no name</string>
@@ -4558,7 +4583,6 @@
     <string name="velero_not_validated">Not validated yet</string>
     <string name="velero_snapshot_location_unavailable">Velero cannot use this snapshot location.</string>
     <string name="velero_all">all</string>
-    <string name="velero_in">in %1$s</string>
     <string name="velero_due">due now</string>
     <string name="velero_paused">paused</string>
     <string name="velero_of">%1$d of %2$d</string>

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.time.Instant
@@ -27,6 +28,16 @@ class ObjectFactsTest {
     )
     // Its first port is UDP: nothing for a browser.
     assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc))
+  }
+
+  @Test
+  fun aMomentIsAnAgeAndTheClockOfThePhone() {
+    val now = Instant.parse("2026-12-09T14:14:00Z")
+    fun moment(at: Instant) = ObjectFacts.moment(at, now).en()
+    val before = now.minusSeconds(3 * 3600)
+    val after = now.plusSeconds(2 * 86_400)
+    assertEquals("3 h ago · ${clockOf(before, now).en()}", moment(before))
+    assertEquals("in 2 d · ${clockOf(after, now).en()}", moment(after))
   }
 
   @Test

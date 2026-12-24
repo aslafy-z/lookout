@@ -63,6 +63,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import casa.nerds.lookout.integrations.Point
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.theme.Corners

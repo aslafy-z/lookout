@@ -55,6 +55,7 @@ import casa.nerds.lookout.integrations.SilenceState
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.SilenceKey
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -66,7 +67,7 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
-import casa.nerds.lookout.ui.components.clock
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
@@ -145,7 +146,7 @@ private fun SilenceCard(silence: AmSilence, state: SilenceState, alerts: List<Am
       Text(silence.comment.ifBlank { stringResource(R.string.silence_no_comment) }, style = MaterialTheme.typography.titleSmall, maxLines = 3)
       Text(silence.matchers.joinToString("\n") { it.text }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
       Text(
-        listOfNotNull(silence.createdBy.takeIf { it.isNotBlank() }?.let { stringResource(R.string.silence_by, it) }, span(silence), timing(silence, state, now)).joinToString(" · "),
+        listOfNotNull(silence.createdBy.takeIf { it.isNotBlank() }?.let { stringResource(R.string.silence_by, it) }, span(silence, now), timing(silence, state, now)).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -163,10 +164,10 @@ private fun SilenceCard(silence: AmSilence, state: SilenceState, alerts: List<Am
 
 /** From when to when [silence] runs, on the phone's clock; null when Alertmanager gives neither. */
 @Composable
-private fun span(silence: AmSilence): String? {
+private fun span(silence: AmSilence, now: Instant): String? {
   val starts = Silences.instant(silence.startsAt) ?: return null
   val ends = Silences.instant(silence.endsAt) ?: return null
-  return stringResource(R.string.silence_span, clock(starts), clock(ends))
+  return stringResource(R.string.silence_span, clockOf(starts, now).text(), clockOf(ends, now).text())
 }
 
 /** What is left of [silence], how long until it starts, or how long ago it ended. */
@@ -260,8 +261,8 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
             listOfNotNull(
               stringResource(R.string.silence_comment_title) to silence.comment.ifBlank { stringResource(R.string.silence_no_comment) },
               stringResource(R.string.silence_author) to silence.createdBy,
-              starts?.let { stringResource(if (state == SilenceState.PENDING) R.string.silence_starts else R.string.silence_started) to clock(it) },
-              ends?.let { stringResource(if (state == SilenceState.EXPIRED) R.string.silence_ended_at else R.string.silence_ends) to clock(it) },
+              starts?.let { stringResource(if (state == SilenceState.PENDING) R.string.silence_starts else R.string.silence_started) to clockOf(it, now).text() },
+              ends?.let { stringResource(if (state == SilenceState.EXPIRED) R.string.silence_ended_at else R.string.silence_ends) to clockOf(it, now).text() },
               stringResource(R.string.silence_id) to silence.id,
             )
           facts.forEachIndexed { i, (name, value) ->
