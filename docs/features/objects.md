@@ -833,6 +833,11 @@ place:
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
     deleted, and the rollout is over once every pod took it.
+- **Why the new pods are not ready.** The last warning of the kubelet about
+  one of them, in gray ("Unhealthy: Readiness probe failed: HTTP probe failed
+  with statuscode: 500"), from its first minute: Now waits 10 min, whoever
+  watches a rollout does not. Of a pod that starts it is what keeps it from
+  starting; one that fails says so in the headline instead.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the
