@@ -832,11 +832,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.EndlessRuns -> SimpleRow(health, nested, where, item.name, EndlessRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.NodeNotReady ->
-    {
-      val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
-      SimpleRow(health, nested, where, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.NodeNotReady -> SimpleRow(health, nested, where, item.node.metadata.name, NodeWords.notReady(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodePressure -> SimpleRow(health, nested, where, item.node, PressureWords.lines(item).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeCordoned ->
       SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }

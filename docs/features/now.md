@@ -68,7 +68,8 @@ that opens the app), CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
-Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
+set aside, then switched off, reads apart from one that fell), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
