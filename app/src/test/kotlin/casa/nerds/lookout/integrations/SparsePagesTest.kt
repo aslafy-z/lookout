@@ -86,7 +86,7 @@ class SparsePagesTest {
     val broken = Broken()
     for ((id, obj) in objects) {
       val (group, kind) = id
-      for (path in places(obj)) for (value in lessThan(at(obj, path))) {
+      for (path in places(obj)) for (value in lessThan(obj, path)) {
         open(group, kind, put(obj, path, value) as JsonObject)?.let { broken.add(it, "$kind.$group ${path.joinToString("/")} = $value") }
       }
     }
@@ -118,7 +118,7 @@ class SparsePagesTest {
       val obj = objects[known.group to known.kind] ?: continue
       changed = null
       val before = runCatching { read(module, client) }.getOrNull()?.unread ?: 0
-      for (path in places(obj)) for (value in listOf(null, JsonNull)) {
+      for (path in places(obj)) for (value in lessThan(obj, path).filter { it == null || it is JsonNull }) {
         changed = listOfKind(known.group, known.kind) to put(obj, path, value)
         val told = runCatching { read(module, client) }
         val what = "${known.kind}.${known.group} ${path.joinToString("/")}"
@@ -126,8 +126,7 @@ class SparsePagesTest {
         if (path.first() != "spec" && (told.getOrNull()?.unread ?: 0) > before) leftOut += "$what${if (value == null) "" else " null"}"
       }
     }
-    assertEquals("", broken.toString())
-    assertEquals("left out of the list for a field its controller may not have written", "", leftOut.joinToString("\n"))
+    assertEquals("what stops a read, then what is left out of one for a field its controller may not have written", "\n", "$broken\n${leftOut.joinToString("\n")}")
   }
 
   private fun <R> read(module: IntegrationModule<R>, client: KubeClient): ModuleRead =
@@ -242,10 +241,13 @@ class SparsePagesTest {
       else -> emptyList()
     }.filter { it != listOf("metadata") && it != listOf("metadata", "name") && it != listOf("metadata", "namespace") && it.size <= DEEPEST }
 
-  /** What stands for [value] in an object that lacks it: nothing, or an empty one, which Go writes as null for a list or a map. */
-  private fun lessThan(value: JsonElement): List<JsonElement?> =
-    when (value) {
-      is JsonObject -> listOf(null, JsonObject(emptyMap()), JsonNull)
+  /**
+   * What stands at [path] of an object that lacks it: nothing, or an empty value, which Go writes as
+   * null for a list, a map or a struct behind a pointer. An API server takes no null in a list.
+   */
+  private fun lessThan(obj: JsonObject, path: List<String>): List<JsonElement?> =
+    when (val value = at(obj, path)) {
+      is JsonObject -> if (path.last() == "0") listOf(null, JsonObject(emptyMap())) else listOf(null, JsonObject(emptyMap()), JsonNull)
       is JsonArray -> listOf(null, JsonArray(emptyList()), JsonNull)
       is JsonPrimitive -> if (value.isString) listOf(null, JsonPrimitive("")) else listOf(null)
     }
