@@ -1396,6 +1396,8 @@
     <string name="metrics_tenant">%1$s · tenant %2$s</string>
     <string name="metrics_shared">%1$d clusters in one %2$s</string>
     <string name="metrics_shared_pick">Objects of the same name are added up. Pick this cluster on its page, under Integrations.</string>
+    <string name="metrics_untold">%1$s did not say which clusters it holds</string>
+    <string name="metrics_untold_why">Objects of the same name in another cluster would be added up.</string>
     <string name="store_cluster">Cluster</string>
     <string name="store_cluster_every">All %1$d, added up</string>
     <string name="store_cluster_title">Cluster in the metrics store</string>

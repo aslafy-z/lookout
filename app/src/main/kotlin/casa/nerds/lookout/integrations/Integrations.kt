@@ -6,11 +6,13 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.KeptItems
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +95,10 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
 
   /** The clusters found in the metrics store of the cluster in use; null until it was asked. */
   val storeClusters: StateFlow<StoreClusters?> = _storeClusters.asStateFlow()
+  private val _storeUntold = MutableStateFlow(false)
+
+  /** Whether the metrics store of the cluster in use was asked which clusters it holds and never told: what it answers may be of several. */
+  val storeUntold: StateFlow<Boolean> = _storeUntold.asStateFlow()
   private val _storeChoice = MutableStateFlow<String?>(null)
 
   /** What a person chose to read of a store that holds several clusters: a [StoreCluster.matcher], [SharedStore.EVERY], or null for no choice made. */
@@ -129,6 +135,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     if (this.cluster == cluster) {
       seen = Seen()
       _storeClusters.value = null
+      _storeUntold.value = false
       _found.value = null
       publish()
     }
@@ -150,6 +157,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     given = cluster?.let(::givenIn).orEmpty()
     seen = cluster?.let { seenPrefs.getString(it, null) }?.let { runCatching { Json.decodeFromString(Seen.serializer(), it) }.getOrNull() } ?: Seen()
     _storeClusters.value = seen.storeClusters
+    _storeUntold.value = false
     _found.value = if (seen.groups != null || seen.services != null || seen.nodeOs != null) integrationsOf(seen, given) else null
     _disabled.value = cluster?.let { prefs.getStringSet(it, null) }?.toSet() ?: emptySet()
     publish()
@@ -173,6 +181,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
       seen = seen.copy(storeClusters = null)
       seenPrefs.edit().putString(c, Json.encodeToString(Seen.serializer(), seen)).apply()
       _storeClusters.value = null
+      _storeUntold.value = false
     }
     _mimirTenant.value = tenant
     prefs.edit().putString(tenantKey(c), tenant).apply()
@@ -344,7 +353,9 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     publish()
     metricsStore()?.let { store ->
       // What the store holds is asked for whole, whichever cluster of it was picked. One that does not answer keeps what was known.
-      val held = runCatching { SharedStore.clusters(Prom(client, store.copy(within = null)), nodes.getOrNull().orEmpty().map { it.metadata.name }) }.getOrNull()
+      val told = runCatching { SharedStore.clusters(Prom(client, store.copy(within = null)), nodes.getOrNull().orEmpty().map { it.metadata.name }) }
+      val held = told.getOrNull()
+      if (cluster == target) _storeUntold.value = storeUnasked() && told.exceptionOrNull()?.let(::leavesDoubt) == true
       if (held != null && cluster == target) {
         seen = seen.copy(storeClusters = StoreClusters(store.id, held))
         seenPrefs.edit().putString(target, Json.encodeToString(Seen.serializer(), seen)).apply()
@@ -355,6 +366,9 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     }
     _found.value ?: all
   }
+
+  /** Whether a store that ended the question with [e] still draws charts, of clusters nobody knows: one that refuses the credentials draws none. */
+  private fun leavesDoubt(e: Throwable): Boolean = e !is CancellationException && !(e is KubeApiException && (e.code == 401 || e.code == 403))
 
   /** Whether one of the [versions] of Argo CD's group serves its Application. */
   private suspend fun servesApplication(client: KubeClient, versions: List<String>): Boolean =
