@@ -314,7 +314,7 @@ class NodeDrain(
   private val patience: Int = PATIENCE,
   private val pause: suspend (Long) -> Unit = { delay(it) },
   private val now: () -> Instant = Instant::now,
-  @Suppress("UNUSED_PARAMETER") readRoom: suspend (DrainPlan) -> NoRoom? = { null },
+  private val readRoom: suspend (DrainPlan) -> NoRoom? = { null },
 ) {
   private val _state = MutableStateFlow(DrainState())
   val state: StateFlow<DrainState> = _state
@@ -353,6 +353,23 @@ class NodeDrain(
       }.awaitAll()
     }
     _state.update { it.copy(checked = true) }
+    if (!roomRead) tellRoom(plan)
+  }
+
+  private var roomRead = false
+
+  /** Reads whether the pods of [plan] fit on the other nodes. Once some left this one they count on both, so nothing is told of them. */
+  private suspend fun tellRoom(plan: DrainPlan) {
+    val short =
+      try {
+        readRoom(plan)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        null
+      }
+    roomRead = true
+    _state.update { if (it.pods.isEmpty()) it.copy(noRoom = short) else it }
   }
 
   /** Has the eviction of the pod [uid] asked again by the next [run], or by the one under way. */

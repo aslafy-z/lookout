@@ -316,6 +316,11 @@
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
     <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
+    <plurals name="drain_no_room">
+        <item quantity="one">%1$d pod may not fit on the other nodes, short of %2$s. It stays Pending unless an autoscaler adds a node.</item>
+        <item quantity="other">%1$d pods may not fit on the other nodes, short of %2$s. They stay Pending unless an autoscaler adds a node.</item>
+    </plurals>
+    <string name="drain_no_slot">pod slots</string>
     <plurals name="drain_stranded">
         <item quantity="one">%1$d pod has no other node to run on: it stays Pending until this node is uncordoned.</item>
         <item quantity="other">%1$d pods have no other node to run on: they stay Pending until this node is uncordoned.</item>

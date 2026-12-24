@@ -258,6 +258,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
     // They have nowhere else to run. A look, the drain stays possible.
     plan.stranded?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
+    if (!started) state.noRoom?.let { Text(it.words.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }

@@ -44,8 +44,12 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. So it does, with an amber
-  sentence, on a node whose kubelet does not answer: its pods stay
+  picks no other, or others that are closed for now. Once the dry runs are
+  back, what the pods on the nodes open to them ask for is read, ten nodes at
+  most, and an amber sentence counts the pods that may not fit there and what
+  is short (`cpu`, `memory`, pod slots, a GPU): it says may, as the scheduler
+  can place them another way or an autoscaler add a node. An amber sentence is
+  there too on a node whose kubelet does not answer: its pods stay
   Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod

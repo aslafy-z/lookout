@@ -184,6 +184,12 @@ object Drain {
     }
   }
 
+  /** The names of the [others] that take [pod] now, their room aside. */
+  private fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): List<String> {
+    val mounted = volumes.filter { mounts(pod, it) }
+    return others.filter { n -> isOpen(n) && takes(n, pod) && NodeFit.allows(pod, n) && mounted.all { NodeFit.reaches(it, n) } }.mapNotNull { it.text("metadata", "name") }
+  }
+
   /** Whether one of the volumes of [pod] is a claim. */
   fun claims(pod: JsonObject): Boolean = pod.list("spec", "volumes").any { it.at("persistentVolumeClaim") != null || it.at("ephemeral") != null }
 
@@ -254,7 +260,11 @@ object Drain {
     // Only the pods a controller starts again need a node: what a DaemonSet's pod tolerates says nothing of them.
     val moving = planned.filter { it.fate == DrainFate.EVICT }.map { it.uid }.toSet()
     val evicted = pods.filter { it.text("metadata", "uid") in moving }
-    return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) })
+    val placed =
+      evicted.filter { it.text("status", "phase") !in FINISHED }.map { pod -> ToPlace(NodeResources.requests(pod).of + (NodeResources.PODS to 1.0), takers(pod, others.orEmpty(), volumes)) }.filter { it.nodes.isNotEmpty() }
+    val open = placed.flatMap { it.nodes }.toSet()
+    val rooms = others.orEmpty().filter { it.text("metadata", "name") in open }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
+    return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) }, toPlace = placed, rooms = rooms)
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")
