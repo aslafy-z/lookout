@@ -120,6 +120,7 @@ import casa.nerds.lookout.kube.PodInfo
 import casa.nerds.lookout.kube.PodPolicies
 import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
+import casa.nerds.lookout.kube.ServiceMakers
 import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Services
@@ -1048,7 +1049,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
-        "Service" -> ofService(raw, endpointSlices, workloadPods, eventRead)
+        "Service" -> ofService(client, raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods)
@@ -1430,7 +1431,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
+  private suspend fun ofService(client: KubeClient, raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
     Family(raw(key.kind)).apply {
       urls = ObjectFacts.serviceUrls(raw)
       forwardBlock = ForwardPorts.serviceBlock(raw)
@@ -1447,6 +1448,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         problem = state.problem
         health = state.health
       }
+      if (problem != null && picked?.pods?.isEmpty() == true)
+        ServiceMakers.of(raw, NamedBy.workloads(client, key.namespace).filterNotNull().flatten())?.let { maker ->
+          links += Link(raw(maker.workload.kind.lowercase()), maker.workload.name, ObjectKey(maker.workload.kind, key.namespace, maker.workload.name))
+          problem = if (maker.off) maker.said else listOfNotNull(problem, maker.said).joined("\n")
+        }
       if (problem == null && LoadBalancers.isStuck(raw, java.time.Instant.now())) {
         problem = listOfNotNull(txt(R.string.service_no_address), LoadBalancers.why(raw) { eventRead.await().getOrNull().orEmpty() }?.let { raw(it) }).joined("\n")
         health = PageHealth.WARN

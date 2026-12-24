@@ -3196,6 +3196,10 @@
     <string name="service_no_address">No address for its load balancer</string>
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
+    <string name="object_service_off">%1$s %2$s is scaled to 0: connections to this Service fail.</string>
+    <string name="object_service_makes_none">%1$s %2$s has its labels and no pod.</string>
+    <string name="object_service_label_differs">%1$s %2$s gives its pods %3$s.</string>
+    <string name="object_service_label_missing">%1$s %2$s gives its pods no label %3$s.</string>
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
     <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
     <string name="backend_missing">Service not found</string>

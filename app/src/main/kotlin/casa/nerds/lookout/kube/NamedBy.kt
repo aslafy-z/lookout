@@ -24,13 +24,17 @@ object NamedBy {
   }
 
   /** What names [ref], an object of a namespace, among the workloads of that namespace. */
-  suspend fun read(client: KubeClient, ref: Ref): Found = coroutineScope {
-    val lists =
-      LISTS.map { (kind, prefix, plural) ->
-          async { runCatching { client.raw(KubeClient.collection(prefix, plural, ref.namespace) + "?resourceVersion=0").list("items").mapNotNull { it as? JsonObject }.map { kind to it } }.getOrNull() }
-        }
-        .awaitAll()
-    of(lists.filterNotNull().flatten(), ref, all = lists.none { it == null })
+  suspend fun read(client: KubeClient, ref: Ref): Found {
+    val lists = workloads(client, ref.namespace)
+    return of(lists.filterNotNull().flatten(), ref, all = lists.none { it == null })
+  }
+
+  /** The workloads of [namespace] with the kind of each, one list per kind; null for a kind that could not be read. */
+  suspend fun workloads(client: KubeClient, namespace: String?): List<List<Pair<String, JsonObject>>?> = coroutineScope {
+    LISTS.map { (kind, prefix, plural) ->
+        async { runCatching { client.raw(KubeClient.collection(prefix, plural, namespace) + "?resourceVersion=0").list("items").mapNotNull { it as? JsonObject }.map { kind to it } }.getOrNull() }
+      }
+      .awaitAll()
   }
 
   /** Those of [workloads], each with its kind, that name [ref]. */
