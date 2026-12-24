@@ -66,6 +66,9 @@ object Silences {
   /** An `instance` that is where a scrape reached a pod: an IP and a port. */
   private val SCRAPED = Regex("""(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]):\d+""")
 
+  /** The labels an `instance` may take the name of, for what was scraped. */
+  private val SCRAPED_BY_NAME = listOf("node", "pod", "exported_pod")
+
   /** The workloads whose pods are replaced under another name. */
   private val RENAMING = setOf("Deployment", "ReplicaSet", "DaemonSet", "Job", "CronJob")
 
@@ -78,7 +81,7 @@ object Silences {
   fun lasting(alert: AmAlert): Map<String, String> {
     val label = alert.targetLabel
     val instance = alert.labels["instance"].orEmpty()
-    val scraped = SCRAPED.matches(instance) || instance.substringBeforeLast(':') == alert.labels["node"]
+    val scraped = SCRAPED.matches(instance) || instance.substringBeforeLast(':') in SCRAPED_BY_NAME.map { alert.labels[it] }
     val aboutAddress = label == null || label == "instance" || alert.machine != null || !scraped
     val exporters = "exported_pod" in alert.labels || alert.measured && (label != "pod" || alert.machine != null)
     return alert.labels.filterKeys { name ->

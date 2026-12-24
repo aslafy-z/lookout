@@ -66,6 +66,7 @@ class SilencesTest {
     val down = arrayOf("alertname" to "ProbeFailed", "namespace" to "monitoring", "pod" to "blackbox-7d9f8c6b5-x2x9z")
     for (site in listOf("https://shop.example.com", "192.0.2.7", "switch-3.example.com:161")) assertEquals(site, start(*down, "instance" to site)["instance"])
     for (scrape in listOf("10.0.3.4:9115", "[fd00::4]:9115")) assertNull(scrape, start(*down, "instance" to scrape)["instance"])
+    assertNull("the pod itself", start(*down, "instance" to "web-6f9c5-x2x9z:8080", "pod" to "web-6f9c5-x2x9z")["instance"])
     assertNull("the node the pod was on", start(*down, "instance" to "w-1:10250", "node" to "w-1")["instance"])
   }
 
