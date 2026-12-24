@@ -60,6 +60,9 @@
         <item quantity="other">warnings, 1&#160;h</item>
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
+    <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_cordoned">cordoned</string>
+    <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
         <item quantity="one">alert firing</item>
         <item quantity="other">alerts firing</item>
