@@ -182,7 +182,7 @@ private fun SourcePage(vm: FirstRunViewModel, onDemo: () -> Unit) {
   Page(onBack = vm::back) {
     PageTitle(stringResource(R.string.settings_add_cluster), stringResource(R.string.first_run_source_text))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      SourceCard(R.drawable.ic_file, stringResource(R.string.first_run_file), stringResource(R.string.first_run_file_text), imports.pickKubeconfig)
+      SourceCard(R.drawable.ic_file, stringResource(R.string.first_run_file), stringResource(R.string.first_run_file_text)) { imports.pick(null) }
       SourceCard(R.drawable.ic_paste, stringResource(R.string.fleet_paste), stringResource(R.string.first_run_paste_text)) { imports.paste(null) }
       SourceCard(R.drawable.ic_scan, stringResource(R.string.first_run_scan), stringResource(R.string.first_run_scan_text)) { imports.scan(null) }
       SourceCard(R.drawable.ic_explore, stringResource(R.string.demo_offer_title), stringResource(R.string.first_run_demo_text), onDemo)
@@ -384,7 +384,7 @@ private fun TalosRow(cluster: StoredCluster) {
         }
         FilledTonalButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.import_add)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-          DropdownMenuItem(text = { Text(stringResource(R.string.config_file)) }, onClick = { choose { imports.pickTalosconfig(cluster.key) } })
+          DropdownMenuItem(text = { Text(stringResource(R.string.config_file)) }, onClick = { choose { imports.pick(cluster.key) } })
           DropdownMenuItem(text = { Text(stringResource(R.string.fleet_paste)) }, onClick = { choose { imports.paste(cluster.key) } })
           DropdownMenuItem(text = { Text(stringResource(R.string.import_scan)) }, onClick = { choose { imports.scan(cluster.key) } })
         }

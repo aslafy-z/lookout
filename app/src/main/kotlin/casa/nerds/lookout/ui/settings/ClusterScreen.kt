@@ -177,7 +177,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             Section(stringResource(R.string.cluster_new_config))
             Text(stringResource(R.string.cluster_new_config_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
             // A cluster not in use has Use as the action of its page.
-            AddConfigButtons(onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), primary = inUse && newConfig == NewConfig.NOW)
+            AddConfigButtons(onFile = { imports.pick(cluster.key) }, onPaste = { imports.paste(cluster.key) }, onScan = { imports.scan(cluster.key) }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), primary = inUse && newConfig == NewConfig.NOW)
             importNotice?.let { ImportNotice(it) }
           }
         }
