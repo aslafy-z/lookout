@@ -73,7 +73,8 @@ with its message; such an app may be neither out of sync nor unhealthy,
 and fails only when it is also degraded or missing), Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
-their apps run on but no longer follow them), Ceph health (an item per CephCluster, named when the cluster
+their apps run on but no longer follow them; one listed stays while they
+cannot be read), Ceph health (an item per CephCluster, named when the cluster
 has several),
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,
@@ -219,7 +220,8 @@ that work under way stays out:
   source it is read from. It is one item by cause: it says how many objects
   wait for it ("12 objects wait for it"), through `dependsOn`, or for a
   source through what is made from it, and a Kustomization or HelmRelease
-  that stopped at a failing source has no item of its own. And the ones
+  that stopped at a failing source has no item of its own. Those that wait
+  for each other in a loop are each listed, after 30 min. And the ones
   suspended for over 24 h, dated by when `spec.suspend` was written (managed
   fields; not listed when they do not tell);
 - with Velero found: the backups that failed or partly failed in the last

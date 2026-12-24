@@ -133,13 +133,23 @@ object FluxModule : IntegrationModule<FluxLists> {
    * `items`) that need a person, failing first. One that [before], the last read, listed as
    * failing stays as it was while it tries again: it neither healed nor failed since. One that
    * waits for another that is listed, or that waits itself, is left out: that one says why.
+   * Those that wait for each other in a loop have none that does, and are listed as they are.
    */
   internal fun of(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): List<AttentionItem.OfModule> {
     val failed = before.filter { it.kind == kind && it.failing }.associateBy { it.namespace to it.name }
     val trying = if (failed.isEmpty()) emptyList() else items.filter(FluxPages::fluxReconciling).mapNotNull { failed[Attention.named(it)] }
     val held = trying.mapTo(HashSet()) { it.namespace to it.name }
-    val troubles = items.filter { FluxPages.fluxWaits(it) || (Attention.named(it) !in held && FluxPages.fluxTrouble(it, now) != null) }.mapTo(HashSet(), Attention::named) + held
-    val told = items.filter { FluxPages.fluxWaits(it) && FluxPages.fluxDependsOn(it).any { on -> on in troubles } }.mapTo(HashSet(), Attention::named)
+    val waits = items.filter(FluxPages::fluxWaits).associate { Attention.named(it) to FluxPages.fluxDependsOn(it) }
+    val troubles = items.filter { Attention.named(it) in waits || (Attention.named(it) !in held && FluxPages.fluxTrouble(it, now) != null) }.mapTo(HashSet(), Attention::named) + held
+    fun waitsForTrouble(name: Pair<String, String>) = waits[name].orEmpty().any { it in troubles }
+    val told =
+      waits.keys.filterTo(HashSet()) { name ->
+        // All it waits for, through others too.
+        val chain = LinkedHashSet<Pair<String, String>>()
+        val next = ArrayDeque(listOf(name))
+        while (next.isNotEmpty()) waits[next.removeFirst()].orEmpty().forEach { if (chain.add(it)) next += it }
+        waitsForTrouble(name) && (name !in chain || chain.any { it in held || (it in troubles && !waitsForTrouble(it)) })
+      }
     val found = Attention.troubled(items.filter { Attention.named(it) !in held && Attention.named(it) !in told }) { FluxPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing) }
     return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
   }

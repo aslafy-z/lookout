@@ -68,6 +68,17 @@ class AttentionFluxTest {
   }
 
   @Test
+  fun whatWaitsInALoopIsListed() {
+    val short = "2026-12-04T14:00:00Z"
+    val long = "2026-12-04T12:00:00Z"
+    fun listed(vararg items: JsonObject) = FluxModule.of("Kustomization", items.toList(), now).map { it.id.name to it.failing }
+    assertEquals(listOf("a" to false, "b" to false), listed(waiting("a", "b", long), waiting("b", "a", long)))
+    assertEquals("within its grace", emptyList<Any>(), listed(waiting("a", "b", short), waiting("b", "a", short)))
+    assertEquals("on itself", listOf("a" to false), listed(waiting("a", "a", long)))
+    assertEquals("the loop says why for what waits for it", listOf("a" to false, "b" to false), listed(waiting("a", "b", long), waiting("b", "a", long), waiting("shop", "a", long)))
+  }
+
+  @Test
   fun failingComesBeforeSuspendedAndTheyAreDifferentTroubles() {
     val items = FluxModule.of("Kustomization", listOf(flux("b-paused", suspendedAt = "2026-12-01T09:00:00Z"), flux("a-broken", ready = "False")), now)
     assertEquals(listOf("a-broken", "b-paused"), items.map { it.id.name })
