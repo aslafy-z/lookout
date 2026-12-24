@@ -532,8 +532,8 @@
     <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
     <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
     <plurals name="now_ahead_kubeconfig">
-        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
-        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
+        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then</item>
+        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then</item>
     </plurals>
     <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
     <string name="now_change_argo">Argo CD app · synced</string>
@@ -3553,7 +3553,7 @@
     <string name="intg_last">last %1$s</string>
     <string name="intg_since">since %1$s</string>
     <string name="intg_self_signed">Self-signed</string>
-    <string name="intg_no_ready_condition">It reports no Ready condition.</string>
+    <string name="intg_no_ready_condition">It reports no Ready condition</string>
     <string name="intg_approved_not_issued">Approved, not issued yet</string>
     <string name="intg_waiting_for_approval">Waiting for approval</string>
     <string name="intg_request_denied">The request was denied.</string>
@@ -3587,7 +3587,7 @@
         <item quantity="other">%1$d routes</item>
     </plurals>
     <string name="intg_no_status">no status</string>
-    <string name="intg_gateway_no_controller">No controller reported on this Gateway: check that its class has one running.</string>
+    <string name="intg_gateway_no_controller">No controller reported on this Gateway: check that its class has one running</string>
     <string name="intg_gateway_not_accepted">Its class did not accept it.</string>
     <string name="intg_gateway_not_programmed">It is not programmed in the data plane yet.</string>
     <string name="intg_listener_problem">Listener %1$s: %2$s</string>
@@ -3603,7 +3603,7 @@
     <string name="intg_rule_filter">No backend · filter %1$s</string>
     <string name="intg_rule_no_backend">No backend: answers %1$s</string>
     <string name="intg_weight">weight %1$s</string>
-    <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace</string>
     <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
     <string name="gw_no_route">No route attaches to it.</string>
     <string name="gw_grant_allows">%1$s of %2$s may point at %3$s here</string>
@@ -3627,7 +3627,7 @@
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
-    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
+    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one</string>
     <string name="envoy_unread">Not read: %1$s</string>
     <string name="envoy_api_key">API key</string>
     <string name="envoy_basic_auth">basic auth</string>

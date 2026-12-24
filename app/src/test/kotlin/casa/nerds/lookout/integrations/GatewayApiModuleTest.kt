@@ -61,7 +61,7 @@ class GatewayApiModuleTest {
   fun aGatewayNoControllerTookIsToldOnceItHasWaited() {
     val pending = listOf("Accepted", "Programmed").map { condition(it, "Unknown", "Pending", "Waiting for controller", "1970-01-01T00:00:00Z") }
     val items = problems(gateway("old", pending), gateway("young", pending, created = justNow), gateway("silent", emptyList()))
-    assertEquals(listOf("old" to "Pending: Waiting for controller", "silent" to "No controller reported on this Gateway: check that its class has one running."), items.map { it.name to it.message.en() })
+    assertEquals(listOf("old" to "Pending: Waiting for controller", "silent" to "No controller reported on this Gateway: check that its class has one running"), items.map { it.name to it.message.en() })
   }
 
   @Test
@@ -99,7 +99,7 @@ class GatewayApiModuleTest {
   fun aRouteNoGatewayAnsweredIsToldOnceItHasWaited() {
     val item = problems(routes = listOf(route("lost", "gone" to null), route("young", "gone" to null, created = justNow), route("mesh"))).single()
     assertEquals("lost", item.name)
-    assertEquals("No gateway reported on this route: check that the gateways it names exist and allow its namespace.", item.message.en())
+    assertEquals("No gateway reported on this route: check that the gateways it names exist and allow its namespace", item.message.en())
     assertTrue(item.failing)
   }
 
