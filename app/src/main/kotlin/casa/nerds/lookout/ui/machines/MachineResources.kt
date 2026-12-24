@@ -22,6 +22,7 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DeviceGroup
+import casa.nerds.lookout.kube.NodeAsks
 import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
@@ -45,6 +46,14 @@ import casa.nerds.lookout.ui.objects.FullLine
 import casa.nerds.lookout.ui.objects.ResourceCard
 import casa.nerds.lookout.ui.theme.Mono
 
+/** What the pods of the machine [name] ask for, read while the caller shows; null until then. */
+@Composable
+internal fun nodeAsks(name: String): NodeAsks? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  return remember(cluster.key, name) { app.data(cluster).nodeAsks(name) }.collectOnPage().value.value
+}
+
 /**
  * What the machine [name] uses now of what it has, and what its [pods] ask for: from the metrics
  * store when it read this machine ([usage]), so it agrees with its charts, else as Talos counts
@@ -57,8 +66,7 @@ import casa.nerds.lookout.ui.theme.Mono
 @Composable
 internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, devices: List<DeviceGroup>, disks: NodeDisks?, navigate: (NavKey) -> Unit, toldAbove: Boolean, retry: (() -> Unit)?) {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
-  val asks = if (room != null && cluster != null) remember(cluster.key, name) { app.data(cluster).nodeAsks(name) }.collectOnPage().value.value else null
+  val asks = if (room != null) nodeAsks(name) else null
   val s = stats?.value
   val read = usage?.value?.byNode?.get(name)
   val source = usage?.value?.sourceOf?.get(name)

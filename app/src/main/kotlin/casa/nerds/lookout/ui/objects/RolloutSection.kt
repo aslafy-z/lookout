@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RolloutSide
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
@@ -73,6 +75,7 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
       }
       if (rollout.sides.isNotEmpty()) Column { rollout.sides.forEach { SideRow(it, navigate) } }
       rollout.notes.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp)) }
+      rollout.care?.let { Box(Modifier.padding(horizontal = 12.dp)) { Caution(it) } }
       // A failure in the conditions' words is a notice in the block; what a rollout under way says stays gray.
       val failure = rollout.failure
       if (failure != null) NoticeView(failure, Modifier.padding(horizontal = 12.dp))

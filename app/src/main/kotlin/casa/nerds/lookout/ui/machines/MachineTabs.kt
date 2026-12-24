@@ -83,6 +83,7 @@ import casa.nerds.lookout.ui.objects.ObjectDetail
 import casa.nerds.lookout.ui.objects.ValueRows
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.data.ReadFailure
 
@@ -171,6 +172,8 @@ private const val READY = "Ready"
 
 /**
  * The pods on the machine, those not running cleanly first: flat rows, each opening its pod.
+ * Ordered by a use, each says what it asks for too; on a machine short of that, they are in the
+ * order the kubelet evicts them.
  * [pods] is null until [all], the cluster's shared list they are taken from, was read. What each
  * uses comes from the kubelet of the machine, and orders them on demand, or at once when the
  * machine is short of it ([pressures]). Without that answer the list is as it is.
@@ -182,7 +185,9 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
   val uses = used.value.orEmpty()
   var picked by rememberSaveable { mutableStateOf<PodSort?>(null) }
   val sort = if (used.value == null) PodSort.STATE else picked ?: PodSort.first(pressures)
-  val sorted = remember(pods, uses, sort) { pods?.let { PodUses.sorted(it, uses, sort) } }
+  val asks = if (sort == PodSort.STATE) null else nodeAsks(name)?.byPod
+  val evicts = asks != null && sort.evicts(pressures)
+  val sorted = remember(pods, uses, sort, asks, evicts) { pods?.let { if (asks != null && evicts) PodUses.evicted(it, uses, asks, sort) else PodUses.sorted(it, uses, sort) } }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods), fixes = fixes) }
     if (pods?.isEmpty() == true) item(key = "none") { EmptyNote(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
@@ -191,6 +196,10 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           PodSort.entries.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
         }
+      }
+    if (evicts && !pods.isNullOrEmpty())
+      item(key = "evicts") {
+        Text(stringResource(R.string.machine_pods_evicts), Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     itemsIndexed(sorted.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
       if (i > 0) Hairline()
@@ -215,7 +224,14 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
         Column(horizontalAlignment = Alignment.End) {
           // A pod that runs as expected says nothing of its state.
           if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          uses["${p.namespace}/${p.name}"]?.let(sort::said)?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+          val use = uses["${p.namespace}/${p.name}"]
+          use?.let(sort::said)?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+          val asked = asks?.get("${p.namespace}/${p.name}")?.let { requests -> use?.let { sort.beside(it, requests) } }
+          if (asked != null) {
+            // More than it asks for is as planned until the machine runs short.
+            val color = if (asked.over && evicts) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(asked.said.text(), style = MaterialTheme.typography.bodySmall, color = color)
+          }
         }
       }
     }

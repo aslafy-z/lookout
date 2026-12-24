@@ -48,6 +48,10 @@ data class Rollout(
   val settling: Boolean = false,
   /** Why a failed rollout stopped, told in the block: [said] cut under Lookout's words, whole in the details. */
   val failure: Notice? = null,
+  /** A pod of the revision it brings fails ([RolloutPods]). */
+  val failing: Boolean = false,
+  /** What a person has to do for it to go on ([RolloutPods]). */
+  val care: Txt? = null,
 ) {
   /** There is something to show: a rollout under way, held or failed. */
   val running: Boolean

@@ -413,8 +413,8 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.Create -> R.string.create_yaml
   }
 
-/** Whether [a] undoes the [rollout] that failed on its page: the first of its changes for as long as it is failed. */
-fun undoes(a: WriteAction, rollout: Rollout?): Boolean = a is WriteAction.Rollback && rollout?.told == RolloutPhase.FAILED
+/** Whether [a] undoes the [rollout] of its page, which failed or brings a pod that fails: the first of its changes for as long as it does. */
+fun undoes(a: WriteAction, rollout: Rollout?): Boolean = a is WriteAction.Rollback && rollout != null && (rollout.told == RolloutPhase.FAILED || (rollout.told == RolloutPhase.RUNNING && rollout.failing))
 
 /** Whether [a] is seldom needed on its page, given its [rollout]: the first to go in the menu of a short action bar ([PageAction.menu]). */
 fun inMenu(a: WriteAction, rollout: Rollout?): Boolean = (a is WriteAction.Rollback && !undoes(a, rollout)) || a is WriteAction.RolloutPause || (a is ModuleWrite && a.seldom)

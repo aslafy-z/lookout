@@ -48,6 +48,8 @@ data class NowSummary(
   val refused: Set<NowTile> = emptySet(),
   /** The credentials may not read the nodes or every namespace: nothing found is not a quiet cluster. Null until known. */
   val limited: Boolean? = null,
+  /** The namespaces that Now reads in place of the cluster, when every one of them gave each list; empty otherwise. */
+  val within: List<String> = emptyList(),
 ) {
   /** Whether nothing to show stands for a quiet cluster: every list Now reads was read whole. */
   val quietKnown: Boolean

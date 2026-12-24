@@ -284,7 +284,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val logsOn = { logs: NavKey -> logsOff(logs) == null && (gone == null || gone.logs != null) }
         // A rollout that runs is told by its watch; without one, by the last read of the page.
         val watched by viewModel.rollout.collectAsStateWithLifecycle()
-        val rollout = watched ?: d.rollout?.takeIf { it.running }
+        val rollout = (watched ?: d.rollout?.takeIf { it.running })?.let { d.rolloutPods?.on(it) ?: it }
         val shellPods = d.pod?.let(::listOf) ?: d.pods
         // The caution of a change on an object Git keeps, for the sheets of its changes.
         val managed = d.owner?.edit?.let(::managedCaution)

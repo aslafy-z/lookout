@@ -40,7 +40,7 @@ class SharedStoreTest {
     val exporter = Prom.NodeExporter
     val queries =
       listOf(
-        Prom.cpu("ns", pods), Prom.memory("ns", pods), Prom.networkReceive("ns", pods), Prom.networkTransmit("ns", pods), Prom.restarts("ns", pods), Prom.RESTARTS_KNOWN,
+        Prom.cpu("ns", pods), Prom.cpuHeld("ns", pods), Prom.memory("ns", pods), Prom.networkReceive("ns", pods), Prom.networkTransmit("ns", pods), Prom.restarts("ns", pods), Prom.RESTARTS_KNOWN,
         Prom.volumeUsed("ns", claims), Prom.volumeCapacity("ns", claims), Prom.nodeCpu("n"), Prom.nodeMemory("n"), NodeUsageParse.Queries.CPU, NodeUsageParse.Queries.MEMORY,
         exporter.iowait("n"), exporter.load("n"), exporter.cache("n"), exporter.memoryPressure("n"), exporter.ioPressure("n"), exporter.diskRead("n"), exporter.diskWritten("n"),
         exporter.networkReceive("n"), exporter.networkTransmit("n"), exporter.filesystems("n"), exporter.temperature("n"), exporter.pods("n"), exporter.MEMORY_PRESSURE_BY_NODE, exporter.FULLEST_BY_NODE,

@@ -24,6 +24,7 @@ import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.kube.RolloutPods
 import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
@@ -278,6 +279,8 @@ data class ObjectDetail(
   val madeOf: MadeOf? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
+  /** What the pods of this read tell of it. */
+  val rolloutPods: RolloutPods? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
   val managedBy: Ref? = null,
   /** The newest Job a CronJob started, whose log its page opens. */
@@ -1080,6 +1083,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
       explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
+      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now()) },
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
