@@ -25,7 +25,7 @@ object AlertTargets {
   /** The labels that name an object with a page, in the order their chips show, each with its chip's word. */
   private val named =
     listOf(
-      "namespace" to txt(R.string.link_namespace),
+      "namespace" to txt(R.string.link_ns),
       "persistentvolumeclaim" to txt(R.string.link_claim),
       "deployment" to txt(R.string.link_deployment),
       "statefulset" to txt(R.string.link_statefulset),

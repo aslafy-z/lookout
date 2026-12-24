@@ -150,16 +150,19 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (strategy, the revision and when it came, containers with
-images and resources, and their rollout, see
-[A rollout, live](#a-rollout-live)), ReplicaSets (pods available, the
+workloads (the revision and when it came, containers with images and
+resources, and their rollout, see [A rollout, live](#a-rollout-live);
+the strategy is under Details, and comes first with how many pods are
+updated while a partition or OnDelete holds some back), ReplicaSets (the
 Deployment revision they hold, containers; no strategy, they roll nothing
 out), Pods
 (containers ready in the headline, its sidecars counted with them as
 Kubernetes counts them, "2 of 2 containers ready", and plain init
 containers left out; under it what is wrong: the reason a
-container fails, or for a pod that does not start or is not ready the
-scheduler's message or its last warning event, "FailedMount: ..."; a pod
+container fails, or for a pod that does not start or is not ready why no
+node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
+`kube/Scheduling.kt`; the scheduler's message is whole in its
+conditions) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line
@@ -213,7 +216,8 @@ the last quarter of a shorter life, and red once over), Ingresses (each
 route to its Service, the default backend last, a chip to the Secret of each
 certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
-red while its last run failed, its last runs, jobs, each by how it ended)
+red while its last run failed, with the line of the log that says why while
+its pod is there, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
@@ -238,7 +242,8 @@ workloads whose pods take the most of it, each opening its page
 (`QuotaShares`: counted from the pod specs as the API server counts them,
 pods that ended left out; none for claims and objects, nor for a quota with
 scopes, which counts some of the pods alone), and what it holds by
-kind, counted from Search's index, each kind opening Search on
+kind in the grid of Browse, with how many of a kind have a problem in
+red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
 the count of objects ends with "+"). A workload names its
@@ -281,6 +286,13 @@ image pull secrets as chips, and says when its pods get no token. Both read
 the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
+
+A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
+condition nor phase: they are Ready or Not ready by `readyToUse`, with the
+last error of the driver, on their page and in the list of their kind. The
+page of a snapshot adds its size, when it was taken, and chips to its
+claim, its content and its class; the page of a content adds its driver,
+its handle and what becomes of the data when the VolumeSnapshot is deleted.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page

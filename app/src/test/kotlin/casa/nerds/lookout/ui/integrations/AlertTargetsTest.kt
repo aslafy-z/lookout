@@ -50,7 +50,7 @@ class AlertTargetsTest {
       val alert = alert(label, *exporter)
       assertEquals(key, AlertObjects.keyOf(alert))
       // The namespace is the exporter's when the object lives in none.
-      val namespace = listOf("namespace" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
+      val namespace = listOf("ns" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
       assertEquals(namespace + (word to key), AlertTargets.objects(alert).map { it.label.en() to it.target })
       assertEquals(1, AlertObjects.about(listOf(alert), key).size)
     }
@@ -98,7 +98,7 @@ class AlertTargetsTest {
     val scraped = arrayOf("name" to "mqtt", "exported_namespace" to "home", "namespace" to "cert-manager", "pod" to "cert-manager-5f-x", "job" to "cert-manager", "instance" to "10.0.0.9:9402")
     val soon = alert("alertname" to "CertManagerCertExpirySoon", *scraped)
     assertEquals(mqtt, AlertObjects.keyOf(soon))
-    assertEquals(listOf("certificate" to mqtt, "namespace" to ObjectKey("Namespace", null, "home")), AlertTargets.objects(soon).map { it.label.en() to it.target })
+    assertEquals(listOf("certificate" to mqtt, "ns" to ObjectKey("Namespace", null, "home")), AlertTargets.objects(soon).map { it.label.en() to it.target })
     assertEquals(1, AlertObjects.about(listOf(soon), mqtt).size)
     assertEquals(0, AlertObjects.about(listOf(soon), mqtt.copy(group = "networking.internal.knative.dev")).size)
     // A rule of one's own is known by the metric its expression reads.
@@ -186,7 +186,7 @@ class AlertTargetsTest {
     val links = AlertTargets.objects(alert("alertname" to "Crash", "namespace" to "media", "pod" to "plex-0", "deployment" to "plex", "node" to "wasabi", "job_name" to "backup-1", "severity" to "warning"))
     assertEquals(
       listOf(
-        Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")),
+        Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")),
         Link(raw("deployment"), "plex", ObjectKey("Deployment", "media", "plex")),
         Link(raw("job"), "backup-1", ObjectKey("Job", "media", "backup-1")),
         Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0")),
@@ -234,7 +234,7 @@ class AlertTargetsTest {
     assertEquals(listOf(Link(raw("node"), "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")).map { it.copy(label = raw(it.label.en())) })
     // The object's own labels come before the exporter's.
     assertEquals(
-      listOf(Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
+      listOf(Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
       AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")).map { it.copy(label = raw(it.label.en())) },
     )
   }

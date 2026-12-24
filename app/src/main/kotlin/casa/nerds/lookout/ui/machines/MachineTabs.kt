@@ -237,6 +237,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val disksRead = rememberRead("machine|disks|$node") { talosCall { talos().list(CosiType.DISKS, node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
   val catalogRead = data?.talosCatalog
   val mountsRead = remember(data, node) { data?.talosMounts(node) }
+  var memoryOpen by rememberSaveable { mutableStateOf(false) }
   // Processes and sockets are long lists that move: they are read only while their section is open.
   var processesOpen by rememberSaveable { mutableStateOf(false) }
   var processSort by rememberSaveable { mutableStateOf(ProcessSort.MEMORY) }
@@ -292,7 +293,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         }
       }
     }
-    mounts(mounts, claims, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
+    mounts(mounts, claims, memoryOpen, { memoryOpen = !memoryOpen }, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
     processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true }, retryProcesses)
     sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it }, retrySockets)
     item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
