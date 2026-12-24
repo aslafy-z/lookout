@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
+import casa.nerds.lookout.R
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -26,12 +28,12 @@ enum class DrainFate {
 }
 
 /** How a budget keeps every pod it covers, whatever their health: no eviction of them passes, now or later. */
-enum class BudgetKeeps {
+enum class BudgetKeeps(@StringRes val words: Int) {
   /** It wants as many pods as there are: with more of them, one may go. */
-  UNTIL_MORE,
+  UNTIL_MORE(R.string.pdb_keeps_until_more),
 
   /** It wants them all, however many there are. */
-  ALWAYS,
+  ALWAYS(R.string.pdb_keeps_always),
 }
 
 /**
@@ -52,8 +54,11 @@ data class DrainPod(
   val kept: BudgetKeeps? = null,
 )
 
-/** A PodDisruptionBudget as a drain reads it: the pods its [selector] picks, none without one, and the evictions it allows now. */
-data class DisruptionBudget(val namespace: String, val name: String, val selector: JsonObject?, val allowed: Int) {
+/**
+ * A PodDisruptionBudget as a drain reads it: the pods its [selector] picks, none without one, the evictions it allows
+ * now, and, when it allows none ever, how it [keeps] them.
+ */
+data class DisruptionBudget(val namespace: String, val name: String, val selector: JsonObject?, val allowed: Int, val keeps: BudgetKeeps? = null) {
 
   fun selects(namespace: String, labels: Map<String, String>): Boolean = namespace == this.namespace && LabelSelectors.matches(selector, labels)
 }
@@ -114,6 +119,7 @@ object Drain {
         selector = pdb.at("spec", "selector") as? JsonObject,
         // A budget its controller has not counted yet allows nothing.
         allowed = pdb.text("status", "disruptionsAllowed")?.toIntOrNull() ?: 0,
+        keeps = Budgets.keeps(pdb),
       )
     }
 
@@ -160,6 +166,7 @@ object Drain {
           val finished = phase in FINISHED
           // The API server lets a pod go whatever its budgets say once it has finished, before it runs, and while it is being deleted.
           val exempt = finished || phase == "Pending" || pod.text("metadata", "deletionTimestamp") != null
+          val selecting = if (exempt) emptyList() else budgets.filter { it.selects(namespace, labels) }
           val fate =
             when {
               (pod.at("metadata", "annotations") as? JsonObject)?.containsKey(MIRROR) == true -> DrainFate.MIRROR
@@ -175,8 +182,9 @@ object Drain {
             owner = controller?.let { "${it.text("kind").orEmpty()} ${it.text("name").orEmpty()}" },
             fate = fate,
             emptyDirs = (pod.at("spec", "volumes") as? JsonArray).orEmpty().filter { it.at("emptyDir") != null }.mapNotNull { it.text("name") },
-            blockedBy = if (exempt) emptyList() else budgets.filter { it.allowed <= 0 && it.selects(namespace, labels) }.map { it.name },
-            budgets = if (exempt) emptyList() else budgets.filter { it.selects(namespace, labels) }.map { it.name },
+            blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
+            budgets = selecting.map { it.name },
+            kept = selecting.singleOrNull()?.keeps,
           )
         }
         .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))

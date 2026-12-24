@@ -2474,6 +2474,8 @@
     <string name="drain_pod_bare">No controller: lost for good, nothing starts it again</string>
     <string name="drain_pod_empty_dir">emptyDir data is lost for good: %1$s</string>
     <string name="drain_pod_budget">Held by PodDisruptionBudget %1$s: it allows no disruption now</string>
+    <!-- %2$s is pdb_keeps_until_more or pdb_keeps_always. -->
+    <string name="drain_pod_kept">Held by PodDisruptionBudget %1$s: %2$s</string>
     <string name="drain_pod_check_held">Dry run: held (429). %1$s</string>
     <string name="drain_pod_check_refused">Dry run: refused. %1$s</string>
     <string name="drain_pod_check_busy">Dry run: turned away, the API server is busy. %1$s</string>
@@ -2521,11 +2523,16 @@
     <string name="drain_not_cordoned">the node was not cordoned</string>
     <string name="drain_held">Drain held by a PodDisruptionBudget</string>
     <string name="drain_held_body_one">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s allows no disruption now.</string>
+    <string name="drain_held_body_kept">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s keeps every pod it covers.</string>
     <string name="drain_held_body_unnamed">%1$s stays cordoned; %2$s: a PodDisruptionBudget allows no disruption now.</string>
     <string name="drain_held_body_many">%1$s stays cordoned; %2$s: their PodDisruptionBudgets allow no disruption now (among them %3$s).</string>
     <string name="drain_held_next">Drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_next_more">Drain again once there are more replicas or the budget is looser.</string>
+    <string name="drain_held_next_always">Drain again once the budget is looser: more replicas would not help.</string>
     <string name="drain_held_next_many">Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
     <string name="drain_held_reboot_next">Reboot with the drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_reboot_next_more">Reboot with the drain again once there are more replicas or the budget is looser.</string>
+    <string name="drain_held_reboot_next_always">Reboot with the drain again once the budget is looser: more replicas would not help.</string>
     <string name="drain_held_reboot_next_many">Reboot with the drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
     <string name="drain_held_reboot">Drain held, reboot not sent</string>
     <plurals name="drain_pods_held">
@@ -4586,6 +4593,8 @@
         <item quantity="other">%1$d disruptions allowed</item>
     </plurals>
     <string name="pdb_why_every_pod">it keeps every pod it covers, so no eviction passes</string>
+    <string name="pdb_keeps_until_more">it keeps every pod it covers, until there are more replicas or the budget is looser</string>
+    <string name="pdb_keeps_always">it keeps every pod it covers, however many there are, until the budget is looser</string>
     <string name="pdb_why_unhealthy">%1$d healthy, %2$d kept: one waits until another pod is healthy</string>
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>
