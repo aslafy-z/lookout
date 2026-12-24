@@ -174,6 +174,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A volume without its [claim], deleted [since] then, whose storage was to be deleted with it and is still there, with what its driver [said] of it. */
+  @Serializable
+  data class VolumeLeft(val name: String, val namespace: String, val claim: String, val since: String, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * A claim whose volume is [percent] full, and [inodePercent] of its inodes where the
    * filesystem counts them, as the kubelet measures it ([usedBytes] of [capacityBytes]), mounted
@@ -722,6 +729,7 @@ object Attention {
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.VolumeLeft -> listOf(Subject("PersistentVolume", "", name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()

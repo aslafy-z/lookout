@@ -37,6 +37,9 @@ object EventFold {
   /** The last warning event of each PersistentVolumeClaim, as [lastPodWarnings] gives those of the pods. */
   fun lastClaimWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "PersistentVolumeClaim")
 
+  /** The last warning event of each PersistentVolume, by its name. */
+  fun lastVolumeWarnings(events: Collection<KubeEvent>): Map<String, String> = lastWarnings(events, "PersistentVolume").mapKeys { (key, _) -> key.second }
+
   private fun lastWarnings(events: Collection<KubeEvent>, kind: String): Map<Pair<String, String>, String> =
     events
       .filter { it.isWarning && it.involvedObject.kind == kind && it.involvedObject.group == null }

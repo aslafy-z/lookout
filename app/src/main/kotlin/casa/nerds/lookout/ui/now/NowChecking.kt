@@ -91,6 +91,7 @@ data class NowChecking(
         is AttentionItem.WaitingRequest -> NowPart.OfWatch(ClusterWatch.REQUESTS)
         is AttentionItem.MissedRuns,
         is AttentionItem.EndlessRuns -> NowPart.OfWatch(ClusterWatch.RUNS)
+        is AttentionItem.VolumeLeft -> NowPart.OfWatch(ClusterWatch.VOLUMES)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
       }
   }

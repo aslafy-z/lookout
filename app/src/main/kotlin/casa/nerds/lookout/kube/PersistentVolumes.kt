@@ -1,10 +1,12 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 
@@ -13,9 +15,11 @@ object PersistentVolumes {
   /**
    * What [volume] holds, where it is and what becomes of it when its claim is deleted. The claim
    * is a chip while it is bound: a released volume still names the one that is gone. [holds] are the
-   * machines it is attached to.
+   * machines it is attached to. One whose storage should be gone ([VolumesLeft]) says so, with the
+   * last [warning] about it.
    */
-  fun page(volume: JsonObject, holds: List<VolumeHold> = emptyList(), now: Instant = Instant.now()): KindPage {
+  fun page(volume: JsonObject, holds: List<VolumeHold> = emptyList(), now: Instant = Instant.now(), warning: String? = null): KindPage {
+    val left = VolumesLeft.since(volume, now)
     val claim = volume.text("spec", "claimRef", "name")
     val namespace = volume.text("spec", "claimRef", "namespace")
     val phase = volume.text("status", "phase")
@@ -45,13 +49,16 @@ object PersistentVolumes {
           listOfNotNull(reachedFrom(volume)?.let { row(R.string.label_only_from, it) }) +
           holds.flatMap { h -> listOfNotNull(row(R.string.label_attachment, h.said(now)), h.way?.let { row(R.string.label_to_free, it) }) },
       links = links + holds.flatMap(VolumeHold::links),
+      problem = left?.let { listOfNotNull(txt(R.string.volume_left, ObjectFacts.age(Duration.between(it, now))), (volume.text("status", "message")?.ifEmpty { null } ?: warning)?.let(::raw)).joined("\n") },
+      health = left?.let { PageHealth.WARN },
     )
   }
 
-  /** [page] with the machines a volume of a storage driver is attached to, read now. */
+  /** [page] with the machines a volume of a storage driver is attached to, and why its storage stays, read now. */
   suspend fun read(kube: KubeClient, volume: JsonObject, now: Instant): KindPage {
     val name = volume.text("metadata", "name")?.takeIf { volume.at("spec", "csi") != null }
-    return page(volume, name?.let { VolumeHolds.read(kube, it, mine = null) }.orEmpty(), now)
+    val warning = if (VolumesLeft.since(volume, now) == null) null else VolumesLeft.warnings(kube)[volume.text("metadata", "name")]
+    return page(volume, name?.let { VolumeHolds.read(kube, it, mine = null) }.orEmpty(), now, warning)
   }
 
   private fun reclaim(policy: String): Txt =
