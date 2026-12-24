@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.clickable
@@ -186,7 +187,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           if (!started) DrainRequests(state, withBare)
         }
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { AnswerError(it) }
       val waiting = state.plan?.targets(withBare).orEmpty().any { state.step(it) == DrainStep.WAITING }
       when {
         running && started -> {
@@ -360,7 +361,7 @@ private fun StepRow(health: Health, text: String, refused: String?) {
       HealthGlyph(health)
       Text(text, style = MaterialTheme.typography.titleSmall)
     }
-    refused?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+    refused?.let { AnswerError(it, style = MaterialTheme.typography.bodySmall) }
   }
 }
 

@@ -17,9 +17,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +99,7 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
       Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(cluster.cloud?.let { stringResource(R.string.cloud_sheet_title, it.short()) } ?: stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(cluster.cloud?.let { stringResource(R.string.cloud_sheet_title, it.short()) } ?: stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)))
       val found = plugin
       if (found == null) {
         Waiting(stringResource(R.string.cloud_reading))
@@ -120,7 +122,7 @@ fun CloudSignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
           // The form stays while the cloud checks it, so a refusal leaves what was typed in place.
           null, SignInState.Starting, is SignInState.Failed -> {
             if (state == SignInState.Starting) Waiting(stringResource(R.string.cloud_checking, found.provider.title()))
-            (state as? SignInState.Failed)?.let { Selectable { Text(it.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+            (state as? SignInState.Failed)?.let { AnswerError(it.message.text()) }
             Form(found, cluster, close) { input -> if (state != SignInState.Starting) submit(input) }
           }
         }

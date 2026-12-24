@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
 import androidx.compose.foundation.layout.Arrangement
@@ -192,7 +193,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
       }
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
       // A failed read of the ports is told in their place; this is the answer of a start.
-      if (choices != null) error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      if (choices != null) error?.let { AnswerError(it) }
       val title = stringResource(R.string.forward_title)
       Button(
         enabled = !busy && target != null,

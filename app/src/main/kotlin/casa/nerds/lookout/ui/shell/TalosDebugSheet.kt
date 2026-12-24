@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.AnswerError
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        SheetTitle(title)
         OnCluster(cluster)
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +128,7 @@ fun TalosDebugSheet(node: String?, machine: String, onOpen: (ShellKey) -> Unit, 
         Text(pullLine(state, run.image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ProgressBar(if (state.total > 0) ({ state.bytes.toFloat() / state.total }) else null)
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { AnswerError(it) }
       Button(
         enabled = !busy && image.isNotBlank() && Terminals.available,
         onClick = {

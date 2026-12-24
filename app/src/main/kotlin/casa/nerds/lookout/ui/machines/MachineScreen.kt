@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.page.PageProblem
@@ -274,7 +276,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.object_gone), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.object_gone_what, nodeKey.kind), style = MaterialTheme.typography.bodyMedium)
           }
       }

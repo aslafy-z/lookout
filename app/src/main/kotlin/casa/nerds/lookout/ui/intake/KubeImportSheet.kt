@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +31,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.FlatRows
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.text
@@ -91,7 +91,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
     }
   }
 
-  Text(stringResource(R.string.import_title_kube), style = MaterialTheme.typography.headlineSmall)
+  SheetTitle(stringResource(R.string.import_title_kube))
   Consequence(
     when {
       plan.known.isEmpty() -> stringResource(R.string.settings_add_text)
@@ -137,7 +137,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
 private fun Imported(clusters: List<StoredCluster>, onClose: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
-  Text(pluralStringResource(R.plurals.fleet_imported, clusters.size, clusters.size), style = MaterialTheme.typography.headlineSmall)
+  SheetTitle(pluralStringResource(R.plurals.fleet_imported, clusters.size, clusters.size))
   val one = clusters.singleOrNull()
   if (one != null) TriedRow(one, isSelected = one == selected, tried = rememberTried(one), radio = false) {}
   if (one != null && one != selected) {

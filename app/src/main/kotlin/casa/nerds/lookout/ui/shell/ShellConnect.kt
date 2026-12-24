@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.NoImeLearning
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +97,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(stringResource(R.string.shell_connect_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.shell_connect_title))
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -175,7 +177,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
       if (unread != null) ReadFailed(check, tone = unread.kind.tone())
       else Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(stringResource(R.string.shell_warning), style = MaterialTheme.typography.bodyMedium)
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { AnswerError(it) }
       val title = stringResource(R.string.shell_connect_title)
       Button(
         enabled = !busy && running && !denied && argv.isNotEmpty(),

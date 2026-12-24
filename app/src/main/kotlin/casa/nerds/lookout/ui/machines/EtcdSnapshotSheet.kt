@@ -51,6 +51,7 @@ import casa.nerds.lookout.talos.EtcdSnapshots
 import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.OnCluster
@@ -58,6 +59,7 @@ import casa.nerds.lookout.ui.components.OutlinedButton
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.Sheet
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.authenticate
@@ -182,7 +184,7 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(R.string.etcd_snapshot_title), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.etcd_snapshot_title))
           OnCluster(cluster)
           CredentialsMark(txt(R.string.etcd_snapshot_holds))
           if (sources.size > 1) {
@@ -232,7 +234,7 @@ fun EtcdSnapshotSheet(sources: List<SnapshotSource>, initial: Int, onDone: (Noti
         // The database's size bounds the snapshot without telling it: its free pages past the last one used are not sent.
         ProgressBar(null)
       }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { AnswerError(it) }
       if (cancelled && leftBehind == null) Text(stringResource(R.string.etcd_snapshot_cancelled), style = MaterialTheme.typography.bodyMedium)
       leftBehind?.let { name -> Selectable { Text(EtcdSnapshots.leftBehind(name).text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       saved?.let { s ->
