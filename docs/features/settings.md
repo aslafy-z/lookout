@@ -273,9 +273,10 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
 `region`. A Rancher kubeconfig that holds its token
 (Rancher's default) needs nothing of this.
 
-- **When it asks**: importing a kubeconfig, once past the first run, opens the sheet of each of its
-  clusters that signs in at a cloud and has no credentials yet, one after
-  the other. Cancel leaves it for later: the cluster's row says "AWS
+- **When it asks**: importing a kubeconfig, once past the first run, opens
+  one sheet at most, for a cluster that signs in at a cloud and has no
+  credentials yet: the only one, or the one in use. The others, and one
+  left with Cancel, are for later: the cluster's row says "AWS
   sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
   button, in the first run and in the cluster switcher of Now, and Now
   and the cluster's page show a card "Sign in to AWS to reach this
