@@ -82,9 +82,9 @@ data class ArgoFollow(val refresh: ArgoRefreshAsk? = null, val followed: Instant
 /**
  * What the top of an app's page tells: its operation ([sync]), else the refresh asked from it,
  * [refresh] where it stands. [health] is the one a sync that succeeded left the app in, null
- * until Argo CD has said it.
+ * until Argo CD has said it; [settling] while the page still waits for it to be said or to settle.
  */
-data class ArgoTold(val sync: ArgoSyncProgress?, val refresh: ArgoRefreshState?, val ask: ArgoRefreshAsk?, val askedHere: Boolean, val health: String? = null)
+data class ArgoTold(val sync: ArgoSyncProgress?, val refresh: ArgoRefreshState?, val ask: ArgoRefreshAsk?, val askedHere: Boolean, val health: String? = null, val settling: Boolean = false)
 
 /** How far a refresh or a sync of an Argo CD app has come. */
 object ArgoProgress {
@@ -146,13 +146,16 @@ object ArgoProgress {
   /**
    * What the top of the page of [app] tells at [now], given what it [follow]s: the operation
    * while it is asked or runs, and once it ended when the page saw it run; else the refresh
-   * asked from the page. Null when there is neither.
+   * asked from the page. Null when there is neither. [following] is whether the page still
+   * watches the app.
    */
-  fun told(app: ArgoApp, follow: ArgoFollow, now: Instant): ArgoTold? {
+  fun told(app: ArgoApp, follow: ArgoFollow, now: Instant, following: Boolean = false): ArgoTold? {
     val sync = sync(app)?.takeIf { it.stage.running || (it.startedAt != null && it.startedAt == follow.followed) }
     val refresh = follow.refresh?.let { refresh(app, it, now) }
     if (sync == null && refresh == null) return null
-    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, if (sync?.stage == ArgoOpStage.SUCCEEDED) healthAfter(app) else null)
+    val succeeded = sync?.stage == ArgoOpStage.SUCCEEDED
+    val health = if (succeeded) healthAfter(app) else null
+    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, health, settling = succeeded && (following || health == null || health == PROGRESSING))
   }
 
   /** Whether the last operation of [app] is the one that began at [start], and it succeeded. */

@@ -42,8 +42,9 @@ class ArgoNoticeTest {
   @Test
   fun theLineGoesOnUntilTheAppHasSettled() {
     var health by mutableStateOf<String?>(null)
+    var settling by mutableStateOf(true)
     lateinit var line: ProgressLine
-    rule.setContent { line = argoNotice(ArgoTold(ended, null, null, askedHere = true, health = health))!! }
+    rule.setContent { line = argoNotice(ArgoTold(ended, null, null, askedHere = true, health = health, settling = settling))!! }
     fun said(of: String?): String {
       health = of
       rule.waitForIdle()
@@ -55,6 +56,7 @@ class ArgoNoticeTest {
     assertEquals("Synced to 4be1a7f · Progressing", said("Progressing"))
     assertEquals(Tone.NEUTRAL, line.notice.tone)
     assertTrue(line.inFlight)
+    settling = false
     assertEquals("Synced to 4be1a7f · Healthy", said("Healthy"))
     assertEquals(Tone.POSITIVE, line.notice.tone)
     assertFalse(line.inFlight)
@@ -64,6 +66,9 @@ class ArgoNoticeTest {
     // Paused by hand, or a health Argo CD cannot tell: neither good nor bad.
     assertEquals("Synced to 4be1a7f · Suspended", said("Suspended"))
     assertEquals(Tone.NEUTRAL, line.notice.tone)
+    assertFalse(line.inFlight)
+    // Nothing said the health in time: the line no longer says that the page waits.
+    assertEquals("Synced to 4be1a7f", said(null))
     assertFalse(line.inFlight)
   }
 }

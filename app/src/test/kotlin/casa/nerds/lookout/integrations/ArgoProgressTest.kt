@@ -201,6 +201,26 @@ class ArgoProgressTest {
   }
 
   @Test
+  fun aSyncIsToldAsSettlingOnlyWhileThePageFollowsIt() {
+    val follow = ArgoFollow(followed = Instant.parse("2026-12-08T14:56:28Z"), askedHere = true)
+    fun settling(app: ArgoApp, following: Boolean) = ArgoProgress.told(app, follow, asked, following)!!.settling
+    val unsaid = app(reconciledAt = "2026-12-08T14:56:20Z", state = DONE)
+    val going = app(state = DONE, health = "Progressing")
+    assertTrue(settling(unsaid, following = true))
+    assertTrue(settling(going, following = true))
+    // Nothing compared the app in time, or it is Progressing for too long: the page is back to its own poll.
+    assertFalse(settling(unsaid, following = false))
+    assertFalse(settling(going, following = false))
+    assertFalse("its health is said", settling(app(state = DONE), following = true))
+  }
+
+  @Test
+  fun anAppComparedInTheSecondItsSyncEndedIsCompared() {
+    val app = app(reconciledAt = "2026-12-08T14:57:13Z", state = DONE)
+    assertEquals("Healthy", ArgoProgress.healthAfter(app))
+  }
+
+  @Test
   fun anAppOnItsWayIsWatchedAsAListWatchesIt() {
     assertTrue(ArgoProgress.inFlight(app(state = DONE, health = "Progressing"), null, asked))
     assertTrue(ArgoProgress.inFlight(app(state = DONE, health = "Progressing", healthSince = "2026-12-08T14:57:14Z"), null, asked))
