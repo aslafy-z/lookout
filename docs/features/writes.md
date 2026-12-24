@@ -26,6 +26,19 @@ own tool does:
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.
+- A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
+  the API server takes the change of the workload and refuses its pods
+  later, so the check of a scale up, a restart, a rollback, "Run now" and an
+  edit of the pod template or of the replicas also reads the ResourceQuotas
+  of the namespace, and the sheet says in amber how many of the new pods
+  have room and which cap stops them ("Quota compute has room for 1 new pod
+  of 3: limits.memory, 14Gi of 16Gi used."). The pods the workload is still
+  short of count too. A rollout is told only when it starts a new pod before
+  it may stop an old one (`maxUnavailable` rounds down to none, as with the
+  default strategy and three replicas or fewer), as it then waits for room.
+  Nothing is said of a quota with scopes, of a resource the pod template
+  does not name (a LimitRange may set it), nor when the quotas may not be
+  listed.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from

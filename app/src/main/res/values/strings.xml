@@ -2662,6 +2662,13 @@
         <item quantity="one">%1$s is gone: the pods of this revision do not start without it.</item>
         <item quantity="other">%1$s are gone: the pods of this revision do not start without them.</item>
     </plurals>
+    <!-- 1: the quota, 2: how many pods fit, 3: how many are asked for, 4: the resource it caps, 5: what is used of it, 6: the cap. -->
+    <plurals name="write_quota_room">
+        <item quantity="one">Quota %1$s has room for %2$d new pod of %3$d: %4$s, %5$s of %6$s used.</item>
+        <item quantity="other">Quota %1$s has room for %2$d new pods of %3$d: %4$s, %5$s of %6$s used.</item>
+    </plurals>
+    <string name="write_quota_none">Quota %1$s has no room for a new pod: %2$s, %3$s of %4$s used.</string>
+    <string name="write_quota_waits">This rollout starts a new pod before it stops an old one: it waits until there is room.</string>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
