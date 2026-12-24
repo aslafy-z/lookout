@@ -1887,6 +1887,7 @@
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
     <string name="edit_refused_size_unbound">Only a bound claim can grow.</string>
@@ -3437,6 +3438,14 @@
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
     <string name="write_argo_no_operation">No operation is in progress on this application</string>
+    <string name="write_cnpg_grow">Grow volumes</string>
+    <string name="write_cnpg_grow_title">Give its volumes more room?</string>
+    <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
+    <string name="write_cnpg_grow_volume">The volumes sized by:</string>
+    <string name="write_cnpg_grow_size">Size now: %1$s. New size:</string>
+    <string name="write_cnpg_grow_has">Its volumes have %1$s already</string>
+    <string name="write_cnpg_grow_kept">This cluster does not resize the volumes in use (resizeInUseVolumes is false): only a new instance would get the size</string>
+    <string name="write_cnpg_grow_unknown">The StorageClass of its volumes cannot be read. When it does not allow expansion, the volumes stay as they are.</string>
     <string name="write_cnpg_already_primary">%1$s is already the primary</string>
     <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
     <string name="write_job_no_name">The Job to create has no name</string>

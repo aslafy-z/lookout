@@ -198,7 +198,9 @@ own tool does:
     run to tell. Sent as a JSON merge patch of that one field, as a label is;
     the StorageClass's driver then grows the volume, and the claim's page
     says from what to what until it has. The page of a claim that fills
-    opens this form from its bar.
+    opens this form from its bar. When a custom resource sizes the claim (a
+    database), the bar opens that object, and the form warns that this claim
+    alone would grow.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
@@ -594,7 +596,11 @@ own tool does:
   `helm`, or the Flux HelmRelease when there is one.
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
-  risky.
+  risky. Grow volumes gives the volumes of every instance more room
+  (`spec.storage.size`, or `spec.walStorage.size` where the WAL has its own):
+  1.5, 2, 3 or 5 times the size, any other one by editing the field. It is
+  refused when the Cluster leaves the volumes in use as they are, and when the
+  StorageClass of the primary's claim does not allow expansion.
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share). A matcher can be removed or turned
   into a regular expression, which starts as the escaped value and can then
