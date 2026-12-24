@@ -52,6 +52,9 @@ jobs:
     concurrency:
       group: release-build-${{ github.ref }}
       cancel-in-progress: ${{ github.ref_type == 'branch' }}
+    env:
+      # The runner has 16 GB: in the 2 GB of gradle.properties R8 mostly collects garbage.
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
     outputs:
       channel: ${{ steps.version.outputs.channel }}
       code: ${{ steps.version.outputs.code }}
@@ -100,32 +103,27 @@ jobs:
             echo "name=$name"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Unit tests
-        env:
-          CHANNEL: ${{ steps.version.outputs.channel }}
-          LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
-          LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
-        # Of the app built first below: its sources are compiled once.
-        run: |
-          app=release
-          if [ "$CHANNEL" = edge ]; then app=edge; fi
-          ./gradlew testReleaseUnitTest "-Plookout.channel=$app"
-
-      - name: Build the APKs
+      - name: Unit tests and the APKs
         env:
           CHANNEL: ${{ steps.version.outputs.channel }}
           LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
           mkdir -p built mapping
-          # build <app>: builds the app (lookout.channel in app/build.gradle.kts) to built/<app>.apk.
+          # build <app> [task]: builds the app (lookout.channel in app/build.gradle.kts) to built/<app>.apk,
+          # and runs the task beside R8.
           build() {
-            ./gradlew assembleRelease "-Plookout.channel=$1"
+            ./gradlew assembleRelease ${2:+"$2"} "-Plookout.channel=$1"
             cp app/build/outputs/apk/release/app-release.apk "built/$1.apk"
             gzip -c app/build/outputs/mapping/release/mapping.txt > "mapping/$1-$LOOKOUT_VERSION_NAME.txt.gz"
           }
-          if [ "$CHANNEL" = edge ]; then build edge; fi
-          build release
+          # The tests run once, on the first app built: its sources are compiled once.
+          if [ "$CHANNEL" = edge ]; then
+            build edge testReleaseUnitTest
+            build release
+          else
+            build release testReleaseUnitTest
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
