@@ -30,7 +30,10 @@ package `casa.nerds.lookout`).
   way or the server failed (`FailureKind.passes`) is tried again within
   `Resource.POLL` whatever its own poll, so a page that says it is offline
   reads again soon after the network is back; a connection cut on the way
-  (a phone that changes networks) is such a failure. The page of an object
+  (a phone that changes networks) is such a failure. A read that the API
+  server turns away for now, as it does while it starts (429 with
+  `Retry-After`), is asked again when it says to, for up to 10 s in all
+  (`kube/BusyServer.kt`). The page of an object
   or a machine come back to after more than a poll is read at once
   (`ui/objects/PollWhileShown.kt`). A watch that ends is opened again as
   `data/StreamRetry.kt` says: at once when the server closed one that ran,
