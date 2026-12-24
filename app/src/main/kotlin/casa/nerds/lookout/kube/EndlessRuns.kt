@@ -12,8 +12,14 @@ object EndlessRuns {
   /** The runs at once from which they pile up: two meet as soon as one takes a little longer. */
   private const val PILE = 3
 
-  /** The runs due in a row without one that completed from which each is cut short by the next. */
+  /** The runs in a row that the next one cut short from which none looks able to complete. */
   private const val CUT = 3
+
+  /** The runs due for each one still there from which those look left behind: runs of uneven length pass each other too, less often. */
+  private const val PASSED = 4
+
+  /** How long the first may last while none after it completed: that may be the length of them all, as of a CronJob just made. */
+  private val UNKNOWN: Duration = MissedRuns.HELD.multipliedBy(2)
 
   private val MINUTE: Duration = Duration.ofMinutes(1)
 
@@ -36,25 +42,36 @@ object EndlessRuns {
       else -> {
         val starts = active.mapNotNull(::scheduledAt).toSortedSet()
         val first = starts.firstOrNull() ?: return null
-        val piled = active.size >= PILE && Duration.between(first, now) >= MissedRuns.HELD
-        // Runs of some hours that overlap by design: each is still there, and the ones before them completed.
-        val byDesign = completed != null && completed > first && (schedule == null || inARow(schedule, starts))
-        item(first, replaced = false).takeIf { piled && !byDesign }
+        val lasted = Duration.between(first, now)
+        val hang =
+          when {
+            active.size < PILE || lasted < MissedRuns.HELD -> false
+            completed == null || completed <= first -> lasted >= UNKNOWN
+            // Some completed since the first started: by design they overlap, unless they stopped to or left these behind.
+            else -> stopped(starts, completed, now) || schedule != null && passed(schedule, starts, instant(cronJob.text("status", "lastScheduleTime")))
+          }
+        item(first, replaced = false).takeIf { hang }
       }
     }
   }
 
-  /** Whether the last [CUT] runs of [cronJob] were due after one last [completed], none of them before its last edit. */
+  /** Whether the last [CUT] runs of [cronJob] before the one under way were due after one last [completed], none of them before its last edit. */
   private fun cutShort(cronJob: JsonObject, schedule: CronSchedule, completed: Instant?): Boolean {
     val last = instant(cronJob.text("status", "lastScheduleTime")) ?: return false
     // Its controller reads the schedule in a zone the cluster does not tell: its runs cannot be counted.
     if (schedule.next(last.minus(MINUTE), MINUTE) != last) return false
     val from = maxOf(completed ?: instant(cronJob.text("metadata", "creationTimestamp")) ?: return false, MissedRuns.editedAt(cronJob) ?: Instant.EPOCH)
-    return due(schedule, from, last).take(CUT).count() == CUT
+    return due(schedule, from, last).take(CUT + 1).count() > CUT
   }
 
-  /** Whether [starts] are runs due one after the other: none between the first and the last has ended. */
-  private fun inARow(schedule: CronSchedule, starts: Set<Instant>): Boolean = due(schedule, starts.first(), starts.last()).all { it in starts }
+  /** Whether none of the runs that started after one last [completed] has, for long. */
+  private fun stopped(starts: Set<Instant>, completed: Instant, now: Instant): Boolean = starts.count { it > completed } >= PILE && Duration.between(completed, now) >= MissedRuns.HELD
+
+  /** Whether the runs still there, of [starts], are few among those due from the first of them to the [last]. */
+  private fun passed(schedule: CronSchedule, starts: Set<Instant>, last: Instant?): Boolean {
+    val few = starts.size * PASSED
+    return due(schedule, starts.first(), last ?: starts.last()).take(few).count() == few
+  }
 
   /** The runs due after [from], until [last]. */
   private fun due(schedule: CronSchedule, from: Instant, last: Instant): Sequence<Instant> {
