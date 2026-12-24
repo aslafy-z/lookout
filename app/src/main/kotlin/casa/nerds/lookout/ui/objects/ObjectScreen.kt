@@ -283,12 +283,18 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val grow =
-          d.edits?.takeIf { claim && gone == null && ClaimGrowth.of(it.obj) == null }?.let { edits ->
+          d.edits?.takeIf { claim && gone == null }?.let { edits ->
+            val growing = ClaimGrowth.of(edits.obj) != null
+            val setBy = ClaimGrowth.setBy(edits.obj)
             val size = {
               sizing = true
               editing = true
             }
-            ClaimGrowth.setBy(edits.obj)?.let { o -> Grow("${o.kind} ${o.name}", null) { navigate(ObjectKey(o.kind, key.namespace, o.name, o.group)) } } ?: Grow(null, ObjectEdits.sizeBlocked(edits.expansion), size.takeIf { !readOnly })
+            when {
+              setBy == null -> Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, size.takeIf { !readOnly })
+              growing -> null
+              else -> Grow("${setBy.kind} ${setBy.name}", null) { navigate(ObjectKey(setBy.kind, key.namespace, setBy.name, setBy.group)) }
+            }
           }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) last.told(ActionNotices.info(txt(R.string.oidc_no_browser))) }
