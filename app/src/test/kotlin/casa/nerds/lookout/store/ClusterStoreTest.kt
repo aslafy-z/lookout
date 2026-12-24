@@ -50,7 +50,7 @@ class ClusterStoreTest {
   @Test
   fun anImportIsSealedOnDiskAndItsCurrentContextIsPutInUse() = runTest {
     val s = store()
-    assertEquals(listOf("lab", "home"), s.import(kubeconfig("home", lab, home, token = "s3cret-token")))
+    assertEquals(listOf("lab", "home"), s.import(kubeconfig("home", lab, home, token = "s3cret-token")).map { it.context })
     assertEquals(listOf("lab", "home"), s.clusters.value.map { it.context })
     assertEquals("home", s.selected.value?.context)
     val file = dir.listFiles()!!.single()
