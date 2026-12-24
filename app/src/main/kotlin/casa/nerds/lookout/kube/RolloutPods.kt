@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
@@ -10,29 +11,48 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * What the pods of a workload tell of its rollout, which its status leaves out: the pod its controller waits
- * for before it changes any ([waitsFor]), and whether one of the revision it brings is [failing].
+ * for before it changes any ([waitsFor]), whether one of the revision it brings is [failing], and what the
+ * kubelet last said of one that is not ready yet ([unready]).
  */
 data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Txt? = null) {
 
-  /** [rollout] with what its pods tell, while it is under way. */
-  fun on(rollout: Rollout): Rollout =
-    when {
+  /** [rollout] with what its pods tell, while it is under way; once it failed, why they are not ready only. */
+  fun on(rollout: Rollout): Rollout {
+    val notes = rollout.notes + listOfNotNull(unready)
+    return when {
+      rollout.told == RolloutPhase.FAILED -> rollout.copy(notes = notes)
       rollout.told != RolloutPhase.RUNNING -> rollout
-      waitsFor == null -> rollout.copy(failing = failing)
+      waitsFor == null -> rollout.copy(failing = failing, notes = notes)
       else ->
         rollout.copy(
           failing = failing,
+          notes = notes,
           sides = rollout.sides + RolloutSide(txt(R.string.rollout_side_waits), waitsFor.name, txt(R.string.endpoint_not_ready), waitsFor),
           care = txt(R.string.rollout_waits_care),
         )
     }
+  }
 
   companion object {
-    /** Those of [obj], a workload of [kind], from its [pods] and the [revisions] of its namespace: ReplicaSets for a Deployment, ControllerRevisions for a DaemonSet. */
-    @Suppress("UNUSED_PARAMETER")
+    /** Those of [obj], a workload of [kind], from its [pods], the [events] about them and the [revisions] of its namespace: ReplicaSets for a Deployment, ControllerRevisions for a DaemonSet. */
     fun of(kind: String, obj: JsonObject, revisions: List<JsonObject>, pods: List<KubePod>, now: Instant, events: Collection<KubeEvent> = emptyList()): RolloutPods {
       val (label, new) = newest(kind, obj, revisions)
-      return RolloutPods(if (kind == "StatefulSet") held(obj, pods, new, now) else null, new != null && pods.any { it.metadata.labels[label] == new && it.problem != null })
+      val brought = if (new == null) emptyList() else pods.filter { it.metadata.labels[label] == new }
+      return RolloutPods(if (kind == "StatefulSet") held(obj, pods, new, now) else null, brought.any { it.problem != null }, unready(brought, events))
+    }
+
+    /**
+     * The last warning about one of [pods] that starts, or runs and is not ready: from its first minute,
+     * as whoever watches a rollout asks why before the pod counts as trouble. Of a pod that runs it is what
+     * its probe answers: what kept it from starting is over.
+     */
+    private fun unready(pods: List<KubePod>, events: Collection<KubeEvent>): Txt? {
+      val last =
+        pods
+          .filter { it.starting != null || it.notReadySince != null }
+          .flatMap { p -> events.filter { it.isWarning && it.involvedObject.uid == p.metadata.uid && if (p.starting != null) it.reason != UNSCHEDULED else it.reason == UNHEALTHY } }
+          .maxByOrNull { it.lastSeen ?: Instant.MIN } ?: return null
+      return raw(listOfNotNull(last.reason, last.said.ifEmpty { null }).joinToString(": ").take(ObjectFacts.READABLE))
     }
 
     /** The label that tells the revision of a pod, and what it holds on those of the revision a rollout brings. */
@@ -66,5 +86,7 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Tx
     private fun JsonElement.int(vararg keys: String): Int? = text(*keys)?.toIntOrNull()
 
     private const val REVISION = "controller-revision-hash"
+    private const val UNHEALTHY = "Unhealthy"
+    private const val UNSCHEDULED = "FailedScheduling"
   }
 }

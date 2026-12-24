@@ -1068,7 +1068,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
       explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
-      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now()) },
+      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now(), told.about) },
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
@@ -1484,7 +1484,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** What the Events tab shows, and why it may miss some. */
-  private class TabEvents(val rows: List<EventRow>, val failure: ReadFailure?)
+  private class TabEvents(val about: List<KubeEvent>, val rows: List<EventRow>, val failure: ReadFailure?)
 
   /**
    * The events about the object ([own]) and, for a workload, about its [pods] and the ReplicaSets
@@ -1497,7 +1497,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val events = own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())
     val failure = (own.await().exceptionOrNull() ?: ofMade.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) }
     val uids = madeUids(read.await().path("metadata", "uid")?.str().orEmpty(), made, items(sets.await()))
-    return TabEvents(EventFold.rows(EventFold.about(events, uids), warningsOnly = false, foldRepeats = true), failure)
+    val about = EventFold.about(events, uids)
+    return TabEvents(about, EventFold.rows(about, warningsOnly = false, foldRepeats = true), failure)
   }
 
   /** The events about [pods], among others when they are many, and for a Deployment about the ReplicaSets of [ns]. */
