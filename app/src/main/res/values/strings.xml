@@ -4189,10 +4189,6 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
-    <plurals name="ns_objects">
-        <item quantity="one">%1$d object</item>
-        <item quantity="other">%1$d objects</item>
-    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>

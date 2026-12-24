@@ -66,19 +66,25 @@ internal fun breakable(kind: String): String = WORDS.findAll(kind).joinToString(
 /** The least width of a kind at font 1.0: two to a phone's width, more on a wider page. */
 private val CELL = 160.dp
 
-/** The kinds of one [section] with their counts, as flat rows side by side; a tap lists a kind's objects ([onKind]). [failing] counts those with a problem. */
+/** The kinds of one [section] with their counts; a tap lists a kind's objects ([onKind]). [failing] counts those with a problem. */
 @Composable
 internal fun KindRows(section: KindSection, counts: List<Pair<String, Int>>, failing: Map<String, Int>, onKind: (String) -> Unit) {
   Column {
     SectionTitle(stringResource(section.title))
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-      val columns = (maxWidth / (CELL * LocalDensity.current.fontScale)).toInt().coerceIn(1, 4)
-      Column {
-        counts.chunked(columns).forEach { row ->
-          Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
-            row.forEach { (kind, count) -> KindRow(kind, count, failing[kind] ?: 0, Modifier.weight(1f)) { onKind(kind) } }
-            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-          }
+    KindGrid(counts, failing, onKind)
+  }
+}
+
+/** Kinds with their [counts] as flat rows side by side, those with a problem counted in red ([failing]); a tap gives the kind to [onKind]. */
+@Composable
+internal fun KindGrid(counts: List<Pair<String, Int>>, failing: Map<String, Int>, onKind: (String) -> Unit) {
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = (maxWidth / (CELL * LocalDensity.current.fontScale)).toInt().coerceIn(1, 4)
+    Column {
+      counts.chunked(columns).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Bottom) {
+          row.forEach { (kind, count) -> KindRow(kind, count, failing[kind] ?: 0, Modifier.weight(1f)) { onKind(kind) } }
+          repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
