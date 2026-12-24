@@ -37,7 +37,8 @@ enum class CoreList {
  * [warnings] the warning events, [replicas] the workloads short of pods. An integration part is null when the integration is not found
  * or turned off for the cluster; [failed] are the integrations whose read failed, which keep
  * what the last snapshot said of them, as Now keeps a failed read's last value; so do the
- * core lists that failed, [unread], whose part here is empty.
+ * core lists that failed, [unread], whose part here is empty. A list that was late counts as one
+ * that failed.
  */
 data class NowReads(
   val nodes: List<KubeNode>,
@@ -60,7 +61,7 @@ data class NowReads(
   val unread: Set<CoreList> = emptySet(),
   /** The tiles whose list the credentials may not read; their part above is empty and is not counted. */
   val refused: Set<NowTile> = emptySet(),
-  /** The credentials may not read the nodes or every namespace; null when the access could not be read. */
+  /** The credentials may not read the nodes or every namespace; null when the access could not be read, which keeps what the last snapshot said of it. */
   val limited: Boolean? = false,
   /** The namespaces read whole in place of the cluster ([NowSummary.within]). */
   val within: List<String> = emptyList(),
@@ -123,8 +124,8 @@ data class NowReads(
         etcdMembers = previous?.summary?.etcdMembers,
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         refused = refused,
-        limited = limited,
-        within = within,
+        limited = limited ?: previous?.summary?.limited,
+        within = if (limited == null) previous?.summary?.within.orEmpty() else within,
       )
         .withPods(pods, jobs.over)
     return NowSnapshot(
