@@ -300,6 +300,16 @@ last error of the driver, on their page and in the list of their kind. The
 page of a snapshot adds its size, when it was taken, and chips to its
 claim, its content and its class; the page of a content adds its driver,
 its handle and what becomes of the data when the VolumeSnapshot is deleted.
+A CertificateSigningRequest (`SigningRequests`) says where it stands, from
+waiting for an approval to issued, denied or failed, who asks, and what the
+request itself holds: its common name, its groups, its names and addresses;
+then its signer, its usages and its duration, with a chip to the node when a
+kubelet asks.
+
+A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
+or Not detached, the last two with the error of the driver, on its page and
+in the list of its kind, also while it is being deleted; chips lead to its
+volume and its node.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
@@ -730,7 +740,7 @@ What `kubectl explain` and doc.crds.dev tell, on the
 phone. A CustomResourceDefinition's page has a Schema tab, a chip per
 version (the stored one first; one not served or deprecated says so),
 and any object's page offers "Schema of this kind" among its actions, in the
-menu for a built-in kind, read from the cluster's `/openapi/v3` document of the
+menu for a kind with a page of its own, read from the cluster's `/openapi/v3` document of the
 kind's group and version when asked (`ExplainKey`,
 `lookout://explain/...`). Each field is a row: its name, its type as
 kubectl writes it (`[]Container`, `map[string]string`), "required", the

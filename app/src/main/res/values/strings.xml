@@ -144,6 +144,8 @@
     <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
     <string name="now_claim_class_missing">StorageClass %1$s not found</string>
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
+    <string name="now_claim_lost">The volume it was bound to no longer exists</string>
+    <string name="now_group_claims_lost">%1$d claims lost their volume</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -2804,6 +2806,7 @@
     <string name="object_starting_for">Starting for %1$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
+    <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
     <string name="object_claim_growing">Growing from %1$s to %2$s</string>
     <string name="object_claim_grows_mounted">Grows to %1$s once a pod mounts it</string>
     <string name="object_claim_growth_refused">The storage driver cannot give it this size.</string>
@@ -3035,6 +3038,7 @@
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
     <string name="label_usages">Usages</string>
+    <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
@@ -3096,6 +3100,10 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_attached">Attached</string>
+    <string name="state_attaching">Attaching</string>
+    <string name="state_not_attached">Not attached</string>
+    <string name="state_not_detached">Not detached</string>
     <string name="state_accepted">Accepted</string>
     <string name="state_not_accepted">Not accepted</string>
     <string name="state_programmed">Programmed</string>
@@ -5115,6 +5123,16 @@
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
+    <plurals name="now_request_waits">
+        <item quantity="one">Certificate request not approved for %2$s</item>
+        <item quantity="other">%1$d certificate requests not approved, the first for %2$s</item>
+    </plurals>
+    <string name="now_request_kubelet">The machine needs it to give its logs and metrics</string>
+    <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
+    <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
+    <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
+    <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
+    <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>
     <string name="now_group_webhooks_closed">%1$d webhook configurations making writes fail</string>
     <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>
