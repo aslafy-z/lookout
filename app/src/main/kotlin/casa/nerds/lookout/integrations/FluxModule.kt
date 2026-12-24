@@ -31,10 +31,10 @@ data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<Js
 object FluxModule : IntegrationModule<FluxLists> {
   private const val KUSTOMIZATION = "Kustomization"
   private const val RELEASE = "HelmRelease"
-  private const val HELM_CHART = "HelmChart"
+  internal const val HELM_CHART = "HelmChart"
 
   /** The kinds of sources, with their plurals. */
-  private val SOURCES = listOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
+  internal val SOURCES = mapOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
 
   override val kind = IntegrationKind.FLUX
 
@@ -56,9 +56,9 @@ object FluxModule : IntegrationModule<FluxLists> {
       ResourceType("HelmRepository", FluxPages.SOURCE, "v1", "helmrepositories", namespaced = true),
     )
 
-  override val lists = setOf(Listed(FluxPages.KUSTOMIZE, "kustomizations"), Listed(FluxPages.HELM, "helmreleases")) + SOURCES.map { Listed(FluxPages.SOURCE, it.second) }
+  override val lists = setOf(Listed(FluxPages.KUSTOMIZE, "kustomizations"), Listed(FluxPages.HELM, "helmreleases")) + SOURCES.values.map { Listed(FluxPages.SOURCE, it) }
 
-  override val watched = mapOf(FluxPages.KUSTOMIZE to setOf(KUSTOMIZATION), FluxPages.HELM to setOf(RELEASE), FluxPages.SOURCE to SOURCES.map { it.first }.toSet())
+  override val watched = mapOf(FluxPages.KUSTOMIZE to setOf(KUSTOMIZATION), FluxPages.HELM to setOf(RELEASE), FluxPages.SOURCE to SOURCES.keys)
 
   /** A deployment is followed as it goes. */
   override val pace = ReadPace.PODS
@@ -181,9 +181,9 @@ object FluxModule : IntegrationModule<FluxLists> {
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
     when (group to kind) {
-      FluxPages.KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, helm = false)
-      FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, helm = true)
-      else -> emptyList()
+      FluxPages.KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, FluxWrites.Of.KUSTOMIZATION)
+      FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, FluxWrites.Of.RELEASE)
+      else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =

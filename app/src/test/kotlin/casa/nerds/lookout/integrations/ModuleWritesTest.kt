@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.VeleroFileKey
@@ -35,9 +36,12 @@ class ModuleWritesTest {
 
   @Test
   fun aSwitchShowsOnlyWhereItDoesSomething() {
-    val release = FluxWrites.Reconcile("/p", "media", "a", helm = true)
+    val release = FluxWrites.Reconcile("/p", "media", "a", FluxWrites.Of.RELEASE)
     assertEquals(listOf(release.copy(force = true)), release.options().map { it.toggled })
-    assertTrue("only a HelmRelease is forced", release.copy(helm = false).parts.isEmpty())
+    assertTrue("only a HelmRelease is forced", release.copy(of = FluxWrites.Of.KUSTOMIZATION).parts.isEmpty())
+    val made = FluxWrites.Reconcile("/p", "media", "a", FluxWrites.Of.KUSTOMIZATION, Ref("GitRepository", "media", "home"))
+    assertEquals(listOf(R.string.write_option_fetch to true), made.options().map { it.label to it.on })
+    assertEquals(listOf(made.copy(fetch = false)), made.options().map { it.toggled })
     val maintenance = KopiurWrites.Run("/p", "media", "primary", "Maintenance", full = false, at = "")
     assertEquals(listOf(maintenance.copy(full = true)), maintenance.options().map { it.toggled })
     assertTrue("a replication has one way to run", maintenance.copy(kind = "SnapshotReplication").parts.isEmpty())
@@ -91,7 +95,7 @@ class ModuleWritesTest {
   @Test
   fun aChangeSaysWhereItsButtonGoes() {
     fun file(target: String) = VeleroWrites.Download("velero", "b", "Backup", listOf(target), "")
-    val first = listOf(ArgoWrites.Sync("a", "b", null), ArgoWrites.Terminate("a", "b"), FluxWrites.Reconcile("/p", "a", "b", helm = false), file(VeleroFiles.BACKUP_LOG))
+    val first = listOf(ArgoWrites.Sync("a", "b", null), ArgoWrites.Terminate("a", "b"), FluxWrites.Reconcile("/p", "a", "b", FluxWrites.Of.KUSTOMIZATION), file(VeleroFiles.BACKUP_LOG))
     assertTrue(first.all { it.leads })
     assertFalse(ArgoWrites.Refresh("a", "b", hard = false).leads)
     assertFalse(file(VeleroFiles.BACKUP_RESULTS).leads)
@@ -102,7 +106,7 @@ class ModuleWritesTest {
 
   @Test
   fun onlyASuspendOrAPauseIsHeldInGit() {
-    assertTrue(listOf(FluxWrites.Suspend("/p", "a", "b", suspend = true), VeleroWrites.Pause("/p", "a", "b", pause = true), KopiurWrites.Suspend("/p", "a", "b", "SnapshotPolicy", suspend = true)).all { it.heldInGit })
+    assertTrue(listOf(FluxWrites.Suspend("/p", "a", "b", FluxWrites.Of.KUSTOMIZATION, suspend = true), VeleroWrites.Pause("/p", "a", "b", pause = true), KopiurWrites.Suspend("/p", "a", "b", "SnapshotPolicy", suspend = true)).all { it.heldInGit })
     // An annotation, a status, an operation or a new object: nothing Git holds.
     assertFalse(listOf(CrossplaneWrites.Pause("/p", "a", "b", pause = true), CertManagerWrites.Renew("/p", "a", "b"), CloudNativePgWrites.Restart("/p", "a", "b"), ArgoWrites.Sync("a", "b", null), VeleroWrites.BackupNow("a", "b", "")).any { it.heldInGit })
   }

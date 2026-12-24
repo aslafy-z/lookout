@@ -43,6 +43,8 @@ import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.heldIn
+import casa.nerds.lookout.data.howItWent
+import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -107,6 +109,7 @@ import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.WriteFollow
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodDeletion
@@ -153,6 +156,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -489,8 +493,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** What the last action of the page answered. */
   val last = LastAction()
 
-  /** A change of the object was accepted, as [done] says: the page is read again, and tells of a workload what that read finds ([LastAction.sent]). */
-  fun changed(done: String) {
+  /**
+   * A change of the object was accepted, as [done] says: the page is read again, and tells of a
+   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then as it ended.
+   */
+  fun changed(done: String, follow: WriteFollow? = null) {
+    if (follow != null) return followed(done, follow)
     val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
     val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
     val before = specGeneration()
@@ -504,6 +512,18 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           rolling.value && (before == null || specGeneration() != before)
         }
       }
+  }
+
+  private fun followed(done: String, follow: WriteFollow) {
+    val watch = watched()
+    refresh()
+    viewModelScope.launch {
+      last.until(ActionNotices.info(follow.going)) {
+        val went = watch?.let { changes -> howItWent(follow, { changes }) { if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() } }
+        refresh()
+        went ?: ActionNotices.done(raw(done))
+      }
+    }
   }
 
   /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
@@ -522,16 +542,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
 
+  /** The object of the page as it changes; null before the page was read. */
+  private fun watched(): Flow<WorkloadLive>? {
+    val data = data ?: return null
+    return data.workloadWatch(servedType ?: return null, key.namespace ?: return null, key.name)
+  }
+
   /** What its integration gives the page, and follows on it: a change asked here, an operation that runs. */
   val integrationPage =
     DesignedPage(
       viewModelScope,
-      watch = {
-        val data = data
-        val type = servedType
-        val namespace = key.namespace
-        if (data == null || type == null || namespace == null) null else data.workloadWatch(type, namespace, key.name)
-      },
+      watch = ::watched,
       reread = { soon -> if (!soon) refresh().join() else if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() },
       gap = LIVE_GAP,
     )
