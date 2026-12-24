@@ -424,6 +424,14 @@ or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
+A pod asked to go says for how long, and how long it is given when that is
+more than the usual 30 seconds; past that time, what the kubelet could not do
+to stop it (its last `FailedKillPod` event). A pod past that time, or one that
+stopped being ready, also says that its machine has not answered, or has not
+been ready, and for how long (`PodMachine`): its node is read only then. The
+way out goes with a machine that does not answer: the pod goes once it does,
+and a force delete is only for one that is off.
+
 A pod that waits for a volume that does not attach (`FailedAttachVolume`,
 whose event names neither) says which machine holds it and for how long that
 one has not been ready, with chips to the machine and to the pods there that

@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
@@ -38,13 +39,24 @@ object PodDeletion {
     return !at.isBefore(asked.minus(STOP_SLACK))
   }
 
+  /** The seconds a pod that asks for no other time has to stop. */
+  private const val USUAL_GRACE = 30L
+
   /** How long before its pod's deletion timestamp a container that never restarts may have been stopped by it. */
   private val STOP_SLACK: Duration = Duration.ofMinutes(1)
 
-  /** Since when [pod] is terminating and, once its grace period is over, the finalizers that hold it. */
+  /** What the kubelet could not do to stop [pod] since it was asked to go, by the last of [events], those about it; null when it says nothing of that. */
+  fun refused(pod: KubePod, events: Collection<KubeEvent>): Txt? {
+    val asked = asked(pod) ?: return null
+    return events.filter { it.reason == "FailedKillPod" && it.lastSeen?.isBefore(asked) == false }.maxByOrNull { it.lastSeen ?: Instant.MIN }?.said?.removePrefix("error killing pod: ")?.let(::raw)
+  }
+
+  /** Since when [pod] is terminating, with the grace period it is within when that is a long one, then the finalizers that hold it. */
   fun said(pod: KubePod, now: Instant): Txt? {
     val ends = ends(pod) ?: return null
     val length = ObjectFacts.age(Duration.between(asked(pod), now))
+    val given = pod.metadata.deletionGracePeriodSeconds?.takeIf { it > USUAL_GRACE && now.isBefore(ends) }
+    if (given != null) return txt(R.string.pod_terminating_given, length, ObjectFacts.age(Duration.ofSeconds(given)))
     val held = pod.metadata.finalizers.takeIf { now.isAfter(ends) }.orEmpty()
     return if (held.isEmpty()) txt(R.string.pod_terminating, length) else plural(R.plurals.pod_terminating_held, held.size, length, held.joinToString())
   }
