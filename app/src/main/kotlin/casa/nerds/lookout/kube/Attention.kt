@@ -206,12 +206,11 @@ sealed interface AttentionItem {
   /**
    * Alerting rules the rule [engine] (vmalert or Prometheus) cannot evaluate: [failing] of [total]
    * with the first [error]. With [total] 0 the engine itself did not answer, and [error] says how.
-   * With [lost], that many alerts fire in [engine] and none reached what sends them; with an
-   * [error] too, [engine] is that one, and it does not answer. In each case an alert count of
-   * zero does not mean nothing is wrong.
+   * With [lost], that many alerts fire in [engine] and none reached what sends them; when that
+   * is [down], [engine] is its name. In each case an alert count of zero does not mean nothing is wrong.
    */
   @Serializable
-  data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?, val lost: Int? = null) : AttentionItem {
+  data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?, val lost: Int? = null, val down: Boolean = false) : AttentionItem {
     /** No rule is evaluated, or no alert is sent: every alert is silent. */
     val blind: Boolean
       get() = total == 0 || failing == total

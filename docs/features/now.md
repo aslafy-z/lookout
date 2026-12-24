@@ -233,12 +233,17 @@ Prometheus that is off next to a store too, when it answers) says whether the
 alerting rules evaluate: rules that fail, or a rule engine that does not
 answer, make one item "Alerts not evaluated" with the first error, so a
 count of zero alerts is not read as all clear. When the rules are evaluated,
-the item is "Alerts not sent", in red, once Alertmanager does not answer, or
-lists for this cluster none of the alerts that fire for 10 minutes in the
-vmalert or the Prometheus in use, silenced and inhibited ones included
-(`AlertDelivery`; the ruler of Mimir may send to an Alertmanager of its own). The
-Watchdog of kube-prometheus-stack always fires, so a cut between the two is
-seen on a quiet cluster too.
+the item is "Alerts not sent", in red, once Alertmanager lists for this
+cluster none of the alerts that fire for 10 minutes in the vmalert or the
+Prometheus in use, silenced and inhibited ones included, or does not answer
+over two reads (`AlertDelivery`; the ruler of Mimir may send to an
+Alertmanager of its own). The Watchdog of kube-prometheus-stack always
+fires, so a cut between the two is seen on a quiet cluster too. Before it
+says so, it asks the engine where it sends: one that sends to another
+Alertmanager tells nothing, nor does a vmalert too old to say it. It asks
+each replica, as they do not share their alerts, and leaves out one that
+started less than 10 minutes ago. An alert that `alert_relabel_configs`
+drops is told as not sent when nothing else fires.
 It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 

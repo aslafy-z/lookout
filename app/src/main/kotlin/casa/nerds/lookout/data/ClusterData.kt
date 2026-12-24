@@ -825,6 +825,8 @@ class ClusterData(
       ownStore(kube)?.let { EndedAlerts.read(Prom(kube, it)) }.orEmpty()
     }
 
+  private val unsent = AlertDelivery.Doubts()
+
   /**
    * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and
    * Prometheus: one item when rules fail to evaluate or an engine in use does not answer, or when
@@ -842,8 +844,9 @@ class ClusterData(
       if (items.isEmpty()) asked.firstOrNull { (engine, said) -> said.isFailure && inUse.isEnabled(engine) }?.second?.exceptionOrNull()?.let { throw it }
       val rules = Attention.alertRules(items)
       if (rules?.blind == true) return@Resource rules
-      val fired = asked.mapNotNull { (engine, said) -> said.getOrNull()?.second?.takeIf { inUse.isEnabled(engine) } }
-      AlertDelivery.check(kube, inUse, fired) ?: rules
+      val fired = asked.mapNotNull { (engine, said) -> said.getOrNull()?.second?.takeIf { inUse.isEnabled(engine) }?.let { engine to it } }.toMap()
+      val now = Instant.now()
+      unsent.told(AlertDelivery.check(kube, inUse, fired, now), now) ?: rules
     }
 
   /** What [engine] says of its alerting rules, null when all evaluate, and what they fire. */

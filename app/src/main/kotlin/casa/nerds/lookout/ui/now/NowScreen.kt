@@ -977,7 +977,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val lost = item.lost
       val detail =
         when {
-          lost != null && item.error != null -> stringResource(R.string.now_alerts_unsent, item.engine)
+          item.down -> stringResource(R.string.now_alerts_unsent, item.engine)
           lost != null -> pluralStringResource(R.plurals.now_alerts_lost, lost, lost, item.engine)
           item.total == 0 -> stringResource(R.string.now_rules_down, item.engine)
           else -> pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)

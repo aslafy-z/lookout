@@ -1,11 +1,19 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.EndpointSlices
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import java.io.IOException
+import java.net.URI
 import java.time.Duration
 import java.time.Instant
+import java.time.OffsetDateTime
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
 
 /** The [alerts] a rule [engine] fires, that Alertmanager should list. */
 data class EngineFires(val engine: String, val alerts: List<Fired>) {
@@ -42,17 +50,106 @@ object AlertDelivery {
   /** Whether [listed] may be [fired]: the same alert of another cluster is not, unless the rule names that cluster itself. */
   private fun arrived(fired: EngineFires.Fired, listed: AmAlert): Boolean = listed.elsewhere == null || listed.elsewhere in fired.labels.values
 
-  /** [check] with the Alertmanager in use in [inUse]; null when there is none. */
-  suspend fun check(kube: KubeClient, inUse: ClusterFound, fired: List<EngineFires>): AttentionItem.AlertRules? = inUse.active(IntegrationKind.ALERTMANAGER)?.let { check(kube, it, fired) }
+  /** The [item] of alerts that do not arrive. Not [sure] of one read alone: Alertmanager gives no answer either for the time its pod moves to another machine. */
+  data class Unsent(val item: AttentionItem.AlertRules, val sure: Boolean)
 
-  /** Asks [am] for its alerts to see whether what [fired] tells arrived. A read that is refused or fails on the way tells nothing. */
-  suspend fun check(kube: KubeClient, am: Integration, fired: List<EngineFires>): AttentionItem.AlertRules? =
+  /** Keeps what is not [Unsent.sure] back until a read [MOVE] later finds it too. */
+  class Doubts {
+    private var since: Instant? = null
+
+    fun told(found: Unsent?, now: Instant): AttentionItem.AlertRules? {
+      if (found == null || found.sure) {
+        since = null
+        return found?.item
+      }
+      val first = since ?: now.also { since = it }
+      return found.item.takeIf { !first.isAfter(now.minus(MOVE)) }
+    }
+  }
+
+  /** What the pod of Alertmanager takes at most to run on another machine. */
+  private val MOVE: Duration = Duration.ofMinutes(2)
+
+  /** [check] with the Alertmanager in use in [inUse]; null when there is none. */
+  suspend fun check(kube: KubeClient, inUse: ClusterFound, fired: Map<Integration, EngineFires>, now: Instant): Unsent? = inUse.active(IntegrationKind.ALERTMANAGER)?.let { check(kube, it, fired, now) }
+
+  /**
+   * Asks [am] for its alerts to see whether what the engines of [fired] tell arrived. When none did, only an engine that sends
+   * to [am], or a Prometheus that sends nowhere, tells of a cut; each replica is asked, as they do not share their alerts, and
+   * one that started less than [GRACE] ago may not know them yet. A read that is refused or fails on the way tells nothing.
+   */
+  suspend fun check(kube: KubeClient, am: Integration, fired: Map<Integration, EngineFires>, now: Instant): Unsent? =
     try {
-      lost(fired, Integrations.alerts(kube, am))
-    } catch (e: KubeApiException) {
-      // The proxy answers 502 to 504 when nothing behind the service takes the call.
-      if (e.code in 502..504) AttentionItem.AlertRules(am.kind.title, 0, 0, e.message.orEmpty(), lost = fired.sumOf { it.alerts.size }) else null
+      cut(kube, am, fired.filterValues { it.alerts.isNotEmpty() }, now)
     } catch (_: IOException) {
       null
+    } catch (_: SerializationException) {
+      // A sign-in page in front of it, say.
+      null
     }
+
+  private suspend fun cut(kube: KubeClient, am: Integration, fired: Map<Integration, EngineFires>, now: Instant): Unsent? {
+    if (fired.isEmpty()) return null
+    val service = am.service ?: return null
+    var silent: KubeApiException? = null
+    val listed =
+      try {
+        Integrations.alerts(kube, am)
+      } catch (e: KubeApiException) {
+        // The proxy answers 502 to 504 when nothing behind the service takes the call.
+        if (e.code !in 502..504) throw e
+        silent = e
+        emptyList()
+      }
+    if (silent == null && lost(fired.values.toList(), listed) == null) return null
+    val behind = behind(kube, service)
+    val senders = fired.filterKeys { sendsTo(kube, it, service, behind) }.values.toList()
+    val down = silent
+    if (down != null) {
+      return senders.takeIf { it.isNotEmpty() }?.let { Unsent(AttentionItem.AlertRules(am.kind.title, 0, 0, down.message.orEmpty(), lost = it.sumOf { of -> of.alerts.size }, down = true), sure = false) }
+    }
+    val replicas = behind.pods.takeIf { it.size > 1 }?.map { service.podPath(it, behind.port ?: service.port, am.pathPrefix) }
+    if ((replicas ?: listOf(service.proxyPath(am.pathPrefix))).any { startedAt(kube, it)?.isBefore(now.minus(GRACE)) != true }) return null
+    return lost(senders, replicas?.flatMap { Integrations.alerts(kube, am, it) } ?: listed)?.let { Unsent(it, sure = true) }
+  }
+
+  private suspend fun startedAt(kube: KubeClient, base: String): Instant? = kube.raw("$base/api/v2/status").text("uptime")?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+
+  /** The ready [pods] behind a Service, every address behind it, and the [port] its alerts are asked at there. */
+  private data class Behind(val pods: List<String>, val addresses: Set<String>, val port: Int?)
+
+  private suspend fun behind(kube: KubeClient, service: ServiceRef): Behind {
+    val slices = kube.raw(EndpointSlices.listPath("v1", service.namespace, service.name)).list("items")
+    val points = slices.flatMap { it.list("endpoints") }
+    val ports = slices.flatMap { it.list("ports") }
+    // The others are those its replicas talk to each other at.
+    val port = ports.firstOrNull { it.text("port") == "${service.port}" } ?: ports.firstOrNull { p -> p.text("name").orEmpty().let { "http" in it || "web" in it } } ?: ports.firstOrNull()
+    return Behind(points.filter(ObjectFacts::ready).mapNotNull { it.text("targetRef", "name") }.distinct(), points.flatMap { it.list("addresses") }.mapNotNull { it.text() }.toSet(), port.text("port")?.toIntOrNull())
+  }
+
+  /** Whether [engine] sends its alerts to [am], as it tells itself. A vmalert that sends nowhere was told to (`-notifier.blackhole`); a Prometheus found nothing where it was told to look. */
+  private suspend fun sendsTo(kube: KubeClient, engine: Integration, am: ServiceRef, behind: Behind): Boolean {
+    val at = engine.service ?: return false
+    val prometheus = engine.kind == IntegrationKind.PROMETHEUS
+    val reply =
+      try {
+        kube.get(at.proxyPath(engine.pathPrefix + if (prometheus) "/api/v1/alertmanagers" else "/api/v1/notifiers"), JsonObject.serializer(), engine.headers)
+      } catch (_: KubeApiException) {
+        // An older vmalert does not tell.
+        return false
+      }
+    val targets = if (prometheus) reply.list("data", "activeAlertmanagers").mapNotNull { it.text("url") } else reply.list("data", "notifiers").flatMap { it.list("targets") }.mapNotNull { it.text("address") }
+    return if (targets.isEmpty()) prometheus else targets.any { leadsTo(kube, it, at.namespace, am, behind) }
+  }
+
+  /** Whether the URL [target], as a pod of the namespace [from] reads it, leads to [am]: by the name of the Service, by the name or the address of a pod [behind] it, or by another Service of the same pods. */
+  private suspend fun leadsTo(kube: KubeClient, target: String, from: String, am: ServiceRef, behind: Behind): Boolean {
+    val host = runCatching { URI(target).host }.getOrNull()?.trim('[', ']')?.trimEnd('.')?.takeIf { it.isNotEmpty() } ?: return false
+    if (host in behind.addresses) return true
+    if (':' in host || host.all { it.isDigit() || it == '.' }) return false
+    val names = host.split('.')
+    fun named(i: Int) = names.getOrNull(i) == am.name && (names.getOrNull(i + 1) ?: from) == am.namespace
+    if (named(0) || named(1) || names[0] in behind.pods) return true
+    return behind(kube, ServiceRef(names.getOrNull(1) ?: from, names[0], am.port)).addresses.any { it in behind.addresses }
+  }
 }

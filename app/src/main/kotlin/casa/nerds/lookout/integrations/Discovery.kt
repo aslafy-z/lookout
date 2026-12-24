@@ -73,6 +73,9 @@ data class ServiceRef(val namespace: String, val name: String, val port: Int, va
 
   /** The API server proxy path to this service, asked over TLS when it is [https], with an optional path behind it. */
   fun proxyPath(path: String = "") = "/api/v1/namespaces/$namespace/services/${if (https) "https:" else ""}$name:$port/proxy$path"
+
+  /** [proxyPath] to one [pod] behind this service, on the port [at] it listens on. */
+  fun podPath(pod: String, at: Int, path: String = "") = "/api/v1/namespaces/$namespace/pods/${if (https) "https:" else ""}$pod:$at/proxy$path"
 }
 
 /**
