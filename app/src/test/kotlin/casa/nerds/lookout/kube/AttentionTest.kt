@@ -304,6 +304,39 @@ class AttentionTest {
     assertEquals("StatefulSet|media|db|stuck-starting", items.single().id.key)
   }
 
+  /** A line of the pod table: [status] on [node], of the StatefulSet [set], asked to go at [deleted]. */
+  private fun line(name: String, set: String, status: String, node: String, deleted: String? = null) =
+    """{"cells":["$name","${if (deleted == null) "0/1" else "1/1"}","$status",0,"<none>","$node"],"object":{"metadata":{"name":"$name","namespace":"media","creationTimestamp":"2026-12-04T10:00:00Z",${deleted?.let { """"deletionTimestamp":"$it",""" }.orEmpty()}"ownerReferences":[{"kind":"StatefulSet","name":"$set","controller":true}]}}}"""
+
+  @Test
+  fun podsHeldByMachinesThatAreNotReadySayWhichOnes() {
+    val deleted = "2026-12-04T13:00:00Z"
+    val lines =
+      listOf(
+        line("db-0", "db", "Terminating", "dead", deleted),
+        line("db-1", "db", "Terminating", "gone", deleted),
+        // One of its pods is on a machine that answers: the machines are not the whole reason.
+        line("queue-0", "queue", "Terminating", "dead", deleted),
+        line("queue-1", "queue", "Terminating", "fine", deleted),
+        line("agent-0", "agent", "ContainerCreating", "dead"),
+        line("cache-0", "cache", "ContainerCreating", "fine"),
+      )
+    val table = """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${lines.joinToString(",")}]}"""
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() }, listOf(node("fine"), node("dead", ready = false), node("gone", ready = false)), now)
+    assertEquals(mapOf("db" to listOf("dead", "gone"), "queue" to emptyList()), items.filterIsInstance<AttentionItem.StuckDeletion>().associate { it.workload.name to it.lost })
+    assertEquals(mapOf("agent" to listOf("dead"), "cache" to emptyList()), items.filterIsInstance<AttentionItem.StuckStarting>().associate { it.workload.name to it.lost })
+  }
+
+  @Test
+  fun aMachineBeingTakenAwayIsNotAlsoSaidToBeNotReady() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${line("db-0", "db", "Terminating", "dead", "2026-12-04T13:00:00Z")}]}"""
+    val leaving = node("dead", ready = false).let { it.copy(spec = NodeSpec(taints = listOf(NodeTaint("karpenter.sh/disrupted", "NoSchedule")))) }
+    val item = Attention.items(PodTable.parse(table).map { it.asPod() }, listOf(leaving), now).filterIsInstance<AttentionItem.StuckDeletion>().single()
+    assertEquals(NodeRemoval("dead", "Karpenter"), item.removal)
+    assertEquals(emptyList<String>(), item.lost)
+  }
+
   @Test
   fun aPodThatFailsToStartIsListedAsFailingNotAsStarting() {
     val table =
