@@ -109,6 +109,10 @@
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
     <string name="now_failing_exit">Exit %1$d</string>
     <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
+    <string name="now_failing_ran">Ran %1$s</string>
+    <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
     <string name="now_job_failed_undated">Failed</string>
@@ -258,6 +262,7 @@
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
+    <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -302,6 +307,7 @@
     <string name="notice_fix_sign_in">Sign in</string>
     <string name="notice_fix_cluster">Cluster settings</string>
     <string name="notice_fix_talos">Talos settings</string>
+    <string name="notice_fix_vpn">VPN settings</string>
     <string name="notice_fix_resources">See resources</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
@@ -361,8 +367,11 @@
     <string name="day_yesterday">yesterday</string>
     <string name="read_offline">This device is offline. Lookout reads again once it is back.</string>
     <string name="read_no_name">The server\'s name does not resolve: check the VPN, or the DNS of this network.</string>
+    <string name="read_no_name_no_vpn">The server\'s name does not resolve and Lookout is on no VPN: turn yours on, or check the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
+    <string name="read_refused_no_vpn">Nothing answers at the server\'s address and Lookout is on no VPN: check that the server runs and its port, or turn your VPN on.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
+    <string name="read_no_answer_no_vpn">The server does not answer in time and Lookout is on no VPN: turn yours on, or check the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
     <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>
@@ -623,6 +632,8 @@
     <string name="demo_remove_text">The demo leaves the list of clusters, with its pins and recents. Explore it again from Settings.</string>
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
+    <string name="cluster_new_config">New kubeconfig</string>
+    <string name="cluster_new_config_text">The same context takes the new credentials and keeps its settings.</string>
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
@@ -1691,7 +1702,6 @@
     <string name="argo_bar_syncing">Syncing</string>
     <string name="argo_bar_auto_syncing">Auto-sync running</string>
     <string name="argo_bar_terminating">Terminating the sync</string>
-    <string name="argo_bar_synced">Sync succeeded: synced to %1$s</string>
     <string name="argo_bar_failed">Sync failed: %1$s</string>
     <string name="argo_bar_refreshing">Refreshing…</string>
     <string name="argo_bar_hard_refreshing">Hard refreshing…</string>
@@ -1808,6 +1818,7 @@
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="write_sent">Sent: %1$s</string>
     <string name="delete">Delete</string>
     <string name="delete_force">Force delete</string>
     <string name="delete_title">Delete this %1$s?</string>
@@ -2124,6 +2135,7 @@
     <string name="node_shell_title">Open a shell on this node</string>
     <string name="node_shell_title_running">Open the node shell</string>
     <string name="node_shell_target">node</string>
+    <string name="node_shell_silent">The kubelet of this node does not answer: the pod starts only once it is back.</string>
     <string name="node_shell_risk">Full root on the machine: a privileged pod that sees every process and file of the node, those of other pods included.</string>
     <string name="node_shell_talos">The node\'s files are under /host. Where the node has a shell of its own, chroot /host gives it. Talos has none: there the shell is the busybox of the pod\'s image.</string>
     <string name="node_shell_namespace">Namespace</string>
@@ -2409,6 +2421,7 @@
     <string name="machine_worker">worker</string>
     <string name="machine_dmesg_title">Kernel messages</string>
     <string name="machine_kernel_log">Kernel log</string>
+    <string name="machine_restart_kubelet">Restart kubelet</string>
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
@@ -2449,6 +2462,9 @@
     <string name="machine_pods_none">No pod runs on this machine.</string>
     <string name="machine_reading_pods">Reading pods…</string>
     <string name="machine_pods_search">Search these pods</string>
+    <!-- What orders the pods of a machine, beside Memory and CPU. -->
+    <string name="machine_pods_state">State</string>
+    <string name="machine_pods_disk">Disk</string>
     <string name="machine_reading_services">Reading services…</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>
@@ -2889,8 +2905,6 @@
     <string name="stat_primary">primary</string>
     <string name="stat_last_backup">last backup</string>
     <string name="stat_method">method</string>
-    <string name="stat_accepted">accepted</string>
-    <string name="stat_programmed">programmed</string>
     <string name="stat_listeners_ready">listeners ready</string>
     <string name="stat_routes_attached">routes attached</string>
     <string name="stat_backends">backends</string>
@@ -2971,7 +2985,8 @@
     <string name="label_requested_by">Requested by</string>
     <string name="label_usages">Usages</string>
     <string name="label_certificate_authority">Certificate authority</string>
-    <string name="label_current_primary">Current primary</string>
+    <!-- How long the current primary has been the primary: "12 d ago". -->
+    <string name="label_primary_since">Primary since</string>
     <string name="label_target_primary">Target primary</string>
     <string name="label_last_successful_backup">Last successful backup</string>
     <string name="label_last_failed_backup">Last failed backup</string>
@@ -3532,6 +3547,10 @@
     <string name="talos_op_no_field">(no field)</string>
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
+    <string name="talos_op_back">%1$s is back after %2$s</string>
+    <string name="talos_op_runs_again">%1$s runs again after %2$s</string>
+    <string name="talos_op_late">%1$s has not settled after %2$s</string>
+    <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>
     <string name="talos_op_leadership_handed">Leadership handed to %1$s</string>
     <string name="talos_op_not_leader">This member was not the leader: nothing changed</string>
     <string name="talos_op_role">The Talos API refused: this takes a talosconfig with the os:admin or os:operator role</string>
@@ -4222,6 +4241,7 @@
     <string name="label_api_groups">API groups</string>
     <string name="label_only_named">Only named</string>
     <string name="role_every_verb">every verb</string>
+    <string name="role_any_label">any label or none</string>
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>

@@ -152,16 +152,10 @@ object GatewayPages {
     val mine = routes?.filter { r -> parentRefs(r).any { names(it, r.json.namespace(), ns, name) } }
     return KindPage(
       listOf(
-        // A tile holds about nine characters: the long words stay in the headline.
-        when (headline) {
-          R.string.state_no_status -> stat(txt(R.string.word_none), R.string.stat_status, true)
-          R.string.state_not_accepted -> stat(txt(R.string.word_no), R.string.stat_accepted, true)
-          else -> stat(txt(if (headline == R.string.state_programmed) R.string.word_yes else R.string.word_no), R.string.stat_programmed, headline != R.string.state_programmed)
-        },
         stat("$ok/${listeners.size}", R.string.stat_listeners_ready, ok < listeners.size),
         stat("$attached", R.string.stat_routes_attached),
       ),
-      listOfNotNull(cls?.let { row(R.string.label_class, it) }, addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
+      listOfNotNull(addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
       txt(R.string.list_listeners),
       listeners.map { it.entry },
       headline = txt(headline),

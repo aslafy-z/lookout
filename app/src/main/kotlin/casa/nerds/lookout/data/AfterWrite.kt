@@ -20,6 +20,9 @@ object AfterWrite {
 
     /** The runs of the CronJobs. */
     JOBS,
+
+    /** The CronJobs themselves: their schedules, and whether they are suspended. */
+    CRON_JOBS,
   }
 
   private val POD_MAKERS = setOf(Shared.PODS, Shared.WORKLOADS)
@@ -33,7 +36,9 @@ object AfterWrite {
       is WriteAction.RunCronJob -> setOf(Shared.PODS, Shared.JOBS)
       is WriteAction.Delete ->
         if (action.kind == "Node" && action.group.isNullOrEmpty()) setOf(Shared.NODES, Shared.PODS) else listed(resource(action.path))
+      is WriteAction.CronSuspend -> setOf(Shared.CRON_JOBS)
       is WriteAction.Evict, is WriteAction.DeleteNodeShell -> setOf(Shared.PODS)
+      is ModuleWrite -> if (action.movesPods) setOf(Shared.PODS) else emptySet()
       else -> emptySet()
     }
 
@@ -56,6 +61,7 @@ object AfterWrite {
       "/pods" -> setOf(Shared.PODS)
       "apps/deployments", "apps/statefulsets", "apps/daemonsets", "apps/replicasets" -> POD_MAKERS
       "batch/jobs" -> setOf(Shared.PODS, Shared.JOBS)
+      "batch/cronjobs" -> setOf(Shared.CRON_JOBS, Shared.JOBS)
       else -> emptySet()
     }
 

@@ -280,8 +280,8 @@ object Budgets {
   }
 }
 
-/** What is used of one resource a ResourceQuota caps: [fraction] of [hard] (0 to 1, null when the two cannot be compared). */
-data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?) {
+/** What is used of one resource a ResourceQuota caps: [used] of [hard], in the unit of the cap, and as a [fraction] (0 to 1, null when the two cannot be compared). [shares] are the workloads that take the most of it, when that is known. */
+data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?, val shares: List<QuotaShare> = emptyList()) {
   /** So near its cap that the API server is about to refuse what asks for more. */
   val full: Boolean
     get() = (fraction ?: 0f) >= FULL
@@ -289,6 +289,13 @@ data class QuotaUse(val quota: String, val resource: String, val used: String, v
   companion object {
     /** The share from which a quota is told as full, with a red glyph. */
     const val FULL = 0.95f
+
+    /** What [used] is of [hard], two quantities as Kubernetes writes them, for the [resource] that [quota] caps. */
+    fun of(quota: String, resource: String, used: String, hard: String): QuotaUse {
+      val cap = quantity(hard)
+      val fraction = quantity(used)?.let { n -> if (cap == null) null else if (cap <= 0.0) (if (n > 0) 1f else 0f) else (n / cap).toFloat() }
+      return QuotaUse(quota, resource, ContainerResources.inUnitOf(hard, used), hard, fraction)
+    }
   }
 }
 
@@ -352,18 +359,17 @@ object Namespaces {
       ?.joined(" · ")
   }
 
-  /** What is used of each resource [quotas] cap, the fullest first within each quota. */
-  fun quotas(quotas: List<JsonObject>): List<QuotaUse> =
+  /** What is used of each resource [quotas] cap, the fullest first within each quota, and which workloads of [pods], those of the namespace, take the most of it. */
+  fun quotas(quotas: List<JsonObject>, pods: List<KubePod> = emptyList()): List<QuotaUse> =
     quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
       val name = q.at("metadata", "name")?.text().orEmpty()
       val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
       val used = (q.at("status", "used") as? JsonObject).orEmpty()
+      // A quota with scopes counts some of the pods alone, and which ones is the API server's to say.
+      val counted = pods.takeIf { q.at("spec", "scopes") == null && q.at("spec", "scopeSelector") == null }.orEmpty()
       hard.mapNotNull { (resource, cap) ->
-        val h = cap.text() ?: return@mapNotNull null
-        val u = used[resource]?.text() ?: "0"
-        val of = quantity(h)
-        val fraction = quantity(u)?.let { n -> if (of == null) null else if (of <= 0.0) (if (n > 0) 1f else 0f) else (n / of).toFloat() }
-        QuotaUse(name, resource, u, h, fraction)
+        val most = cap.text() ?: return@mapNotNull null
+        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, counted))
       }.sortedByDescending { it.fraction ?: 0f }
     }
 

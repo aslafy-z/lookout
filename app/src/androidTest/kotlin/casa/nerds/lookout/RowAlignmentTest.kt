@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -20,8 +21,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.kube.Endpoint
+import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.objects.EndpointRow
+import casa.nerds.lookout.ui.objects.QuotaRow
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,5 +116,22 @@ class RowAlignmentTest {
     assertNear(text.middle, words("Retry").middle, "Retry beside the words")
     assertNear(text.top + line / 2, glyph("Warning").middle, "the glyph on the first line")
     assertTrue("Details under the words", words("Details").top >= text.bottom - 0.5.dp)
+  }
+
+  @Test
+  fun aQuotaHasItsUseBesideItsNameThenUnderItAtALargeFont() {
+    val scale = mutableFloatStateOf(1f)
+    rule.setContent {
+      val density = LocalDensity.current
+      CompositionLocalProvider(LocalDensity provides Density(density.density, scale.floatValue)) {
+        LookoutTheme(dark = true) { Box(Modifier.width(328.dp)) { QuotaRow(QuotaUse("compute", "persistentvolumeclaims", "8", "10", 0.8f), named = false) } }
+      }
+    }
+    assertNear(words("persistentvolumeclaims").middle, words("8 used of 10").middle, "the use on the line of the name", within = 2.dp)
+    rule.runOnIdle { scale.floatValue = 1.6f }
+    val name = words("persistentvolumeclaims")
+    val use = words("8 used of 10")
+    assertTrue("the use under the name", use.top >= name.bottom - 1.dp)
+    assertTrue("the name on one line", name.bottom - name.top < (use.bottom - use.top) * 1.8f)
   }
 }

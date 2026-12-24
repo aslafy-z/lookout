@@ -40,6 +40,10 @@ interface ModuleWrite : WriteAction {
   val destructive: Boolean
     get() = false
 
+  /** Whether pods stop or start with it, which the shared list of pods then shows. */
+  val movesPods: Boolean
+    get() = false
+
   /** Whether it is seldom needed on its page. */
   val seldom: Boolean
     get() = false

@@ -1,15 +1,20 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosService
+import casa.nerds.lookout.text.txt
+import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,6 +92,52 @@ class TalosAfterTest {
     advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
     // Settled at first, which a reboot does not end on, then silent, then back.
     assertEquals(5, f.machineReads)
+    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(5 * TalosAfter.STEP)), f.follows.end(cp3))
+  }
+
+  @Test
+  fun aRebootThatDoesNotEndWellIsTold() = runTest {
+    val reboot = TalosOp.Reboot(cp3)
+    val past = TalosAfter.limit(reboot) + TalosAfter.STEP
+    val silent = follow(ArrayDeque())
+    silent.follows.after(reboot)
+    advanceTimeBy(past)
+    assertEquals(Followed.End.LATE, silent.follows.end(cp3)?.end)
+
+    val still = follow(ArrayDeque()) { info(TalosService("kubelet", "Running", true, "")) }
+    still.follows.after(reboot)
+    advanceTimeBy(past)
+    assertEquals(Followed.End.UNMOVED, still.follows.end(cp3)?.end)
+  }
+
+  @Test
+  fun aServiceThatRecoversBeforeTheRebootIsNotTheMachineBack() = runTest {
+    val sick = info(TalosService("kubelet", "Running", false, ""))
+    val well = info(TalosService("kubelet", "Running", true, ""))
+    val f = follow(ArrayDeque(listOf(sick, well, well, null, null, well)))
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
+    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(6 * TalosAfter.STEP)), f.follows.end(cp3))
+  }
+
+  @Test
+  fun aFollowEndedByANewerChangeTellsNothing() = runTest {
+    val f = follow(ArrayDeque()) { info(TalosService("kubelet", "Running", false, "")) }
+    assertNull(f.follows.end(cp3))
+    f.follows.after(TalosOp.ServiceRestart(cp3, "kubelet"))
+    val first = async { f.follows.end(cp3) }
+    runCurrent()
+    f.follows.after(TalosOp.ServiceRestart(cp3, "kubelet"))
+    assertNull(first.await())
+  }
+
+  @Test
+  fun theEndNamesTheServiceOrTheMachine() {
+    val restart = TalosOp.ServiceRestart(cp3, "kubelet")
+    val twelve = Duration.ofSeconds(12)
+    assertEquals(ActionNotices.done(txt(R.string.talos_op_runs_again, "kubelet", "12 s")), TalosAfter.told(restart, "cp-3", Followed(Followed.End.SETTLED, twelve)))
+    assertEquals(ActionNotices.done(txt(R.string.talos_op_back, "cp-3", "2 min")), TalosAfter.told(TalosOp.Reboot(cp3), "cp-3", Followed(Followed.End.SETTLED, Duration.ofSeconds(140))))
+    assertEquals(Tone.CAUTION, TalosAfter.told(restart, "cp-3", Followed(Followed.End.LATE, twelve)).tone)
   }
 
   @Test

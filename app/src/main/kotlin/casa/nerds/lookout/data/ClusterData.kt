@@ -286,6 +286,7 @@ class ClusterData(
           AfterWrite.Shared.PODS -> pods
           AfterWrite.Shared.WORKLOADS -> shortWorkloads
           AfterWrite.Shared.JOBS -> jobRuns
+          AfterWrite.Shared.CRON_JOBS -> cronJobs
         }
       }
     (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
@@ -321,7 +322,7 @@ class ClusterData(
       node,
       readPlan = {
         call(Priority.USER) { kube ->
-          val unschedulable = ((kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))["spec"] as? JsonObject)?.get("unschedulable") as? JsonPrimitive)?.contentOrNull == "true"
+          val read = kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))
           val pods = items(kube.raw(podsOn(node)))
           val budgets =
             try {
@@ -330,7 +331,7 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets), nodes) }
+          withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
@@ -392,6 +393,9 @@ class ClusterData(
    * the same gate as [write], and the machine is followed once it took the call.
    */
   val talosWrites = TalosWrites(gate, talosTarget, { talos().send(it) }) { talosFollows.after(it) }
+
+  /** How the machine of [op], which it just took, ends up: once it has settled, or is followed no longer. */
+  suspend fun talosEnd(op: TalosOp): Followed? = talosFollows.end(op.node)
 
   /**
    * What may tell something else once [op] is done: the reads of its machine, etcd's when it
@@ -722,7 +726,7 @@ class ClusterData(
    * is asked while no claim is bound.
    */
   val volumeUse: Resource<VolumeUse> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
       val kube = kube()
       // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
       val claims =

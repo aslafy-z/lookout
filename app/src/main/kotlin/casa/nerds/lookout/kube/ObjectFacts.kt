@@ -99,7 +99,10 @@ object ObjectFacts {
 
   /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML. */
   fun annotations(obj: JsonObject): Map<String, String> =
-    strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= 300 }
+    strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= READABLE }
+
+  /** The longest annotation a page shows. */
+  const val READABLE = 300
 
   /** A Service: type, cluster IP, outside addresses, ports and selector. */
   fun service(obj: JsonObject): List<Pair<Txt, Txt>> = buildList {

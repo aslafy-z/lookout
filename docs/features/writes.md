@@ -36,7 +36,9 @@ own tool does:
   PodDisruptionBudget allows no disruption for names that budget. When no
   other node can take the pods to evict (every one cordoned, not Ready, or
   with a NoSchedule or NoExecute taint none of them tolerates), an amber
-  sentence says they will stay Pending; the drain stays possible. Pods
+  sentence says they will stay Pending; the drain stays possible. So it does,
+  with an amber sentence, on a node whose kubelet does not answer: its pods stay
+  Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
   that has finished is evicted like the others. The cordon and every
@@ -780,7 +782,10 @@ every screen: its row in Machines, its page and its System tab, and etcd
 read every 3 s, with what shows it, until the restarted service runs again
 without a failing health check (2 min at most), or until the rebooted
 machine went away and answers again with every service settled (10 min at
-most, the node and pod lists read once more at the end). The end of a debug
+most, the node and pod lists read once more at the end). The action bar of the
+machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
+the machine or the service has not settled in that time, or when a machine told
+to reboot answered all along. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now
@@ -816,7 +821,8 @@ the node with `nodeName`, in the node's process, network and IPC namespaces
 mounts the node's root at `/host` and runs `sleep 3600`. It tolerates every
 taint (one toleration with `operator: Exists`), is never restarted, ends after
 an hour whether or not it started (`activeDeadlineSeconds: 3600`) and carries
-the label `lookout.nerds.casa/node-shell`. The sheet shows that Pod as it is
+the label `lookout.nerds.casa/node-shell`. On a node whose kubelet does not
+answer, an amber sentence says the pod starts only once it is back. The sheet shows that Pod as it is
 sent. The namespace (`default`) and the image (`busybox:stable`) can be
 changed there and are remembered per cluster. This is full root on the
 machine: every process and every file of the node, those of the other pods

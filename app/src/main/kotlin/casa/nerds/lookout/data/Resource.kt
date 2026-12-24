@@ -112,6 +112,8 @@ class Resource<T>(
   private val saved: Saved<T>? = null,
   /** The poll as of each use, for a read whose poll changes while it lives; [poll] by default. */
   private val pollOf: () -> Long = { poll },
+  /** Whether it asks every machine of the cluster: a pull of a page that shows it leaves it to its poll. */
+  private val everyMachine: Boolean = false,
   private val fetch: suspend () -> T,
 ) : Awaited {
   private val _state = MutableStateFlow(Loaded<T>())
@@ -238,6 +240,14 @@ class Resource<T>(
       if (told && pending != null && startedAt >= pendingAt) pending = null
       publishWait()
     }
+
+  /**
+   * What is read every [ClusterData.CATALOG_POLL] or less often (the kinds served, a schema, a
+   * window of the past) and what asks [everyMachine] are left as they are, unless the last read failed.
+   */
+  override fun pulled() {
+    if ((pollOf() < ClusterData.CATALOG_POLL && !everyMachine) || _state.value.error != null) refresh(Priority.USER)
+  }
 
   /** Whether a screen collects [state] now. */
   val shown: Boolean
