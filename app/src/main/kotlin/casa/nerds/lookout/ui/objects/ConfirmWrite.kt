@@ -53,6 +53,8 @@ import casa.nerds.lookout.kube.DiffMark
 import casa.nerds.lookout.kube.LineDiff
 import casa.nerds.lookout.kube.ObjectChangedException
 import casa.nerds.lookout.kube.ObjectEdit
+import casa.nerds.lookout.kube.Rollout
+import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
@@ -405,8 +407,11 @@ fun labelOf(a: WriteAction): Int =
     is WriteAction.Create -> R.string.create_yaml
   }
 
-/** Whether [a] is seldom needed on its page: the first to go in the menu of a short action bar ([PageAction.menu]). */
-fun inMenu(a: WriteAction): Boolean = a is WriteAction.Rollback || a is WriteAction.RolloutPause || (a is ModuleWrite && a.seldom)
+/** Whether [a] undoes the [rollout] that failed on its page: the first of its changes for as long as it is failed. */
+fun undoes(a: WriteAction, rollout: Rollout?): Boolean = a is WriteAction.Rollback && rollout?.told == RolloutPhase.FAILED
+
+/** Whether [a] is seldom needed on its page, given its [rollout]: the first to go in the menu of a short action bar ([PageAction.menu]). */
+fun inMenu(a: WriteAction, rollout: Rollout?): Boolean = (a is WriteAction.Rollback && !undoes(a, rollout)) || a is WriteAction.RolloutPause || (a is ModuleWrite && a.seldom)
 
 /** Where the button that starts [a] sits among a page's actions. */
 fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell || (a is ModuleWrite && a.destructive)) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
