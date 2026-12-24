@@ -28,7 +28,7 @@ class EndpointSlicesTest {
     val page = EndpointSlices.page(slice).en()
     assertEquals("2 of 4 endpoints ready", page.headline)
     assertNull(page.problem)
-    assertEquals(listOf(Stat("2/4", "ready", true), Stat("1", "terminating", true)), page.stats)
+    assertEquals(listOf(Stat("1", "terminating", true)), page.stats)
     assertEquals(listOf("Address type" to "IPv4", "Port http" to "8080/TCP", "Port https" to "8443/TCP", "Managed by" to "endpointslice-controller.k8s.io"), page.rows)
     assertEquals(listOf("svc" to Ref("Service", "gwfx-apps", "web")), page.links)
     val byPod = page.entries.associateBy { it.title }
