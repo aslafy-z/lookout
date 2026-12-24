@@ -144,7 +144,7 @@ object WorkloadWrites {
         .filter { it.first < current }
         .sortedByDescending { it.first }
         .mapNotNull { (revision, h) ->
-          val template = if (kind == "Deployment") h.at("spec", "template") else h.at("data", "spec", "template")
+          val template = Revisions.template(kind, h)
           h.text("metadata", "name")?.let {
             RollbackTarget(it, revision, images(template), Revisions.made(revision, h, owned)?.toString(), Revisions.changes(running, template), h.text("metadata", "annotations", Revisions.CAUSE)?.ifBlank { null }?.take(ObjectFacts.READABLE))
           }

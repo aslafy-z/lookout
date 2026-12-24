@@ -45,6 +45,34 @@ object Revisions {
     return at.takeUnless { again }
   }
 
+  /**
+   * What the revision [workload] is at changed of the one before it, in the names of [changes], an image with
+   * what it was and what it is. Empty when nothing differs; null when either is not kept.
+   */
+  fun brought(kind: String, workload: JsonObject, holders: List<JsonObject>): List<String>? {
+    val owned = owned(kind, workload, holders)
+    val number = number(kind, workload, owned) ?: return null
+    val now = owned.firstOrNull { it.first == number }?.second ?: return null
+    val before = owned.filter { it.first < number }.maxByOrNull { it.first }?.second ?: return null
+    return changes(template(kind, before), template(kind, now), ::moved)
+  }
+
+  /** The pod template that [holder], an object that keeps a revision of a workload of [kind], has. */
+  fun template(kind: String, holder: JsonObject): JsonElement? = if (kind == DEPLOYMENT) holder.at("spec", "template") else holder.at("data", "spec", "template")
+
+  /** The change of an image [from] one [to] another: their tags, or their digests under one tag; whole when it is another image. */
+  private fun moved(from: String, to: String): String {
+    val (a, b) = ImageRef.parse(from) to ImageRef.parse(to)
+    return when {
+      a.name != b.name -> "image ${KindPages.shortImage(from)} → ${KindPages.shortImage(to)}"
+      a.tag != b.tag -> "image ${a.tag ?: LATEST} → ${b.tag ?: LATEST}"
+      a.digest != null && b.digest != null -> "image @${short(a.digest)} → @${short(b.digest)}"
+      else -> IMAGE
+    }
+  }
+
+  private fun short(digest: String): String = digest.substringAfter(':').take(12)
+
   /** When the last rollout of a Deployment ended, which its condition keeps until the next one. */
   private fun settled(workload: JsonObject): Instant? =
     (workload.at("status", "conditions") as? JsonArray).orEmpty().firstOrNull { it.text("type") == "Progressing" && it.text("reason") == "NewReplicaSetAvailable" }?.let { time(it.text("lastUpdateTime")) }
@@ -53,29 +81,31 @@ object Revisions {
    * What the pod template [then] of an earlier revision has that differs from [now], the one that
    * runs: the fields as a manifest names them, with the name of the variable, the volume, the
    * label or the annotation, and that of the container when there are several. Never a value,
-   * which may be a secret. Empty when nothing differs, null without a template.
+   * which may be a secret; [image] words the change of an image. Empty when nothing differs, null
+   * without a template.
    */
-  fun changes(now: JsonElement?, then: JsonElement?): List<String>? {
+  fun changes(now: JsonElement?, then: JsonElement?, image: (String, String) -> String = { _, _ -> IMAGE }): List<String>? {
     val a = bare(now ?: return null) as? JsonObject ?: return null
     val b = bare(then ?: return null) as? JsonObject ?: return null
-    return (containers(a, b) + podFields(a, b) + metadata(a, b)).distinct()
+    return (containers(a, b, image) + podFields(a, b) + metadata(a, b)).distinct()
   }
 
-  private fun containers(a: JsonObject, b: JsonObject): List<String> {
+  private fun containers(a: JsonObject, b: JsonObject, image: (String, String) -> String): List<String> {
     fun of(template: JsonObject) = CONTAINERS.flatMap { (template.at("spec", it) as? JsonArray).orEmpty() }.mapNotNull { c -> (c as? JsonObject)?.let { it.text("name").orEmpty() to it } }.toMap()
     val (now, then) = of(a) to of(b)
     val several = maxOf(now.size, then.size) > 1
     return (now.keys + then.keys).flatMap { name ->
       val x = now[name]
       val y = then[name]
-      if (x == null || y == null) listOf("container $name") else fields(x, y).map { if (several) "$name $it" else it }
+      if (x == null || y == null) listOf("container $name") else fields(x, y, image).map { if (several) "$name $it" else it }
     }
   }
 
   /** The fields in which the containers [a] and [b] differ. */
-  private fun fields(a: JsonObject, b: JsonObject): List<String> =
+  private fun fields(a: JsonObject, b: JsonObject, image: (String, String) -> String): List<String> =
     differing(a, b).sortedBy { FIRST.indexOf(it).takeIf { i -> i >= 0 } ?: FIRST.size }.flatMap { field ->
       when (field) {
+        IMAGE -> listOf(image(a.text(field).orEmpty(), b.text(field).orEmpty()))
         "env" -> named(a[field], b[field]).map { "env $it" }.ifEmpty { listOf(field) }
         "resources" -> differing(a[field] as? JsonObject, b[field] as? JsonObject)
         else -> listOf(field)
@@ -121,5 +151,9 @@ object Revisions {
   private const val RESTARTED = "kubectl.kubernetes.io/restartedAt"
   private const val DEPLOYMENT = "Deployment"
   private val CONTAINERS = setOf("initContainers", "containers")
-  private val FIRST = listOf("image", "env", "envFrom", "resources")
+  private const val IMAGE = "image"
+
+  /** The tag of an image whose reference names none. */
+  private const val LATEST = "latest"
+  private val FIRST = listOf(IMAGE, "env", "envFrom", "resources")
 }

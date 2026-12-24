@@ -34,6 +34,11 @@
     <string name="now_talos_answers">Talos answers</string>
     <string name="now_talos_answers_body">Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
+    <string name="now_quiet_within">Nothing needs you in %1$s</string>
+    <plurals name="now_quiet_within_count">
+        <item quantity="one">Nothing needs you in %1$d namespace</item>
+        <item quantity="other">Nothing needs you in %1$d namespaces</item>
+    </plurals>
     <string name="now_quiet_limited">Nothing found in what you may read</string>
     <string name="now_limited">These credentials may not read everything</string>
     <string name="now_volumes_unmeasured">Volumes not measured: needs nodes/proxy or a metrics store</string>
@@ -93,9 +98,11 @@
     <string name="now_where_helm">Helm release</string>
     <string name="now_where_node_group">Cluster Autoscaler node group</string>
     <string name="now_argo_syncing">Sync running</string>
+    <string name="now_argo_auto_sync_off">Auto-sync off for %1$s</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
     <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
+    <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_pin_calm">nothing needs you</string>
@@ -1398,6 +1405,8 @@
     <string name="metrics_limit">limit %1$s</string>
     <string name="metrics_no_limit">no limit</string>
     <string name="metrics_no_limit_some">no limit on %1$d of %2$d containers</string>
+    <string name="metrics_cpu_held">Held back by its CPU limit %1$d %% of the time</string>
+    <string name="metrics_cpu_held_by">%1$s is held back by its CPU limit %2$d %% of the time</string>
     <string name="metrics_network">Network</string>
     <string name="metrics_receive">receive</string>
     <string name="metrics_transmit">transmit</string>
@@ -2588,6 +2597,10 @@
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
     <string name="write_rollback_same">Same as now</string>
+    <plurals name="write_rollback_lacks">
+        <item quantity="one">%1$s is gone: the pods of this revision do not start without it.</item>
+        <item quantity="other">%1$s are gone: the pods of this revision do not start without them.</item>
+    </plurals>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
@@ -2642,6 +2655,9 @@
     <!-- What orders the pods of a machine, beside Memory and CPU. -->
     <string name="machine_pods_state">State</string>
     <string name="machine_pods_disk">Disk</string>
+    <string name="machine_pods_asks">asks %1$s</string>
+    <string name="machine_pods_asks_none">asks none</string>
+    <string name="machine_pods_evicts">First to be evicted on top</string>
     <string name="machine_reading_services">Reading services…</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>
@@ -2694,6 +2710,15 @@
     <string name="files_download">Download</string>
     <string name="files_share">Share</string>
     <string name="files_cancel">Cancel</string>
+    <string name="files_sizes">Sizes</string>
+    <string name="files_sizes_stop">Stop</string>
+    <string name="files_counting">Counting folder %1$d of %2$d…</string>
+    <string name="files_not_counted">Not counted: %1$s</string>
+    <string name="files_size_volumes">the volumes of pods are mounted there</string>
+    <string name="files_size_no_disk">nothing there is on a disk</string>
+    <string name="files_size_unread">the machine cannot read it</string>
+    <string name="files_sizes_note">Sizes as the files give them: a sparse file counts whole.</string>
+    <string name="files_sizes_note_disks">Sizes as the files give them: a sparse file counts whole. The volumes of pods and what is only in memory are left out.</string>
     <string name="files_actions_of">Actions of %1$s</string>
     <string name="files_downloading">Downloading… %1$s of %2$s</string>
     <string name="files_reading_to_share">Reading to share… %1$s of %2$s</string>
@@ -3171,6 +3196,7 @@
     <!-- Kind pages: the label of a row -->
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
+    <string name="label_revision_changed">Changed</string>
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
@@ -4114,6 +4140,8 @@
     <string name="rollout_side_update">Update</string>
     <string name="rollout_side_current">Current</string>
     <string name="rollout_side_available">Available</string>
+    <string name="rollout_side_waits">Waits for</string>
+    <string name="rollout_waits_care">No pod changes until this one is ready. Delete it: it comes back on the new revision.</string>
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
@@ -4177,6 +4205,9 @@
     <string name="helm_last_deployed">Last deployed</string>
     <string name="helm_description">Description</string>
     <string name="helm_section_history">History</string>
+    <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
+    <string name="helm_back_title">Go back to this revision</string>
+    <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
@@ -4804,6 +4835,20 @@
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
     </plurals>
     <string name="velero_restore_failed">The restore failed.</string>
+    <string name="velero_restore_kept">What exists already is kept as it is. Errors and warnings names each.</string>
+    <string name="velero_restore_way">%1$s, %2$d of %3$d</string>
+    <string name="velero_restored">Restore completed</string>
+    <plurals name="velero_restored_kept">
+        <item quantity="one">Restore completed with %1$d warning: what exists already is kept as it is</item>
+        <item quantity="other">Restore completed with %1$d warnings: what exists already is kept as it is</item>
+    </plurals>
+    <plurals name="velero_restored_partly">
+        <item quantity="one">Restored in part: %1$d error</item>
+        <item quantity="other">Restored in part: %1$d errors</item>
+    </plurals>
+    <string name="kopiur_restore_way">%1$s, %2$s written</string>
+    <string name="kopiur_restored">Restore completed: the data is in claim %1$s</string>
+    <string name="write_restore_late">%1$s has not started this restore: look at its controller</string>
     <plurals name="velero_restore_partial">
         <item quantity="one">%1$d error: Errors and warnings or the log tell which</item>
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
@@ -5460,6 +5505,8 @@
     <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
+    <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
     <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>

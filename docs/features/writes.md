@@ -127,7 +127,11 @@ own tool does:
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
   picked, a tap picks another, and the dry run and the request follow the
   pick. An older revision taken again by a roll back has a new number and the
-  date of its first time: its age is left out. A Deployment's
+  date of its first time: its age is left out. The check also asks for the
+  ConfigMaps, Secrets and claims that the picked revision needs and the
+  running one does not (their metadata only), as a ConfigMap named by its
+  content is often pruned since: one that is gone is told in amber, "the pods
+  of this revision do not start without it". A Deployment's
   revisions are the ReplicaSets it owns, by
   `deployment.kubernetes.io/revision`; the request is a JSON patch that
   replaces its pod template with that ReplicaSet's, less the
@@ -137,7 +141,8 @@ own tool does:
   holds (`.data`), which replaces the pod template. Either is refused when the
   revision moved since the page read it. A workload without an earlier
   revision has no such action. It stays in the menu of the action bar, but
-  for a rollout that failed: there it is a button, the first of the changes.
+  for a rollout that failed or that brings a pod that fails: there it is a
+  button, the first of the changes.
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod

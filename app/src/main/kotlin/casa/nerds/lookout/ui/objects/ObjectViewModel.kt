@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.PersistentVolumes
 import casa.nerds.lookout.kube.VolumeHold
 import casa.nerds.lookout.kube.VolumeHolds
@@ -24,6 +25,7 @@ import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.kube.RolloutPods
 import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
@@ -77,7 +79,6 @@ import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.VersionOf
-import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -278,6 +279,8 @@ data class ObjectDetail(
   val madeOf: MadeOf? = null,
   /** The rollout of a Deployment, a StatefulSet or a DaemonSet, as this read found it. */
   val rollout: Rollout? = null,
+  /** What the pods of this read tell of it. */
+  val rolloutPods: RolloutPods? = null,
   /** The Deployment that owns a ReplicaSet: changes are made there, and the page offers none. */
   val managedBy: Ref? = null,
   /** The newest Job a CronJob started, whose log its page opens. */
@@ -526,10 +529,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /**
    * A change of the object was accepted, as [done] says: the page is read again, and tells of a
-   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then as it ended.
+   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then
+   * as it ended, on the object it [made] if any.
    */
-  fun changed(done: String, follow: WriteFollow? = null) {
-    if (follow != null) return followed(done, follow)
+  fun changed(done: String, follow: WriteFollow? = null, made: Made? = null) {
+    if (follow != null) return followed(done, follow, made)
     val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
     val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
     val before = specGeneration()
@@ -545,12 +549,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
   }
 
-  private fun followed(done: String, follow: WriteFollow) {
-    val watch = watched()
+  private fun followed(done: String, follow: WriteFollow, made: Made?) {
+    val page = watched()
     refresh()
     viewModelScope.launch {
-      last.until(ActionNotices.info(follow.going)) {
-        val went = watch?.let { changes -> howItWent(follow, { changes }) { if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() } }
+      last.until(ActionNotices.info(follow.going), made) { say ->
+        val watch = if (made == null) page else watched(made.key)
+        val went =
+          watch?.let { changes ->
+            howItWent(follow, { changes }) { on ->
+              on?.let(say)
+              if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll()
+            }
+          }
         refresh()
         went ?: ActionNotices.done(raw(done))
       }
@@ -586,6 +597,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private fun watched(): Flow<WorkloadLive>? {
     val data = data ?: return null
     return data.workloadWatch(servedType ?: return null, key.namespace ?: return null, key.name)
+  }
+
+  /** The object [made] from the page as it changes; null when its kind cannot be told. */
+  private suspend fun watched(made: ObjectKey): Flow<WorkloadLive>? {
+    val data = data ?: return null
+    val type =
+      try {
+        data.kindOf(made.kind, made.group)?.type
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    return data.workloadWatch(type ?: return null, made.namespace ?: return null, made.name)
   }
 
   /** What its integration gives the page, and follows on it: a change asked here, an operation that runs. */
@@ -1080,6 +1105,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
       explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
+      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now()) },
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,

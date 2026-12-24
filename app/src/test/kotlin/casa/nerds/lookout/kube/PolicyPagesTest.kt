@@ -90,6 +90,16 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun anAutoscalerAtItsMaximumThatAsksForNoMoreIsFine() {
+    // The controller lets a metric go a tenth past its target before it asks for a replica.
+    val content = Json.parseToJsonElement(atMax().toString().replace("\"averageUtilization\":92", "\"averageUtilization\":72").replace("\"status\":\"True\",\"reason\":\"TooManyReplicas\"", "\"status\":\"False\",\"reason\":\"DesiredWithinRange\"")).jsonObject
+    assertNull(Autoscalers.page(content, now).health)
+    assertEquals("At max 4 of 4", Autoscalers.page(content, now).en().headline)
+    assertFalse(Autoscalers.page(content, now).stats.any { it.warn })
+    assertFalse(Autoscalers.row(content).look)
+  }
+
+  @Test
   fun metricsAreMatchedByNameWhenTheStatusListsThemInAnotherOrder() {
     val reordered = atMax().let { hpa ->
       val status = hpa["status"]!!.jsonObject

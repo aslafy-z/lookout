@@ -168,6 +168,14 @@ class PromTest {
   }
 
   @Test
+  fun theShareOfTheTimeALimitHoldsAContainerIsItsStoppedPeriodsOverAllOfThem() {
+    val q = Prom.cpuHeld("media", Prom.podMatcher(listOf("a", "b")))
+    fun rate(series: String) = "sum by (container) (rate(container_cpu_cfs_$series{namespace=\"media\",pod=~\"a|b\",container!=\"\",container!=\"POD\"}[5m]))"
+    assertEquals("${rate("throttled_periods_total")} / ${rate("periods_total")}", q)
+    assertEquals(q.replace("[5m]", "[1440s]"), MetricWindow.DAY.stretch(q))
+  }
+
+  @Test
   fun networkRatesAreByPodAndCoverTheStepOnLongWindows() {
     val q = Prom.networkReceive("media", Prom.podMatcher(listOf("a", "b")))
     assertEquals("sum(rate(container_network_receive_bytes_total{namespace=\"media\",pod=~\"a|b\"}[5m]))", q)

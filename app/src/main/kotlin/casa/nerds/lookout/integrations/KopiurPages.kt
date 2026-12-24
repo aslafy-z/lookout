@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -540,6 +541,21 @@ object KopiurPages {
       health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
     )
   }
+
+  /** How far the Restore [obj] is. */
+  fun restoreWay(obj: JsonObject): Txt {
+    val phase = restorePhase(obj.text("status", "phase"))
+    val bytes = obj.at("status", "progress").long("bytesRestored")?.takeIf { it > 0 } ?: return phase
+    return txt(R.string.kopiur_restore_way, phase, KindPages.bytes(bytes.toString()))
+  }
+
+  /** How the Restore [obj] ended; null while it runs. */
+  fun restoreEnd(obj: JsonObject): WriteEnd? =
+    when (obj.text("status", "phase")) {
+      "Completed" -> WriteEnd(written(obj)?.let { txt(R.string.kopiur_restored, it.claim) } ?: txt(R.string.velero_restored))
+      "Failed" -> WriteEnd(why(obj)?.let(::raw) ?: txt(R.string.velero_restore_failed), trouble = true)
+      else -> null
+    }
 
   private fun used(uses: Uses): Txt {
     fun said(workloads: List<WorkloadRef>) = workloads.joinToString { "${it.kind} ${it.name}" }

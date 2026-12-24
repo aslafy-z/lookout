@@ -418,7 +418,7 @@ private fun NowContent(
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
           null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
           // Nothing found where the credentials may not read everything is not a quiet cluster.
-          0 -> stringResource(NowRefusals.quiet(s.summary))
+          0 -> NowRefusals.quietLine(s.summary).text()
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
@@ -450,7 +450,8 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
+          // Who reads some namespaces only is not told every day that the nodes are not theirs to see.
+          if (NowTile.NODES !in m.refused || m.within.isEmpty()) Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
           Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.pods) {
             navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
@@ -921,7 +922,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckAutoscaler -> {
-      val said = stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, ago(instant(item.since), now))
+      val lasts = ago(instant(item.since), now)
+      val said =
+        if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
+        else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
       SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
@@ -1040,7 +1044,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
-    ReasonClass.AUTOSCALER -> stringResource(if (group.trouble == Reason.UNREAD) R.string.now_group_autoscalers_unread else R.string.now_group_autoscalers_cannot, n)
+    ReasonClass.AUTOSCALER ->
+      stringResource(
+        when (group.trouble) {
+          Reason.UNREAD -> R.string.now_group_autoscalers_unread
+          Reason.AT_MOST -> R.string.now_group_autoscalers_held
+          else -> R.string.now_group_autoscalers_cannot
+        },
+        n,
+      )
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

@@ -220,7 +220,12 @@ shown only when it has something:
   the list Now and Machines share. Each says the memory it uses (its
   working set), and State, Memory, CPU and Disk order them, the largest
   use first: a machine under MemoryPressure opens on Memory, one under
-  DiskPressure on Disk (the ephemeral storage). It is one read of the
+  DiskPressure on Disk (the ephemeral storage). Ordered by a use, each says
+  under it what it asks for ("2Gi", "asks 128Mi"), from the requests Resources
+  reads. While the machine is under the pressure of that resource, the pods
+  are in the order the kubelet evicts them, and "First to be evicted on top"
+  says so: those that use more than they ask for, in amber, then the lowest
+  priority, then the most over. The uses are one read of the
   kubelet's `stats/summary` through the API server, every 5 min while the
   tab is open; credentials without `nodes/proxy` see the list without it.
   "Search these pods" opens Search on
@@ -402,6 +407,18 @@ first, and a field to type any path into.
   video, archives and the like) opens a sheet with its name, size and
   type, Download and Share. A device, raw memory or an open descriptor
   says why it is not read and has no action.
+- **Sizes.** On a directory, a tap on Sizes counts the bytes under each of
+  its folders (`talosctl usage`), one after the other, and then puts the
+  largest first; the rows keep their place while it counts. The machine
+  walks each folder whole, so nothing is counted without that tap, Stop
+  ends it (the folders counted keep their size) and so does leaving the
+  page. What was counted is there again on the way back from a folder,
+  until Refresh. Where the kubelet mounts the volumes of pods
+  (`/var/lib/kubelet/pods` and `plugins`) is left out of every folder
+  above it, as other disks and shares across the network would count, and
+  so are `/proc`, `/sys`, `/dev` and `/run`, which are on no disk; their
+  rows say why (`talos/FolderSizes.kt`). Under them the count takes what is
+  mounted. A size is the one the files give, so a sparse file counts whole.
 - **Download and Share** read the file whole through the same `read`
   stream, a chunk at a time as Talos sends it, into a copy in the
   app's cache, so its size never weighs on memory; a line above the action

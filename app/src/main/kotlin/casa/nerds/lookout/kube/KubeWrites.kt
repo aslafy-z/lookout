@@ -2,12 +2,17 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -125,7 +130,7 @@ class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : 
  * a creation gives [created], the name the API server answered with (made from `generateName`
  * when the document had no name); a delete gives [stays], null when the object is gone, else the
  * finalizers that hold it (none when only its grace period does). [caution] is what could not be
- * checked of the change and may still hold it. [ahead] are the requests that go before it.
+ * checked of the change and may still hold it, or what it leads to that the API server does not refuse. [ahead] are the requests that go before it.
  */
 data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null, val ahead: List<Sent> = emptyList())
 
@@ -185,10 +190,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
         if (action.kind == "Deployment") {
           val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
-          send("PATCH", path, WorkloadWrites.rollback(get(path), replicaSet, action.revision), JSON_PATCH, dryRun)
+          val now = get(path)
+          send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let { if (dryRun) it.copy(caution = lacking(action.namespace, now, replicaSet)) else it }
         } else {
           val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
-          send("PATCH", path, WorkloadWrites.revert(get(path), revision, action.revision), STRATEGIC_MERGE, dryRun)
+          val now = get(path)
+          send("PATCH", path, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = lacking(action.namespace, now, revision["data"] as? JsonObject)) else it }
         }
       }
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
@@ -269,9 +276,31 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     }
 
   /** The object a patch is built from. */
-  private suspend fun get(path: String): JsonObject =
+  /**
+   * What the pods of an earlier revision need and the cluster has no more, which no dry run tells: a ConfigMap
+   * named by its content is pruned once nothing deployed names it. Only what the pod template of [then] names
+   * and that of the workload [now] does not is asked for, and what may not be read is not told.
+   */
+  private suspend fun lacking(namespace: String, now: JsonObject, then: JsonObject?): Txt? {
+    fun needed(of: JsonObject?) = TemplateRefs.needed(of?.at("spec", "template", "spec") as? JsonObject, namespace)
+    val gone = coroutineScope { (needed(then) - needed(now).toSet()).map { ref -> async { ref.takeIf { missing(ResourceTypes.forKind(it.kind)!!.path(namespace, it.name)) } } }.awaitAll().filterNotNull() }
+    return if (gone.isEmpty()) null else plural(R.plurals.write_rollback_lacks, gone.size, gone.joinToString { "${it.kind} ${it.name}" })
+  }
+
+  /** Whether the API server says that there is nothing at [path]: asked without what the object holds, which may be secret. */
+  private suspend fun missing(path: String): Boolean =
+    try {
+      val _ = get(path, "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1,application/json")
+      false
+    } catch (e: KubeApiException) {
+      e.code == NOT_FOUND
+    } catch (_: IOException) {
+      false
+    }
+
+  private suspend fun get(path: String, accept: String = "application/json"): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", "application/json").build()).execute().use { response ->
+      http.newCall(Request.Builder().url(server + path).header("Accept", accept).build()).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
@@ -333,6 +362,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val MERGE = "application/merge-patch+json"
     private const val JSON_PATCH = "application/json-patch+json"
     private const val JSON = "application/json"
+    private const val NOT_FOUND = 404
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
 

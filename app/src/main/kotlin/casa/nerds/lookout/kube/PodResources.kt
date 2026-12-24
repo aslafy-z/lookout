@@ -5,7 +5,11 @@ package casa.nerds.lookout.kube
  * when no container asks for any. [limit] is null when [unbounded] of the [containers] have none:
  * the sum of the others is then no ceiling.
  */
-data class ResourceLevels(val request: Double?, val limit: Double?, val unbounded: Int, val containers: Int)
+data class ResourceLevels(val request: Double?, val limit: Double?, val unbounded: Int, val containers: Int) {
+  /** Whether a container at least has a limit. */
+  val limited: Boolean
+    get() = unbounded < containers
+}
 
 /** Requests and limits summed from pod specs, for the reference lines of the usage charts. */
 object PodResources {

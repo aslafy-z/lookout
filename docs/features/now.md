@@ -154,8 +154,11 @@ in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
-it; not one that is off while its workload is at 0 replicas, nor one held
-at its maximum.
+it; not one that is off while its workload is at 0 replicas. One that has
+been at its maximum for 15 minutes and asks for more is listed too, with
+the metric that asks ("CPU 92 % / 70 %"): the controller says so
+(`ScalingLimited`, `TooManyReplicas`), so not one whose metric is a little
+past its target, which the controller lets be.
 It lists a CronJob that started no run when one was due, 10 minutes later,
 in amber, the first missed first: since when it has not run and when the
 first missed run was due, or the run that has not ended and lets no other
@@ -267,6 +270,10 @@ that work under way stays out:
   Without it only a sync that still runs dates the app, by its start
   (`status.operationState.startedAt`): a sync that ended says nothing of
   an app that turned Progressing later, so such an app is not listed;
+- Argo CD apps whose auto-sync a person turned off over 24 h ago, from
+  Lookout or from the Argo CD UI, and forgot: nothing is deployed any more.
+  Who and when are read in the managed fields, so one Git keeps off is not
+  listed. An app OutOfSync meanwhile says it as its reason, from the start;
 - Argo CD apps whose sync has run for over 30 min, whatever their
   health ("Sync running for 2 h"): it waits on something that does not
   come, a hook that hangs or a resource that never turns healthy. Within
