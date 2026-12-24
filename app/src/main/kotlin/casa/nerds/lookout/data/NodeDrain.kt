@@ -312,9 +312,10 @@ class NodeDrain(
   private val confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
   /** How many re-reads of the node in a row may see no pod move before what is held is left. */
   private val patience: Int = PATIENCE,
-  private val pause: suspend (Long) -> Unit = { delay(it) },
   private val now: () -> Instant = Instant::now,
   private val readRoom: suspend (DrainPlan) -> NoRoom? = { null },
+  /** The last parameter: the tests that stop a run at a look write it as a trailing block. */
+  private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val _state = MutableStateFlow(DrainState())
   val state: StateFlow<DrainState> = _state
