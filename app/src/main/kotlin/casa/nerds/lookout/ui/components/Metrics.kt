@@ -36,7 +36,6 @@ import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Mimir
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RestartHistory
-import casa.nerds.lookout.integrations.SharedStore
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.VolumeFill
 import casa.nerds.lookout.kube.KubePod
@@ -62,8 +61,6 @@ import casa.nerds.lookout.data.Source
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Report
 import casa.nerds.lookout.data.Notice
-import casa.nerds.lookout.data.Recovery
-import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Cause
@@ -429,11 +426,10 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
     // Several clusters in one store, and nothing that tells which is this one: every figure adds them up.
-    val held = app.integrations.storeClusters.collectAsStateWithLifecycle().value?.takeIf { it.store == source?.id }?.clusters.orEmpty()
-    val choice by app.integrations.storeChoice.collectAsStateWithLifecycle()
-    if (held.size > 1 && source?.within == null && choice != SharedStore.EVERY) {
-      NoticeView(Notice(Cause.INFO, txt(R.string.metrics_shared, held.size, name), txt(R.string.metrics_shared_pick), tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.SECTION, fixes = listOf(Fix.CLUSTER_SETTINGS)), fixes = fixes)
-    }
+    val held = app.integrations.storeClusters.collectAsStateWithLifecycle().value
+    val choice = app.integrations.storeChoice.collectAsStateWithLifecycle().value
+    val untold = app.integrations.storeUntold.collectAsStateWithLifecycle().value
+    storeNotice(source, held, choice, untold && down == null)?.let { NoticeView(it, fixes = fixes) }
     CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides poll, LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.

@@ -93,6 +93,10 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
 
   /** The clusters found in the metrics store of the cluster in use; null until it was asked. */
   val storeClusters: StateFlow<StoreClusters?> = _storeClusters.asStateFlow()
+  private val _storeUntold = MutableStateFlow(false)
+
+  /** Whether the metrics store of the cluster in use was asked which clusters it holds and never told: what it answers may be of several. */
+  val storeUntold: StateFlow<Boolean> = _storeUntold.asStateFlow()
   private val _storeChoice = MutableStateFlow<String?>(null)
 
   /** What a person chose to read of a store that holds several clusters: a [StoreCluster.matcher], [SharedStore.EVERY], or null for no choice made. */
