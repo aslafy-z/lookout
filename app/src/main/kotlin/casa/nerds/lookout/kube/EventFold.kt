@@ -41,7 +41,7 @@ object EventFold {
     events
       .filter { it.isWarning && it.involvedObject.kind == kind && it.involvedObject.group == null }
       .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
-      .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.message?.trim()?.takeIf { m -> m.isNotEmpty() }).joinToString(": ") } }
+      .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.said.ifEmpty { null }).joinToString(": ") } }
 
   /**
    * The last warning of each Deployment, StatefulSet, DaemonSet and ReplicaSet, by the workload.
@@ -55,7 +55,7 @@ object EventFold {
       .mapValues { (_, list) ->
         val last = list.maxBy { it.lastSeen ?: Instant.MIN }
         val first = list.filter { it.reason == last.reason }.mapNotNull { it.firstSeen }.minOrNull()
-        WorkloadWarning(last.message?.trim().orEmpty().ifEmpty { last.reason.orEmpty() }, first, last.lastSeen)
+        WorkloadWarning(last.said.ifEmpty { last.reason.orEmpty() }, first, last.lastSeen)
       }
 
   /**
@@ -81,7 +81,7 @@ object EventFold {
     return EventRow(
       key = if (folded) foldKey(newest) else newest.metadata.uid,
       reason = newest.reason ?: "Event",
-      message = newest.message?.trim().orEmpty(),
+      message = newest.said,
       isWarning = newest.isWarning,
       objectKind = o.kind,
       objectName = o.name,
