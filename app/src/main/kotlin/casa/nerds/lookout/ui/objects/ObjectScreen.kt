@@ -112,6 +112,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
@@ -721,7 +722,7 @@ private fun LazyListScope.kindOverview(
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
     rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
-  // Credentials that may read the object but not the pods it shows: the section says so where the pods would be.
+  // The object was read but not the pods it shows, most often for credentials that may not list them: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
     // A budget lists the pods it covers, a claim those that mount it, under their own title.
     val title =
@@ -733,7 +734,7 @@ private fun LazyListScope.kindOverview(
     // A namespace's own page names itself.
     val namespace = d.key.namespace ?: d.key.name.takeIf { d.key.kind == "Namespace" }.orEmpty()
     item(key = "pods") { SectionTitle(stringResource(title)) }
-    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, namespace)), fixes = clusterFixes(navigate, null)) }
+    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).let { if (refused.kind == FailureKind.FORBIDDEN) it.copy(body = txt(R.string.object_pods_not_allowed, namespace)) else it }, fixes = clusterFixes(navigate, null)) }
   }
   d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->
     // The endpoints of a Service that are not ready; its slices hold the table of all of them.

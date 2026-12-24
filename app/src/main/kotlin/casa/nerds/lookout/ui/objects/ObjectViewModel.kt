@@ -830,7 +830,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       return if (now == asked) answer else read(now)
     }
     val bySelector: (String?) -> String = { s -> s?.let { "?labelSelector=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty() }
-    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selected { by -> by?.let { s -> WorkloadPods.read { client.listPods(ns, s).items } } } else null }
+    val workloadPods = async { if (ns != null && key.builtIn in SELECTED) selected { by -> by?.let { s -> if (key.builtIn == "Service") WorkloadPods.readOrFailure { client.listPods(ns, s).items } else WorkloadPods.read { client.listPods(ns, s).items } } } else null }
     val replicaSetList = async { if (ns != null && key.builtIn == "Deployment") runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/replicasets" + bySelector(it)) } }.getOrNull() else null }
     val revisionList = async { if (ns != null && (key.builtIn == "StatefulSet" || key.builtIn == "DaemonSet")) runCatching { selected { client.raw("/apis/apps/v1/namespaces/$ns/controllerrevisions" + bySelector(it)) } }.getOrNull() else null }
     val eventRead = async { runCatching { client.eventsAbout(ns, key.kind, key.name).items } }

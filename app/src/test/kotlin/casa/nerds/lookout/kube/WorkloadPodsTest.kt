@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.data.FailureKind
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -44,6 +45,17 @@ class WorkloadPodsTest {
     assertEquals(emptyList<KubePod>(), failed.pods)
     assertNull(failed.refused)
     assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrNone { throw kotlinx.coroutines.CancellationException("left the page") } } }
+  }
+
+  @Test
+  fun aPageThatSaysEnoughWithoutItsPodsKeepsWhyTheyWereNotRead() {
+    val failed = runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(500, "etcdserver: request timed out") } }
+    assertNull("not known, which is not none", failed.pods)
+    assertNotNull(failed.refused)
+    val refused = runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
+    assertEquals(FailureKind.FORBIDDEN, refused.refused?.kind)
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(401, "Unauthorized") } } }
+    assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw kotlinx.coroutines.CancellationException("left the page") } } }
   }
 
   @Test
