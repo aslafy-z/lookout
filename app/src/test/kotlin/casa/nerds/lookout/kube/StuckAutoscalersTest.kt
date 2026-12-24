@@ -48,7 +48,7 @@ class StuckAutoscalersTest {
   }
 
   @Test
-  fun aClusterThatRefusesTheListTellsNothingAndAFailureIsOne() = runTest {
+  fun aClusterThatRefusesOrHasNoSuchListTellsNothingAndAFailureIsOne() = runTest {
     val server = FakeServer()
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
     var answer = MockResponse(body = """{"items":[$blind]}""")
@@ -62,6 +62,8 @@ class StuckAutoscalersTest {
     assertEquals(listOf("web"), StuckAutoscalers.read(kube, now).map { it.name })
     answer = MockResponse(code = 500, body = """{"kind":"Status","code":500}""")
     assertEquals(500, runCatching { StuckAutoscalers.read(kube, now) }.exceptionOrNull().let { it as? KubeApiException }?.code)
+    answer = MockResponse(code = 404, body = "404 page not found")
+    assertEquals(emptyList<AttentionItem.StuckAutoscaler>(), StuckAutoscalers.read(kube, now))
     answer = MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
     assertEquals(emptyList<AttentionItem.StuckAutoscaler>(), StuckAutoscalers.read(kube, now))
   }

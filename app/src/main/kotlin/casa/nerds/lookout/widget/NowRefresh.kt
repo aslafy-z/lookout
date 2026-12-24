@@ -56,8 +56,8 @@ import kotlinx.coroutines.withTimeout
  * Talos, etcd and the volumes the kubelets measure are not asked, as they cost a call per
  * machine, nor the alerting rules: the snapshot keeps what Now last read of them, so the widget
  * counts what Now counts. The admission webhooks are read, and wait out their grace from one
- * read to the next as Now's do; so are the APIs of Services that do not answer
- * and the namespaces whose deletion does not end.
+ * read to the next as Now's do; so are the APIs of Services that do not answer,
+ * the namespaces whose deletion does not end and the autoscalers that no longer scale.
  */
 object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
@@ -205,7 +205,7 @@ object NowRefresh {
       }
     // A module of several integrations is read once, under the first one found.
     val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
-    // Not an integration: a failed read keeps what the last snapshot said of the webhooks, and of the APIs and the namespaces below.
+    // Not an integration: a failed read keeps what the last snapshot said of the webhooks, and of the APIs, the namespaces and the autoscalers below.
     val admission =
       async {
         val at = System.currentTimeMillis()
@@ -224,6 +224,12 @@ object NowRefresh {
         data.refresh(data.stuckNamespaces, priority = Priority.BACKGROUND)
         runCatching { data.stuckNamespaces.fresh(at) }.getOrNull()
       }
+    val autoscalers =
+      async {
+        val at = System.currentTimeMillis()
+        data.refresh(data.stuckAutoscalers, priority = Priority.BACKGROUND)
+        runCatching { data.stuckAutoscalers.fresh(at) }.getOrNull()
+      }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
@@ -241,6 +247,7 @@ object NowRefresh {
       admission = admission.await(),
       apis = apis.await(),
       namespaces = namespaces.await(),
+      autoscalers = autoscalers.await(),
       modules = told.mapValues { it.value.trouble },
       tiles = told.mapNotNull { (kind, read) -> read.tile?.let { kind to it } }.toMap(),
       failed = failed,

@@ -144,6 +144,7 @@ data class NowReads(
       webhooksAt = if (webhooks != null) now.toEpochMilli() else previous?.webhooksAt,
       apis = apis ?: previous?.apis.orEmpty(),
       namespaces = namespaces ?: previous?.namespaces.orEmpty(),
+      autoscalers = autoscalers ?: previous?.autoscalers.orEmpty(),
       alertRules = previous?.alertRules.orEmpty(),
     )
   }

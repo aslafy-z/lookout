@@ -94,6 +94,7 @@ import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StoredUsage
+import casa.nerds.lookout.kube.StuckAutoscalers
 import casa.nerds.lookout.kube.StuckNamespaces
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.VolumeUse
@@ -690,6 +691,9 @@ class ClusterData(
 
   /** The namespaces whose deletion does not end. */
   val stuckNamespaces: Resource<List<AttentionItem.StuckNamespace>> = Resource(scope, queue, poll = WORKLOAD_POLL) { StuckNamespaces.read(kube()) }
+
+  /** The autoscalers that no longer scale. */
+  val stuckAutoscalers: Resource<List<AttentionItem.StuckAutoscaler>> = Resource(scope, queue, poll = WORKLOAD_POLL) { StuckAutoscalers.read(kube()) }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {

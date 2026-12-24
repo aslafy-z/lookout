@@ -131,6 +131,10 @@ APIs down with it and the words of the API server, opening the APIService.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
+It lists an autoscaler that has not read its metrics, or could not scale,
+for 10 minutes, in amber, the oldest first, with what the cluster says of
+it; not one that is off while its workload is at 0 replicas, nor one held
+at its maximum.
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission
