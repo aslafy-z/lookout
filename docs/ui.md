@@ -479,7 +479,7 @@ From top to bottom, each part only when the page has it:
      What Lookout found out of it (the machine that holds the volume a pod waits
      for, and what frees it) is then what the card says, never cut, and the
      cluster's words are under the details alone. It
-     never repeats its title, names what is wrong and never the data the
+     never repeats its title nor the age beside it, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the
      resources that need a look when the page has a Resources tab. The log
@@ -1343,8 +1343,9 @@ body.
 
 **The anatomy**, in this order, each slot only when there is something to
 put in it: the icon; the title, with the age beside it for stale content;
-the reason, cut to three lines when it is a failure the technical details
-hold whole (`Notice.excerpt`), from its cause on where the steps a
+the reason, cut to four lines when it is a failure the technical details
+hold whole (`Notice.excerpt`; open, they take its place, and there are none
+when the lines show all of it), from its cause on where the steps a
 controller writes before it are known (`page/Causes.kt`, for cert-manager,
 Crossplane and Helm, with "{…}" for a long value the API server refused;
 also the rows of Now and of the Resources tab); the parts of a partial

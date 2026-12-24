@@ -124,7 +124,7 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
-   * one ("Unhealthy: Readiness probe failed: …").
+   * one ("Readiness probe failed: …").
    */
   @Serializable
   data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null) : AttentionItem {

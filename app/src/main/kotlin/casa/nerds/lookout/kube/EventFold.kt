@@ -47,7 +47,12 @@ object EventFold {
     events
       .filter { it.isWarning && it.involvedObject.kind == kind && it.involvedObject.group == null }
       .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
-      .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { e -> listOfNotNull(e.reason, e.said.ifEmpty { null }).joinToString(": ") } }
+      .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let(::words) }
+
+  /** What [event] says, "Reason: message"; the message alone of a probe that fails, whose reason (Unhealthy) says less. */
+  fun words(event: KubeEvent): String = listOfNotNull(event.reason?.takeUnless { it == UNHEALTHY && event.said.isNotEmpty() }, event.said.ifEmpty { null }).joinToString(": ")
+
+  private const val UNHEALTHY = "Unhealthy"
 
   /**
    * The last warning of each Deployment, StatefulSet, DaemonSet and ReplicaSet, by the workload,
