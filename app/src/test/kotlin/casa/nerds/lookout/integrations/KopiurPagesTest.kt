@@ -168,7 +168,7 @@ class KopiurPagesTest {
   @Test
   fun aRestoreIsFollowedToItsEnd() {
     val follow = KopiurWrites.Restore("media", "s", "restore-s", "photos-data", "photos-data-restored").follow
-    fun at(status: String) = json("""{"metadata":{"name":"restore-s","namespace":"media"},"spec":{"target":{"pvc":{"name":"photos-data-restored"}}},"status":{$status}}""")
+    fun at(status: String) = Json.parseToJsonElement("""{"metadata":{"name":"restore-s","namespace":"media"},"spec":{"target":{"pvc":{"name":"photos-data-restored"}}},"status":{$status}}""").jsonObject
     assertFalse(follow.taken(at(""""phase":"Pending"""")))
     assertEquals("Restoring, 1Gi written", follow.on(at(""""phase":"Restoring","progress":{"bytesRestored":1073741824}"""))!!.en())
     assertNull(follow.ended(at(""""phase":"Restoring"""")))
