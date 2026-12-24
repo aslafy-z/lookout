@@ -924,7 +924,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckAutoscaler -> {
-      val said = stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, ago(instant(item.since), now))
+      val lasts = ago(instant(item.since), now)
+      val said =
+        if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
+        else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
       SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
@@ -1048,7 +1051,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
-    ReasonClass.AUTOSCALER -> stringResource(if (group.trouble == Reason.UNREAD) R.string.now_group_autoscalers_unread else R.string.now_group_autoscalers_cannot, n)
+    ReasonClass.AUTOSCALER ->
+      stringResource(
+        when (group.trouble) {
+          Reason.UNREAD -> R.string.now_group_autoscalers_unread
+          Reason.AT_MOST -> R.string.now_group_autoscalers_held
+          else -> R.string.now_group_autoscalers_cannot
+        },
+        n,
+      )
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

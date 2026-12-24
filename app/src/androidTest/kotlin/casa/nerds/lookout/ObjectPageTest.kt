@@ -46,7 +46,7 @@ class ObjectPageTest {
             PageModel(title = name, subtitle = "", copies = emptyList(), headline = raw("Bound"), problem = raw("NearlyFull"), health = PageHealth.FAIL, yaml = "kind: PersistentVolumeClaim\n"),
             tab,
             { tab = it },
-            links = { LinksRow(links) {} },
+            links = { LinksRow(links, navigate = {}) },
             state = { Text("KubePersistentVolumeFillingUp") },
           )
         }

@@ -20,6 +20,7 @@ import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Named
 import casa.nerds.lookout.kube.Naming
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -155,9 +156,11 @@ object ArgoModule : IntegrationModule<ArgoLists> {
         val underWay = running != null && syncing == null
         val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
         val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
-        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
+        val held = Argo.autoSyncOffSince(app)
+        val left = held != null && Duration.between(held, now) > Attention.LEFT_OFF_GRACE
+        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null && !left) return@mapNotNull null
         val error = app.status.conditions.firstOrNull(Argo::isError)
-        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app))
+        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app) ?: held?.let { txt(R.string.now_argo_auto_sync_off, ObjectFacts.age(Duration.between(it, now))) })
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 
@@ -166,7 +169,8 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    * reports an error on: [condition] is the type of its first error condition (ComparisonError,
    * SyncError, InvalidSpecError...) and [message] what that one says. [progressingSince] is set
    * for an app Progressing for long, [syncingSince] for one whose sync has run for long. [why] is
-   * told of an app without such a condition ([Argo.why]).
+   * told of an app without such a condition ([Argo.why]), or that its auto-sync was left off, the
+   * only thing to say of one that is well.
    */
   internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null, why: Txt? = null): AttentionItem.OfModule {
     val failing = health == "Degraded" || health == "Missing"
@@ -193,6 +197,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
           health == "Unknown" -> Reason.HEALTH_UNKNOWN
           syncingSince != null -> Reason.SYNC_RUNNING
           progressingSince != null -> Reason.PROGRESSING
+          sync == "Synced" -> Reason.SUSPENDED
           else -> sync
         },
       event = event,
@@ -313,6 +318,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
       Reason.HEALTH_UNKNOWN -> R.string.now_group_apps_unknown
       Reason.PROGRESSING -> R.string.now_group_apps_progressing
       Reason.SYNC_RUNNING -> R.string.now_group_apps_syncing
+      Reason.SUSPENDED -> R.string.now_group_apps_sync_off
       else -> if (trouble.endsWith("Error")) R.string.now_group_apps_error else R.string.now_group_apps
     }
 }

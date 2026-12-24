@@ -142,8 +142,8 @@ data class KindPage(
 object KindPages {
 
   /**
-   * Deployment, StatefulSet, DaemonSet: the revision it is at, which the [holders] date, and the
-   * containers. How many pods are ready is the headline of the page and how far a rollout is its own
+   * Deployment, StatefulSet, DaemonSet: the revision it is at, which the [holders] date, what it
+   * changed while that is new, and the containers. How many pods are ready is the headline of the page and how far a rollout is its own
    * block, so neither is a tile. How it rolls out is a detail, unless it holds pods back on the
    * revision before: a partition, or pods updated once deleted.
    */
@@ -164,10 +164,15 @@ object KindPages {
       if (kind == "DaemonSet") status.int("updatedNumberScheduled") to status.int("desiredNumberScheduled") else status.int("updatedReplicas") to spec.int("replicas", 1)
     val partitioned = rolling?.at("partition")?.text().let { it != null && it != "0" }
     val holds = kind != "Deployment" && updated < want && (type == "OnDelete" || partitioned)
+    val revision = Revisions.current(kind, obj, holders)
+    // What a release changed is asked while it is new, or while it does not end.
+    val fresh = revision?.came?.isAfter(now.minus(CHANGED_FOR)) == true || Rollouts.of(kind, obj, holders).let { it != null && it.told != RolloutPhase.COMPLETE }
+    val changed = if (fresh) Revisions.brought(kind, obj, holders)?.ifEmpty { null } else null
     val rows =
       listOfNotNull(
         if (holds) row(R.string.label_strategy, listOf(how, txt(R.string.rollout_updated, updated, want)).joined(" · ")) else null,
-        Revisions.current(kind, obj, holders)?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
+        revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
+        changed?.let { row(R.string.label_revision_changed, (it.take(CHANGED_SHOWN).map(::raw) + listOfNotNull((it.size - CHANGED_SHOWN).takeIf { n -> n > 0 }?.let { n -> txt(R.string.events_more, n) })).joined(" · ")) },
       )
     val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
     val template = spec?.at("template", "spec")
@@ -440,6 +445,11 @@ object KindPages {
     return n?.let { Math.round(it * 10) / 10.0 }?.let { plural(R.plurals.page_cores, if (it == 1.0) 1 else 2, if (it % 1.0 == 0.0) "${it.toLong()}" else "%.1f".format(java.util.Locale.ROOT, it)) } ?: raw(q)
   }
 
+  /** For how long what a revision changed is on the page, once its rollout is over. */
+  private val CHANGED_FOR = Duration.ofDays(1)
+
+  /** How many of the changes of a revision its row names; the rest is counted. */
+  private const val CHANGED_SHOWN = 4
   private const val KIB = 1024L
   private const val MIB = KIB * 1024
   private const val GIB = MIB * 1024

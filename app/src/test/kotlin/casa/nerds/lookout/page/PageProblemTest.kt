@@ -41,6 +41,19 @@ class PageProblemTest {
   }
 
   @Test
+  fun whatLookoutFoundIsNeverCut() {
+    val attach = "Multi-Attach error for volume \"pvc-1\" Volume is already exclusively attached to one node and can't be attached to another"
+    val found = txt(R.string.volume_attached_lost, "n1", "12 min")
+    val card = PageProblem.card(raw("0 of 1 containers ready"), raw(attach), PageHealth.WARN, found = found)!!
+    assertEquals("Attached to n1, not ready for 12 min", card.body!!.en())
+    assertEquals("the cluster's words alone", attach, card.detail!!.en())
+    assertFalse(card.excerpt)
+    val short = PageProblem.card(raw("0 of 1 containers ready"), raw("Not attached"), PageHealth.WARN, found = found)!!
+    assertEquals("Not attached\nAttached to n1, not ready for 12 min", short.body!!.en())
+    assertNull(short.detail)
+  }
+
+  @Test
   fun theStateIsNotSaidTwice() {
     assertEquals("Unready resources: route", PageProblem.card(raw("Creating"), raw("Creating: Unready resources: route"), PageHealth.WARN)!!.body!!.en())
     assertEquals("Creating a route", PageProblem.card(raw("Creating"), raw("Creating a route"), PageHealth.WARN)!!.body!!.en())

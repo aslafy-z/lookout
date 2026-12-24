@@ -442,7 +442,10 @@ From top to bottom, each part only when the page has it:
    owner is wanted from the YAML and the events too, and it keeps its place
    when the tab changes. The namespace of the object comes last, on every
    page of an object in one (`withNamespace`): the objects around it tell
-   more.
+   more. An object outside every namespace (a machine, a volume, a
+   StorageClass) that the credentials may not read keeps its place as a name
+   to copy, without the border of a chip (`rememberOpens`); a machine still
+   opens when Talos is paired.
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.
@@ -471,7 +474,10 @@ From top to bottom, each part only when the page has it:
      tell a failure, else its last error, never a stack: `ui/logs/CrashLine.kt`), or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
-     the card starts them at the cause and holds the whole under Technical details. It
+     the card starts them at the cause and holds the whole under Technical details.
+     What Lookout found out of it (the machine that holds the volume a pod waits
+     for, and what frees it) is then what the card says, never cut, and the
+     cluster's words are under the details alone. It
      never repeats its title, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the
@@ -2185,13 +2191,17 @@ it a list of `PageAction` and never lays out action buttons itself.
   reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
-  On an object's page, credentials that may only read in its namespace turn
-  the changes off too (`rememberChangesOff`, "These credentials may only read
-  in this namespace: ..."), told before read-only. That comes from the
+  On an object's page, credentials that may only read there turn the changes
+  off too (`rememberChanges`, "These credentials may only read here: ..."),
+  told before read-only. With some rights, each change asks for its own
+  (`Right`: `patch` on `deployments/scale` for Scale, `delete` on the kind,
+  `create` on `pods/exec` for a shell), and those refused are dimmed under
+  "These credentials may not do what is dimmed". That comes from the
   SelfSubjectRulesReview of the namespace, asked every 5 min while a page of
-  it shows, and holds only when no rule allows more than reading: one right
-  to change leaves every action on, and its sheet tells what the API server
-  refuses. A copy (Duplicate, Create again) stays on, as it may go to another
+  it shows; for a kind without a namespace, from that of the first namespace
+  read, which holds the rights given across the cluster. When the API server
+  cannot tell every rule, and for a change of an integration, the action
+  stays on and its sheet tells what is refused. A copy (Duplicate, Create again) stays on, as it may go to another
   namespace.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
@@ -2314,6 +2324,9 @@ What stays out of the bar:
   of suggestions (chips in the monospace face) for the cursor's place; it
   keeps its 48 dp while empty, so the text does not jump as the cursor
   moves. What is wrong with the text shows in one line above the rows.
+  What there is to know of the text (what is left to set, that its object
+  changed) stands under the header and scrolls past four tenths of the
+  height, so the text keeps its room on a small phone with the keyboard up.
   When the keyboard opens or that line shows, the line with the cursor
   stays in view, unless a person scrolled away from it: a scroll holds until
   the cursor moves or the text changes. A tap on what is wrong brings its

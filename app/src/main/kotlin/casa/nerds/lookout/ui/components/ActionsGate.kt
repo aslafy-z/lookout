@@ -1,5 +1,11 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.runtime.produceState
+import casa.nerds.lookout.kube.NamespaceRules
+import casa.nerds.lookout.kube.Right
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.machineScreen
+import casa.nerds.lookout.navigation.rightToOpen
 import casa.nerds.lookout.store.StoredCluster
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +27,7 @@ import casa.nerds.lookout.ui.machines.rememberClusterData
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.talosReadOff
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Why the actions that need [cluster] (the selected one by default) are off now
@@ -37,19 +44,40 @@ fun rememberActionsOff(talos: Boolean = false, cluster: StoredCluster? = null): 
   return actionsOff(of?.key in readOnly, rememberReach(of), talos)
 }
 
+/** What may be changed of an object: [off] says why nothing may be now, [may] asks about one change. */
+class Changes(val off: ActionsOff?, private val rules: NamespaceRules) {
+  /** Whether the credentials have [right]; true while that is not known, and for a change whose request is not (null): the API server then tells in its sheet. */
+  fun may(right: Right?): Boolean = right == null || rules.allows(right)
+
+  /** Whether they have one of [rights]. */
+  fun may(rights: List<Right>): Boolean = rights.any(rules::allows)
+}
+
 /**
- * Why the changes of an object of [namespace] are off now: as [rememberActionsOff] says, or
- * because the credentials may only read there. They are on while that is not known, and for an
- * object without a namespace: the API server then tells in the sheet of the change.
+ * The changes of an object of [namespace], null for one without a namespace: all off as
+ * [rememberActionsOff] says, or because the credentials may only read there.
  */
 @Composable
-fun rememberChangesOff(namespace: String?): ActionsOff? {
+fun rememberChanges(namespace: String?): Changes {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   val data = rememberClusterData()
-  val mayWrite = loaded(remember(data, namespace) { namespace?.let { data?.mayWrite(it) } }).value
-  return actionsOff(selected?.key in readOnly, rememberReach(selected), mayWrite = mayWrite != false)
+  val rules = loaded(remember(data, namespace) { data?.rules(namespace) }).value ?: NamespaceRules.UNKNOWN
+  val off = actionsOff(selected?.key in readOnly, rememberReach(selected), mayWrite = rules.mayWrite)
+  return remember(off, rules) { Changes(off, rules) }
+}
+
+/**
+ * Whether the page of an object has something to show to the credentials of [changes]: false for
+ * one outside every namespace that they may not read ([rightToOpen]). A machine paired with
+ * Talos opens on what its API tells.
+ */
+@Composable
+fun rememberOpens(changes: Changes): (NavKey) -> Boolean {
+  val data = rememberClusterData()
+  val talos by produceState(false, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
+  return remember(changes, talos) { { key -> key !is ObjectKey || changes.may(rightToOpen(key)) || (talos && machineScreen(key) != null) } }
 }
 
 /** Whether [of] can be reached now ([casa.nerds.lookout.data.Reach]); reachable when there is no cluster. */
