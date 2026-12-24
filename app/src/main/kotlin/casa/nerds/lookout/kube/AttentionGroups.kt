@@ -58,6 +58,7 @@ object Reason {
   const val LEAVING = "leaving"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
+  const val AT_MOST = "at-most"
   const val MISSED = "missed"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
@@ -171,7 +172,7 @@ val AttentionItem.trouble: String
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
-      is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
+      is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

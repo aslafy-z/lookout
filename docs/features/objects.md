@@ -164,7 +164,9 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (the revision and when it came, containers with images and
+workloads (the revision and when it came; for a day, and while its rollout
+does not end, what it changed of the one before, "image 1.4 → 1.5 · env
+LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back), ReplicaSets (the
@@ -267,7 +269,7 @@ value against its target, whether it is held at an end of its range, the
 last scale and how its behavior lets the count move; the headline says what
 matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
-maximum and a metric is past its target, its workload as a link),
+maximum and the controller asks for more, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
@@ -302,8 +304,8 @@ workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
-cannot scale, its metrics are not read or it is held at its maximum past
-its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
+cannot scale, its metrics are not read or it asks for more than its
+maximum, else what it sets and its range ("sets 2 replicas, 1 to 2");
 a budget's headline, amber when it lets no pod go. A StatefulSet lists the
 claims its templates made under Volumes, one row each with its size (or from
 what to what it grows) and how full it is, amber from 85 % and red from 95 %;
@@ -476,7 +478,9 @@ storage and snapshot locations, snapshots, plugin operations and hooks,
 the schedule that made it, why Velero refused or failed it, and its
 volumes: the PodVolumeBackups and DataUploads of the backup, failed first,
 each with its progress), a Restore (from which backup, progress, the
-namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
+namespaces it put things in as links once it ended, that what exists is
+kept when it has warnings; one asked from a Backup is followed there,
+"Restoring, 40 of 120", then how it ended; the namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
 (its cron and, for the common shapes, in words with its time zone; the
 next run, worked out with the device's clock as Velero works it out;
 paused or not, the last backup and how it went, how long backups are
@@ -502,7 +506,8 @@ own words, why it waits, its deletion policy, and the log tail Kopiur
 keeps in its status; links to its schedule, policy, repository, claim and
 its mover Job while that Job is there, whose page has its logs), a
 Restore (from which snapshot or policy, into which claim, bytes and files
-restored, why it failed, retries, log tail; once it completed, what uses the
+restored, why it failed, retries, log tail; one asked from a Snapshot is
+followed there, "Restoring, 1Gi written", then how it ended; once it completed, what uses the
 claim it wrote, or "No pod yet: Deployment photos still uses photos-data"
 with a link to that workload), a Repository or
 ClusterRepository (Ready, Degraded or Failed with Kopiur's message;

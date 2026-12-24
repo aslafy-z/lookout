@@ -98,9 +98,11 @@
     <string name="now_where_helm">Helm release</string>
     <string name="now_where_node_group">Cluster Autoscaler node group</string>
     <string name="now_argo_syncing">Sync running</string>
+    <string name="now_argo_auto_sync_off">Auto-sync off for %1$s</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
     <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
+    <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_pin_calm">nothing needs you</string>
@@ -2340,7 +2342,8 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
-    <string name="actions_credentials_reason">These credentials may only read in this namespace: no changes, no shell, no port forward.</string>
+    <string name="actions_credentials_reason">These credentials may only read here: no changes, no shell, no port forward.</string>
+    <string name="actions_rights_reason">These credentials may not do what is dimmed.</string>
     <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
@@ -2698,6 +2701,15 @@
     <string name="files_download">Download</string>
     <string name="files_share">Share</string>
     <string name="files_cancel">Cancel</string>
+    <string name="files_sizes">Sizes</string>
+    <string name="files_sizes_stop">Stop</string>
+    <string name="files_counting">Counting folder %1$d of %2$d…</string>
+    <string name="files_not_counted">Not counted: %1$s</string>
+    <string name="files_size_volumes">the volumes of pods are mounted there</string>
+    <string name="files_size_no_disk">nothing there is on a disk</string>
+    <string name="files_size_unread">the machine cannot read it</string>
+    <string name="files_sizes_note">Sizes as the files give them: a sparse file counts whole.</string>
+    <string name="files_sizes_note_disks">Sizes as the files give them: a sparse file counts whole. The volumes of pods and what is only in memory are left out.</string>
     <string name="files_actions_of">Actions of %1$s</string>
     <string name="files_downloading">Downloading… %1$s of %2$s</string>
     <string name="files_reading_to_share">Reading to share… %1$s of %2$s</string>
@@ -3175,6 +3187,7 @@
     <!-- Kind pages: the label of a row -->
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
+    <string name="label_revision_changed">Changed</string>
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
@@ -4183,6 +4196,9 @@
     <string name="helm_last_deployed">Last deployed</string>
     <string name="helm_description">Description</string>
     <string name="helm_section_history">History</string>
+    <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
+    <string name="helm_back_title">Go back to this revision</string>
+    <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
@@ -4808,6 +4824,20 @@
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
     </plurals>
     <string name="velero_restore_failed">The restore failed.</string>
+    <string name="velero_restore_kept">What exists already is kept as it is. Errors and warnings names each.</string>
+    <string name="velero_restore_way">%1$s, %2$d of %3$d</string>
+    <string name="velero_restored">Restore completed</string>
+    <plurals name="velero_restored_kept">
+        <item quantity="one">Restore completed with %1$d warning: what exists already is kept as it is</item>
+        <item quantity="other">Restore completed with %1$d warnings: what exists already is kept as it is</item>
+    </plurals>
+    <plurals name="velero_restored_partly">
+        <item quantity="one">Restored in part: %1$d error</item>
+        <item quantity="other">Restored in part: %1$d errors</item>
+    </plurals>
+    <string name="kopiur_restore_way">%1$s, %2$s written</string>
+    <string name="kopiur_restored">Restore completed: the data is in claim %1$s</string>
+    <string name="write_restore_late">%1$s has not started this restore: look at its controller</string>
     <plurals name="velero_restore_partial">
         <item quantity="one">%1$d error: Errors and warnings or the log tell which</item>
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
@@ -5464,6 +5494,8 @@
     <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
+    <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
     <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>

@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.Carried
 import casa.nerds.lookout.kube.Carrier
 import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.NamespaceRules
 import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.StoredVolumes
 import casa.nerds.lookout.navigation.VeleroFileKey
@@ -471,8 +472,8 @@ class ClusterData(
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
-  /** Whether the credentials in use may change anything in [namespace] (`Access.mayWrite`); true while that is not known. */
-  fun mayWrite(namespace: String): Resource<Boolean> = read("mayWrite|$namespace", SLOW_POLL) { kube().access.mayWrite(namespace) }
+  /** What the credentials in use may do in [namespace], null for the objects without one ([Access.rules]). */
+  fun rules(namespace: String?): Resource<NamespaceRules> = read("rules|${namespace.orEmpty()}", SLOW_POLL) { kube().access.rules(namespace) }
 
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
@@ -1242,6 +1243,9 @@ class ClusterData(
    * the client, which paths are asked for and which contents are handed back.
    */
   fun talosPath(node: String?, path: String): Resource<TalosPath> = read("talos|path|$node|${TalosFileGate.normalize(path)}", SLOW_POLL) { talosCall { talos().open(node, path) } }
+
+  /** The bytes under the directory at [path] on the machine at [node], for as long as the machine takes to count them ([casa.nerds.lookout.talos.TalosClient.folderSize]). */
+  suspend fun talosFolderSize(node: String?, path: String): Long? = flow { emit(talosCall { talos() }.folderSize(node, path)) }.talosWorded().first()
 
   /**
    * The regular file at [path] on the machine at [node], whole: found within the deadline of a

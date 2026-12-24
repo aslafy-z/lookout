@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.page.PageProblem
+import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberNow
@@ -154,6 +156,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer;
   // what goes through the Talos API only on the first two, as the machine may answer when Kubernetes does not.
   val off = rememberActionsOff()
+  val patchRefused = !rememberChanges(null).may(Right("patch", "", "nodes", key.name))
   val talosOff = rememberActionsOff(talos = true)
   // Its Node left the cluster under the page: its last state stays, and what needs the Node is off.
   val gone = (state as? ObjectUiState.Ready)?.gone
@@ -406,14 +409,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             if (lost) PageAction(stringResource(R.string.machine_restart_kubelet), ActionRole.CHANGE, enabled = talosOff == null) { talosOp = TalosOp.ServiceRestart(address, KUBELET) } else null,
             reboot?.takeIf { lost },
           ) +
-            detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly, menu = lost) { pending = action } } +
+            detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly, menu = lost, refused = patchRefused) { pending = action } } +
             listOfNotNull(
-              if (detail != null) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly, menu = lost) { draining = true } else null,
+              if (detail != null) PageAction(stringResource(R.string.drain), ActionRole.CHANGE, enabled = !readOnly, menu = lost, refused = patchRefused) { draining = true } else null,
               // A change, not a read: it creates a privileged pod on the node.
               if (detail != null) PageAction(stringResource(R.string.node_shell), ActionRole.CHANGE, enabled = !readOnly, menu = talos) { nodeShell = true } else null,
               if (talos) PageAction(stringResource(R.string.talos_debug), ActionRole.CHANGE, enabled = talosOff == null, menu = true) { debugShell = true } else null,
               reboot?.takeIf { !lost },
-              detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true) { editing = true } },
+              detail?.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, menu = true, refused = patchRefused) { editing = true } },
             )
         // A drain held by a budget is drained again from its sheet, or its budget opened.
         val fixes =
@@ -428,7 +431,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             talos && !talosReads -> ActionsOff.OFFLINE.reason()
             gone != null -> stringResource(R.string.object_gone_actions)
             off == ActionsOff.UNREACHABLE && talos && talosOff == null -> stringResource(R.string.actions_unreachable_talos_reason)
-            else -> (off ?: talosOff)?.reason()
+            off != null || talosOff != null -> (off ?: talosOff)?.reason()
+            actions.any { it.refused } -> stringResource(R.string.actions_rights_reason)
+            else -> null
           }
         ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = last.notice, fixes = fixes)
       }

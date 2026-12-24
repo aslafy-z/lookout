@@ -3,7 +3,9 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +36,27 @@ class LastActionTest {
   fun aRolloutHasItsBlockToTellTheRest() = runTest {
     last.sent("web", "Done: web") { true }
     assertNull(last.notice)
+  }
+
+  @Test
+  fun whatWasCreatedStaysAtHandWhileItGoesAndOnceItEnded() = runTest {
+    val end = CompletableDeferred<Unit>()
+    val made = Made(ObjectKey("Restore", "velero", "b-1", "velero.io"), R.string.write_velero_restore_created, R.string.write_open_restore)
+    launch {
+      last.until(ActionNotices.info(raw("created")), made) { on ->
+        on(raw("40 of 120"))
+        end.await()
+        on(raw("120 of 120"))
+        ActionNotices.done(raw("completed"))
+      }
+    }
+    runCurrent()
+    assertEquals(ActionNotices.info(raw("40 of 120")), last.notice)
+    assertEquals(made, last.made)
+    end.complete(Unit)
+    runCurrent()
+    assertEquals(ActionNotices.done(raw("completed")), last.notice)
+    assertEquals(made, last.made)
   }
 
   @Test

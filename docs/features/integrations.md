@@ -281,8 +281,11 @@ Helm is found when a metadata-only list with that label returns an object.
   the revisions; the chip opens it.
 - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
   Helm's own logic (hooks, three-way merges, release records) that Lookout
-  does not reproduce. A release that Flux manages is reconciled from its
-  HelmRelease.
+  does not reproduce. The page gives the command instead, to copy: for a
+  release that failed or stopped half way, `helm rollback` to the last
+  revision that was deployed, right under what went wrong; for any
+  earlier revision that was deployed, on a tap on its row. Not for a
+  release that Flux manages, which is reconciled from its HelmRelease.
 
 ## Rook Ceph
 
