@@ -228,6 +228,8 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
+  /** What Lookout found out of [problem] beyond what the cluster says of it: where what it waits for is, and the way out. */
+  val found: Txt? = null,
   /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
@@ -1069,6 +1071,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       key = key,
       headline = headline,
       problem = problem,
+      found = family.found,
       health = PageHealth.of(health, problem, underWay),
       owner = owner,
       links = links,
@@ -1136,6 +1139,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var problem: Txt? = null
+    var found: Txt? = null
     var health: PageHealth? = null
     var underWay = false
     var facts: List<Pair<Txt, Txt>> = emptyList()
@@ -1190,9 +1194,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
-      // The event of a volume that does not attach names no machine: where it is comes right under it.
+      // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
-      if (holds.isNotEmpty()) problem = (listOfNotNull(problem) + holds.flatMap { listOfNotNull(it.said(now), it.way) }).joined("\n")
+      found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }

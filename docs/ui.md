@@ -471,7 +471,10 @@ From top to bottom, each part only when the page has it:
      tell a failure, else its last error, never a stack: `ui/logs/CrashLine.kt`), or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
-     the card starts them at the cause and holds the whole under Technical details. It
+     the card starts them at the cause and holds the whole under Technical details.
+     What Lookout found out of it (the machine that holds the volume a pod waits
+     for, and what frees it) is then what the card says, never cut, and the
+     cluster's words are under the details alone. It
      never repeats its title, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the

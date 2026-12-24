@@ -57,7 +57,7 @@ fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = 
     copies = key.copies(cluster),
     // The kind stands under the name already: an object with nothing more to say of itself has no headline.
     headline = named,
-    problem = problem.takeIf { card == null },
+    problem = joined("\n", problem, found).takeIf { card == null },
     health = health,
     failure = card,
     part = part(owned),
@@ -136,7 +136,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
   val since = told.firstOrNull { rollout == null || it.type != "Progressing" }?.since
   val failing = failingPod
   if (failing == null) {
-    return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
+    return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since, found)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log)
