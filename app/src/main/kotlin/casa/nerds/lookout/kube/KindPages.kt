@@ -173,7 +173,7 @@ object KindPages {
     val rows =
       listOfNotNull(
         if (holds) row(R.string.label_strategy, listOf(how, txt(R.string.rollout_updated, updated, want)).joined(" · ")) else null,
-        revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
+        revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }, r.by?.let { txt(R.string.revision_by, it) }).joined(" · ")) },
         changed?.let { row(R.string.label_revision_changed, Revisions.told(it)) },
       )
     val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
