@@ -229,7 +229,13 @@ With vmalert, the ruler of Mimir or a Prometheus found, the `/api/v1/rules` of e
 Prometheus that is off next to a store too, when it answers) says whether the
 alerting rules evaluate: rules that fail, or a rule engine that does not
 answer, make one item "Alerts not evaluated" with the first error, so a
-count of zero alerts is not read as all clear.
+count of zero alerts is not read as all clear. When the rules are evaluated,
+the item is "Alerts not sent", in red, once Alertmanager does not answer, or
+lists for this cluster none of the alerts that fire for 10 minutes in the
+vmalert or the Prometheus in use, silenced and inhibited ones included
+(`AlertDelivery`; the ruler of Mimir may send to an Alertmanager of its own). The
+Watchdog of kube-prometheus-stack always fires, so a cut between the two is
+seen on a quiet cluster too.
 It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 

@@ -179,6 +179,12 @@
     </plurals>
     <string name="now_rules_title">Alerts not evaluated</string>
     <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
+    <string name="now_alerts_lost_title">Alerts not sent</string>
+    <string name="now_alerts_unsent">%1$s does not answer: no alert is sent</string>
+    <plurals name="now_alerts_lost">
+        <item quantity="one">%1$d alert fires in %2$s and never reached Alertmanager</item>
+        <item quantity="other">%1$d alerts fire in %2$s and none reached Alertmanager</item>
+    </plurals>
     <plurals name="load_unread">
         <item quantity="one">%1$d entry could not be read</item>
         <item quantity="other">%1$d entries could not be read</item>

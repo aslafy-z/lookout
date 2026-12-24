@@ -974,10 +974,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.AlertRules -> {
+      val lost = item.lost
       val detail =
-        if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)
-        else pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
-      SimpleRow(health, nested, where, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+        when {
+          lost != null && item.error != null -> stringResource(R.string.now_alerts_unsent, item.engine)
+          lost != null -> pluralStringResource(R.plurals.now_alerts_lost, lost, lost, item.engine)
+          item.total == 0 -> stringResource(R.string.now_rules_down, item.engine)
+          else -> pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
+        }
+      SimpleRow(health, nested, where, stringResource(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.

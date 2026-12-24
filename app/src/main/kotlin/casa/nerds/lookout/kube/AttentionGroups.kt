@@ -73,6 +73,7 @@ object Reason {
   const val NO_MARGIN = "no-margin"
   const val FIRING = "firing"
   const val BLIND = "blind"
+  const val NOT_SENT = "not-sent"
   const val HEALTH_UNKNOWN = "health-unknown"
   const val PROGRESSING = "progressing"
   const val SYNC_RUNNING = "sync-running"
@@ -176,7 +177,7 @@ val AttentionItem.trouble: String
       is TalosItem -> trouble
       is AttentionItem.OfModule -> trouble
       // Every rule silent is worse than some: going blind is a change a snooze does not cover.
-      is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
+      is AttentionItem.AlertRules -> if (lost != null) Reason.NOT_SENT else if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.ServerCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
