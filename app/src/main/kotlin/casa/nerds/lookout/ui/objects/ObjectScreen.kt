@@ -56,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -181,9 +182,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var command by remember { mutableStateOf<Command?>(null) }
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   // What the last action answered, or a fact of the phone that kept it aside (no browser for a published host).
-  var notice by remember { mutableStateOf<Notice?>(null) }
-  val tell = { told: Notice? -> notice = told }
-  val done = { text: String -> tell(ActionNotices.done(raw(text))) }
+  val last = viewModel.last
+  DisposableEffect(last) {
+    last.shown()
+    onDispose { last.left() }
+  }
+  val done = { text: String -> last.told(ActionNotices.done(raw(text))) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
   // The lists of the Overview unfolded in place past their first rows, by key.
@@ -192,7 +196,6 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var editing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
-  var created by remember { mutableStateOf<Made?>(null) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
   LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
@@ -268,7 +271,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         // A published host opens in the browser; without one, the action bar says so.
-        val browse = { url: String -> if (!openBrowser(activity, url)) tell(ActionNotices.info(txt(R.string.oidc_no_browser))) }
+        val browse = { url: String -> if (!openBrowser(activity, url)) last.told(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         val onUnfold = { list: String -> unfolded = if (list in unfolded) unfolded - list else unfolded + list }
         val resourcesFilter = rememberResourcesFilter()
         val openResources = { filter: ManagedFilter ->
@@ -281,8 +284,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
         val owned = if (part.owns && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
         // An object of an integration may name what it is made of: its module reads each part.
-        val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned?.rows) } ?: owned?.rows
-        val madeOfReads = d.madeOf?.let { it.module.reads(key, d.uid, it.obj) }.orEmpty() + owned?.reads.orEmpty()
+        val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned) } ?: owned
         val resources = part.resources ?: madeOf
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
@@ -328,7 +330,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> LogsKey(n, job, kind = "Job").let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
-            created?.let { made -> PageAction(stringResource(made.open), ActionRole.READ) { navigate(made.key) } },
+            last.made?.let { made -> PageAction(stringResource(made.open), ActionRole.READ) { navigate(made.key) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
             // The fields of a built-in kind are known or a search away; those of a custom kind are told nowhere else, so it keeps a button.
             d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = !Owned.reads(key.kind, it.group)) { navigate(it) } },
@@ -380,10 +382,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
           seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
-          // A pull asks again for what the Resources tab lists; on a claim's page the kubelets too, on a definition's page the objects of its kind.
+          // A claim's page is about its fill, so its pull asks the kubelets too; a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
-            madeOfReads.forEach { it.refresh(Priority.USER) }
             volumeUse?.refresh(Priority.USER)
             instances?.refresh?.invoke()
           },
@@ -456,8 +457,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
         ) {
           // What is under way on the object is told over an older notice; once it ended, a newer notice wins.
-          val line = part.line?.takeIf { it.inFlight || notice == null }
-          ActionBar(actions, reason = dimmed, notice = line?.notice ?: notice)
+          val line = part.line?.takeIf { it.inFlight || last.notice == null }
+          ActionBar(actions, reason = dimmed, notice = line?.notice ?: last.notice)
           part.overview?.sheets?.invoke()
           shell?.let { ask ->
             ShellConnect(ask.pods, ask.container) { opened ->
@@ -486,10 +487,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           d.edits?.takeIf { editing }?.let { source ->
             EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null) { message ->
               editing = false
-              if (message != null) {
-                done(message)
-                viewModel.refresh()
-              }
+              if (message != null) viewModel.changed(message)
             }
           }
           removing?.let { action ->
@@ -509,16 +507,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               if (message != null && fetched != null) {
                 navigate(fetched.screen)
               } else if (message != null) {
-                created =
+                val created =
                   when (action) {
                     is WriteAction.RunCronJob -> Made(ObjectKey("Job", action.namespace, action.job), R.string.write_job_created, R.string.write_open_job)
                     is ModuleWrite -> action.made
                     else -> null
                   }
-                done(created?.let { app.getString(it.said, it.key.name) } ?: message)
                 // A change that is followed from here is told by its line, not by the notice.
-                if (viewModel.integrationPage.sent(action)) tell(null)
-                viewModel.refresh()
+                if (viewModel.integrationPage.sent(action)) {
+                  last.told(null, created)
+                  viewModel.refresh()
+                } else if (created != null) {
+                  last.told(ActionNotices.done(raw(app.getString(created.said, created.key.name))), created)
+                  viewModel.refresh()
+                } else viewModel.changed(message)
               }
             }
           }
@@ -588,7 +590,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 /** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
 @Composable
 private fun rememberCrashLine(pod: KubePod?): String? {
-  if (pod == null || !PodTrouble.crashed(pod)) return null
+  if (pod == null || !PodTrouble.logTells(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
@@ -644,7 +646,7 @@ private fun LazyListScope.kindOverview(
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
       val named = d.quotas.distinctBy { it.quota }.size > 1
-      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named) }
+      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named, navigate = navigate) }
     }
     if (d.failing.isNotEmpty()) {
       item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }

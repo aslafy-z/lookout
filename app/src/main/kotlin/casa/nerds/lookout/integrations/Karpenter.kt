@@ -11,7 +11,6 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
-import casa.nerds.lookout.kube.quantity
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
@@ -86,11 +85,7 @@ object Karpenter {
     val name = pool.at("metadata", "name")?.text().orEmpty()
     val used = (pool.at("status", "resources") as? JsonObject).orEmpty()
     return (pool.at("spec", "limits") as? JsonObject).orEmpty().mapNotNull { (resource, cap) ->
-      val h = cap.text() ?: return@mapNotNull null
-      val u = used[resource]?.text() ?: "0"
-      val of = quantity(h)
-      val fraction = quantity(u)?.let { n -> if (of == null) null else if (of <= 0.0) (if (n > 0) 1f else 0f) else (n / of).toFloat() }
-      QuotaUse(name, resource, u, h, fraction)
+      QuotaUse.of(name, resource, used[resource]?.text() ?: "0", cap.text() ?: return@mapNotNull null)
     }.sortedByDescending { it.fraction ?: 0f }
   }
 

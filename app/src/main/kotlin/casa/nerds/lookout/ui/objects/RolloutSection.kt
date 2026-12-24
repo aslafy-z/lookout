@@ -109,7 +109,7 @@ internal fun RollbackHistory(action: WriteAction.Rollback, enabled: Boolean = tr
           )
           Text(target.images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           target.changes?.let { Text(changesLine(it), style = MaterialTheme.typography.labelMedium) }
-          target.cause?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+          target.cause?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
       }
     }

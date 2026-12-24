@@ -45,6 +45,7 @@ import casa.nerds.lookout.data.Confirmed
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.TalosAfter
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.beforeReboot
@@ -78,13 +79,13 @@ import casa.nerds.lookout.ui.components.OnCluster
  * is read first and again right before the call, which is refused when it would cost etcd its
  * quorum, and takes one more tick when the machine holds etcd's only member. [drainNode] names
  * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
- * the call then waits for every evicted pod to be gone. [onDone] gets what the machine answered,
- * or how the drain ended when only the drain ran (with the PodDisruptionBudget that holds what
- * it left, when one does), or null when nothing was sent.
+ * the call then waits for every evicted pod to be gone. [onSent] gets what the machine answered
+ * once it took the call; [onDone] how the drain ended when only the drain ran (with the
+ * PodDisruptionBudget that holds what it left, when one does), or null when nothing was sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onDone: (Notice?, Ref?) -> Unit) {
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onSent: (Notice) -> Unit, onDone: (Notice?, Ref?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -164,9 +165,12 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         }
       }
   }
+  // What lasts is only accepted yet.
+  val lasts = TalosAfter.lasts(op)
   val close = {
-    val end = drained()
-    onDone(attempt.result?.let { ActionNotices.done(it) } ?: end?.notice, end?.budget)
+    val sent = attempt.result
+    if (sent != null) onSent(if (lasts) ActionNotices.info(sent) else ActionNotices.done(sent))
+    else drained().let { onDone(it?.notice, it?.budget) }
   }
 
   // Once a drain started or the machine answered, the sheet closes with its button only.
@@ -229,7 +233,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       if (attempt.sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       attempt.error?.let { Selectable { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
       if (attempt.stopped && !running && attempt.result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
-      attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthOk) }
+      attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = if (lasts) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.healthOk) }
       val quorumOk = !guarded || attempt.verdict?.lets(allDown) == true
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
       when {

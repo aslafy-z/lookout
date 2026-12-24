@@ -238,6 +238,8 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       stringResource(if (plan.cordoned) R.string.drain_cordoned_already else if (state.cordoned) R.string.drain_cordoned else R.string.drain_cordon),
       state.cordonRefused,
     )
+    // Asked of a kubelet that does not answer: accepted, never done. A look, as the node may come back.
+    if (plan.silent && plan.targets(withBare).isNotEmpty()) Text(stringResource(R.string.drain_silent), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
     // A single-node cluster, or every other node cordoned, down or tainted against these pods: they have nowhere to run. A look, the drain stays possible.
     if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
@@ -294,48 +296,50 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
   val progress = state.pods[pod.uid]
   val step = progress?.step ?: DrainStep.WAITING
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HealthGlyph(
-          when {
-            !started -> if (check == null) Health.PENDING else if (check.ok) Health.OK else if (check.blocked || check.busy) Health.WARN else Health.FAIL
-            step == DrainStep.GONE -> Health.OK
-            step == DrainStep.BLOCKED || step == DrainStep.BUSY -> Health.WARN
-            step == DrainStep.FAILED -> Health.FAIL
-            else -> Health.PENDING
-          }
-        )
-        Selectable(Modifier.weight(1f)) { Text("${pod.namespace}/${pod.name}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-      }
-      Text(pod.owner ?: stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = if (pod.owner == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-      if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
-      // the API server's answer is the better one.
-      // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
-      // selects it may be the one (one that allowed a disruption may have given it to another pod).
-      val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
-      if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      if (!started) {
-        // What the API server said of the dry run is worth a line only when it is not a plain yes.
-        if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else if (!(heldTold && step == DrainStep.BLOCKED)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            when (step) {
-              DrainStep.WAITING -> stringResource(R.string.drain_step_waiting)
-              DrainStep.EVICTING -> stringResource(R.string.drain_step_evicting)
-              DrainStep.LEAVING -> stringResource(R.string.drain_step_leaving)
-              DrainStep.GONE -> stringResource(R.string.drain_step_gone)
-              DrainStep.BLOCKED -> stringResource(R.string.drain_step_blocked, progress?.said.orEmpty())
-              DrainStep.BUSY -> stringResource(R.string.drain_step_busy, progress?.said.orEmpty())
-              DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-          )
-          if (step == DrainStep.BLOCKED || step == DrainStep.BUSY || step == DrainStep.FAILED) {
-            FilledTonalButton(onClick = { onRetry(pod.uid) }, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.drain_retry)) }
+    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      HealthGlyph(
+        when {
+          !started -> if (check == null) Health.PENDING else if (check.ok) Health.OK else if (check.blocked || check.busy) Health.WARN else Health.FAIL
+          step == DrainStep.GONE -> Health.OK
+          step == DrainStep.BLOCKED || step == DrainStep.BUSY -> Health.WARN
+          step == DrainStep.FAILED -> Health.FAIL
+          else -> Health.PENDING
+        },
+        Modifier.padding(top = 4.dp),
+      )
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Selectable { Text(pod.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+        Text(listOfNotNull(pod.namespace, pod.owner).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (pod.owner == null) Text(stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
+        // the API server's answer is the better one.
+        // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
+        // selects it may be the one (one that allowed a disruption may have given it to another pod).
+        val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
+        if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!started) {
+          // What the API server said of the dry run is worth a line only when it is not a plain yes.
+          if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (!(heldTold && step == DrainStep.BLOCKED)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              when (step) {
+                DrainStep.WAITING -> stringResource(R.string.drain_step_waiting)
+                DrainStep.EVICTING -> stringResource(R.string.drain_step_evicting)
+                DrainStep.LEAVING -> stringResource(R.string.drain_step_leaving)
+                DrainStep.GONE -> stringResource(R.string.drain_step_gone)
+                DrainStep.BLOCKED -> stringResource(R.string.drain_step_blocked, progress?.said.orEmpty())
+                DrainStep.BUSY -> stringResource(R.string.drain_step_busy, progress?.said.orEmpty())
+                DrainStep.FAILED -> stringResource(R.string.drain_step_failed, progress?.said.orEmpty())
+              },
+              style = MaterialTheme.typography.bodySmall,
+              color = if (step == DrainStep.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.weight(1f),
+            )
+            if (step == DrainStep.BLOCKED || step == DrainStep.BUSY || step == DrainStep.FAILED) {
+              FilledTonalButton(onClick = { onRetry(pod.uid) }, modifier = Modifier.padding(start = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(R.string.drain_retry)) }
+            }
           }
         }
       }

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -21,6 +22,25 @@ class PodFailureTest {
       state = ContainerState(waiting = StateWaiting("CrashLoopBackOff", "back-off $backOff restarting failed container=app pod=web-1_media(a36b77d5)")),
       lastState = ContainerState(terminated = last),
     )
+
+  @Test
+  fun aRunKilledForMemorySaysTheLimitItHad() {
+    val killed = crashLoop("5m0s", ended.copy(reason = "OOMKilled", exitCode = 137))
+    fun told(limits: Map<String, String>, whole: Map<String, String> = emptyMap()): String? {
+      val spec = PodSpec(containers = listOf(ContainerSpec("app", resources = ResourceBounds(limits = limits))), resources = ResourceBounds(limits = whole))
+      return PodFailure.of(pod(killed).copy(spec = spec)).memory?.en()
+    }
+    assertEquals("Killed for memory · limit 512Mi", told(mapOf("memory" to "512Mi")))
+    assertEquals("Killed for memory · limit 1Gi", told(mapOf("memory" to "1073741824")))
+    assertEquals("the pod's own", "Killed for memory · limit 2Gi", told(emptyMap(), whole = mapOf("memory" to "2Gi")))
+    assertEquals("Killed for memory · no limit set", told(mapOf("cpu" to "1")))
+    assertNull(PodFailure.of(pod(crashLoop("5m0s"))).memory)
+    // Its log is not read for a cause: the kernel kills without a word.
+    assertFalse(PodTrouble.logTells(pod(killed)))
+    assertEquals("Killed for memory · no limit set", PodTrouble.cause(pod(killed), "listening on :8080")?.en())
+    assertTrue(PodTrouble.logTells(pod(crashLoop("5m0s"))))
+    assertEquals("boom", PodTrouble.cause(pod(crashLoop("5m0s")), "boom")?.en())
+  }
 
   @Test
   fun aCrashLoopSaysHowItsLastRunEndedAndWhenItIsTriedAgain() {

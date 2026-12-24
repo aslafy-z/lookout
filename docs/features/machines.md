@@ -207,7 +207,13 @@ shown only when it has something:
   the conditions other than Ready; taints; labels and annotations.
 - **Pods**, with their count: the pods on the machine, those not running
   cleanly first (failing, pending, degraded), each opening its page, from
-  the list Now and Machines share. "Search these pods" opens Search on
+  the list Now and Machines share. Each says the memory it uses (its
+  working set), and State, Memory, CPU and Disk order them, the largest
+  use first: a machine under MemoryPressure opens on Memory, one under
+  DiskPressure on Disk (the ephemeral storage). It is one read of the
+  kubelet's `stats/summary` through the API server, every 5 min while the
+  tab is open; credentials without `nodes/proxy` see the list without it.
+  "Search these pods" opens Search on
   `on:<machine>` to narrow them.
 - **System**, with Talos only: services (a row opens its log and has
   Restart), disks, mounts, processes, network connections and the Talos
@@ -215,7 +221,10 @@ shown only when it has something:
 - **Metrics**, with a metrics store only: CPU and memory over time.
 - **Events** and **YAML**: the Node's.
 The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
-Node shell, Debug shell, Reboot and Edit are in the menu. A machine
+Node shell, Debug shell, Reboot and Edit are in the menu. While the kubelet
+does not answer (the Ready condition is Unknown) and Talos does, Restart
+kubelet then Reboot lead the changes and Cordon and Drain go in the menu:
+Kubernetes can ask the machine nothing until its kubelet is back. A machine
 without Talos has Cordon, Drain and Node shell as buttons and Edit in the
 menu. A node that does not run Talos, or a cluster without a talosconfig,
 gets the same page without System and the Talos actions. A Talos machine

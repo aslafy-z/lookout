@@ -34,6 +34,9 @@ import kotlinx.serialization.json.JsonObject
 object CloudNativePgPages {
   const val GROUP = "postgresql.cnpg.io"
 
+  /** The phase of a Cluster that runs as asked: the headline of its page says it. */
+  private const val HEALTHY = "Cluster in healthy state"
+
   /** WAL that could not be archived for less than this may be one failed upload. */
   val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
 
@@ -104,8 +107,8 @@ object CloudNativePgPages {
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
-        status?.at("phase")?.text()?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
-        primary?.let { p -> row(R.string.label_current_primary, listOfNotNull(raw(p), time(status.at("currentPrimaryTimestamp"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }).joined(" · ")) },
+        status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
+        time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
         backup?.let { row(R.string.label_last_successful_backup, it.toString()) },
         failedBackup?.let { row(R.string.label_last_failed_backup, it.toString()) },

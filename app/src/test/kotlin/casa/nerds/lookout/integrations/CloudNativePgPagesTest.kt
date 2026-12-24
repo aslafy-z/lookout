@@ -28,7 +28,7 @@ class CloudNativePgPagesTest {
     val page =
       CloudNativePgPages.database(
         database(
-          """{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1","phase":"Cluster in healthy state",
+          """{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","currentPrimaryTimestamp":"2026-11-23T12:00:00Z","targetPrimary":"pg-main-1","phase":"Cluster in healthy state",
           "instanceNames":["pg-main-1","pg-main-2","pg-main-3"],"instancesStatus":{"healthy":["pg-main-1","pg-main-2","pg-main-3"]},
           "lastSuccessfulBackup":"2026-12-05T02:00:00Z","writeService":"pg-main-rw","readService":"pg-main-ro",
           "conditions":[{"type":"ContinuousArchiving","status":"True"}]}"""
@@ -43,7 +43,9 @@ class CloudNativePgPagesTest {
     assertEquals(listOf("read-write" to Ref("Service", "media", "pg-main-rw"), "read-only" to Ref("Service", "media", "pg-main-ro")), page.links)
     assertEquals("20Gi · fast", page.rows.first { it.first == "Storage" }.second)
     assertFalse(page.rows.any { it.first == "Target primary" })
-    assertEquals("Cluster in healthy state", page.rows.single { it.first == "Phase" }.second)
+    // The headline says the phase, a tile names the primary.
+    assertFalse(page.rows.any { it.first == "Phase" })
+    assertEquals("12 d ago", page.rows.single { it.first == "Primary since" }.second)
   }
 
   @Test

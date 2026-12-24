@@ -1,12 +1,17 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.data.ActionNotices
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
+import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
@@ -150,6 +155,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -471,6 +477,39 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+  /** What the last action of the page answered. */
+  val last = LastAction()
+
+  /** A change of the object was accepted, as [done] says: the page is read again, and tells of a workload what that read finds ([LastAction.sent]). */
+  fun changed(done: String) {
+    val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
+    val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
+    val before = specGeneration()
+    if (!workload) last.told(ActionNotices.done(raw(done)))
+    refresh()
+    if (workload)
+      viewModelScope.launch {
+        last.sent(key.name, done) {
+          state.first { it is ObjectUiState.Ready && it.problem == null && it.since?.isBefore(sentAt) == false }
+          // A change of its labels leaves the generation as it is: the rollout beside it is not of that change.
+          rolling.value && (before == null || specGeneration() != before)
+        }
+      }
+  }
+
+  /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
+  fun sent(op: TalosOp, said: Notice) {
+    val data = data ?: return last.told(said)
+    refresh()
+    viewModelScope.launch {
+      last.until(said) { data.talosEnd(op)?.let { TalosAfter.told(op, key.name, it) } ?: said }
+      refresh()
+    }
+  }
+
+  /** The generation of the object as last read, which a change of its spec moves; null where the page cannot tell. */
+  private fun specGeneration(): JsonElement? = (_state.value as? ObjectUiState.Ready)?.detail?.edits?.obj.at("metadata", "generation")
 
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
@@ -846,8 +885,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofConfigMap(raw, modulePage)
-        "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
-        "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
+        "Secret" -> ofPage(KindPages.secret(raw))
+        "Ingress" -> ofPage(KindPages.ingress(raw))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
     val links = family.links
@@ -1209,7 +1248,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             podsRefused = read?.refused
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
-            quotas = Namespaces.quotas(quotaList.await())
+            quotas = Namespaces.quotas(quotaList.await(), nsPods.orEmpty())
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
             Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
@@ -1226,15 +1265,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   private suspend fun ofConfigMap(raw: JsonObject, modulePage: Deferred<KindPage?>): Family =
+    ofPage(modulePage.await() ?: KindPages.configMap(raw))
+
+  /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */
+  private fun ofPage(own: KindPage): Family =
     Family(raw(key.kind)).apply {
-      val own = modulePage.await()
-      page = own ?: KindPages.configMap(raw)
-      own?.let {
-        headline = it.headline ?: headline
-        problem = it.problem
-        health = it.health
-        links += it.links.map(::linkOf)
-      }
+      page = own
+      headline = own.headline ?: headline
+      problem = own.problem
+      health = own.health
+      links += own.links.map(::linkOf)
     }
 
   /** Any kind without a reading of its own above, those of the integrations included: [designed] when Lookout has a page for it. */
@@ -1269,7 +1309,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           policy != null -> policyPage(client, policy)
           else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
-      if (key.builtIn == "ResourceQuota") quotas = Namespaces.quotas(listOf(raw))
+      if (key.builtIn == "ResourceQuota" && ns != null) quotas = Namespaces.quotas(listOf(raw), WorkloadPods.readOrNone { client.listPods(ns).items }.pods.orEmpty())
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {

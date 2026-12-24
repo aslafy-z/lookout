@@ -203,7 +203,10 @@ Prometheus operator writes its configuration) unpacks to the text it
 holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
 as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
-screenshot and Recents shows no picture), Ingresses and
+screenshot and Recents shows no picture; one with a `tls.crt` says the names
+that certificate holds for and when it ends, amber in its last 14 days, or
+the last quarter of a shorter life, and red once over), Ingresses (each
+route to its Service, a chip to the Secret of each certificate) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
@@ -224,7 +227,12 @@ Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
-amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
+amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
+workloads whose pods take the most of it, each opening its page
+(`QuotaShares`: counted from the pod specs as the API server counts them,
+pods that ended left out; none for claims and objects, nor for a quota with
+scopes, which counts some of the pods alone), and what it holds by
 kind, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
@@ -247,14 +255,15 @@ such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
-ResourceQuota (the bars of its namespace's page, and what it applies to when
-it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+ResourceQuota (the bars of its namespace's page, with their workloads from
+one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
-only names it holds for; the labels of the roles an aggregated one is made
-of) and their bindings (a chip to the role, then who it is given to, a
+only names it holds for; the rules that hold a `*` first, as a long list is
+cut after a few; the labels of the roles an aggregated one is made of, any
+when its selector is empty) and their bindings (a chip to the role, then who it is given to, a
 ServiceAccount opening its page).
 
 A custom kind named as a built-in one (a Service of
@@ -586,9 +595,9 @@ secrets), never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
-red or amber, with its state, since when, and what is wrong (the last
-line of the log of a container that crashed, what the kubelet said of one
-that cannot start, a long message of the cluster kept whole under
+red or amber, with its state, since when, and what is wrong (that a
+container was killed for memory, with its limit, the line of the log that
+says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), and an "alerts N" chip that opens Alerts while
