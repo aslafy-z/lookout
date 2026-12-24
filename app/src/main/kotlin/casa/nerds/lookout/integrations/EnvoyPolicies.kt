@@ -1,0 +1,208 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.GatewayPages.Obj
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.LabelSelectors
+import casa.nerds.lookout.kube.PageHealth
+import casa.nerds.lookout.kube.PlainFields
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.Trouble
+import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * The policies of Envoy Gateway: what it asks of the requests of a route or of a Gateway beyond
+ * the Gateway API, an API key or a rate limit. A policy applies to objects of its own namespace,
+ * named or picked by their labels. That of a route takes the place of the one of the same kind on
+ * its Gateway, unless it asks to be merged with it: the policy of the Gateway says for which routes.
+ */
+object EnvoyPolicies {
+  const val GROUP = "gateway.envoyproxy.io"
+
+  const val SECURITY = "SecurityPolicy"
+
+  /** The kinds that apply to a route as well as to a Gateway, with their plurals. */
+  val ON_ROUTES = mapOf(SECURITY to "securitypolicies", "BackendTrafficPolicy" to "backendtrafficpolicies", "EnvoyExtensionPolicy" to "envoyextensionpolicies")
+
+  /** Every kind, in the order a page lists them. */
+  val KINDS = ON_ROUTES + mapOf("ClientTrafficPolicy" to "clienttrafficpolicies", "EnvoyPatchPolicy" to "envoypatchpolicies")
+
+  /** A Gateway a route names as its parent, with the listener it names. */
+  private class Parent(val namespace: String?, val name: String, val listener: String?)
+
+  private fun parents(route: JsonObject): List<Parent> =
+    route.list("spec", "parentRefs")
+      .filter { (it.text("kind") ?: GATEWAY) == GATEWAY && (it.text("group") ?: GatewayPages.GROUP) == GatewayPages.GROUP }
+      .mapNotNull { r -> r.text("name")?.let { Parent(r.text("namespace") ?: route.namespace(), it, r.text("sectionName")) } }
+
+  /** The namespaces that may hold a policy for [route]: its own, then those of its Gateways. */
+  fun namespaces(route: JsonObject): List<String> = (listOf(route.namespace()) + parents(route).map { it.namespace }).filterNotNull().distinct()
+
+  /** The [policies] that apply to [route], of [kind]: its own, then those of its Gateways, of which one it replaces says so. */
+  fun ofRoute(kind: String, route: JsonObject, policies: List<Obj>): List<Entry> {
+    val name = route.text("metadata", "name").orEmpty()
+    val own = policies.filter { it.json.namespace() == route.namespace() }.mapNotNull { p -> parts(p.json, kind, name, labels(route))?.let { entry(p, answers(p.json), part = it.joinToString().ifEmpty { null }) } }
+    val above =
+      policies.mapNotNull { p ->
+        val gateway = parents(route).firstOrNull { g -> p.json.namespace() == g.namespace && parts(p.json, GATEWAY, g.name, null)?.let { it.isEmpty() || g.listener == null || g.listener in it } == true } ?: return@mapNotNull null
+        val replaced = "${route.namespace()}/$name" in routes(p.json, OVERRIDDEN)
+        entry(p, answers(p.json).filter { it.gateway == gateway.name }, on = gateway.name, note = if (replaced) txt(R.string.envoy_replaced_here) else null, applies = !replaced)
+      }
+    return own + above
+  }
+
+  /** The [policies] that apply to [gateway], with how many routes have one of their own in their place. */
+  fun ofGateway(gateway: JsonObject, policies: List<Obj>): List<Entry> {
+    val name = gateway.text("metadata", "name").orEmpty()
+    return policies.filter { it.json.namespace() == gateway.namespace() }.mapNotNull { p ->
+      val parts = parts(p.json, GATEWAY, name, labels(gateway)) ?: return@mapNotNull null
+      val replaced = routes(p.json, OVERRIDDEN).size
+      entry(p, answers(p.json).filter { it.gateway == name }, part = parts.joinToString().ifEmpty { null }, note = if (replaced > 0) plural(R.plurals.envoy_replaced_on, replaced, replaced) else null)
+    }
+  }
+
+  /**
+   * A policy of [kind]: whether its Gateways took it, the routes that have their own in its place
+   * or merge theirs with it, what it applies to, and its fields.
+   */
+  fun page(kind: String, obj: JsonObject): KindPage {
+    val answers = answers(obj)
+    val refused = answers.firstOrNull { it.unmet != null }
+    val replaced = routes(obj, OVERRIDDEN)
+    val merged = routes(obj, MERGED)
+    return (PlainFields.page(obj) ?: KindPage()).copy(
+      rows =
+        answers.map { row(R.string.label_gateway, raw("${it.at}: ") + txt(if (it.unmet == null) R.string.intg_parent_accepted else R.string.intg_parent_not_accepted)) } +
+          listOfNotNull(
+            replaced.takeIf { it.isNotEmpty() }?.let { row(R.string.envoy_label_replaced, it.joinToString()) },
+            merged.takeIf { it.isNotEmpty() }?.let { row(R.string.envoy_label_merged, it.joinToString()) },
+          ),
+      headline = txt(if (answers.isEmpty()) R.string.state_no_status else if (refused != null) R.string.state_not_accepted else R.string.state_accepted),
+      problem = if (answers.isEmpty()) txt(R.string.envoy_no_answer) else refused?.let { refusal(it) },
+      health = if (answers.isEmpty() || refused != null && !failing(kind, refused)) PageHealth.WARN else null,
+      links = targets(obj).mapNotNull { t -> t.text("name")?.let { txt(R.string.label_target) to Ref(t.text("kind").orEmpty(), obj.namespace(), it, t.text("group")?.ifEmpty { null }) } }.distinct(),
+    )
+  }
+
+  /** What is wrong with [policy] at [now], once its Gateways had the time to answer: one refuses it, or none has taken it. */
+  fun trouble(policy: Obj, now: Instant): Trouble? {
+    if (GatewayPages.going(policy.json)) return null
+    val answers = answers(policy.json)
+    if (answers.isEmpty()) return Trouble(txt(R.string.envoy_no_answer), failing = false).takeIf { GatewayPages.lasting(policy.json, null, now) }
+    val refused = answers.firstOrNull { it.unmet != null } ?: return null
+    return Trouble(refusal(refused), failing(policy.kind, refused)).takeIf { GatewayPages.lasting(policy.json, refused.unmet, now) }
+  }
+
+  /** Who may enter is not checked as asked when a SecurityPolicy is refused; one in conflict leaves another in force. */
+  private fun failing(kind: String, refused: Answer): Boolean = kind == SECURITY && refused.unmet.text("reason") != "Conflicted"
+
+  private fun refusal(answer: Answer): Txt = raw("${answer.at}: ") + (GatewayPages.why(answer.unmet)?.let(::raw) ?: txt(R.string.intg_parent_not_accepted))
+
+  /** The row of [policy] on the page of what it applies to: [on] is the Gateway it comes from for a route, [part] the rules or the listeners it is for alone, and [note] what more there is to say. */
+  private fun entry(policy: Obj, answers: List<Answer>, on: String? = null, part: String? = null, note: Txt? = null, applies: Boolean = true): Entry {
+    val refused = answers.firstOrNull { it.unmet != null }
+    val facts =
+      listOfNotNull(
+        raw(policy.kind),
+        sets(policy.json).takeIf { it.isNotEmpty() }?.joined(", "),
+        on?.let { txt(R.string.envoy_on_gateway, it) },
+        part?.let { txt(R.string.envoy_only_for, it) },
+        if (answers.isEmpty()) txt(R.string.intg_no_status) else null,
+      ).joined(" · ")
+    val name = policy.json.text("metadata", "name").orEmpty()
+    return Entry(
+      name,
+      listOfNotNull(facts, refused?.let(::refusal) ?: note).joined("\n"),
+      ok = if (refused != null) false else true.takeIf { applies && answers.isNotEmpty() },
+      target = Ref(policy.kind, policy.json.namespace(), name, GROUP),
+    )
+  }
+
+  /** What [policy] asks for: in words for who may enter and what may stop a request, else the name of its field. */
+  private fun sets(policy: JsonObject): List<Txt> =
+    (policy.at("spec") as? JsonObject).orEmpty().filterKeys { it !in FRAME }.map { (key, value) ->
+      val timeout = if (key == "timeout") value.text("http", "requestTimeout") else null
+      when {
+        timeout == null -> WORDS[key]?.let { txt(it) } ?: raw(key)
+        // A duration of zero turns it off.
+        timeout.none { it in '1'..'9' } -> txt(R.string.envoy_no_request_timeout)
+        else -> txt(R.string.envoy_request_timeout, timeout)
+      }
+    }
+
+  /** What a spec holds beside what it asks for. */
+  private val FRAME = setOf("targetRef", "targetRefs", "targetSelectors", "mergeType", "type", "priority")
+
+  private val WORDS =
+    mapOf(
+      "apiKeyAuth" to R.string.envoy_api_key,
+      "basicAuth" to R.string.envoy_basic_auth,
+      "oidc" to R.string.envoy_oidc,
+      "jwt" to R.string.envoy_jwt,
+      "extAuth" to R.string.envoy_ext_auth,
+      "authorization" to R.string.envoy_authorization,
+      "cors" to R.string.envoy_cors,
+      "csrf" to R.string.envoy_csrf,
+      "rateLimit" to R.string.envoy_rate_limit,
+      "faultInjection" to R.string.envoy_faults,
+    )
+
+  private fun targets(policy: JsonObject): List<JsonElement> = listOfNotNull(policy.at("spec", "targetRef")) + policy.list("spec", "targetRefs")
+
+  /**
+   * The parts of the [kind] [name], of the namespace of [policy], that it applies to: rules of a
+   * route or listeners of a Gateway, empty for all of it; null when it does not apply. Without its
+   * [labels], a Gateway is one that a selector picks when it answered.
+   */
+  private fun parts(policy: JsonObject, kind: String, name: String, labels: Map<String, String>?): List<String>? {
+    val named = targets(policy).filter { it.text("kind") == kind && it.text("name") == name }.map { it.text("sectionName") }
+    val picked = policy.list("spec", "targetSelectors").any { s -> s.text("kind") == kind && if (labels != null) LabelSelectors.matches(s, labels) else answers(policy).any { it.gateway == name } }
+    return if (named.isEmpty() && !picked) null else if (picked || null in named) emptyList() else named.filterNotNull()
+  }
+
+  /** What a [gateway] said of a policy, called [at] with the listener it is about: the condition it does not meet, null when it took it. */
+  private class Answer(val gateway: String?, val at: String, val unmet: JsonElement?)
+
+  private fun answers(policy: JsonObject): List<Answer> =
+    policy.list("status", "ancestors").map { a ->
+      val gateway = a.text("ancestorRef", "name")
+      Answer(gateway, listOfNotNull(gateway, a.text("ancestorRef", "sectionName")).joinToString("/"), a.list("conditions").firstOrNull { it.text("type") in TAKEN && it.text("status") == "False" })
+    }
+
+  /** The conditions that say whether a Gateway took a policy; a patch is accepted, then programmed. */
+  private val TAKEN = setOf("Accepted", "Programmed")
+
+  /** The routes, as namespace/name, that a condition [type] of [policy] names. */
+  private fun routes(policy: JsonObject, type: String): List<String> =
+    policy.list("status", "ancestors")
+      .flatMap { it.list("conditions") }
+      .filter { it.text("type") == type && it.text("status") == "True" }
+      .flatMap { c -> NAMED.find(c.text("message").orEmpty())?.groupValues?.get(1).orEmpty().split(' ') }
+      .filter { it.isNotEmpty() }
+      .distinct()
+
+  /** "This policy is being overridden by other securityPolicies for these routes: [web/shop web/blog]". */
+  private val NAMED = Regex("these routes: \\[([^\\]]*)\\]")
+
+  private const val GATEWAY = "Gateway"
+  private const val OVERRIDDEN = "Overridden"
+  private const val MERGED = "Merged"
+
+  private fun labels(obj: JsonObject): Map<String, String> = (obj.at("metadata", "labels") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
+
+  private fun JsonObject.namespace(): String? = text("metadata", "namespace")
+}

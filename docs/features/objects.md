@@ -448,7 +448,16 @@ backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants
 (what each lets in, "HTTPRoutes of apps may point at Services here", and
-the routes and Gateways that point into its namespace through it). Each line of an Ingress or a route says what the page of its Service says
+the routes and Gateways that point into its namespace through it). Where
+Envoy Gateway runs, the page of a route or of a Gateway ends with the policies
+that apply to it, by name or by label: what each asks for ("SecurityPolicy ·
+API key", "BackendTrafficPolicy · no request timeout"), for a route those of
+its Gateways too ("from Gateway main"), "Not applied: this route has its own"
+when the route's replaces it (a policy says so itself; one with a `mergeType`
+adds to it instead), and why a refused one is, in red. Policies that may not
+be read are named, as what they ask for is not known. The page of a policy
+says whether each Gateway took it, the routes that have their own in its
+place, and its fields. Each line of an Ingress or a route says what the page of its Service says
 ("0 of 2 endpoints ready", "Service not found", "the Service has no port
 8080"), green or red, amber when only some ports of the Service answer, and
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no

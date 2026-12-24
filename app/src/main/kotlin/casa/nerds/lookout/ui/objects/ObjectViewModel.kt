@@ -989,7 +989,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val modulePage = async { if (designed) IntegrationModules.page(pageObject, client, versionOf) else null }
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
-    val moduleLists = async { if (key.builtIn != null) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
+    val moduleLists = async { if (key.builtIn != null || type.group == GatewayPages.GROUP) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
