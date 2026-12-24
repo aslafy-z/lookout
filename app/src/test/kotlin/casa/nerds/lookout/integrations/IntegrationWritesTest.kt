@@ -4,10 +4,12 @@ import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.WritePart
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -102,6 +104,60 @@ class IntegrationWritesTest {
         """"syncStrategy":{"apply":{}}}}}""",
       ArgoWrites.rollback(ArgoWrites.Rollback("argocd", "stack", 3, "1.4.1 fedcba9"), current),
     )
+  }
+
+  @Test
+  fun autoSyncTurnedOffKeepsItsSettings() {
+    // Without `enabled` the block moves to an annotation, and comes back from it.
+    val on = json("""{"metadata":{"resourceVersion":"5"},"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true},"syncOptions":["CreateNamespace=true"]}}}""")
+    val kept = "{\\\"prune\\\":true,\\\"selfHeal\\\":true}"
+    assertEquals("""{"metadata":{"resourceVersion":"5","annotations":{"lookout.nerds.casa/auto-sync":"$kept"}},"spec":{"syncPolicy":{"automated":null}}}""", ArgoWrites.autoSync(on = false, on, inPlace = false))
+    val off = json("""{"metadata":{"resourceVersion":"6","annotations":{"lookout.nerds.casa/auto-sync":"$kept"}},"spec":{"syncPolicy":{"syncOptions":["CreateNamespace=true"]}}}""")
+    assertEquals("""{"metadata":{"resourceVersion":"6","annotations":{"lookout.nerds.casa/auto-sync":null}},"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}""", ArgoWrites.autoSync(on = true, off, inPlace = false))
+    // An Argo CD that knows `enabled` keeps the block where it is.
+    fun known(enabled: Boolean) = json("""{"spec":{"syncPolicy":{"automated":{"enabled":$enabled,"prune":true}}}}""")
+    assertEquals("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", ArgoWrites.autoSync(on = false, known(true), inPlace = true))
+    assertEquals("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":true}}}}""", ArgoWrites.autoSync(on = true, known(false), inPlace = true))
+    fun refusal(turnOn: Boolean, current: JsonObject) = runCatching { ArgoWrites.autoSync(turnOn, current, inPlace = false) }.exceptionOrNull()?.en()
+    assertEquals("Auto-sync is off already", refusal(false, off))
+    assertEquals("Auto-sync is on already", refusal(true, on))
+    assertEquals("The auto-sync settings this application had are not kept anywhere: set them in its YAML", refusal(true, json("""{"spec":{}}""")))
+    assertEquals("Another operation is already in progress on this application", refusal(false, json("""{"spec":{"syncPolicy":{"automated":{}}},"operation":{"sync":{}}}""")))
+    // Settings kept earlier go once the block says its own.
+    val both = json("""{"metadata":{"annotations":{"lookout.nerds.casa/auto-sync":"{}"}},"spec":{"syncPolicy":{"automated":{"prune":true}}}}""")
+    assertEquals("""{"metadata":{"annotations":{"lookout.nerds.casa/auto-sync":null}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", ArgoWrites.autoSync(on = false, both, inPlace = true))
+  }
+
+  @Test
+  fun autoSyncStaysInItsBlockWhereTheClusterKnowsEnabled() = runTest {
+    val app = """{"metadata":{"name":"shop"%s},"spec":{"syncPolicy":{"automated":{"prune":true%s}}}}"""
+    val ofSet = ""","ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]"""
+    suspend fun turnOff(owners: String, enabled: String): Sent {
+      server.enqueue(MockResponse(body = app.format(owners, "")))
+      server.enqueue(MockResponse(body = app.format(owners, enabled)))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(ArgoWrites.AutoSync("argocd", "shop", on = false), dryRun = false)
+    }
+    val known = turnOff("", ""","enabled":false""")
+    assertEquals("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", known.body)
+    assertNull(known.caution)
+    server.takeRequest()
+    assertTrue("the question changes nothing", "dryRun=All" in server.takeRequest().target)
+    assertEquals("ApplicationSet shops made this application, and may undo the change at once.", turnOff(ofSet, ""","enabled":false""").caution?.en())
+    assertTrue("""{"prune":true}""" in json(turnOff("", "").body.orEmpty()).text("metadata", "annotations", "lookout.nerds.casa/auto-sync").orEmpty())
+    // The set owns the annotations: what would be kept there is lost at once.
+    val refused = runCatching { turnOff(ofSet, "") }.exceptionOrNull()?.en()
+    assertEquals("ApplicationSet shops made this application and would undo the change: turn auto-sync off in the set.", refused)
+  }
+
+  @Test
+  fun autoSyncIsOfferedWhereTheAppHasSettingsForIt() {
+    fun offered(app: String) = IntegrationModules.actions("argoproj.io", "Application", json(app), "/p").filterIsInstance<ArgoWrites.AutoSync>().map { it.on }
+    val named = """"namespace":"argocd","name":"shop""""
+    assertEquals(listOf(false), offered("""{"metadata":{$named},"spec":{"syncPolicy":{"automated":{}}}}"""))
+    assertEquals(listOf(true), offered("""{"metadata":{$named},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}"""))
+    assertEquals(listOf(true), offered("""{"metadata":{$named,"annotations":{"lookout.nerds.casa/auto-sync":"{}"}},"spec":{}}"""))
+    assertEquals(emptyList<Boolean>(), offered("""{"metadata":{$named},"spec":{}}"""))
   }
 
   @Test

@@ -33,7 +33,16 @@ internal fun argoAppPart(read: DesignedObject.Application, follower: ArgoFollowe
   val overview =
     if (!integrationOn(IntegrationKind.ARGO_CD)) null
     else
-      argoAppOverview(shown.app, shown.view, page.readOnly, follow, page.navigate, managed, page.openResources) { entry ->
+      argoAppOverview(
+        shown.app,
+        shown.view,
+        page.readOnly,
+        follow,
+        page.navigate,
+        managed,
+        page.openResources,
+        onAutoSyncOff = { page.onWrite(ArgoWrites.AutoSync(shown.app.metadata.namespace, shown.app.metadata.name, on = false)) },
+      ) { entry ->
         page.onWrite(ArgoWrites.Rollback(shown.app.metadata.namespace, shown.app.metadata.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }))
       }
   return DesignedPart(
