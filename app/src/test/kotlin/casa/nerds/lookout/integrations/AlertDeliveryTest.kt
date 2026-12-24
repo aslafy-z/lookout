@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.trouble
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.raw
 import java.time.Instant
