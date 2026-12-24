@@ -60,7 +60,7 @@ data class SearchQuery(
 
 /**
  * [matched] and [inNamespace] are the places of the name and of the namespace each word typed was
- * found at. [via] is the address that matched, when the name did not. [close] is a name near what
+ * found at. [via] is the address, the host or the image that matched, when the name did not. [close] is a name near what
  * was typed, not one that holds it ([Typos]).
  */
 data class SearchHit(val obj: IndexedObject, val score: Int, val matched: List<IntRange> = emptyList(), val via: String? = null, val close: Boolean = false, val inNamespace: List<IntRange> = emptyList())
@@ -149,7 +149,7 @@ object Search {
    * ConfigMap, Secret or claim. `pool:batch` keeps the nodes of that pool. `is:talos` asks for the
    * Talos resource types instead of objects: the `kind:` beside it, or its first word, names one,
    * and the words left are for its rows. `talos:links` is read as `is:talos kind:links`.
-   * `is:kubernetes` keeps the objects.
+   * `is:kubernetes` keeps the objects. A URL is read as its host ([Carriers.bare]).
    */
   fun parse(input: String): SearchQuery = read(input).first
 
@@ -269,6 +269,10 @@ object Search {
           typed = t.removePrefix("kind:")
           kind = kindOf(typed) ?: typed
           if (typed.isEmpty()) plain(i) else filter("kind", i)
+        }
+        "://" in t -> {
+          Carriers.bare(t).takeIf { it.isNotEmpty() }?.let(words::add)
+          plain(i)
         }
         '/' in t && (kindOf(t.substringBefore('/')) != null || (pasted && !t.startsWith("/"))) -> {
           kind = t.substringBefore('/').let { kindOf(it) ?: it }

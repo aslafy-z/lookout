@@ -405,8 +405,16 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         Snapshot.withoutReadObservation { if (found.firstVisibleItemIndex == 0 && found.firstVisibleItemScrollOffset == 0) found.requestScrollToItem(0) }
       }
       LazyColumn(Modifier.weight(1f), state = found, contentPadding = room, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (!state.indexing && state.hits.isEmpty() && state.kindNamed == null && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope)) item {
-          NothingFound(state, compact) { viewModel.ask(Search.talosTypes()) }
+        if (!state.indexing && state.hits.isEmpty() && state.kindNamed == null && state.talosNamed == null && state.talosTypes.isEmpty() && (state.completions.isEmpty() || state.talosScope || state.emptied.isNotEmpty())) {
+          item { NothingFound(state, compact) { viewModel.ask(Search.talosTypes()) } }
+          val change = { query: String ->
+            focusManager.clearFocus()
+            viewModel.ask(query)
+          }
+          state.emptied.forEach { filter ->
+            items(filter.values, key = { "v-${it.token}" }) { v -> ValueRow(v.name, v.filter, v.count) { change(filter.replaced(v.token)) } }
+            if (filter.without > 0) item(key = "w-${filter.token}") { ValueRow(stringResource(R.string.search_without, filter.token), "", filter.without, named = false) { change(filter.replaced(null)) } }
+          }
         }
         // What a tap opens parts the list: a type lists its objects, an object opens its page.
         val headed = state.typesOverObjects && !compact

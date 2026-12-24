@@ -48,6 +48,12 @@ class SearchTest {
   }
 
   @Test
+  fun aPastedUrlIsReadAsItsHost() {
+    assertEquals(SearchQuery("shop.example.com", "shop", null, emptyMap()), Search.parse("https://shop.example.com/cart?id=3 ns:shop"))
+    assertEquals("10.0.0.7", Search.parse("http://10.0.0.7:8080/healthz").text)
+  }
+
+  @Test
   fun understandsAPastedKubectlLine() {
     val q = Search.parse("kubectl -n media logs pod/immich-ml-7f9c -f")
     assertEquals(SearchQuery("immich-ml-7f9c", "media", "Pod", emptyMap()), q)
