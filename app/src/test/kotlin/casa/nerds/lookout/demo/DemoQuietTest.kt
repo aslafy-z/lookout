@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CertManagerPages
 import casa.nerds.lookout.integrations.CrossplaneModule
+import casa.nerds.lookout.integrations.GatewayApiModule
 import casa.nerds.lookout.integrations.HelmModule
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
@@ -66,6 +67,14 @@ class DemoQuietTest {
     val read = CrossplaneModule.read(kube) { group, kind -> catalog.version(group, kind) }
     assertEquals(3, read.composites.single().second.size)
     assertTrue(CrossplaneModule.problems(read, now).isEmpty())
+  }
+
+  @Test
+  fun everyRouteIsTakenAndResolved() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val read = GatewayApiModule.read(kube) { group, kind -> catalog.version(group, kind) }
+    assertEquals(10, read.routes.size)
+    assertTrue(GatewayApiModule.problems(read, now).isEmpty())
   }
 
   @Test
