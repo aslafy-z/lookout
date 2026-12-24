@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Conditions.condition
+import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.KubeApiException
@@ -13,7 +14,6 @@ import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.annotationsPatch
 import casa.nerds.lookout.kube.at
-import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
@@ -190,34 +190,19 @@ object CloudNativePgWrites {
     return listOfNotNull(
       Restart(path, namespace, name),
       candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
-      if (way(obj) == null && obj.condition("LastBackupSucceeded") == null) null else BackupNow(namespace, name, backup = ""),
+      // A schedule may back it up by a way its own fields do not tell: one that succeeded shows there is one.
+      if (CloudNativePgBackups.way(obj) == null && obj.condition("LastBackupSucceeded")?.isTrue() != true) null else BackupNow(namespace, name, backup = ""),
       if (sizes.isEmpty()) null else Grow(path, namespace, name, sizes),
     )
   }
 
-  /** The fields of a Backup that say how [cluster] is backed up, by what it is set for itself; null when it is set for none. */
-  private fun way(cluster: JsonObject): JsonObject? {
-    val archiver = cluster.list("spec", "plugins").firstOrNull { it.text("isWALArchiver") == "true" && it.text("enabled") != "false" }?.text("name")
-    val method =
-      when {
-        archiver != null -> "plugin"
-        cluster.at("spec", "backup", "volumeSnapshot") != null -> "volumeSnapshot"
-        cluster.at("spec", "backup", "barmanObjectStore") != null -> "barmanObjectStore"
-        else -> return null
-      }
-    return buildJsonObject {
-      put("method", method)
-      archiver?.let { putJsonObject("pluginConfiguration") { put("name", it) } }
-    }
-  }
-
   /**
    * The Backup [name] of [cluster] at [version], made as the one of [schedules] that ran last
-   * makes its own, those that are not suspended first; without any, by its [way].
+   * makes its own, those that are not suspended first; without any, by the [way][CloudNativePgBackups.way] it is set for.
    */
   fun backup(cluster: JsonObject, schedules: List<JsonObject>, name: String, version: String): String {
     val schedule = schedules.maxWithOrNull(compareBy({ !CloudNativePgBackups.suspended(it) }, { it.text("status", "lastScheduleTime").orEmpty() }))
-    val how = (schedule?.at("spec") as? JsonObject)?.filterKeys { it in HOW } ?: way(cluster)
+    val how = (schedule?.at("spec") as? JsonObject)?.filterKeys { it in HOW } ?: CloudNativePgBackups.way(cluster)
     checkTxt(how != null) { txt(R.string.write_cnpg_backup_no_way) }
     val clusterName = cluster.text("metadata", "name").orEmpty()
     return buildJsonObject {

@@ -49,6 +49,9 @@ class CloudNativePgBackupsTest {
     assertEquals(amber("The last backup failed 10 h ago: rpc error: access denied"), trouble(last("False", "LastBackupFailed")))
     assertNull("one that runs has not failed", trouble(last("False", "BackupStarted")))
     assertNull(trouble(last("True", "LastBackupSucceeded")))
+    val unset = JsonObject(last("False", "LastBackupFailed") + ("spec" to json("""{"instances":1}""")))
+    assertNull("tried once, and set for no backup", trouble(unset))
+    assertEquals("planned all the same", amber("The last backup failed 10 h ago: rpc error: access denied"), trouble(unset, schedule("2026-12-24T02:00:00Z")))
   }
 
   @Test

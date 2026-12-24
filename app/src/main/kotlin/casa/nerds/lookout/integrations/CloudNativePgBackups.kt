@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -20,6 +21,9 @@ import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 /** The backups of CloudNativePG's databases: what plans them, how they went, and what is wrong with them. */
 internal object CloudNativePgBackups {
@@ -43,6 +47,22 @@ internal object CloudNativePgBackups {
   fun schedulesOf(obj: JsonObject, all: List<JsonObject>): List<JsonObject> =
     all.filter { it.namespace() == obj.namespace() && it.text("spec", "cluster", "name") == obj.text("metadata", "name") }
 
+  /** The fields of a Backup that say how [cluster] is backed up, by what it is set for itself; null when it is set for none. */
+  fun way(cluster: JsonObject): JsonObject? {
+    val archiver = cluster.list("spec", "plugins").firstOrNull { it.text("isWALArchiver") == "true" && it.text("enabled") != "false" }?.text("name")
+    val method =
+      when {
+        archiver != null -> "plugin"
+        cluster.at("spec", "backup", "volumeSnapshot") != null -> "volumeSnapshot"
+        cluster.at("spec", "backup", "barmanObjectStore") != null -> "barmanObjectStore"
+        else -> return null
+      }
+    return buildJsonObject {
+      put("method", method)
+      archiver?.let { putJsonObject("pluginConfiguration") { put("name", it) } }
+    }
+  }
+
   fun suspended(schedule: JsonObject): Boolean = schedule.text("spec", "suspend") == "true"
 
   /** When the newest of [backups] that succeeded ended. */
@@ -64,9 +84,10 @@ internal object CloudNativePgBackups {
    * Why the backups of the Cluster [obj] need a person: the last one failed, whatever the way it
    * is made, or its [schedules] make none any more: all are suspended, or have missed two runs,
    * for over [GRACE]. A Cluster without a schedule may be backed up from elsewhere: its page
-   * says so, and it is no trouble.
+   * says so, and it is no trouble. Nor is a failure in the past of one no longer set for any backup.
    */
   fun trouble(obj: JsonObject, schedules: List<JsonObject>, now: Instant): Trouble? {
+    if (schedules.isEmpty() && way(obj) == null) return null
     failure(obj, now)?.let { return Trouble(it, failing = false) }
     if (schedules.isEmpty()) return null
     val lasts = schedules.map { idleSince(it, now) ?: return null }
@@ -88,7 +109,7 @@ internal object CloudNativePgBackups {
   /**
    * How the last backup of the Cluster [obj] failed; null when it succeeded, runs or is not told.
    * The condition tells of every way to make one. Without it, the dates of the status do, which
-   * are only of the backups set in the cluster itself: once they moved to a plugin, these are the past.
+   * are only of the backups set in the cluster itself: once they moved to a plugin, they are out of date.
    */
   private fun failure(obj: JsonObject, now: Instant): Txt? {
     val failed = time(obj.at("status", "lastFailedBackup"))
@@ -125,7 +146,7 @@ internal object CloudNativePgBackups {
       .joined("\n")
 
   /** The [backups] of a Cluster, the newest first. */
-  fun list(backups: List<JsonObject>, now: Instant): EntryList =
+  fun kept(backups: List<JsonObject>, now: Instant): EntryList =
     EntryList(
       BACKUPS,
       txt(R.string.list_velero_backups),

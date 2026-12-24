@@ -148,7 +148,7 @@ object CloudNativePgPages {
           status?.at("readService")?.text()?.let { txt(R.string.link_read_only) to Ref("Service", ns, it) },
         ) + schedules.orEmpty().map { txt(R.string.link_backup_schedule) to Ref(CloudNativePgBackups.SCHEDULE, ns, it.at("metadata", "name")?.text().orEmpty(), GROUP) },
       phaseTold = true,
-      lists = listOfNotNull(beside?.backups?.takeIf { it.isNotEmpty() }?.let { CloudNativePgBackups.list(it, now) }),
+      lists = listOfNotNull(beside?.backups?.takeIf { it.isNotEmpty() }?.let { CloudNativePgBackups.kept(it, now) }),
     )
   }
 
