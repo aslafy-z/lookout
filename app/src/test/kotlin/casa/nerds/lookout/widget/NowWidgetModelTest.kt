@@ -266,6 +266,30 @@ class NowWidgetModelTest {
   }
 
   @Test
+  fun contentThatMissedItsReadsSaysItWasNotReadSince() {
+    fun of(vararg reports: ClusterReport) = NowWidgetModels.of(reports.toList(), namesHidden = false) as NowWidgetModel.Report
+    fun report(c: StoredCluster, trouble: FailureKind? = null, checking: Boolean = false, old: Boolean = true) =
+      NowWidgetModels.report(c, snapshot(emptyList()), emptyMap(), false, NOW, listOf(cluster, prod), trouble, checking = checking, old = old)
+    val lone = of(report(cluster))
+    assertEquals("not read since", lone.staleWhy?.en())
+    assertEquals(Tone.CAUTION, lone.stale)
+    assertEquals(null, of(report(cluster, old = false)).staleWhy)
+    assertEquals(null, of(report(cluster, old = false)).stale)
+    // A read that failed says why, and one under way is waited for.
+    assertEquals("Credentials refused", of(report(cluster, FailureKind.CREDENTIALS)).staleWhy?.en())
+    assertEquals(Tone.CRITICAL, of(report(cluster, FailureKind.CREDENTIALS)).stale)
+    assertEquals(null, of(report(cluster, checking = true)).staleWhy)
+    assertEquals(null, of(report(cluster, checking = true)).stale)
+    // One of several is enough, and an old quiet may hide trouble.
+    val both = of(report(cluster, old = false), report(prod))
+    assertEquals("not read since", both.staleWhy?.en())
+    assertEquals(Tone.CAUTION, both.stale)
+    assertEquals(R.string.widget_not_all_read, both.quiet)
+    // The line under the headline says why each of several failed.
+    assertEquals(null, of(report(cluster, old = false), report(prod, FailureKind.NO_ANSWER)).staleWhy)
+  }
+
+  @Test
   fun aClusterStillBeingReadSaysSoBesideTheOthers() {
     val model =
       NowWidgetModels.of(

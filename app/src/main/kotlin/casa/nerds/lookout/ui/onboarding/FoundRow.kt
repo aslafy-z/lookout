@@ -37,8 +37,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Auth
+import casa.nerds.lookout.kube.KubeWay
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.ClusterColorChoice
@@ -53,10 +55,11 @@ import casa.nerds.lookout.ui.theme.Mono
 
 /**
  * A cluster found in a kubeconfig, with its tick when there is a choice ([ticks]). [stored] is the one it already is on
- * this device, which keeps its name and color: no pencil. [told] and [cautions] add to what is known of the way there.
+ * this device, which keeps its name and color: no pencil. [told] and [cautions] add to what is known of the way there;
+ * what is [shared] with other rows is a tag here, and [SharedCautions] says what it means.
  */
 @Composable
-internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, ticks: Boolean = true, told: List<Txt> = emptyList(), cautions: List<Txt> = emptyList(), onEdit: () -> Unit) {
+internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, ticks: Boolean = true, told: List<Txt> = emptyList(), cautions: List<Txt> = emptyList(), shared: List<KubeWay.Open> = emptyList(), onEdit: () -> Unit) {
   val colors by (LocalContext.current.applicationContext as LookoutApplication).clusters.colors.collectAsStateWithLifecycle()
   val secondary = MaterialTheme.colorScheme.onSurfaceVariant
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,7 +86,7 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
           else -> cluster.line.where?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
         }
         if (cluster.ticked) {
-          (cautions + cluster.line.way?.cautions.orEmpty()).forEach { Caution(it) }
+          (cautions + cluster.line.way?.open.orEmpty().map { txt(if (it in shared) it.tag else it.means) }).forEach { Caution(it) }
           (told + cluster.line.way?.told.orEmpty()).forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
         }
       }
@@ -93,6 +96,13 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
     }
   }
 }
+
+/** What the ticked clusters of [found] leave open in more than one row. */
+internal fun sharedOf(found: List<FoundCluster>): List<KubeWay.Open> = KubeWay.shared(found.filter { it.ticked }.mapNotNull { it.line.way })
+
+/** Under the rows of a kubeconfig, once: what the tag they share means. */
+@Composable
+internal fun SharedCautions(shared: List<KubeWay.Open>) = shared.forEach { Caution(txt(it.means)) }
 
 /** The name and the color [cluster] takes once added. An empty name goes back to the context's. */
 @Composable

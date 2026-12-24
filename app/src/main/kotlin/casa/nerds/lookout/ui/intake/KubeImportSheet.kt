@@ -38,7 +38,9 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.onboarding.EditDialog
 import casa.nerds.lookout.ui.onboarding.FoundCluster
 import casa.nerds.lookout.ui.onboarding.FoundRow
+import casa.nerds.lookout.ui.onboarding.SharedCautions
 import casa.nerds.lookout.ui.onboarding.StartReadOnly
+import casa.nerds.lookout.ui.onboarding.sharedOf
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.TriedRow
 import casa.nerds.lookout.ui.settings.rememberTried
@@ -103,6 +105,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
   preview.routes?.let { Consequence(it.text()) }
   // The rows and the switch scroll so the buttons stay in view.
   Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val shared = sharedOf(found)
     FlatRows(found) { cluster ->
       val name = cluster.line.name
       val stored = clusters.firstOrNull { it.context == name && plan.takes(it) }
@@ -113,10 +116,12 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
         ticks = found.size > 1,
         told = listOfNotNull(cluster.line.route),
         cautions = listOfNotNull(changes[name]?.let { txt(R.string.way_changes, it.joined(", ")) }, namesakes),
+        shared = shared,
       ) {
         editing = cluster
       }
     }
+    SharedCautions(shared)
     // The way past an exec plugin Lookout does not know, under the rows it keeps out.
     if (found.any { it.execProgram != null }) PhoneIdentityLink()
     if (found.any { it.opens && it.line.name in plan.added }) StartReadOnly(readOnly) { readOnly = it }

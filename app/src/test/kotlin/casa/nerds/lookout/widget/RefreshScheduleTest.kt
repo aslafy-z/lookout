@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class RefreshScheduleTest {
   private val lab = StoredCluster("f1", "lab", "https://10.0.0.1:6443", null)
@@ -21,6 +22,26 @@ class RefreshScheduleTest {
     assertNull(RefreshSchedule.job(2, RefreshInterval.OFF, unmeteredOnly = false))
     assertEquals(RefreshJob(half, unmeteredOnly = true), RefreshSchedule.job(1, RefreshInterval.MIN_30, unmeteredOnly = true))
     assertEquals(15 * 60_000L, RefreshSchedule.job(1, RefreshInterval.MIN_15, unmeteredOnly = false)!!.intervalMs)
+  }
+
+  @Test
+  fun contentThatMissedItsReadsIsOld() {
+    val hour = 60 * 60_000L
+    // No network or a low battery: no run at all, so no failure either.
+    assertTrue(RefreshSchedule.old(NOW - 7 * hour, NOW, RefreshInterval.MIN_30))
+    assertTrue(RefreshSchedule.old(NOW - 7 * hour, NOW, RefreshInterval.HOURS_2))
+    // A night of late runs is no reason to doubt it.
+    assertFalse(RefreshSchedule.old(NOW - 5 * hour, NOW, RefreshInterval.MIN_15))
+    // Nothing is missed with the refresh off, nor by a cluster never read.
+    assertFalse(RefreshSchedule.old(NOW - 48 * hour, NOW, RefreshInterval.OFF))
+    assertFalse(RefreshSchedule.old(null, NOW, RefreshInterval.MIN_30))
+  }
+
+  @Test
+  fun theWidgetIsDrawnAgainWithoutANetworkBeforeItsContentIsLongOld() {
+    val period = Regex("""updatePeriodMillis="(\d+)"""").find(File("src/main/res/xml/now_widget_info.xml").readText())!!.groupValues[1].toLong()
+    // Android draws no more often than every half hour, and never with 0.
+    assertTrue("$period", period in 30 * 60_000L..RefreshSchedule.OLD_AFTER)
   }
 
   @Test
