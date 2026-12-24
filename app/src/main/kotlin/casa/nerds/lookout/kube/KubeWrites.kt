@@ -300,7 +300,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   private suspend fun get(path: String, accept: String = "application/json"): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", accept).build()).execute().use { response ->
+      http.newCall(Request.Builder().url(server + path).header("Accept", accept).build()).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
@@ -318,15 +318,25 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? =
       if (dryRun) null
-      else
+      else {
+        // Why the last look told nothing; null when it was answered.
+        var lost: IOException? = null
         withTimeoutOrNull(atMost.toMillis()) {
-          var obj = get(path)
-          while (!ready(obj)) {
-            delay(LOOK_AGAIN)
-            obj = get(path)
+          var found: JsonObject? = null
+          while (found == null) {
+            try {
+              found = get(path).takeIf(ready)
+              lost = null
+            } catch (e: IOException) {
+              // Lost on the way, or turned away by a busy server: the next look may be answered.
+              if (e is KubeApiException && e.code < 500 && e.code != BUSY) throw e
+              lost = e
+            }
+            if (found == null) delay(LOOK_AGAIN)
           }
-          obj
-        } ?: throw TxtException(late)
+          found
+        } ?: throw (lost ?: TxtException(late))
+      }
   }
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */
@@ -365,6 +375,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val NOT_FOUND = 404
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
+    private const val BUSY = 429
 
     /** How often a change that waits for an object looks at it. */
     private const val LOOK_AGAIN = 1_000L
