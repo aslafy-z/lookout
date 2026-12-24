@@ -163,6 +163,7 @@ object CloudNativePgPages {
         ),
       problem = trouble?.message ?: archivingFails,
       health = trouble?.health ?: PageHealth.WARN.takeIf { archivingFails != null },
+      stopped = txt(R.string.state_hibernated).takeIf { asleep },
       links =
         listOfNotNull(
           status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
@@ -214,12 +215,13 @@ object CloudNativePgPages {
   internal val DECLARED = setOf("Database", "Publication", "Subscription")
 
   /**
-   * An object of [DECLARED]: whether the operator applied it as it is written now, why it could not, the parts of a
+   * An object of [DECLARED]: whether the operator applied it as it is written now (it dates only what it applied, a
+   * refusal has no generation), why it could not, the parts of a
    * Database it refused (an extension its image has not), and what the object asks for, field by field.
    */
   fun declared(obj: JsonObject): KindPage {
     val status = obj.at("status")
-    val applied = status?.at("applied")?.text()?.toBooleanStrictOrNull().takeIf { obj.text("metadata", "generation").let { g -> g == null || g == obj.text("status", "observedGeneration") } }
+    val applied = status?.at("applied")?.text()?.toBooleanStrictOrNull().takeIf { it == false || obj.text("metadata", "generation").let { g -> g == null || g == obj.text("status", "observedGeneration") } }
     val parts =
       PARTS.flatMap { (field, part) ->
         obj.list("status", field).filter { it.at("applied")?.text() == "false" }.map { raw(listOfNotNull("$part ${it.at("name")?.text().orEmpty()}", it.at("message")?.text()).joinToString(": ")) }

@@ -158,17 +158,21 @@ object CustomKinds {
 
   /**
    * One object of a list, as the [page] Lookout has for its kind tells it: a route its Gateway refused, whose
-   * status has neither a Ready condition nor a phase. One that no controller answered yet is not said to be fine.
+   * status has neither a Ready condition nor a phase. A page with nothing wrong to tell never makes a row healthy:
+   * it is made from this object alone, so it may wait for an answer or for what is beside. The row keeps the health
+   * the status tells, else has the words of the page. One stopped on purpose says so, whatever its status was then.
    */
   fun instance(obj: JsonObject, page: KindPage?): Instance {
     val own = instance(obj)
     if (page == null || (page.headline == null && page.health == null) || obj.text("metadata", "deletionTimestamp") != null) return own
     val state = ObjectStates.designed(ObjectStates.custom(obj), page)
-    return when (PageHealth.of(state.health, state.problem)) {
+    val told = PageHealth.of(state.health, state.problem)
+    if (page.stopped != null && told != PageHealth.FAIL && told != PageHealth.WARN) return own.copy(health = null, state = page.stopped)
+    return when (told) {
       PageHealth.FAIL -> own.copy(health = InstanceHealth.FAIL, state = state.problem ?: state.headline)
       PageHealth.WARN -> own.copy(health = InstanceHealth.LOOK, state = state.problem ?: state.headline)
       PageHealth.PENDING -> own.copy(health = InstanceHealth.PENDING, state = state.problem ?: own.state ?: state.headline)
-      null -> if (page.headline == null || obj["status"] == null || (own.health == null && own.state != null)) own else own.copy(health = InstanceHealth.OK, state = null)
+      null -> if (own.health == null) own.copy(state = own.state ?: page.headline) else own
     }
   }
 

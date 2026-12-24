@@ -89,6 +89,7 @@ object FluxPages {
       rows,
       headline = txt(headline),
       problem = problem,
+      stopped = stopped(obj),
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
       urls = commits,
       lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
@@ -167,7 +168,7 @@ object FluxPages {
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()))
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()), stopped = stopped(obj))
   }
 
   /**
@@ -282,6 +283,9 @@ object FluxPages {
       else -> R.string.state_not_ready to (why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason))
     }
   }
+
+  /** The word for [obj] while a person holds it. */
+  internal fun stopped(obj: JsonObject): Txt? = txt(R.string.state_suspended).takeIf { fluxSuspended(obj) }
 
   /** The health of the page of [obj], whose state is [headline]: one that reconciles is under way. */
   internal fun health(obj: JsonObject, headline: Int?, now: Instant): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling } ?: fluxTrouble(obj, now)?.health

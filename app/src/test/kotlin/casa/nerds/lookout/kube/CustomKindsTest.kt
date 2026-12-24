@@ -215,7 +215,10 @@ class CustomKindsTest {
     val refused = told(answer("False", "NoMatchingListenerHostname", "No listener takes web.example.com"))
     assertEquals(InstanceHealth.FAIL, refused.health)
     assertTrue(refused.state?.en().orEmpty(), "No listener takes web.example.com" in refused.state?.en().orEmpty())
-    assertEquals(Instance("shop", "web", InstanceHealth.OK, null), told(answer("True", "Accepted", "")))
+    // Accepted is all its Gateway says: whether its Services have a pod is read on its page.
+    val taken = told(answer("True", "Accepted", ""))
+    assertNull(taken.health)
+    assertEquals("Accepted", taken.state?.en())
     // At a version the page does not know, the row is that of any kind.
     assertEquals(Instance("shop", "web", null, null), told(answer("False", "NotAllowedByListeners", "x"), type.copy(version = "v1alpha9")))
   }
@@ -227,7 +230,11 @@ class CustomKindsTest {
     assertEquals(CustomKinds.instance(ready), CustomKinds.instance(ready, null))
     // Under way stays so when the page heads it in its own words; nothing answered yet is not fine.
     assertEquals(InstanceHealth.PENDING, CustomKinds.instance(ready, KindPage(headline = raw("Creating"))).health)
-    assertNull(CustomKinds.instance(json("""{"metadata":{"name":"b"}}"""), KindPage(headline = raw("Pending"))).health)
+    for (told in listOf("", ""","status":{}""", ""","status":{"processing":true}""")) {
+      val waiting = CustomKinds.instance(json("""{"metadata":{"name":"b"}$told}"""), KindPage(headline = raw("Pending")))
+      assertNull(waiting.health)
+      assertEquals("Pending", waiting.state?.en())
+    }
     // Amber on the page is amber in the list, counted apart.
     val look = CustomKinds.instance(item("c", status = """{"phase":"Completed"}"""), KindPage(headline = raw("Completed"), problem = raw("2 of 40 volumes left out"), health = PageHealth.WARN))
     assertEquals(InstanceHealth.LOOK, look.health)
@@ -235,6 +242,45 @@ class CustomKindsTest {
     val rows = CustomKinds.sorted(listOf(Instance("shop", "d", InstanceHealth.PENDING, null), look.copy(namespace = "shop"), Instance("shop", "e", InstanceHealth.FAIL, null)))
     assertEquals(listOf("e", "c", "d"), rows.map { it.name })
     assertEquals("All in shop · 1 failing · 1 to look at · 1 under way", CustomKinds.summary(InstanceList(rows, 3))?.en())
+  }
+
+  @Test
+  fun aPageWithNothingWrongToTellNeverClearsAFailure() {
+    val failing = item("a", status = """{"phase":"Initializing","conditions":[{"type":"Ready","status":"False","reason":"BackendUnreachable"}]}""")
+    val row = CustomKinds.instance(failing, KindPage(headline = raw("Initializing")))
+    assertEquals(CustomKinds.instance(failing), row)
+    assertEquals(InstanceHealth.FAIL, row.health)
+  }
+
+  @Test
+  fun whatIsStoppedOnPurposeSaysSo() {
+    val page = KindPage(headline = raw("Failed"), stopped = raw("Suspended"))
+    // Whatever its status said when it was stopped: ready, failing or under way.
+    for (status in listOf("True", "False", "Unknown")) {
+      val obj = item("a", status = """{"conditions":[{"type":"Ready","status":"$status"}]}""")
+      assertEquals(listOf(null, "Suspended"), CustomKinds.instance(obj, page).let { listOf(it.health, it.state?.en()) })
+      assertNull(ObjectStates.designed(ObjectStates.custom(obj), page).health)
+      // What the page finds wrong with it still leads.
+      val broken = CustomKinds.instance(obj, page.copy(problem = raw("The cron cannot be read")))
+      assertEquals(InstanceHealth.FAIL, broken.health)
+      assertEquals("The cron cannot be read", broken.state?.en())
+    }
+  }
+
+  @Test
+  fun theKindsThatCanBeHeldSayTheyAre() {
+    fun row(type: ResourceType, text: String) = json(text).let { CustomKinds.instance(it, DesignedObjects.page(type, it, Instant.parse("2026-12-24T20:00:00Z"))) }
+    val ready = """"status":{"conditions":[{"type":"Ready","status":"True"}]}"""
+    val held =
+      listOf(
+        row(ResourceType("Kustomization", "kustomize.toolkit.fluxcd.io", "v1", "kustomizations", namespaced = true), """{"metadata":{"name":"a","namespace":"b"},"spec":{"suspend":true},$ready}"""),
+        row(ResourceType("HelmRelease", "helm.toolkit.fluxcd.io", "v2", "helmreleases", namespaced = true), """{"metadata":{"name":"a","namespace":"b"},"spec":{"suspend":true},$ready}"""),
+        row(ResourceType("GitRepository", "source.toolkit.fluxcd.io", "v1", "gitrepositories", namespaced = true), """{"metadata":{"name":"a","namespace":"b"},"spec":{"suspend":true},$ready}"""),
+        row(ResourceType("Schedule", "velero.io", "v1", "schedules", namespaced = true), """{"metadata":{"name":"a","namespace":"b"},"spec":{"paused":true,"schedule":"0 1 * * *"},"status":{"phase":"Enabled"}}"""),
+        row(ResourceType("Cluster", "postgresql.cnpg.io", "v1", "clusters", namespaced = true), """{"metadata":{"name":"a","namespace":"b","annotations":{"cnpg.io/hibernation":"on"}},"spec":{"instances":1},$ready}"""),
+      )
+    assertEquals(listOf(null, null, null, null, null), held.map { it.health })
+    assertEquals(listOf("Suspended", "Suspended", "Suspended", "Paused", "Hibernated"), held.map { it.state?.en() })
   }
 
   private fun page(names: List<String>, next: String? = null, remaining: Int? = null) =
