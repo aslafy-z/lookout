@@ -193,7 +193,7 @@ interface IntegrationModule<R> {
   /** What the page of a built-in object links to that this integration made or keeps for it. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = emptyList()
 
-  /** What this integration has about the built-in object [of], listed at the end of its page; null for nothing. */
+  /** What this integration has about [of], a built-in object or one of the Gateway API, listed at the end of its page; null for nothing. */
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = null
 
   /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
@@ -328,7 +328,7 @@ class ModuleRead(
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, EnvoyGatewayModule, CertManagerModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
 
   /** Those that tell of alerts. */
   val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }
@@ -402,7 +402,7 @@ object IntegrationModules {
   /** What the page of [of] links to, of every module. */
   suspend fun links(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Pair<Txt, Ref>> = all.flatMap { it.links(of, kube, versionOf) }
 
-  /** What the modules have about the built-in object [of], a list each. */
+  /** What the modules have about [of], a list each. */
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<EntryList> = all.mapNotNull { it.about(of, kube, versionOf) }
 
   /** What changes the pods of the workload [of], of every module. */

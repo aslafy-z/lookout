@@ -287,6 +287,7 @@
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
     <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
+    <string name="now_group_policies">%1$d gateway policies not applied</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
@@ -3580,6 +3581,33 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <string name="envoy_policies">Policies</string>
+    <string name="envoy_on_gateway">from Gateway %1$s</string>
+    <string name="envoy_only_for">only %1$s</string>
+    <string name="envoy_replaced_here">Not applied: this route has its own</string>
+    <plurals name="envoy_replaced_on">
+        <item quantity="one">Not applied to %1$d route that has its own</item>
+        <item quantity="other">Not applied to %1$d routes that have their own</item>
+    </plurals>
+    <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
+    <string name="envoy_and_more">%1$s and %2$d more</string>
+    <string name="envoy_label_replaced">Not applied to</string>
+    <string name="envoy_label_replaced_there">Not applied on listener</string>
+    <string name="envoy_label_merged">Merged with that of</string>
+    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
+    <string name="envoy_unread">Not read: %1$s</string>
+    <string name="envoy_api_key">API key</string>
+    <string name="envoy_basic_auth">basic auth</string>
+    <string name="envoy_oidc">OIDC sign-in</string>
+    <string name="envoy_jwt">JWT</string>
+    <string name="envoy_ext_auth">external authorization</string>
+    <string name="envoy_authorization">access rules</string>
+    <string name="envoy_cors">CORS</string>
+    <string name="envoy_csrf">CSRF check</string>
+    <string name="envoy_rate_limit">rate limit</string>
+    <string name="envoy_faults">injected faults</string>
+    <string name="envoy_request_timeout">request timeout %1$s</string>
+    <string name="envoy_no_request_timeout">no request timeout</string>
     <string name="label_allows">Allows</string>
     <string name="stat_used_by">used by</string>
     <string name="stat_grant_from">from</string>

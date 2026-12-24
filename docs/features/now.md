@@ -95,7 +95,11 @@ each with the count of the routes that go through nothing else, HTTPRoutes
 and GRPCRoutes that a Gateway refuses or that none answers (red when none
 takes them), or with a backend that is not resolved (amber), in the words of
 their page; a route refused or unanswered because of a Gateway listed is told
-by that Gateway alone, and the other kinds of route by their page, and
+by that Gateway alone, and the other kinds of route by their page,
+policies of Envoy Gateway that a Gateway refuses for over 5 min, in its
+words (red for a SecurityPolicy, as who may enter is not checked as asked,
+amber for the others and for one in conflict with another), or that no
+Gateway has answered (amber: its target may be misspelt or gone), and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows),
