@@ -179,7 +179,7 @@ private fun AddNamespace(taken: List<String>, offered: List<String>, mayRead: su
           onClick = { add(namespace) },
           enabled = !asking,
           label = { Text(namespace, fontFamily = Mono) },
-          leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.access_namespace_add), modifier = Modifier.size(18.dp)) },
+          leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.access_namespace_add), modifier = Modifier.size(20.dp)) },
         )
       }
     }
