@@ -88,8 +88,7 @@ fun OfferRest(of: String?, settled: Boolean, vararg keys: Any?, rows: () -> List
  * Whether the person opened the page [pane] shows: not the layout, at rest beside a list, nor the
  * first screen after an update, which has it [reopened]. A Secret is read only on such a page.
  */
-@Suppress("UNUSED_PARAMETER")
-fun openedByTap(pane: PaneInfo, reopened: Boolean): Boolean = true
+fun openedByTap(pane: PaneInfo, reopened: Boolean): Boolean = !pane.atRest && !reopened
 
 /**
  * The page shown at rest among [rows], best first: [shown] while it is still a row, else the

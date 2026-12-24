@@ -19,6 +19,8 @@ import casa.nerds.lookout.navigation.LiveEdit
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.navigation.openedByTap
+import casa.nerds.lookout.navigation.LocalReopened
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -714,11 +716,14 @@ private fun rememberCrashLine(pod: KubePod?): String? {
   return last[0]
 }
 
-/** The logins [pod] gives the registry that refuses its image; null for one that fails otherwise, and until its pull Secrets are read. */
+/**
+ * The logins [pod] gives the registry that refuses its image; null for one that fails otherwise,
+ * and until its pull Secrets are read. They are not on a page nobody tapped ([openedByTap]).
+ */
 @Composable
 private fun rememberPullLogins(pod: KubePod?): PullLogins? {
   val asked = remember(pod) { pod?.let(PullLogins::asked) } ?: return null
-  if (asked.secrets.isEmpty()) return asked
+  if (asked.secrets.isEmpty() || !openedByTap(LocalPane.current, LocalReopened.current)) return asked
   val namespace = pod?.metadata?.namespace.orEmpty()
   val held = rememberRead("pull-logins|$namespace|${asked.secrets.joinToString()}", ClusterData.SLOW_POLL) { PullLogins.read(kube(), namespace, asked.secrets) }?.collectOnPage()?.value?.value
   return remember(asked, held) { held?.let { asked.copy(held = it) } }

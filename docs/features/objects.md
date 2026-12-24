@@ -771,9 +771,12 @@ red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
-no pull secret, the one it names is not there or has a login for other
-registries, or the registry refuses that login (of the Secrets read for it,
-only the names of the registries are kept), a long message of the cluster kept whole under
+no pull secret (nor has its machine a login with the right to it, for a
+registry of ECR, Google or Azure), the one it names is not there, is of a
+type the kubelet does not read or has a login for other registries, or the
+registry refuses that login (of the Secrets read for it, only the names of
+the registries are kept, and none is read on a page shown at rest beside a
+list or reopened after an update), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while

@@ -135,8 +135,11 @@
     <!-- %1$s is pull_missing_or_private or pull_limited, %2$s one of the pull_login_ texts below. -->
     <string name="pull_lack">%1$s: %2$s</string>
     <string name="pull_login_none">the pod names no pull secret</string>
+    <string name="pull_login_machine">the pod names no pull secret, and its machine has no login with the right to it</string>
     <string name="pull_login_gone">pull secret %1$s does not exist</string>
     <string name="pull_login_empty">pull secret %1$s holds no login</string>
+    <!-- %2$s is the type of the Secret: "Opaque". -->
+    <string name="pull_login_type">pull secret %1$s is of type %2$s, which the kubelet does not read</string>
     <!-- %2$s is the registry of the image, %3$s the ones the secret has a login for. -->
     <string name="pull_login_other">pull secret %1$s has no login for %2$s, only for %3$s</string>
     <string name="pull_login_several">none of the pull secrets %1$s has a login for %2$s</string>
