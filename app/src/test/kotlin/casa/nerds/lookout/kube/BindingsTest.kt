@@ -39,17 +39,17 @@ class BindingsTest {
   private val rbac = "/apis/rbac.authorization.k8s.io/v1"
   private val group = "rbac.authorization.k8s.io"
 
-  private fun account(namespace: String, name: String) = Subject("ServiceAccount", namespace, name)
+  private fun account(namespace: String, name: String) = Holder("ServiceAccount", namespace, name)
 
-  private fun bound(role: String, namespace: String?, vararg to: Subject, kind: String = "ClusterRole", name: String = "$role-binding") = Binding(name, namespace, kind, role, to.toList())
+  private fun bound(role: String, namespace: String?, vararg to: Holder, kind: String = "ClusterRole", name: String = "$role-binding") = Binding(name, namespace, kind, role, to.toList())
 
   @Test
   fun aClusterRoleListsWhoHasItAndWhereTheWidestFirst() {
     val bindings =
       listOf(
-        bound("edit", "media", account("ci", "deployer"), Subject("User", null, "ada")),
+        bound("edit", "media", account("ci", "deployer"), Holder("User", null, "ada")),
         bound("edit", "home", account("ci", "deployer"), name = "home-edit"),
-        bound("edit", null, Subject("Group", null, "ops"), name = "ops-edit"),
+        bound("edit", null, Holder("Group", null, "ops"), name = "ops-edit"),
         bound("view", null, account("ci", "reader")),
         bound("edit", "media", account("ci", "other"), kind = "Role"),
       )
@@ -79,11 +79,11 @@ class BindingsTest {
   fun anAccountListsItsRolesThenThoseEveryAccountHas() {
     val bindings =
       listOf(
-        bound("view", null, Subject("Group", null, "system:authenticated")),
-        bound("issuer", null, Subject("Group", null, "system:serviceaccounts")),
-        bound("puller", "media", Subject("Group", null, "system:serviceaccounts:media"), kind = "Role"),
-        bound("other", null, Subject("Group", null, "system:serviceaccounts:home"), account("home", "web"), account("media", "api")),
-        bound("logs", "media", Subject("User", null, "system:serviceaccount:media:web")),
+        bound("view", null, Holder("Group", null, "system:authenticated")),
+        bound("issuer", null, Holder("Group", null, "system:serviceaccounts")),
+        bound("puller", "media", Holder("Group", null, "system:serviceaccounts:media"), kind = "Role"),
+        bound("other", null, Holder("Group", null, "system:serviceaccounts:home"), account("home", "web"), account("media", "api")),
+        bound("logs", "media", Holder("User", null, "system:serviceaccount:media:web")),
         bound("admin", null, account("media", "web")),
         bound("config", "media", account("media", "web"), kind = "Role"),
         bound("config", "home", account("media", "web"), kind = "Role"),

@@ -5,10 +5,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** Who a binding names: a ServiceAccount of [namespace], or a User or a Group, which have none. */
-data class Subject(val kind: String, val namespace: String?, val name: String)
+data class Holder(val kind: String, val namespace: String?, val name: String)
 
 /** One binding: it gives [role], a [roleKind], to [subjects] in [namespace], or in every one when null. */
-data class Binding(val name: String, val namespace: String?, val roleKind: String, val role: String, val subjects: List<Subject>)
+data class Binding(val name: String, val namespace: String?, val roleKind: String, val role: String, val subjects: List<Holder>)
 
 /** Who the bindings of a cluster give a role to, and which roles they give an account. */
 @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
