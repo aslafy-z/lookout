@@ -2950,6 +2950,7 @@
     <string name="fleet_talos_resources">Talos resources, every machine</string>
     <string name="shell_debug_chip">debug %1$s</string>
     <string name="metrics_no_data">No data over %1$s</string>
+    <string name="metrics_stopped">No data since %1$s</string>
     <string name="metrics_max">max %1$s · %2$s</string>
     <string name="metrics_min">min %1$s · %2$s</string>
     <string name="metrics_peak_of">peak %1$s, %2$s of %3$s · %4$s</string>

@@ -222,7 +222,10 @@ picked window that runs past now keeps its start and ends now; one that
 starts later cannot be shown yet. Sliding a finger along a chart reads
 the value at each instant on every chart of the panel (the value beside
 each title follows it, "–" where a series has no point near that
-instant); a long press, then a drag across a chart, shows every chart
+instant). Data that stopped over 5 minutes and two points of the chart before
+it was read (a scraper down, a pod gone) is told: "No data since 14:02"
+over the chart, "–" for the current value, and the chart runs on, empty, to
+the time of the read (`MetricWindow.stopped`). A long press, then a drag across a chart, shows every chart
 of the panel over that span, with "Back to last 6 h" under the chips. A window with an
 end is read once, after the store had two minutes to take in its last
 scrapes; a window up to now is read again with the charts.

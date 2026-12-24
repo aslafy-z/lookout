@@ -25,6 +25,7 @@ import casa.nerds.lookout.ui.components.PANEL_TIMEOUT
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.figures
+import casa.nerds.lookout.ui.components.latest
 import casa.nerds.lookout.ui.components.nearest
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberRead
@@ -112,7 +113,7 @@ fun AlertChart(alert: AmAlert, expr: AlertExpr, started: Instant) {
       "alert|${alert.fingerprint}|${window.key}|$expr",
       title,
       fetch = { AlertLines.read(it, expr, alert.labels, started, window, PANEL_TIMEOUT) },
-      value = { lines -> lines.measured.lastOrNull()?.let { measure.say(it.value) } ?: "–" },
+      value = { lines, readAt -> lines.measured.latest(window, readAt)?.let { measure.say(it.value) } ?: "–" },
       valueAt = { lines, at -> lines.measured.nearest(at, window.reach())?.let { measure.say(it.value) } },
     ) { lines ->
       val level = expr.level

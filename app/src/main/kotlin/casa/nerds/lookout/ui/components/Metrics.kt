@@ -118,7 +118,7 @@ private fun NodeLines(key: String, title: String, lines: List<Pair<String, Strin
     "$key|${window.key}|${queries.first()}",
     title,
     fetch = { prom -> readLines(queries.map { q -> { prom.range(q, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() } }) },
-    value = { all -> all.first().lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+    value = { all, readAt -> all.first().latest(window, readAt)?.let { format(it.value) } ?: "–" },
     valueAt = { all, at -> all.first().filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
     optional = key.takeIf { !always },
     empty = { all -> all.all { it.isEmpty() } },
@@ -180,10 +180,12 @@ private fun FilesystemCharts(node: String, window: MetricWindow) {
   val at = panelCursor()
   mounts.forEachIndexed { i, (mount, points) ->
     val title = stringResource(R.string.metrics_filesystem, mount)
-    val shown = if (at != null) points.nearest(at, window.reach())?.value?.let(::percent) ?: "–" else percent(points.last().value)
+    val shown = (if (at != null) points.nearest(at, window.reach()) else points.latest(window, read.readTime))?.value?.let(::percent) ?: "–"
     val full = points.last().value >= USAGE_WARN * 100
     ChartCard(title, shown, warn = full) {
-      LineChart(title, listOf(ChartLine(points, if (full) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+      CompositionLocalProvider(LocalChartReadAt provides read.readTime) {
+        LineChart(title, listOf(ChartLine(points, if (full) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)), window, ::percent, ChartUnit.PERCENT, ceiling = 100.0)
+      }
       // One read for every mount: its notice is told once, under the first.
       read.Status(covered || i > 0)
     }
@@ -453,7 +455,7 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     "$key|${window.key}|$query",
     title,
     fetch = { it.range(window.stretch(query), window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end).firstOrNull()?.points.orEmpty() },
-    value = { points -> points.lastOrNull { !it.value.isNaN() }?.let { format(it.value) } ?: "–" },
+    value = { points, readAt -> points.latest(window, readAt)?.let { format(it.value) } ?: "–" },
     valueAt = { points, at -> points.filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
   ) { points ->
     LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window, format, unit, levels)
@@ -477,7 +479,7 @@ private fun NetworkChart(namespace: String, matcher: String, window: MetricWindo
         received.await() to transmitted.await()
       }
     },
-    value = { null },
+    value = { _, _ -> null },
   ) { (received, transmitted) ->
     LineChart(
       title,
@@ -513,7 +515,7 @@ private fun RestartsChart(namespace: String, matcher: String, sinceStart: Int, w
         else -> RestartHistory(emptyList())
       }
     },
-    value = { history -> history.bars?.takeIf { it.isNotEmpty() }?.let { "${history.total}" } },
+    value = { history, _ -> history.bars?.takeIf { it.isNotEmpty() }?.let { "${history.total}" } },
   ) { history ->
     val counts = history.bars
     when {
@@ -557,23 +559,25 @@ private fun VolumeCharts(namespace: String, claims: List<String>, window: Metric
     val title = stringResource(R.string.metrics_volume, fill.claim)
     val now = fill.now
     // At the cursor, the fill there, or "–" where the series has no point near it.
-    val shown = cursor?.let { fill.percent.filter { p -> !p.value.isNaN() }.nearest(it, window.reach())?.value?.let(::percent) ?: "–" } ?: now?.let(::percent)
+    val shown = cursor?.let { fill.percent.filter { p -> !p.value.isNaN() }.nearest(it, window.reach())?.value?.let(::percent) ?: "–" } ?: now?.let { fill.percent.latest(window, read.readTime)?.value?.let(::percent) ?: "–" }
     ChartCard(title, shown, warn = fill.warn) {
       if (now == null) {
         MetricsStatus(stringResource(R.string.metrics_volume_none, windowPhrase(window)))
       } else {
         val sizes = stringResource(R.string.metrics_volume_sizes, bytes(fill.used ?: 0.0), bytes(fill.capacity ?: 0.0))
         val trend = fill.trend?.let { stringResource(R.string.metrics_volume_trend, "%+.1f".format(it), window.label) }
-        LineChart(
-          title,
-          listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
-          window,
-          ::percent,
-          ChartUnit.PERCENT,
-          levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
-          summary = listOfNotNull(sizes, trend).joinToString(" · "),
-          ceiling = 100.0,
-        )
+        CompositionLocalProvider(LocalChartReadAt provides read.readTime) {
+          LineChart(
+            title,
+            listOf(ChartLine(fill.percent, if (fill.warn) LookoutTheme.colors.glyphWarn else LookoutTheme.colors.usage)),
+            window,
+            ::percent,
+            ChartUnit.PERCENT,
+            levels = listOf(ChartLevel(stringResource(R.string.metrics_volume_warn, percent(VolumeFill.WARN_PERCENT)), VolumeFill.WARN_PERCENT, dashed = false)),
+            summary = listOfNotNull(sizes, trend).joinToString(" · "),
+            ceiling = 100.0,
+          )
+        }
       }
       // One read for every claim: its notice is told once, under the first.
       read.Status(covered || i > 0)
@@ -635,6 +639,10 @@ private class MetricState<T : Any>(
   private val store: Source?,
   private val retry: () -> Unit,
 ) {
+  /** When what is drawn was read; null before the first answer. */
+  val readTime: Instant?
+    get() = readAt.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
+
   /** Whether the last read failed. */
   val failed: Boolean
     get() = error != null
@@ -714,7 +722,7 @@ internal fun <T : Any> MetricRead(
   key: String,
   title: String,
   fetch: suspend (Prom) -> T,
-  value: (T) -> String?,
+  value: (T, Instant?) -> String?,
   valueAt: ((T, Instant) -> String?)? = null,
   optional: String? = null,
   empty: (T) -> Boolean = { false },
@@ -733,8 +741,8 @@ internal fun <T : Any> MetricRead(
   if (read.hidden || (covered && read.answer == null)) return
   // While a finger stands on a chart of the panel, the value is the one at that instant: "–" where the chart has no point near it.
   val at = panelCursor()
-  ChartCard(title, read.answer?.let { answer -> if (at != null && valueAt != null) valueAt(answer, at) ?: "–" else value(answer) }) {
-    read.answer?.let { chart(it) }
+  ChartCard(title, read.answer?.let { answer -> if (at != null && valueAt != null) valueAt(answer, at) ?: "–" else value(answer, read.readTime) }) {
+    read.answer?.let { CompositionLocalProvider(LocalChartReadAt provides read.readTime) { chart(it) } }
     read.Status(covered)
   }
 }
