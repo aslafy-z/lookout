@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -67,6 +68,25 @@ class OwnedTest {
     assertEquals(setOf("Pod/pg-1" to RowHealth.OK, "Pod/pg-2" to RowHealth.OK, service), rows(line("pg-1", "1"), line("pg-2", "2"), line("pg-1", "3", namespace = "staging")))
     assertEquals("a pod deleted leaves the rows", setOf("Pod/pg-2" to RowHealth.OK, service), rows(line("pg-2", "2")))
     assertEquals(setOf("Pod/pg-1" to RowHealth.FAIL, service), rows(line("pg-1", "4", status = "CrashLoopBackOff")))
+  }
+
+  private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+  /** The row of the one pod a custom object owns, from its line. */
+  private fun podRow(status: String, ready: Int = 1, node: String? = "worker-1", created: String = "2026-12-24T11:59:00Z", deleted: String? = null): Pair<RowHealth, String?> {
+    val meta = PodMeta("pg-1", "db", "1", ownerReferences = listOf(OwnerReference("Cluster", "pg", "c", controller = true)), creationTimestamp = created, deletionTimestamp = deleted, deletionGracePeriodSeconds = deleted?.let { 30 })
+    val line = PodSummary("db", "pg-1", node, status, ready, 1, 0, meta = meta)
+    return Owned.of("c", Owned.objects("db", Loaded(listOf(line)), emptyList())!!)!!.rows.single().let { it.health to it.message?.en() }
+  }
+
+  @Test
+  fun aPodIsNotAsExpectedUntilItRunsReady() {
+    assertEquals(RowHealth.OK to null, podRow("Running"))
+    assertEquals(RowHealth.OK to null, podRow("Completed", ready = 0))
+    assertEquals(RowHealth.PENDING to "Terminating for 1 min", podRow("Terminating", deleted = "2026-12-24T11:59:30Z"))
+    assertEquals(RowHealth.PENDING to "0 of 1 containers ready", podRow("Running", ready = 0))
+    assertEquals(RowHealth.PENDING to "ContainerCreating", podRow("ContainerCreating", ready = 0))
+    assertEquals(RowHealth.PENDING to "Unschedulable", podRow("Pending", ready = 0, node = null))
   }
 
   @Test
