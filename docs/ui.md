@@ -478,7 +478,7 @@ From top to bottom, each part only when the page has it:
      the card starts them at the cause and holds the whole under Technical details.
      What Lookout found out of it (the machine that holds the volume a pod waits
      for, and what frees it; "Memory at its limit: 511Mi of 512Mi" for a container
-     that is not ready, from 95 % of its limit, by the read of Resources) is then
+     that is not ready and was killed for memory before, from 95 % of its limit, by the read of Resources) is then
      what the card says, never cut, and the
      cluster's words are under the details alone. It
      never repeats its title, names what is wrong and never the data the

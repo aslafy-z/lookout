@@ -125,7 +125,7 @@ data class PodShare(val pod: String, val lines: List<ResourceLine>) {
     get() = lines.filter { it.ofLimit != null }.maxByOrNull { it.ofLimit!! }
 }
 
-/** A [container] that runs and is not ready, [used] of memory being all of its [limit]: too little left for what it is asked. [alone] is whether its pod has no other. */
+/** A [container] killed for memory that runs again and is not ready, [used] of memory being all of its [limit]. [alone] is whether its pod has no other. */
 data class MemoryFull(val container: String, val used: Double, val limit: Double, val alone: Boolean) {
   val said: Txt
     get() = txt(R.string.pod_memory_full, ContainerResources.showUse(ContainerResources.MEMORY, used), ContainerResources.show(ContainerResources.MEMORY, limit)).let { if (alone) it else raw("$container: ") + it }
@@ -137,10 +137,13 @@ object ResourceUse {
   /** From this share of its limit on, a container's memory is full: the kernel takes back what it can before it kills. */
   private const val FULL = 0.95
 
-  /** The first container of the [pods] that lost their readiness whose memory is full, by its [use]. */
+  /**
+   * The first container of the [pods] that are not ready whose memory is full, by its [use], and that was killed for it
+   * before: the files it reads count in what it uses, which fills the memory of a healthy database that starts.
+   */
   fun full(pods: List<KubePod>, use: PodsUse): MemoryFull? =
     pods.filter { it.notReadySince != null }.firstNotNullOfOrNull { pod ->
-      pod.status.containerStatuses.filter { !it.ready && it.state.running != null }.firstNotNullOfOrNull { status ->
+      pod.status.containerStatuses.filter { !it.ready && it.state.running != null && it.lastState.terminated?.reason == PodFailure.KILLED_FOR_MEMORY }.firstNotNullOfOrNull { status ->
         val limit = pod.spec.containers.firstOrNull { it.name == status.name }?.resources?.limits?.get(ContainerResources.MEMORY)?.let(ContainerResources::quantity)
         val used = use.container(pod.metadata.name, status.name)?.memoryBytes
         if (limit == null || used == null || used < limit * FULL) null else MemoryFull(status.name, used, limit, alone = pod.spec.containers.size == 1)
