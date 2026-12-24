@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.CertManagerPages
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -173,6 +174,48 @@ class ObjectStatesTest {
     assertEquals("ClaimLost: Bound claim has lost its PersistentVolume." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost")), lost))
     // The cluster forgets its events after an hour.
     assertEquals("Lost: the volume this claim was bound to no longer exists." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost"))))
+  }
+
+  private fun grows(asked: String, has: String = "20Gi", status: String = "", phase: String = "Bound") =
+    ClaimGrowth.of(json("""{"spec":{"resources":{"requests":{"storage":"$asked"}}},"status":{"phase":"$phase","capacity":{"storage":"$has"}$status}}"""))
+
+  @Test
+  fun aClaimGrowsWhileItAsksForMoreThanItHas() {
+    assertNull(grows("20Gi"))
+    assertNull("a driver may give more than was asked", grows("20Gi", has = "21Gi"))
+    assertNull("the same size in other words", grows("20480Mi"))
+    assertNull("it has no volume yet", grows("40Gi", phase = "Pending"))
+    assertEquals(ClaimGrowth("20Gi", "40Gi", onNode = false, refused = false), grows("40Gi"))
+    assertEquals(true, grows("40Gi", status = ""","conditions":[{"type":"FileSystemResizePending","status":"True"}]""")?.onNode)
+    assertEquals(true, grows("40Gi", status = ""","allocatedResourceStatuses":{"storage":"NodeResizeInProgress"}""")?.onNode)
+    assertEquals(true, grows("40Gi", status = ""","allocatedResourceStatuses":{"storage":"ControllerResizeInfeasible"}""")?.refused)
+  }
+
+  @Test
+  fun aGrowingClaimSaysToWhatAndWhyItDoesNot() {
+    val filling = ObjectState(null, raw("Volume 96 % full"), PageHealth.FAIL)
+    fun event(reason: String, message: String) = KubeEvent(ObjectMeta(name = reason), ObjectReference("PersistentVolumeClaim", "data", "shop"), reason, message, "Warning", lastTimestamp = "2026-12-22T07:59:00Z")
+    fun told(growth: ClaimGrowth?, mounted: Boolean? = true, filling: ObjectState? = null, vararg events: KubeEvent) = ObjectStates.bound(growth, mounted, filling, events.toList())?.let { Triple(it.headline?.en(), it.problem?.en(), it.health) }
+    assertEquals(Triple("Growing from 20Gi to 40Gi", null, PageHealth.PENDING), told(grows("40Gi")))
+    assertEquals("it is full until it has grown", Triple("Growing from 20Gi to 40Gi", "Volume 96 % full", PageHealth.FAIL), told(grows("40Gi"), filling = filling))
+    assertEquals(Triple(null, "Volume 96 % full", PageHealth.FAIL), told(null, filling = filling))
+    assertNull(told(null))
+    val onNode = grows("40Gi")?.copy(onNode = true)
+    assertEquals("Growing from 20Gi to 40Gi", told(onNode)?.first)
+    assertEquals("Grows to 40Gi once a pod mounts it", told(onNode, mounted = false)?.first)
+    val failed = event("VolumeResizeFailed", "pool is full")
+    val waits = event("ExternalExpanding", "waiting for an external controller to expand this PVC")
+    assertEquals(Triple("Growing from 20Gi to 40Gi", "VolumeResizeFailed: pool is full", PageHealth.WARN), told(grows("40Gi"), true, null, failed, waits))
+    assertEquals(PageHealth.PENDING, told(grows("40Gi"), true, null, waits)?.third)
+    assertEquals(Triple("Growing from 20Gi to 40Gi", "The storage driver cannot give it this size.", PageHealth.FAIL), told(grows("40Gi")?.copy(refused = true)))
+  }
+
+  @Test
+  fun aClaimOfADatabaseGrowsOnTheDatabase() {
+    fun owned(api: String, kind: String) = json("""{"metadata":{"name":"pg-main-1","ownerReferences":[{"apiVersion":"$api","kind":"$kind","name":"pg-main","controller":true}]}}""")
+    assertEquals(ObjectFacts.Owner("Cluster", "postgresql.cnpg.io", "pg-main"), ClaimGrowth.setBy(owned("postgresql.cnpg.io/v1", "Cluster")))
+    assertNull("its template cannot change", ClaimGrowth.setBy(owned("apps/v1", "StatefulSet")))
+    assertNull(ClaimGrowth.setBy(owned("v1", "Pod")))
   }
 
   @Test

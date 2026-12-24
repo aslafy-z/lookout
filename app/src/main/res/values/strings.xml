@@ -2803,9 +2803,14 @@
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
     <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
+    <string name="object_claim_growing">Growing from %1$s to %2$s</string>
+    <string name="object_claim_grows_mounted">Grows to %1$s once a pod mounts it</string>
+    <string name="object_claim_growth_refused">The storage driver cannot give it this size.</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
+    <string name="claim_use_grow">Give it more room</string>
+    <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>

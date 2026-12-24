@@ -8,6 +8,7 @@ import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,14 +25,17 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.ClaimFill
 import casa.nerds.lookout.kube.VolumeUse
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.OutlinedButton
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
@@ -45,15 +49,23 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
 }
 
 /**
+ * What gives a claim more room: [open] its size form, null while the cluster takes no change, or
+ * the page of what asks for its size ([on], as "Cluster pg-main"). [blocked] says why no size
+ * would do.
+ */
+internal class Grow(val on: String?, val blocked: Txt?, val open: (() -> Unit)?)
+
+/**
  * How full the volume of the claim [claim] of [namespace] is, as the kubelet measures it: a bar
  * and what is used of what, the inodes where the filesystem counts them, and which node and pod
  * it was measured through. While it is not measured it says why in one gray line: the
  * credentials may not read the kubelets, or a kubelet did not answer, or the volume type has no
  * stats; a read that failed whole says why in the words of [casa.nerds.lookout.data.ReadFailure].
- * Nothing shows for a claim no pod [mounted], or before the first answer.
+ * Nothing shows for a claim no pod [mounted], or before the first answer. One that fills shows
+ * [grow] under its bar; null while it grows.
  */
 @Composable
-internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>, seeAccess: (() -> Unit)? = null) {
+internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>, grow: Grow?, seeAccess: (() -> Unit)? = null) {
   val loaded: Loaded<VolumeUse> = read.collectOnPage().value
   val use = loaded.value
   val fill = use?.of(namespace, claim)
@@ -73,6 +85,7 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
       Text(line.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
       Fill(fill)
+      grow?.takeIf { !fill.shared && (fill.percent >= Attention.VOLUME_WARN || (fill.inodePercent ?: 0.0) >= Attention.VOLUME_FULL) }?.let { More(it) }
     }
   }
 }
@@ -108,6 +121,15 @@ private fun Fill(fill: ClaimFill) {
   }
   if (fill.shared) Text(stringResource(R.string.claim_use_shared), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   Text(stringResource(R.string.claim_use_source, fill.node, fill.pod), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+}
+
+@Composable
+private fun More(grow: Grow) {
+  if (grow.blocked != null) Text(grow.blocked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  else
+    OutlinedButton(onClick = { grow.open?.invoke() }, enabled = grow.open != null, modifier = Modifier.heightIn(min = 48.dp)) {
+      Text(if (grow.on != null) stringResource(R.string.claim_use_grow_on, grow.on) else stringResource(R.string.claim_use_grow))
+    }
 }
 
 /** A share in whole percent, cut down as Now cuts it, so both say the same number. */
