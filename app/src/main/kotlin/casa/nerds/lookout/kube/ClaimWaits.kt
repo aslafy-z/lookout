@@ -27,7 +27,7 @@ object ClaimWaits {
       when {
         name == "" -> txt(R.string.claim_wait_by_hand)
         classes == null -> null
-        name == null -> if (classes.none { it.metadata.annotations[DEFAULT] == "true" }) txt(R.string.claim_wait_no_default) else null
+        name == null -> if (classes.none(ClusterPages::isDefault)) txt(R.string.claim_wait_no_default) else null
         found == null -> txt(R.string.now_claim_class_missing, name)
         else -> null
       }
@@ -40,7 +40,4 @@ object ClaimWaits {
       }
     return ClaimWait(words, noClass != null, remake = by == null && claim.spec.volumeName.isNullOrEmpty())
   }
-
-  /** The annotation of the class given to the claims that name none. */
-  private const val DEFAULT = "storageclass.kubernetes.io/is-default-class"
 }

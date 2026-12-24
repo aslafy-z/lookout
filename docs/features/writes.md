@@ -153,7 +153,8 @@ own tool does:
   template until it is resumed; its page says Paused in the rollout block.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
-  which). It names the claims that ask for less and leaves the others. Each
+  which). It names the claims that ask for less and leaves the others, those
+  a scale down left behind too, unless the set is scaled to none. Each
   is read, checked and sent on its own, at the version read, as the size
   form sends one; when one is refused the sheet says which, and which took
   it. A StorageClass that does not allow expansion refuses them all. The API
@@ -207,7 +208,7 @@ own tool does:
   for how long and which finalizers hold it; its Delete is dimmed. The two
   finalizers Kubernetes takes off on its own are told by what they wait
   for, not named: a claim goes once no pod mounts it, a volume once its
-  claim is gone. The page of such a claim says whether its data is deleted
+  claim is gone. Any other that holds it past that is named after. The page of such a claim says whether its data is deleted
   with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
@@ -677,8 +678,9 @@ own tool does:
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
   deleted. When that claim is gone the sheet turns to making it again under
-  its own name, ReadWriteOnce, with a size to pick (from half as much again
-  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
+  its own name, with a size to pick (from half as much again as the snapshot
+  holds; none is picked when it does not tell), an access mode
+  (ReadWriteOnce first) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not

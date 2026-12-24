@@ -29,11 +29,23 @@ object SetClaims {
   private fun numbered(prefix: String, claims: List<JsonObject>): List<Pair<Int, JsonObject>> =
     claims.mapNotNull { c -> nameOf(c).takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf { n -> n.all(Char::isDigit) }?.toIntOrNull()?.let { it to c } }.sortedBy { it.first }
 
-  private fun nameOf(claim: JsonObject): String = claim.text("metadata", "name").orEmpty()
+  private fun nameOf(obj: JsonObject): String = obj.text("metadata", "name").orEmpty()
 
   /** The claims of each template of [set] among [claims], those of its namespace. */
   private fun made(set: JsonObject, claims: List<JsonObject>): Map<Template, List<Pair<Int, JsonObject>>> =
     templates(set).associateWith { numbered("${it.name}-${nameOf(set)}-", claims) }
+
+  /** The numbers of the replicas [set] asks for. */
+  private fun ordinals(set: JsonObject): IntRange {
+    val first = set.at("spec", "ordinals", "start").text()?.toIntOrNull() ?: 0
+    return first until first + (set.at("spec", "replicas").text()?.toIntOrNull() ?: 1)
+  }
+
+  /** Those of [made] a replica of [set] uses, without the ones a scale down left; all of them for a set scaled to none, whose replicas come back to them. */
+  private fun used(set: JsonObject, made: List<Pair<Int, JsonObject>>): List<JsonObject> {
+    val replicas = ordinals(set)
+    return (if (replicas.isEmpty()) made else made.filter { it.first in replicas }).map { it.second }
+  }
 
   /**
    * The volumes of the replicas of [set], how full each one is by [use], those a scale down left
@@ -42,8 +54,7 @@ object SetClaims {
    */
   fun list(set: JsonObject, claims: List<JsonObject>, use: VolumeUse?): EntryList? {
     val namespace = set.text("metadata", "namespace").orEmpty()
-    val first = set.at("spec", "ordinals", "start").text()?.toIntOrNull() ?: 0
-    val replicas = first until first + (set.at("spec", "replicas").text()?.toIntOrNull() ?: 1)
+    val replicas = ordinals(set)
     val entries =
       made(set, claims).flatMap { (template, made) ->
         val next = template.size?.takeIf { size -> made.any { (_, c) -> bytes(ObjectEdits.size(c)) != bytes(size) } }
@@ -66,18 +77,19 @@ object SetClaims {
     )
   }
 
-  /** More room for the claims of [set] among [claims]; null when it has none that can grow. */
+  /** More room for the claims among [claims] that the replicas of [set] use; null when it has none that can grow. */
   fun grow(set: JsonObject, claims: List<JsonObject>): Grow? =
-    grow(set.text("metadata", "namespace").orEmpty(), nameOf(set), made(set, claims).entries.associate { (template, made) -> template.name to made.map { it.second } })
+    grow(set.text("metadata", "namespace").orEmpty(), nameOf(set), made(set, claims).entries.associate { (template, made) -> template.name to used(set, made) })
 
   /**
    * More room for the [claim] that the pod [pod] of the StatefulSet [set] mounts and for those
-   * the same template made, among [claims]; null when it is the only one.
+   * the same template made for its other replicas, among [claims]; null when it is the only one.
    */
-  fun beside(claim: String, pod: String, set: String, namespace: String, claims: List<JsonObject>): Grow? {
+  fun beside(claim: String, pod: String, set: JsonObject, claims: List<JsonObject>): Grow? {
     val template = claim.removeSuffix("-$pod")
     if (template == claim) return null
-    return grow(namespace, set, mapOf(template to numbered("$template-$set-", claims).map { it.second }))?.takeIf { it.volumes.getValue(template).size > 1 }
+    val name = nameOf(set)
+    return grow(set.text("metadata", "namespace").orEmpty(), name, mapOf(template to used(set, numbered("$template-$name-", claims))))?.takeIf { g -> g.volumes.getValue(template).let { all -> all.size > 1 && all.any { it.claim == claim } } }
   }
 
   private fun grow(namespace: String, set: String, volumes: Map<String, List<JsonObject>>): Grow? =
