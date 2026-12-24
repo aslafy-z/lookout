@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.shell
 
 import casa.nerds.lookout.ui.components.NoImeLearning
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.ReadFailed
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +130,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         FilterChip(selected = !terminal, onClick = { terminal = false }, label = { Text(stringResource(R.string.shell_mode_line)) })
       }
       Text(
-        stringResource(if (terminal) R.string.shell_mode_terminal_hint else if (Terminals.available) R.string.shell_hint else R.string.shell_mode_terminal_missing),
+        ShellChoice.hint(terminal, Terminals.available).text(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
