@@ -84,6 +84,7 @@ import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -1319,6 +1320,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = it
         health = designedObject?.health
       }
+      if (designedObject == null) page = page ?: PlainFields.page(raw)
     }
   }
 

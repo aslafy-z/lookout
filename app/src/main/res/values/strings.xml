@@ -533,6 +533,15 @@
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_details">Details</string>
+    <string name="object_spec">Spec</string>
+    <plurals name="object_fields">
+        <item quantity="one">%1$d field</item>
+        <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="object_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
     <string name="details_unfold">Unfold the details</string>
@@ -2572,17 +2581,8 @@
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>
     <string name="talos_meta_updated">Updated</string>
-    <string name="talos_spec">Spec</string>
     <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
-    <plurals name="talos_spec_fields">
-        <item quantity="one">%1$d field</item>
-        <item quantity="other">%1$d fields</item>
-    </plurals>
-    <plurals name="talos_spec_items">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
-    </plurals>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
     <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
     <string name="talos_locked_no_lock">Set a screen lock on this device to open types that hold secrets.</string>
