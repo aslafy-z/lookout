@@ -120,8 +120,15 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     session = null
     val next = from.copy(target = from.target.copy(container = name))
     place = next
-    shell = DEBUG_SHELL
-    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = DEBUG_SHELL, noShell = false) }
+    shell = PLAIN_SHELL
+    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = PLAIN_SHELL, noShell = false) }
+  }
+
+  /** Runs the next lines with plain `sh` in the same container: its image lacks the shell asked for. */
+  fun useSh() {
+    session = null
+    shell = PLAIN_SHELL
+    _state.update { it.copy(shell = PLAIN_SHELL, noShell = false) }
   }
 
   fun run(line: String) {
@@ -167,7 +174,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     const val BATCH_MS = 150L
     const val TICK_MS = 5_000L
 
-    /** What each line runs with in a debug container: its image is one Lookout chose for its shell. */
-    val DEBUG_SHELL = listOf("sh", "-c")
+    /** What each line runs with in a debug container, as its image is one Lookout chose for its shell, and where the shell asked for is missing. */
+    val PLAIN_SHELL = ShellChoice.command(ShellChoice.PLAIN, terminal = false)
   }
 }

@@ -2201,7 +2201,7 @@
     <string name="shell_check_denied_reason">The API server refuses a shell in %1$s (create pods/exec): %2$s</string>
     <string name="shell_check_unknown">Access could not be checked (%1$s). Container %2$s is running; the API server decides at the first command.</string>
     <string name="shell_check_stopped">Container %1$s is not running (%2$s).</string>
-    <string name="shell_warning">Runs in the live container. No dry run. Argo CD neither sees nor reverts what you do here; changes are lost when the container restarts.</string>
+    <string name="shell_warning">Runs in the live container, with no dry run. No manifest knows what you change here, and a restart of the container loses it.</string>
     <string name="shell_unlock_connect">Unlock and connect</string>
     <string name="shell_connect">Connect</string>
     <string name="forward_port">Forward port</string>
@@ -2256,6 +2256,8 @@
     <string name="shell_unlock">Unlock</string>
     <string name="actions_more">More actions</string>
     <string name="shell_no_shell">No shell in this image</string>
+    <string name="shell_no_program">No %1$s in this image</string>
+    <string name="shell_open_sh">Open sh</string>
     <string name="debug_title">Add a debug container</string>
     <string name="debug_title_running">Open the debug container</string>
     <string name="debug_action">Debug container</string>
@@ -2348,7 +2350,7 @@
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
-    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work.</string>
+    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than a minute away from Lookout ends it, with what runs in it.</string>
     <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
