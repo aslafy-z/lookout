@@ -80,7 +80,9 @@ cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,
 Certificates that are not Ready,
 expired, or within 7 days of their end with their renewal overdue, and
-CloudNativePG clusters without a primary or short of ready instances,
+CloudNativePG clusters without a primary or short of ready instances
+(instances a person fenced are named as such, amber, red when the primary is
+one: no failover follows),
 whose WAL has not been archived for over 10 min, or whose last backup
 failed (as the status tells it of backups set in the cluster itself).
 With the Vertical Pod Autoscaler found, a workload with a container

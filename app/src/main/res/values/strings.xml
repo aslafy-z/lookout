@@ -1727,6 +1727,8 @@
     <string name="argo_bar_refreshed">Refreshed: %1$s</string>
     <string name="ceph_subtitle">Rook</string>
     <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
+    <string name="ceph_shell">Ceph shell</string>
+    <string name="ceph_tools_none">To run ceph commands from here, deploy Rook\'s toolbox (rook-ceph-tools).</string>
     <string name="ceph_osds">OSDs</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
     <string name="ceph_osds_reading">Reading the OSD pods…</string>
@@ -1745,6 +1747,7 @@
     <string name="ceph_osd_no_pod">Its Deployment has no pod</string>
     <string name="ceph_osd_down_pod_runs">Ceph counts it down while its pod runs</string>
     <string name="ceph_osd_down">Ceph counts it down</string>
+    <string name="ceph_osd_full">%1$d %% full</string>
     <string name="ceph_osd_out">out: Ceph keeps no data on it</string>
     <string name="ceph_pools">Block pools</string>
     <string name="ceph_filesystems">Filesystems</string>
@@ -3267,6 +3270,11 @@
     <string name="intg_working">working</string>
     <string name="intg_failing">failing</string>
     <string name="intg_replica">replica</string>
+    <string name="intg_fenced_word">fenced</string>
+    <string name="intg_fenced">Fenced, stopped by hand: %1$s</string>
+    <string name="intg_primary_fenced">No primary: %1$s is fenced, stopped by hand</string>
+    <string name="label_fence">Fence</string>
+    <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>

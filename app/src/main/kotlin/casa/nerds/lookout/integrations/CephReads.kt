@@ -44,6 +44,9 @@ object CephReads {
     CephOsdParts(pods.await(), deployments.await())
   }
 
+  /** The pods of Rook's toolbox in [namespace], where `ceph` commands run; one on its way out is none. */
+  suspend fun tools(client: KubeClient, namespace: String): List<KubePod> = client.listPods(namespace, "app=rook-ceph-tools").items.filter { it.metadata.deletionTimestamp == null }
+
   suspend fun storageClasses(client: KubeClient): List<JsonObject> = items(client.raw("/apis/storage.k8s.io/v1/storageclasses"))
 
   /** The last value of every series of [CephMetrics.QUERY] in [store]. */
