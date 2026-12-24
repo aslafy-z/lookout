@@ -102,6 +102,7 @@ import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -226,7 +227,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     val alerts = if (shown != null) rememberAlertsAbout(key) else emptyList()
     // The state of what the page lists is known once its rows are read, under the header that shows it.
     var partHealth by remember(key) { mutableStateOf<PageHealth?>(null) }
-    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.let { it.health ?: partHealth }, critical = alerts.any { it.critical })) {
+    var summary by remember(key) { mutableStateOf<Txt?>(null) }
+    val handed = summary?.takeIf { (state as? ObjectUiState.Ready)?.gone == null && shown != null }?.let { PageCopy(txt(R.string.copy_summary), it.text()) }
+    PageHeader(key.name, key.subtitle(), key.copies(context) + listOfNotNull(handed), onBack, PageHealth.beside(shown?.let { it.health ?: partHealth }, critical = alerts.any { it.critical })) {
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
@@ -427,7 +430,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val crashLine = rememberCrashLine(d.failingPod)
         val logins = rememberPullLogins(d.failingPod)
         val model = remember(d, context, crashLine, madeOf, logins) { d.model(context, crashLine, madeOf, logins) }
-        SideEffect { partHealth = model.part?.health }
+        val told = remember(model, context) { PageSummary.of(key, model, context) }
+        SideEffect {
+          partHealth = model.part?.health
+          summary = told
+        }
         // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
         val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
         val instances = rememberInstancesTab(d.customKind, navigate)

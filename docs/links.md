@@ -61,6 +61,10 @@ Rules of writing:
   object's page and of a machine's page (which gives the
   `lookout://machine/<node>` form), and on the first label
   (`alertname`) of an alert's page. Copy one to see the exact form.
+- "Copy summary", in the same menu of an object's page, copies the link
+  with what the page says: the object and its cluster, its state and since
+  when, what is wrong, and the `kubectl describe` that shows it on a
+  computer. It is there while the page has a state to tell.
 
 ## What a link can and cannot do
 
