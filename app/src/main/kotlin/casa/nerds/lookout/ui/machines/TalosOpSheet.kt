@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -98,6 +99,11 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
+  // The notification of its drain comes back here, and leaves once it did.
+  DisposableEffect(Unit) {
+    val close = drainNode?.let { app.drains.sheet(cluster.key, it) }
+    onDispose { close?.invoke() }
+  }
   val askNotifications = rememberNotificationsAsk()
   val steps =
     remember {

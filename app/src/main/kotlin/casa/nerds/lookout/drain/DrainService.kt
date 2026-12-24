@@ -11,12 +11,17 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import casa.nerds.lookout.LinkActivity
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.EndedDrain
 import casa.nerds.lookout.data.RunningDrain
+import casa.nerds.lookout.navigation.LinkTarget
+import casa.nerds.lookout.navigation.Links
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.resolve
+import casa.nerds.lookout.widget.NowWidgetModels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +41,10 @@ internal suspend fun holdWhile(running: Flow<Boolean>, every: Long, hold: () -> 
       delay(every)
     }
   }
+
+/** The link to the page of the node of this drain; null when its cluster is no longer among the [stored]. */
+internal fun EndedDrain.link(stored: List<StoredCluster>): String? =
+  stored.firstOrNull { it.key == clusterKey }?.let { Links.text(LinkTarget.Machine(node), it.context, NowWidgetModels.serverToTell(it, stored)) }
 
 /**
  * Keeps the process and the processor awake while a drain runs, so it goes on when the person
@@ -136,7 +145,7 @@ class DrainService : Service() {
     private const val RENEW_MS = 60_000L
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-    /** Notification ids of the drains that run and of those that ended start here, clear of the ones of updates and port-forwards. */
+    /** Notification ids of the drains that run start here, and those that ended share one, told apart by their tag; clear of the ones of updates and port-forwards. */
     private const val RUNNING_ID = 100_000
     private const val ENDED_ID = 200_000
 
@@ -161,19 +170,33 @@ class DrainService : Service() {
       }
     }
 
-    /** Says how a drain ended to a person who left the app. */
+    /**
+     * Says how a drain ended to a person who left the app. A tap comes back to the sheet of the
+     * drain, or opens the page of the node once Android ended the process and the sheet with it.
+     */
     fun tell(context: Context, ended: EndedDrain) {
       channel(context)
       val body = ended.notice.body?.resolve(context.resources)
+      val link = ended.link((context.applicationContext as LookoutApplication).clusters.clusters.value)
       val told =
         builder(context)
           .setAutoCancel(true)
+          // The next drain of the node takes the place of this one, and is news.
+          .setOnlyAlertOnce(false)
           .setContentTitle(ended.notice.title.resolve(context.resources))
           .setContentText(body)
           .setStyle(Notification.BigTextStyle().bigText(body))
           .setSubText(clusterName(context, ended.clusterKey))
+          .apply { if (link != null) setContentIntent(PendingIntent.getActivity(context, 0, LinkActivity.toNode(context, link, ended.tag), FLAGS)) }
           .build()
-      context.getSystemService(NotificationManager::class.java).notify(ENDED_ID + ended.id, told)
+      context.getSystemService(NotificationManager::class.java).notify(ended.tag, ENDED_ID, told)
+    }
+
+    /** Back in the app, takes away what [tell] said of the drains whose sheet is still open: it says the same. */
+    fun clearTold(context: Context) {
+      val drains = (context.applicationContext as LookoutApplication).drains
+      val manager = context.getSystemService(NotificationManager::class.java)
+      manager.activeNotifications.filter { it.id == ENDED_ID && it.tag?.let(drains::sheetOpen) == true }.forEach { manager.cancel(it.tag, it.id) }
     }
   }
 }

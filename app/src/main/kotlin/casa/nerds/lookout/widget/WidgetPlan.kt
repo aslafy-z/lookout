@@ -91,6 +91,16 @@ object RefreshSchedule {
   /** A cluster that keeps failing is read no less often than this. */
   const val MAX_BACKOFF = 4 * 60 * 60_000L
 
+  /** Content saved longer ago than this missed several reads, whatever the interval. */
+  const val OLD_AFTER = 6 * 60 * 60_000L
+
+  /**
+   * Whether the content saved at [savedAt] missed its reads by [now]. Without a network or with a
+   * low battery the job does not run, so no failure tells it. With the refresh off no read is
+   * missed.
+   */
+  fun old(savedAt: Long?, now: Long, interval: RefreshInterval): Boolean = savedAt != null && interval != RefreshInterval.OFF && now - savedAt > OLD_AFTER
+
   /** The job for [widgets] widgets on the home screen: none without a widget, or with the refresh off. */
   fun job(widgets: Int, interval: RefreshInterval, unmeteredOnly: Boolean): RefreshJob? =
     if (widgets == 0 || interval == RefreshInterval.OFF) null else RefreshJob(interval.millis, unmeteredOnly)
