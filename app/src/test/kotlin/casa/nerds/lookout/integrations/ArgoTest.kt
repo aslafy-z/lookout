@@ -305,6 +305,43 @@ class ArgoTest {
     assertEquals(null, web("https://forge.example/"))
   }
 
+  private val a = "4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+  private val b = "9c0d3e5f7a1b2c3d4e5f60718293a4b5c6d7e8f9"
+
+  private fun deployed(id: Long, revision: String, repo: String = "https://github.com/acme/homelab.git", path: String = "shop") = ArgoHistory(id = id, revision = revision, source = ArgoSource(repoURL = repo, path = path))
+
+  private fun compared(entry: ArgoHistory, vararg before: ArgoHistory) = Argo.compared(listOf(*before, entry), entry, Argo.sources(entry).single())
+
+  @Test
+  fun aSyncOpensWhatCameInSinceTheOneBefore() {
+    fun url(repo: String) = compared(deployed(12, b, repo), deployed(11, a, repo), deployed(3, "0".repeat(40), repo))
+    assertEquals(ArgoCompared(11, "https://github.com/acme/homelab/compare/$a...$b"), url("git@github.com:acme/homelab.git"))
+    assertEquals(ArgoCompared(11, "https://codeberg.org/acme/homelab/compare/$a...$b"), url("https://codeberg.org/acme/homelab"))
+    assertEquals(ArgoCompared(11, "https://gitlab.example.com/acme/homelab/-/compare/$a...$b"), url("https://gitlab.example.com/acme/homelab.git"))
+    assertEquals(null, url("https://bitbucket.org/acme/homelab"))
+    assertEquals(null, url("https://forge.example/acme/homelab"))
+  }
+
+  @Test
+  fun eachSourceIsComparedWithItself() {
+    val chart = ArgoSource(repoURL = "https://charts.example.com", chart = "grafana")
+    val values = ArgoSource(repoURL = "https://github.com/acme/values", ref = "values")
+    val before = ArgoHistory(id = 7, sources = listOf(chart, values), revisions = listOf("8.0.0", a))
+    val entry = ArgoHistory(id = 9, sources = listOf(values, chart), revisions = listOf(b, "8.1.0"))
+    val lines = Argo.sources(entry)
+    assertEquals(ArgoCompared(7, "https://github.com/acme/values/compare/$a...$b"), Argo.compared(listOf(entry, before), entry, lines[0]))
+    assertEquals("a chart has no commits", null, Argo.compared(listOf(entry, before), entry, lines[1]))
+  }
+
+  @Test
+  fun aSyncThatBroughtNothingNewHasNoComparison() {
+    assertEquals("the first one kept", null, compared(deployed(1, a)))
+    assertEquals("the same commit again", null, compared(deployed(3, b), deployed(2, b), deployed(1, a)))
+    assertEquals("a roll back", null, compared(deployed(3, a), deployed(2, b), deployed(1, a)))
+    assertEquals("another source", null, compared(deployed(2, b), deployed(1, a, path = "blog")))
+    assertEquals("a tag", null, compared(deployed(2, "v2"), deployed(1, "v1")))
+  }
+
   @Test
   fun theLastOperationCopiesItsMessageOnlyWhenItFailed() {
     assertEquals("one or more objects failed to apply", Argo.operationCopy(shop.status.operationState!!))

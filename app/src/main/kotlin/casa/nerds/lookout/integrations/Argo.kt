@@ -37,6 +37,9 @@ data class ArgoAppCounts(val states: Map<ArgoAppState, Int>, val projects: List<
 /** One source of an app with the revision the live state was last compared with, when known. */
 data class ArgoSourceLine(val source: ArgoSource, val revision: String?)
 
+/** What came in since the sync [before]: the page of its forge that shows it. */
+data class ArgoCompared(val before: Long, val url: String)
+
 /**
  * An app's page, worked out once per read: its sources, what the last sync did to each object
  * with the [failed] ones first, and its history, the latest sync first. Its resources are the rows of its Resources tab ([ArgoManaged]).
@@ -203,18 +206,43 @@ object Argo {
     // One's own GitLab, Gitea or Forgejo most often says what it is in its name.
     val between =
       when {
-        host == "codeberg.org" || GITHUB_LIKE.any(host::startsWith) -> "commit"
-        host.startsWith("gitlab.") -> "-/commit"
+        host == CODEBERG || GITHUB_LIKE.any(host::startsWith) -> "commit"
+        host.startsWith(GITLAB) -> "-/commit"
         host == "bitbucket.org" -> "commits"
         else -> return null
       }
     return "https://$host/$path/$between/$commit"
   }
 
+  /**
+   * The page of what came in with [line], a source as the sync [entry] of [history] deployed it,
+   * since the sync before it that deployed that source. Null without such a sync, for a revision
+   * one of them deployed already (deployed again, or gone back to), and where the host has no
+   * address of a comparison that is known.
+   */
+  fun compared(history: List<ArgoHistory>, entry: ArgoHistory, line: ArgoSourceLine): ArgoCompared? {
+    fun what(s: ArgoSource) = listOf(s.repoURL, s.path, s.chart, s.ref)
+    val earlier =
+      history.filter { it.id < entry.id }.sortedByDescending { it.id }.flatMap { h -> sources(h).filter { what(it.source) == what(line.source) }.mapNotNull { s -> s.revision?.let { h.id to it } } }
+    val (before, from) = earlier.firstOrNull() ?: return null
+    val to = line.revision?.takeIf { r -> earlier.none { it.second == r } } ?: return null
+    return compare(line.source.repoURL, from, to)?.let { ArgoCompared(before, it) }
+  }
+
+  /** The page that compares two commits of the Git repository at [address]; null as [commit]'s. */
+  private fun compare(address: String, from: String, to: String): String? {
+    if (!COMMIT.matches(from) || !COMMIT.matches(to)) return null
+    val (host, path) = forge(address) ?: return null
+    val between = if (host == CODEBERG || GITHUB_LIKE.any(host::startsWith)) "compare" else if (host.startsWith(GITLAB)) "-/compare" else return null
+    return "https://$host/$path/$between/$from...$to"
+  }
+
   /** The host of the Git repository at [address] and its path there; null for an address no browser opens. */
   private fun forge(address: String): Pair<String, String>? =
     address.trim().let { SCP.matchEntire(it) ?: WEB.matchEntire(it) }?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim('/').removeSuffix(".git") }?.takeIf { it.second.isNotEmpty() }
 
+  private const val CODEBERG = "codeberg.org"
+  private const val GITLAB = "gitlab."
   private val GITHUB_LIKE = listOf("github.", "gitea.", "forgejo.")
 
   /** `git@host:path`, the form ssh takes without a scheme. */

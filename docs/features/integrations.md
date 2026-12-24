@@ -145,6 +145,11 @@ and in that sheet: the commit where the address of one is known, the
 repository on any other forge; a Helm chart and an OCI source have none.
 That is GitHub, GitLab, Codeberg and Bitbucket, and a forge of one's own
 whose host starts with `gitlab.`, `github.`, `gitea.` or `forgejo.`.
+Under a commit in that sheet, "Changes since #11" opens what came in since
+the sync before of the same source, as the forge compares the two commits
+(Bitbucket aside): an app follows a branch, so the last commit alone is
+often not the one that changed it. Not for a commit an earlier sync of the
+history deployed already, as after a roll back.
 Messages and revisions copy, and so do the rows the Resources tab shows,
 as tab-separated lines. The app's page links its project by name, and
 says in a sentence when the project's sync windows keep it from syncing

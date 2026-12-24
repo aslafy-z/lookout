@@ -48,6 +48,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
 import casa.nerds.lookout.integrations.ArgoAppView
+import casa.nerds.lookout.integrations.ArgoCompared
 import casa.nerds.lookout.integrations.ArgoHistory
 import casa.nerds.lookout.integrations.ArgoOperation
 import casa.nerds.lookout.integrations.ArgoProjects
@@ -167,7 +168,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
           opened = null
           onAutoSyncOff()
         }
-        HistorySheet(entry, reason, turnOff.takeIf { a.autoSync && !a.busy && !readOnly }, now, onDismiss = { opened = null }) {
+        HistorySheet(entry, v.history, reason, turnOff.takeIf { a.autoSync && !a.busy && !readOnly }, now, onDismiss = { opened = null }) {
           opened = null
           onRollback(entry)
         }
@@ -292,13 +293,13 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
 }
 
 /**
- * One sync of the history in full: when, who asked, and each source with its revision, all
- * copyable. Rollback is dimmed with [reason] when it cannot run; [onAutoSyncOff] is offered when
- * auto-sync is that reason.
+ * One sync of the [history] in full: when, who asked, and each source with its revision, all
+ * copyable, and what came in with it. Rollback is dimmed with [reason] when it cannot run;
+ * [onAutoSyncOff] is offered when auto-sync is that reason.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun HistorySheet(entry: ArgoHistory, reason: String?, onAutoSyncOff: (() -> Unit)?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
+private fun HistorySheet(entry: ArgoHistory, history: List<ArgoHistory>, reason: String?, onAutoSyncOff: (() -> Unit)?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       SheetTitle(stringResource(R.string.argo_history_title, entry.id))
@@ -309,7 +310,7 @@ private fun HistorySheet(entry: ArgoHistory, reason: String?, onAutoSyncOff: (()
       }
       val sources = Argo.sources(entry)
       if (sources.isEmpty()) entry.revision?.let { revision -> RevisionCard(null, revision) }
-      sources.forEach { line -> RevisionCard(line, line.revision) }
+      sources.forEach { line -> RevisionCard(line, line.revision, remember(history, entry, line) { Argo.compared(history, entry, line) }) }
       if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       if (onAutoSyncOff != null) FilledTonalButton(onClick = onAutoSyncOff, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.write_argo_auto_sync_off)) }
       Button(onClick = onRollback, enabled = reason == null, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.write_rollback)) }
@@ -326,23 +327,26 @@ private fun Fact(label: String, value: String) {
   }
 }
 
-/** A deployed revision in full with the source it is of, and a button that copies the revision. */
+/** A deployed revision in full with the source it is of, a button that copies it, and one that opens what came in since the sync before when it can be [compared]. */
 @Composable
-private fun RevisionCard(line: ArgoSourceLine?, revision: String?) {
+private fun RevisionCard(line: ArgoSourceLine?, revision: String?, compared: ArgoCompared? = null) {
   val context = LocalContext.current
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-      Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          line?.source?.let { s ->
-            Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-            Text(listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column {
+      Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            line?.source?.let { s ->
+              Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+              Text(listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(revision ?: stringResource(R.string.argo_unknown), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           }
-          Text(revision ?: stringResource(R.string.argo_unknown), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
         }
+        line?.source?.let { Argo.web(it, revision) }?.let { url -> OpenInBrowser(url) { openBrowser(context, it) } }
+        if (revision != null) CopyButton(stringResource(R.string.argo_revision)) { revision }
       }
-      line?.source?.let { Argo.web(it, revision) }?.let { url -> OpenInBrowser(url) { openBrowser(context, it) } }
-      if (revision != null) CopyButton(stringResource(R.string.argo_revision)) { revision }
+      if (compared != null) TextButton(onClick = { openBrowser(context, compared.url) }) { Text(stringResource(R.string.argo_changes_since, compared.before)) }
     }
   }
 }
