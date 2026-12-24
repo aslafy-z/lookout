@@ -169,4 +169,29 @@ class ArgoFollowerTest {
     assertTrue(page.follower.sent(ArgoWrites.Rollback("argocd", "shop", 3, "abc")))
     assertFalse(page.follower.sent(ArgoWrites.Terminate("argocd", "shop")))
   }
+
+  /** The health the line of a sync tells at each of [reads] (seconds), the app being in [health] at each second; the sync ran from 0 to 5 s. */
+  private fun TestScope.told(reads: List<Long>, health: (second: Long) -> String): List<String?> {
+    fun at(s: Long) =
+      if (s < 5) app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z")
+      else app("Synced", t0.plusSeconds(s).toString(), started = "2026-12-22T10:00:00Z", phase = "Succeeded", finished = "2026-12-22T10:00:05Z", health = health(s))
+    val page = Page(this, t0, ::at)
+    runCurrent()
+    return reads.map { s ->
+      advanceTimeBy(s * 1_000 - testScheduler.currentTime + 1)
+      page.read()
+      ArgoProgress.told(at(s), page.follower.follow.value, t0.plusSeconds(s))?.health
+    }
+  }
+
+  @Test
+  fun anAppThatBreaksLongAfterItsSyncIsNotPutOnTheSync() = runTest {
+    assertEquals(listOf("Healthy", "Healthy", "Healthy"), told(listOf(10, 1_200, 3_600)) { s -> if (s < 1_000) "Healthy" else if (s < 3_000) "Progressing" else "Degraded" })
+  }
+
+  @Test
+  fun anAppThatBreaksRightAfterItsSyncIsPutOnIt() = runTest {
+    // Argo CD can say Healthy before the controllers have touched what the sync applied. Mended later, it is told as mended.
+    assertEquals(listOf("Healthy", "Progressing", "Degraded", "Healthy"), told(listOf(10, 60, 900, 3_600)) { s -> if (s < 30) "Healthy" else if (s < 600) "Progressing" else if (s < 3_000) "Degraded" else "Healthy" })
+  }
 }

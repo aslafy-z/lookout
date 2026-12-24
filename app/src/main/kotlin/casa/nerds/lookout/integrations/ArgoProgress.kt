@@ -75,9 +75,10 @@ data class ArgoSyncProgress(
 
 /**
  * What an app's page follows: the [refresh] asked from it, the start of the operation it saw run
- * ([followed]), and whether that one was asked from the page ([askedHere]).
+ * ([followed]), whether that one was asked from the page ([askedHere]), and since when the page
+ * sees the app Healthy after it ([healthySince], the phone's clock).
  */
-data class ArgoFollow(val refresh: ArgoRefreshAsk? = null, val followed: Instant? = null, val askedHere: Boolean = false)
+data class ArgoFollow(val refresh: ArgoRefreshAsk? = null, val followed: Instant? = null, val askedHere: Boolean = false, val healthySince: Instant? = null)
 
 /**
  * What the top of an app's page tells: its operation ([sync]), else the refresh asked from it,
@@ -103,6 +104,9 @@ object ArgoProgress {
 
   /** How long an app's page waits, once a sync succeeded, for the comparison Argo CD makes right after, which says how the sync left the app. */
   val COMPARE_WAIT: Duration = Duration.ofSeconds(30)
+
+  /** An app Healthy for this long after a sync was left Healthy by it: what breaks it later is not the sync's. */
+  val HEALTHY_WAIT: Duration = Duration.ofMinutes(2)
 
   /** A refresh of [app], asked at [now]. */
   fun ask(app: ArgoApp, hard: Boolean, now: Instant): ArgoRefreshAsk = ArgoRefreshAsk(now, hard, app.status.reconciledAt, app.sync, revision(app), app.status.operationState?.startedAt)
@@ -154,9 +158,18 @@ object ArgoProgress {
     val refresh = follow.refresh?.let { refresh(app, it, now) }
     if (sync == null && refresh == null) return null
     val succeeded = sync?.stage == ArgoOpStage.SUCCEEDED
-    val health = if (succeeded) healthAfter(app) else null
+    val health = if (!succeeded) null else if (leftHealthy(follow, now)) HEALTHY else healthAfter(app)
     return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, health, settling = succeeded && following && (health == null || health == PROGRESSING))
   }
+
+  /** [follow] with what [app], as read or watched at [now], says of the health the operation it follows left it in. */
+  fun noted(app: ArgoApp, follow: ArgoFollow, now: Instant): ArgoFollow {
+    if (follow.followed == null || leftHealthy(follow, now) || !succeeded(app, follow.followed)) return follow
+    val health = healthAfter(app) ?: return follow
+    return follow.copy(healthySince = if (health == HEALTHY) follow.healthySince ?: now else null)
+  }
+
+  private fun leftHealthy(follow: ArgoFollow, now: Instant): Boolean = follow.healthySince?.let { Duration.between(it, now) >= HEALTHY_WAIT } == true
 
   /** Whether the last operation of [app] is the one that began at [start], and it succeeded. */
   fun succeeded(app: ArgoApp, start: Instant): Boolean = app.status.operationState?.let { it.phase == "Succeeded" && instant(it.startedAt) == start } == true
@@ -290,4 +303,6 @@ object ArgoProgress {
   private const val SYNC = "Sync"
 
   private const val PROGRESSING = "Progressing"
+
+  private const val HEALTHY = "Healthy"
 }

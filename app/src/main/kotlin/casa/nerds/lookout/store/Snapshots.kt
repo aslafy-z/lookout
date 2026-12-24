@@ -88,6 +88,8 @@ data class NowSnapshot(
   val webhooksSince: Map<String, Long> = emptyMap(),
   /** When the admission read that left [webhooksSince] was made (epoch milliseconds); null before any. */
   val webhooksAt: Long? = null,
+  /** The APIs of Services that do not answer. */
+  val apis: List<AttentionItem> = emptyList(),
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),

@@ -34,6 +34,23 @@ class CausesTest {
   }
 
   @Test
+  fun aHelmReleaseSaysWhatStoppedIt() {
+    val immutable = "Deployment.apps \"shop\" is invalid: spec.selector: Invalid value: "
+    val selector = "{\"matchLabels\":{\"app.kubernetes.io/instance\":\"shop\",\"app.kubernetes.io/name\":\"shop\"}}: field is immutable"
+    val told = "$immutable{…}: field is immutable"
+    assertEquals(told, Causes.of("Upgrade \"shop\" failed: cannot patch \"shop\" with kind Deployment: $immutable$selector"))
+    assertEquals(told, Causes.of("Upgrade \"shop\" failed: server-side apply failed for object apps/shop apps/v1, Kind=Deployment: $immutable$selector"))
+    assertEquals("services \"shop\" is forbidden", Causes.of("Release \"shop\" failed: server-side apply failed for object apps/shop /v1, Kind=Service: services \"shop\" is forbidden"))
+    assertEquals("context deadline exceeded", Causes.of("Helm upgrade failed for release apps/shop with chart shop@1.2.0: context deadline exceeded"))
+    // As older API servers print the value, and a short one that stays.
+    assertEquals(told, Causes.of(immutable + "v1.LabelSelector{MatchLabels:map[string]string{\"app\":\"shop\"}, MatchExpressions:[]v1.LabelSelectorRequirement(nil)}: field is immutable"))
+    assertEquals("$immutable{\"a\":1}: field is immutable", Causes.of("$immutable{\"a\":1}: field is immutable"))
+    // Two refused fields: each value has its own reason, and only the long one is cut.
+    val labels = "[spec.template.metadata.labels: Invalid value: {\"app\":\"new\"}: `selector` does not match template `labels`, spec.selector: Invalid value: "
+    assertEquals(labels + "{…}: field is immutable]", Causes.of("$labels$selector]"))
+  }
+
+  @Test
   fun anOrderThatSaysNoMoreKeepsItsState() = assertEquals("order is in \"invalid\" state:", Causes.of(order.replace("errored", "invalid")))
 
   @Test
