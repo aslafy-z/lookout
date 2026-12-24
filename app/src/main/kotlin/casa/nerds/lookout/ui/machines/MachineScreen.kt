@@ -305,7 +305,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     val body = if (endpoint.answeredSince(deadSince)) txt(R.string.machine_dead_what) else if (endpoint.error != null) txt(R.string.machine_dead_from_here) else ofNode.body
                     ofNode.copy(title = txt(R.string.machine_dead), body = body)
                   }
-                  ofNode != null -> ofNode
+                  ofNode != null -> {
+                    val left = pods?.takeIf { kubeNode?.spec?.unschedulable == true }?.let(Fleet::leftToDrain)
+                    ofNode.copy(body = ofNode.body ?: left)
+                  }
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
                   // Refused for its credentials or its role, say: the header is red for it.
                   machine?.ready == true && info.error?.kind?.cutsOff == false -> PageProblem.card(info.error.sentence, null, PageHealth.FAIL)

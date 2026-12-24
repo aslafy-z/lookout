@@ -1,12 +1,14 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.FleetSubject
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 
@@ -337,8 +339,14 @@ object Fleet {
     pods.filter { it.node == machine && it.state != PodState.DONE }.sortedWith(compareBy<PodSummary> { TROUBLE_ORDER.indexOf(it.state).let { i -> if (i < 0) TROUBLE_ORDER.size else i } }.thenBy { it.namespace }.thenBy { it.name })
 
   /** What a cordoned machine still holds, from the [pods] on it: the ones that run because of the machine ([nodePod]) stay whatever is drained. */
-  @Suppress("UNUSED_PARAMETER")
-  fun leftToDrain(pods: List<PodSummary>): Txt = raw("")
+  fun leftToDrain(pods: List<PodSummary>): Txt {
+    val left = pods.count { !nodePod(it) }
+    return when {
+      left > 0 -> plural(R.plurals.machine_left_to_drain, left, left)
+      pods.isEmpty() -> txt(R.string.machine_drained_bare)
+      else -> txt(R.string.machine_drained)
+    }
+  }
 
   /** The states of a pod that is not running cleanly, worst first. */
   private val TROUBLE_ORDER = listOf(PodState.FAIL, PodState.PENDING, PodState.WARN)
