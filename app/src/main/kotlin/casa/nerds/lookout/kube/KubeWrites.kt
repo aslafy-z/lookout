@@ -283,6 +283,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     override suspend fun patch(path: String, body: String): Sent = send("PATCH", path, body, MERGE, dryRun)
 
+    override suspend fun wouldBe(path: String, body: String): JsonObject = KubeClient.json.decodeFromString(JsonObject.serializer(), exchange("PATCH", path, body, MERGE, dryRun = true))
+
     override suspend fun create(path: String, body: String): Sent = send("POST", path, body, JSON, dryRun)
 
     override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? =

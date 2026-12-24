@@ -44,6 +44,8 @@ class FluxWritesTest {
       return Sent("PATCH", path, body)
     }
 
+    override suspend fun wouldBe(path: String, body: String): JsonObject = error("nothing is asked")
+
     override suspend fun create(path: String, body: String): Sent = error("nothing is created")
 
     override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? = after.at(path)?.let { if (ready(it)) it else throw TxtException(late) }

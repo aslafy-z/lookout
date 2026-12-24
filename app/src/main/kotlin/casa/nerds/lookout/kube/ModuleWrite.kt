@@ -142,6 +142,9 @@ interface WriteApi {
   /** Sends [body], a JSON merge patch. */
   suspend fun patch(path: String, body: String): Sent
 
+  /** The object at [path] as the API server would store it with [body], a JSON merge patch: a field its schema does not know is dropped. Nothing is changed. */
+  suspend fun wouldBe(path: String, body: String): JsonObject
+
   /** Creates [body] in the collection at [path]. */
   suspend fun create(path: String, body: String): Sent
 

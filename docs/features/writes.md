@@ -512,7 +512,16 @@ own tool does:
   Dry run as options). It is refused with the reason while auto-sync is on
   (an `automated` block without Argo CD 3's `enabled: false`), which would
   undo it, while an operation runs, and for an entry that kept no source.
-  The app's Overview shows its "auto-sync" pill on the same rule.
+  The app's Overview shows its "auto-sync" pill on the same rule. Turn
+  auto-sync off is offered beside that reason and in the actions of the page,
+  while no operation runs (it would go on). Its settings are kept: where the
+  cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry
+  run), the block stays and says `enabled: false`; else it moves to the
+  `lookout.nerds.casa/auto-sync` annotation. The pill then says "auto-sync
+  off", and Turn auto-sync on puts the block back. What Git holds of the
+  Application may undo either, which the sheet says as for any such change. An
+  ApplicationSet that made the app may too, which the sheet says; it also owns
+  the annotations, so the change is refused where the block would have to move.
 - Flux Kustomizations, HelmReleases and sources: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
   HelmRelease upgrade), Suspend and Resume. "Fetch the source first", on

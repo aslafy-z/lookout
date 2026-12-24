@@ -1493,6 +1493,7 @@
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
     <string name="argo_auto_sync">auto-sync</string>
+    <string name="argo_auto_sync_off">auto-sync off</string>
     <string name="argo_condition_comparison">Cannot compare with the source</string>
     <string name="argo_condition_invalid_spec">The app\'s spec is not valid</string>
     <string name="argo_condition_sync">Cannot sync</string>
@@ -1618,7 +1619,7 @@
     <string name="crossplane_package">Package</string>
     <string name="crossplane_kind_unknown">The cluster does not serve this kind.</string>
     <string name="argo_history">Last syncs</string>
-    <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git instead.</string>
+    <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git, or turn auto-sync off first.</string>
     <string name="argo_set_generators">Generators</string>
     <string name="argo_set_up_to_date">Apps up to date</string>
     <string name="argo_app_project">Project</string>
@@ -2267,6 +2268,17 @@
     <string name="write_argo_sync_detail">Prune also deletes what the source no longer holds. Dry run works the sync out without applying it. Force deletes and recreates what cannot be patched.</string>
     <string name="write_argo_refresh_effect">Argo CD compares the application with its source again. Nothing is applied.</string>
     <string name="write_argo_hard_refresh_effect">Argo CD drops its cached manifests, renders them again and compares. Nothing is applied.</string>
+    <string name="write_argo_auto_sync_off">Turn auto-sync off</string>
+    <string name="write_argo_auto_sync_on">Turn auto-sync on</string>
+    <string name="write_argo_auto_sync_off_title">Turn auto-sync off?</string>
+    <string name="write_argo_auto_sync_on_title">Turn auto-sync on?</string>
+    <string name="write_argo_auto_sync_off_effect">The application stays as it is until someone syncs it. Its prune and self-heal settings are kept for when auto-sync is turned on again.</string>
+    <string name="write_argo_auto_sync_on_effect">Argo CD syncs the application by itself again, with the settings it had. A rollback made since is undone.</string>
+    <string name="write_argo_auto_sync_is_on">Auto-sync is on already</string>
+    <string name="write_argo_auto_sync_is_off">Auto-sync is off already</string>
+    <string name="write_argo_auto_sync_set">ApplicationSet %1$s made this application, and may undo the change at once.</string>
+    <string name="write_argo_auto_sync_of_set">ApplicationSet %1$s made this application and would undo the change: turn auto-sync off in the set.</string>
+    <string name="write_argo_auto_sync_not_kept">The auto-sync settings this application had are not kept anywhere: set them in its YAML</string>
     <string name="write_argo_rollback_title">Roll this application back?</string>
     <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, without hooks. It then stays out of sync with its target revision.</string>
     <string name="write_argo_rollback_detail">As argocd app rollback does, with the revision and source of that deployment. Prune also deletes what it did not hold.</string>
