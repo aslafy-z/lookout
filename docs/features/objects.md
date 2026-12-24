@@ -267,7 +267,7 @@ value against its target, whether it is held at an end of its range, the
 last scale and how its behavior lets the count move; the headline says what
 matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
-maximum and a metric is past its target, its workload as a link),
+maximum and the controller asks for more, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
@@ -302,8 +302,8 @@ workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
-cannot scale, its metrics are not read or it is held at its maximum past
-its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
+cannot scale, its metrics are not read or it asks for more than its
+maximum, else what it sets and its range ("sets 2 replicas, 1 to 2");
 a budget's headline, amber when it lets no pod go. A StatefulSet lists the
 claims its templates made under Volumes, one row each with its size (or from
 what to what it grows) and how full it is, amber from 85 % and red from 95 %;
