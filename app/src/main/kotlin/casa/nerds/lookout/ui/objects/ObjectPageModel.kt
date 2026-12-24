@@ -7,6 +7,7 @@ import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Verdict
@@ -32,9 +33,10 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
  * its conditions, its labels and annotations, its events and its YAML. What only its kind has
  * (tiles, containers, pods, endpoints, a rollout, the designed Overview of an integration's
- * object) is drawn above these by the screen. [log] is the last line of what crashed.
+ * object) is drawn above these by the screen. [log] is the last line of what crashed, and
+ * [owned] the rows of its Resources tab.
  */
-fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
+fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null): PageModel {
   val kind = page
   val card = card(log)
   return PageModel(

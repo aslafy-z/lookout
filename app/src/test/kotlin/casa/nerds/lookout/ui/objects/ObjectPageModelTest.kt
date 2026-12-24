@@ -6,8 +6,13 @@ import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.ManagedRow
+import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
@@ -223,6 +228,39 @@ class ObjectPageModelTest {
     assertEquals("Paused", rollout(RolloutPhase.PAUSED).copy(health = PageHealth.WARN).model(null).failure!!.title.en())
     val claim = detail(ObjectKey("PersistentVolumeClaim", "shop", "data"), "{}").copy(headline = raw("Bound"), problem = raw("Volume 88 % full"), health = PageHealth.WARN).model(null).failure!!
     assertEquals("Volume 88 % full" to "Bound", claim.title.en() to claim.body!!.en())
+  }
+
+  private fun row(kind: String, name: String, health: RowHealth, message: String? = null) =
+    ManagedRow("", kind, "databases", name, health, message = message?.let(::raw), tags = if (health <= RowHealth.WARN) setOf(ManagedFilter.LOOK) else emptySet())
+
+  @Test
+  fun aFineStateNamesTheWorstOfWhatItsObjectOwns() {
+    val database = detail(ObjectKey("Cluster", "databases", "pg-main", "postgresql.cnpg.io"), "{}").copy(headline = raw("Healthy"))
+    fun page(vararg rows: ManagedRow) = database.model(null, owned = Managed(Managed.sorted(rows.toList()), raw("Lookout")))
+    val full = row("PersistentVolumeClaim", "pg-main-1", RowHealth.FAIL, "96 % full")
+    val one = page(row("Pod", "pg-main-1", RowHealth.OK), full)
+    assertEquals("Healthy", one.headline!!.en())
+    assertNull("its own state is fine", one.failure)
+    assertEquals(PageHealth.FAIL to "pg-main-1: 96 % full", one.part?.let { it.health to it.said.en() })
+    val several = page(full, row("PersistentVolumeClaim", "pg-main-2", RowHealth.WARN, "88 % full"), row("Pod", "pg-main-3", RowHealth.WARN, "Pending"))
+    assertEquals("pg-main-1: 96 % full · 2 more need a look", several.part?.said?.en())
+    assertEquals(PageHealth.WARN, page(row("Pod", "pg-main-3", RowHealth.WARN, "Pending")).part?.health)
+    assertNull(page(row("Pod", "pg-main-1", RowHealth.OK), row("Pod", "pg-main-2", RowHealth.PENDING, "Creating")).part)
+    assertNull("not read yet", database.model(null).part)
+    assertNull("the state says it", database.copy(headline = raw("Degraded"), problem = raw("2 of 3 instances ready"), health = PageHealth.WARN).model(null, owned = Managed(listOf(full), raw("Lookout"))).part)
+  }
+
+  @Test
+  fun anActiveNamespaceNamesItsFailingPodsAndFullQuotas() {
+    val namespace = detail(ObjectKey("Namespace", null, "media"), "{}").copy(headline = raw("Active"))
+    val quotas = listOf(QuotaUse("media", "limits.memory", "13824Mi", "14Gi", 0.96f), QuotaUse("media", "pods", "8", "20", 0.4f))
+    val both = namespace.copy(failing = listOf(pod("web-1", crashing), pod("web-2", crashing)), quotas = quotas).model(null)
+    assertEquals("Active", both.headline!!.en())
+    assertEquals(PageHealth.FAIL to "2 pods fail · nearly at the quota: limits.memory", both.part?.let { it.health to it.said.en() })
+    assertEquals("1 pod fails", namespace.copy(failing = listOf(pod("web-1", crashing))).model(null).part?.said?.en())
+    assertEquals("nearly at the quota: limits.memory", namespace.copy(quotas = quotas).model(null).part?.said?.en())
+    assertNull(namespace.copy(quotas = quotas.drop(1)).model(null).part)
+    assertNull("being deleted, its card says so", namespace.copy(quotas = quotas, health = PageHealth.WARN).model(null).part)
   }
 
   @Test
