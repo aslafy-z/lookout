@@ -187,7 +187,13 @@ distribution and version. Tabs, each
 shown only when it has something:
 
 - **Overview**: the state of the machine, worst first (a critical alert about
-  it comes before a load that only asks for a look), then **Resources**, a line each: CPU, memory, pods and what is
+  it comes before a load that only asks for a look). What Talos tells of the
+  machine itself is there as on Now and the Machines tab, a line each under the
+  card or the headline: its unhealthy services by name, a stage that is not
+  running, what keeps it from being ready, a clock out of sync, an upgrade
+  staged. When the API server reads but neither the kubelet nor the Talos API
+  answers, the card says that the machine is off, or cut from the network; when
+  the Talos API alone is silent, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
   counted (a GPU, an extended resource), used now of what the machine has,
   with a dashed mark where the requests of its pods stand (their specs,
   read every 5 minutes); a tap adds the share in words, what the pods may
@@ -224,7 +230,8 @@ The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
 Node shell, Debug shell, Reboot and Edit are in the menu. While the kubelet
 does not answer (the Ready condition is Unknown) and Talos does, Restart
 kubelet then Reboot lead the changes and Cordon and Drain go in the menu:
-Kubernetes can ask the machine nothing until its kubelet is back. A machine
+Kubernetes can ask the machine nothing until its kubelet is back. They go
+back to the menu while the last read of the Talos API failed. A machine
 without Talos has Cordon, Drain and Node shell as buttons and Edit in the
 menu. A node that does not run Talos, or a cluster without a talosconfig,
 gets the same page without System and the Talos actions. A Talos machine

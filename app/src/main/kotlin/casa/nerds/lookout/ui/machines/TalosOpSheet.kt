@@ -50,6 +50,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.beforeReboot
 import casa.nerds.lookout.data.progress
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
@@ -127,6 +128,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     }
   val attempt by steps.state.collectAsState()
   val title = stringResource(titleOf(op))
+  // The image a reboot installs on its way, when an upgrade waits for one.
+  val staged = loaded(if (op is TalosOp.Reboot) remember { data.talosHealth(op.node) } else null).value?.stagedUpgrade
 
   LaunchedEffect(Unit) { steps.readQuorum() }
   LaunchedEffect(drainFirst, withBare) {
@@ -193,6 +196,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
+          staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
             when (val v = attempt.verdict) {
               null -> Reading(stringResource(R.string.talos_op_quorum_reading))

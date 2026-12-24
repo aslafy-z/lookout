@@ -109,7 +109,7 @@ def record(theme, pin):
     shots["now"] = still()
     if not follows(shots["now"], theme):
         sys.exit(f"Lookout does not follow the {theme} theme of the system: set its theme to Auto in Settings")
-    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering", "1 service unhealthy")
+    shots["on_talos"], _ = tap("Talos answers", "from the Talos API alone", MACHINE, "Talos API not answering", f"{SERVICE} unhealthy")
     shots["machines"] = still()
     shots["on_machine"] = touch(at(MACHINE))
     wait("Kubernetes node not read", "member of", "System")
