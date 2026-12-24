@@ -19,6 +19,8 @@ import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.navigation.LinkPlan
+import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.NowTile
@@ -143,14 +145,28 @@ class NowWidgetModelTest {
   }
 
   @Test
-  fun aLinkNamesTheClusterByItsServerWhenAnotherHasItsContext() {
+  fun aLinkNamesTheServerTooWhenAnotherClusterHasItsContext() {
     val twin = StoredCluster("f2", "admin@lab", "https://10.0.0.2:6443", null)
     val model = one(snapshot(listOf(cordoned("w1"))), emptyMap(), namesHidden = false, stored = listOf(twin, cluster))
-    assertEquals("lookout://now?cluster=10.0.0.1:6443", model.link)
-    assertEquals("lookout://machine/w1?cluster=10.0.0.1:6443", model.items.single().link)
-    // Another user of the same server is told apart by its context.
+    assertEquals("lookout://now?cluster=admin@lab&server=10.0.0.1:6443", model.link)
+    assertEquals("lookout://machine/w1?cluster=admin@lab&server=10.0.0.1:6443", model.items.single().link)
+    // Another user of the same server is told apart by its context, and the twin in use does not take the tap.
     val user = StoredCluster("f3", "viewer@lab", "https://10.0.0.1:6443", null)
-    assertEquals("admin@lab", NowWidgetModels.linkName(cluster, listOf(cluster, user)))
+    assertEquals("lookout://now?cluster=admin@lab", one(snapshot(emptyList()), emptyMap(), namesHidden = false, stored = listOf(cluster, user)).link)
+    assertEquals(cluster, (Links.plan(model.link, listOf(twin, user, cluster), twin) as LinkPlan.Ask).cluster)
+  }
+
+  @Test
+  fun aClusterOfSeveralThatWasNotReadTakesTheCalmHeadlineAway() {
+    fun report(savedAt: Long?, trouble: FailureKind? = null, checking: Boolean = false) =
+      ClusterReport("lab", "", savedAt, 0, 0, emptyList(), NowSummary(limited = false).takeIf { savedAt != null }, trouble, checking)
+    fun quiet(vararg reports: ClusterReport) = NowWidgetModel.Report(reports.toList(), namesHidden = false, link = "").quiet
+    assertEquals(R.string.now_quiet, quiet(report(1), report(2)))
+    assertEquals(R.string.widget_not_all_read, quiet(report(1), report(null, FailureKind.SIGN_IN)))
+    assertEquals(R.string.widget_not_all_read, quiet(report(1), report(2, FailureKind.NO_ANSWER)))
+    assertEquals(R.string.widget_not_all_read, quiet(report(1), report(null)))
+    assertEquals("its first read is under way", R.string.now_checking, quiet(report(1), report(null, checking = true)))
+    assertEquals("its age says why", R.string.now_quiet, quiet(report(1, FailureKind.NO_ANSWER)))
   }
 
   @Test

@@ -70,7 +70,7 @@ class KopiurRepositorySnapshotsTest {
   fun aRepositoryListsItsOwnNamespaceUnderOneTitle() {
     val held = KopiurPages.heldBy("Repository", local, snapshots, policies)
     val page = KopiurPages.repository("Repository", local, now, held).en()
-    assertEquals(Stat("1", "snapshots"), page.stats[0])
+    assertEquals(Stat("1", "snapshot"), page.stats[0])
     assertEquals(Stat("3 MiB", "size"), page.stats[1])
     assertEquals("Snapshots", page.listTitle)
     assertEquals(listOf("app-local-manual-1"), page.entries.map { it.title })

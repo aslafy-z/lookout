@@ -163,7 +163,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
     val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
-    val newConfig = if (cluster.demo) NewConfig.NO else ClusterParts.newConfig(cluster.problem != null, connection?.kind, cluster.certificate, now)
+    val newConfig = if (cluster.demo) NewConfig.NO else ClusterParts.newConfig(cluster.problem != null, connection?.kind, cluster.ends, now)
     LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
@@ -177,7 +177,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             Section(stringResource(R.string.cluster_new_config))
             Text(stringResource(R.string.cluster_new_config_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
             // A cluster not in use has Use as the action of its page.
-            AddConfigButtons(onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), primary = inUse && newConfig == NewConfig.NOW)
+            AddConfigButtons(onFile = { imports.pick(cluster.key) }, onPaste = { imports.paste(cluster.key) }, onScan = { imports.scan(cluster.key) }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), primary = inUse && newConfig == NewConfig.NOW)
             importNotice?.let { ImportNotice(it) }
           }
         }
@@ -434,15 +434,15 @@ private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: 
       cluster.way?.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
     )
   val unchecked = cluster.way?.unchecked == true
-  if (failure == null && facts.isEmpty() && cluster.certificate == null && !unchecked) return
+  if (failure == null && facts.isEmpty() && cluster.ends == null && !unchecked) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
     failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
     if (unchecked) Box(Modifier.padding(horizontal = 4.dp)) { Caution(txt(R.string.way_unchecked)) }
     FlatRows(facts) { Fact(it) }
-    cluster.certificate?.let { end ->
+    cluster.ends?.let { end ->
       Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
-        Text(stringResource(R.string.cluster_certificate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(if (end.token) R.string.cluster_token else R.string.cluster_certificate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         CertificateLine(end, now)
       }
     }

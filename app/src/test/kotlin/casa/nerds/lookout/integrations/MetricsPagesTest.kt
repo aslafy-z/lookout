@@ -25,7 +25,7 @@ class MetricsPagesTest {
         "VMCluster",
       ).en()
     assertEquals("Operational", cluster.headline)
-    assertEquals(listOf(Stat("ok", "status"), Stat("6", "retention"), Stat("2", "replication factor")), cluster.stats)
+    assertEquals(listOf(Stat("6", "retention"), Stat("2", "replication factor")), cluster.stats)
     assertEquals(Entry("vmstorage", "3 replicas · 50Gi", target = Ref("StatefulSet", "monitoring", "vmstorage-main")), cluster.entries[0])
     assertEquals(Entry("vminsert", "2 replicas · v1.130.0-cluster", target = Ref("Deployment", "monitoring", "vminsert-main")), cluster.entries[2])
     val agent =
@@ -34,7 +34,8 @@ class MetricsPagesTest {
         "VMAgent",
       ).en()
     assertEquals("cannot parse scrape config", agent.problem)
-    assertEquals(Stat("failed", "status", true), agent.stats[0])
+    assertEquals("Failed", agent.headline)
+    assertEquals("the headline says it, no tile again", listOf("1", "1"), agent.stats.map { it.value })
     assertEquals(listOf("deployment" to Ref("Deployment", "monitoring", "vmagent-main")), agent.links)
     assertEquals("http://vminsert-main:8480/insert/0/prometheus/api/v1/write", agent.entries.single().title)
   }
@@ -42,11 +43,12 @@ class MetricsPagesTest {
   @Test
   fun aVmSingleAndAVmAlert() {
     val single = MetricsPages.metricsComponent(json("""{"metadata":{"namespace":"monitoring","name":"lookout"},"spec":{"retentionPeriod":"1y","image":{"tag":"v1.130.0"},"storage":{"resources":{"requests":{"storage":"10Gi"}},"storageClassName":"fast"}},"status":{"updateStatus":"expanding"}}"""), "VMSingle").en()
-    assertEquals(listOf(Stat("expanding", "status"), Stat("1y", "retention"), Stat("10Gi", "storage")), single.stats)
+    assertEquals("Expanding", single.headline)
+    assertEquals(listOf(Stat("1y", "retention"), Stat("10Gi", "storage")), single.stats)
     assertEquals(listOf("Version" to "v1.130.0", "Storage class" to "fast"), single.rows)
     val alert = MetricsPages.metricsComponent(json("""{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"evaluationInterval":"30s","datasource":{"url":"http://vmselect:8481"},"notifiers":[{"url":"http://am:9093"}]}}"""), "VMAlert").en()
     assertEquals("VMAlert", alert.headline)
-    assertEquals(listOf(Stat("1", "replicas"), Stat("30s", "evaluation")), alert.stats)
+    assertEquals(listOf(Stat("1", "replica"), Stat("30s", "evaluation")), alert.stats)
     assertEquals(listOf("Datasource" to "http://vmselect:8481", "Notifiers" to "http://am:9093"), alert.rows)
   }
 
@@ -73,7 +75,7 @@ class MetricsPagesTest {
         )
       ).en()
     assertEquals("3 rules in 2 groups", page.headline)
-    assertEquals(listOf(Stat("2", "groups"), Stat("2", "alerts"), Stat("1", "records")), page.stats)
+    assertEquals(listOf(Stat("2", "groups"), Stat("2", "alerts"), Stat("1", "record")), page.stats)
     assertEquals(Entry("kubernetes-apps", "2 alerts · 1 record · every 30s", lines = "KubePodCrashLooping · warning · for 15m\nKubePodNotReady\npod:restarts:rate5m (record)"), page.entries[0])
     assertEquals(Entry("empty", ""), page.entries[1])
   }

@@ -1308,7 +1308,7 @@ report and the emulator's log. It runs on `main` once a day too, which fills the
 Gradle cache its other runs start from.
 
 `.github/workflows/ci.yml` checks every pull request against `main` the
-same way, unit tests of the release build then `assembleRelease -Plookout.channel=dev`, and keeps
+same way, unit tests of the release build beside `assembleRelease -Plookout.channel=dev`, and keeps
 the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
 `dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an

@@ -43,8 +43,8 @@ data class StoredCluster(
   val cloud: CloudProvider? = null,
   /** How its kubeconfig has it reached; null for a context that cannot be opened, and for the demo. */
   val way: KubeWay? = null,
-  /** When the client certificate of the kubeconfig ends, for a context that signs in with one. */
-  val certificate: CertificateEnd? = null,
+  /** When the client certificate or the token of the kubeconfig ends, for a context that signs in with one that tells it. */
+  val ends: CertificateEnd? = null,
   /** Who the kubeconfig's user acts as (`as`, `as-groups`, `as-uid`, `as-user-extra`): the Act as setting until the person changes it. */
   val kubeconfigActAs: Impersonation = Impersonation.NONE,
   /** The server its kubeconfig names, known for a context with a [problem] too. */
@@ -299,7 +299,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
             oidcIssuer = (resolved.getOrNull()?.auth as? Auth.Oidc)?.config?.issuer,
             cloud = (resolved.getOrNull()?.auth as? Auth.Cloud)?.plugin?.provider,
             way = resolved.getOrNull()?.let(KubeWay::of),
-            certificate = (resolved.getOrNull()?.auth as? Auth.ClientCertificate)?.let { CertificateEnd.kubeconfig(it.certificatePem) },
+            ends = CertificateEnd.of(resolved.getOrNull()?.auth),
             kubeconfigActAs = resolved.getOrNull()?.impersonation ?: Impersonation.NONE,
             address = config.servers[named.name],
           )

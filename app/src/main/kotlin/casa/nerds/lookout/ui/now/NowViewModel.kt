@@ -263,7 +263,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
-            current = current.copy(checking = NowChecking.opening(asOf, fromDisk, System.currentTimeMillis()), kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.certificate, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.certificate, Instant.now()))
+            current = current.copy(checking = NowChecking.opening(asOf, fromDisk, System.currentTimeMillis()), kubeconfigCertificate = Attention.kubeconfigCertificate(cluster.ends, System.currentTimeMillis() / 1000), kubeconfigAhead = QuietNow.kubeconfigCertificate(cluster.ends, Instant.now()))
             // Every part runs on the main thread between its suspensions, so updates never race.
             var saving: Job? = null
             fun update(change: (NowUiState.Ready) -> NowUiState.Ready) {
@@ -277,10 +277,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
               saving?.cancel()
               saving =
                 launch {
+                  val epoch = app.nowSnapshots.epoch(cluster.key)
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, apis = fresh.apis, namespaces = fresh.namespaces, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, apis = fresh.apis, namespaces = fresh.namespaces, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()), epoch)
                 }
             }
             send(current)

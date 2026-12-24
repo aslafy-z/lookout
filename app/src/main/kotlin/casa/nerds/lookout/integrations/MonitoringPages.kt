@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.failedStat
+import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -117,7 +118,7 @@ object MonitoringPages {
         )
     }
     if (endpoints.isNotEmpty() && selects != null) {
-      stats += stat("${endpoints.size}", R.string.mon_stat_endpoints)
+      stats += countStat(endpoints.size, R.plurals.mon_stat_endpoints)
       sections += EntryList("endpoints", txt(R.string.mon_list_endpoints), endpoints.map { it.entry })
     }
 
@@ -462,7 +463,7 @@ object MonitoringPages {
         version?.let { stat(it, R.string.mon_stat_version) },
         retention?.let { stat(it, R.string.stat_retention) },
         stat(size?.let(::raw) ?: txt(R.string.mon_none), R.string.stat_storage, size == null && kind != "Alertmanager"),
-        spec.int("shards")?.takeIf { it > 1 }?.let { stat("$it", R.string.mon_stat_shards) },
+        spec.int("shards")?.takeIf { it > 1 }?.let { countStat(it, R.plurals.mon_stat_shards) },
       )
     val urls = mutableMapOf<Txt, String>()
     val external = spec?.at("externalUrl")?.text()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
@@ -549,7 +550,7 @@ object MonitoringPages {
       }
     val (state, failed) = vmState(obj)
     return KindPage(
-      listOf(stat("${receivers.size}", R.string.mon_stat_receivers), stat("${subRoutes.size}", R.string.mon_stat_routes)),
+      listOf(countStat(receivers.size, R.plurals.mon_stat_receivers), countStat(subRoutes.size, R.plurals.mon_stat_routes)),
       rows,
       txt(R.string.mon_list_receivers),
       receivers,
@@ -587,7 +588,7 @@ object MonitoringPages {
     val (state, failed) = vmState(obj)
     val users = ctx.selections.firstOrNull()?.items?.size
     return KindPage(
-      listOfNotNull(users?.let { stat("$it", R.string.mon_stat_users, it == 0) }),
+      listOfNotNull(users?.let { countStat(it, R.plurals.mon_stat_users, it == 0) }),
       rows,
       txt(R.string.mon_list_selects).takeIf { ctx.selections.isNotEmpty() },
       ctx.selections.map(::selectionEntry),
@@ -659,7 +660,7 @@ object MonitoringPages {
     val external = spec?.at("externalURL")?.text()
     val stats =
       listOfNotNull(
-        stat("${spec.int("replicaCount") ?: 1}", R.string.stat_replicas),
+        countStat(spec.int("replicaCount") ?: 1, R.plurals.stat_replicas),
         version?.let { stat(it, R.string.mon_stat_version) },
         stat(retention, R.string.stat_retention),
         stat(size?.let(::raw) ?: txt(R.string.mon_none), R.string.stat_storage),

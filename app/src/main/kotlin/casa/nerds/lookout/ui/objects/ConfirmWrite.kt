@@ -223,7 +223,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         }
         if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
-      if (failure == null || !failureScrolls) CheckLine(passed, failure)
+      if (failure == null || !failureScrolls) CheckLine(passed, failure, unmoved(action))
       Button(
         enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
@@ -288,13 +288,14 @@ private fun AutoscalerOwns(hold: AutoscalerHold, enabled: Boolean, edit: () -> U
 
 /**
  * Where a sheet's dry run stands, or why the change did not go through: checking, accepted (a
- * note), or [failed] as its notice. Its fixes other than "Check again", which the sheet's button
+ * note, or what to do first while the change is [unmoved]), or [failed] as its notice. Its fixes other than "Check again", which the sheet's button
  * does, are not offered: a sheet opens no page.
  */
 @Composable
-internal fun CheckLine(passed: Boolean?, failed: Notice?) {
+internal fun CheckLine(passed: Boolean?, failed: Notice?, unmoved: Boolean = false) {
   when {
     failed != null -> NoticeView(failed)
+    passed == true && unmoved -> NoticeView(Notice(Cause.INFO, txt(R.string.write_unmoved), scope = Scope.OPERATION))
     passed == true -> NoticeView(Notice(Cause.SUCCESS, txt(R.string.write_dry_run_ok), scope = Scope.OPERATION))
     else -> Reading(stringResource(R.string.write_checking))
   }
