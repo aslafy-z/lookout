@@ -232,7 +232,8 @@ object GatewayPages {
    * is named, next to the ones that did. The reason of a refusal is told once, in the problem; a
    * gateway that refuses for another reason says it on its row.
    */
-  fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap()): KindPage {
+  @Suppress("UNUSED_PARAMETER")
+  fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap(), behind: Map<Ref, Backend> = emptyMap()): KindPage {
     val ns = obj.namespace()
     val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
     val asked = obj.list("spec", "parentRefs")

@@ -299,7 +299,8 @@ object KindPages {
   }
 
   /** An Ingress: class, address, TLS hosts, the Secrets of their certificates, and each host and path to its Service, with the address a browser opens for it. */
-  fun ingress(obj: JsonObject): KindPage {
+  @Suppress("UNUSED_PARAMETER")
+  fun ingress(obj: JsonObject, behind: Map<Ref, Backend> = emptyMap()): KindPage {
     val ns = obj.at("metadata", "namespace")?.text()
     val address = (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { it.at("ip")?.text() ?: it.at("hostname")?.text() }
     val sections = (obj.at("spec", "tls") as? JsonArray).orEmpty().map { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
