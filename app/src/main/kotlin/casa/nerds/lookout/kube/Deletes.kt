@@ -153,7 +153,7 @@ object Deletes {
 
   /** What becomes of the volumes of [claims], by the list of volumes [volumes]; null when no claim has one. */
   fun volumes(volumes: JsonObject, claims: Set<Pair<String, String>>): VolumesGone? {
-    val policies = volumes.list("items").filter { (it.text("spec", "claimRef", "namespace").orEmpty() to it.text("spec", "claimRef", "name").orEmpty()) in claims }.map { it.text("spec", "persistentVolumeReclaimPolicy") }
+    val policies = volumes.list("items").mapNotNull { it as? JsonObject }.filter { PersistentVolumes.claimOf(it) in claims }.map { it.text("spec", "persistentVolumeReclaimPolicy") }
     val kept = policies.count { it == "Retain" }
     return VolumesGone(lost = policies.size - kept, kept = kept).takeIf { policies.isNotEmpty() }
   }

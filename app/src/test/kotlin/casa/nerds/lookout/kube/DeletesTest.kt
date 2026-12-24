@@ -151,12 +151,14 @@ class DeletesTest {
 
   @Test
   fun aVolumeIsLostOrKeptByItsPolicy() {
-    fun volume(name: String, claim: String, policy: String, namespace: String = "shop") =
-      """{"metadata":{"name":"$name"},"spec":{"persistentVolumeReclaimPolicy":"$policy","claimRef":{"namespace":"$namespace","name":"$claim"}}}"""
+    fun volume(name: String, claim: String, policy: String, namespace: String = "shop", phase: String = "Bound") =
+      """{"metadata":{"name":"$name"},"spec":{"persistentVolumeReclaimPolicy":"$policy","claimRef":{"namespace":"$namespace","name":"$claim"}},"status":{"phase":"$phase"}}"""
     val volumes = json("""{"items":[${volume("a", "data-db-0", "Delete")},${volume("b", "data-db-1", "Delete")},${volume("c", "films", "Retain")},${volume("d", "films", "Delete", "media")},{"metadata":{"name":"free"},"spec":{}}]}""")
     assertEquals(VolumesGone(lost = 2, kept = 1), Deletes.volumes(volumes, Deletes.claims(claimed, "n1", held = "shop")))
     assertEquals(VolumesGone(lost = 2), Deletes.volumes(volumes, Deletes.claims(claimed, "s2")))
     assertNull("a claim that waits for its volume", Deletes.volumes(volumes, setOf("shop" to "new")))
+    val earlier = json("""{"items":[${volume("a", "data-db-0", "Delete")},${volume("e", "data-db-0", "Retain", phase = "Released")}]}""")
+    assertEquals("the volume of an earlier claim of that name", VolumesGone(lost = 1), Deletes.volumes(earlier, setOf("shop" to "data-db-0")))
   }
 
   @Test
