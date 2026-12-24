@@ -237,6 +237,17 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aCronJobSaysWhyItsLastRunFailedWhileItsPodIsThere() {
+    val ended = pod("backup-1-x", """{"name":"web","state":{"terminated":{"exitCode":1,"reason":"Error"}}}""")
+    val d = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL, blamed = ended)
+    assertSame(ended, d.failingPod)
+    val card = d.model(null, "Fatal: the repository is locked").failure!!
+    assertEquals("The last run failed", card.title.en())
+    assertEquals("Crashed · Next run in 13 h\nFatal: the repository is locked", card.body!!.en())
+    assertEquals("Crashed · Next run in 13 h", d.model(null).failure!!.body!!.en())
+  }
+
+  @Test
   fun aCardIsNeverTitledByAStateThatIsFine() {
     fun rollout(phase: RolloutPhase) = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(headline = raw("3 of 3 ready"), rollout = Rollout(phase, raw(""), 1, 3))
     val failed = rollout(RolloutPhase.FAILED).copy(health = PageHealth.FAIL).model(null).failure!!

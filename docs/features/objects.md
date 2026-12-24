@@ -202,7 +202,8 @@ as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture), Ingresses and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
-red while its last run failed, its last runs, jobs, each by how it ended)
+red while its last run failed, with the line of the log that says why while
+its pod is there, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,

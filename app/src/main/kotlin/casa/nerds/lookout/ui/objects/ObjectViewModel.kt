@@ -254,6 +254,8 @@ data class ObjectDetail(
   val managedBy: Ref? = null,
   /** The newest Job a CronJob started, whose log its page opens. */
   val latestRun: String? = null,
+  /** The pod whose failure is the trouble of a CronJob, as the shared list of pods has it: its page lists none. */
+  val blamed: KubePod? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
@@ -943,6 +945,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       podsRefused = family.podsRefused,
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
+      blamed = family.blamed,
       replicas = family.replicas,
       volume = family.volume,
       events = told.rows,
@@ -1004,6 +1007,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
     var latestRun: String? = null
+    var blamed: KubePod? = null
     var endpoints: List<Endpoint>? = null
     var endpointsUnread: ReadFailure? = null
     var urls: Map<Txt, String> = emptyMap()
@@ -1165,7 +1169,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
       latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
       page = KindPages.cronJob(raw, jobs)
-      ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }).let { state ->
+      val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
+      blamed = ObjectStates.cronJobBlames(jobs, runs)
+      ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), runs).let { state ->
         headline = state.headline ?: headline
         problem = state.problem
         health = state.health
