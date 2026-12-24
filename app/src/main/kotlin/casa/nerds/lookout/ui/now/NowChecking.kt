@@ -101,7 +101,7 @@ internal class NowChecks(private val data: ClusterData, private val integrations
     if (reads.isEmpty()) flowOf(emptySet())
     else combine(reads.map { (part, read) -> read.behind.map { part.takeIf { _ -> it } } }) { it.filterNotNull().toSet() }.distinctUntilChanged()
 
-  private fun own() = waiting(listOf(NowPart.OfCluster.CLAIMS to data.pendingClaims, NowPart.OfCluster.VOLUMES to data.volumeUse, NowPart.OfCluster.WEBHOOKS to data.admission, NowPart.OfCluster.ALERT_RULES to data.alertRules))
+  private fun own() = waiting(listOf(NowPart.OfCluster.CLAIMS to data.pendingClaims, NowPart.OfCluster.VOLUMES to data.volumeUse, NowPart.OfCluster.WEBHOOKS to data.admission, NowPart.OfCluster.APIS to data.apisDown, NowPart.OfCluster.ALERT_RULES to data.alertRules))
 
   /** The integrations in use; all of them until they are found, unless looking for them failed. */
   private fun ofIntegrations(): Flow<Set<NowPart>> =

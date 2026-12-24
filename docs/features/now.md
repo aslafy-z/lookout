@@ -124,6 +124,10 @@ picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
 the VictoriaMetrics operator converted from a Prometheus operator object
 shows on that object's item, and an alert about a Service or Pod a down
 target scrapes (TargetDown names the Service) is one more line on it.
+It lists an API that a Service of the cluster answers (metrics, for one)
+once the API server has had no answer from it for 5 minutes: one item per
+Service, failing, as no namespace can be deleted meanwhile, with the other
+APIs down with it and the words of the API server, opening the APIService.
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission
