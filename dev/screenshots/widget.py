@@ -54,6 +54,10 @@ if not any("Now widget," in text for text, _ in texts(None)):
     tap("Lookout Dev")
 tap("Now widget,")
 tap("Add")
+# The app then asks which clusters it shows: Back keeps the one in use, Home would take the widget away.
+find("Every cluster")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(3)
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
 time.sleep(2)
 if not any("need you" in text or "needs you" in text for text, _ in texts(None)):
