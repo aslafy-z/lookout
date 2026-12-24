@@ -6,7 +6,6 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
-import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -69,8 +68,6 @@ class OwnedTest {
     assertEquals("a pod deleted leaves the rows", setOf("Pod/pg-2" to RowHealth.OK, service), rows(line("pg-2", "2")))
     assertEquals(setOf("Pod/pg-1" to RowHealth.FAIL, service), rows(line("pg-1", "4", status = "CrashLoopBackOff")))
   }
-
-  private val now = Instant.parse("2026-12-24T12:00:00Z")
 
   /** The row of the one pod a custom object owns, from its line. */
   private fun podRow(status: String, ready: Int = 1, node: String? = "worker-1", created: String = "2026-12-24T11:59:00Z", deleted: String? = null): Pair<RowHealth, String?> {
