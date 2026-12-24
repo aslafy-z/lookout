@@ -2,7 +2,7 @@
 tapped through adb, and what is drawn on its screenshots (the mark of a tap, a magnified line,
 the caption under the screen) before they are written as a GIF.
 
-Needs adb and Pillow.
+Needs adb, and Pillow with libimagequant.
 """
 import contextlib
 import io
@@ -265,8 +265,10 @@ def write(frames, gif):
     sheet = Image.new("RGB", (WIDTH * len(frames), first.height))
     for i, (image, _) in enumerate(frames):
         sheet.paste(image, (WIDTH * i, 0))
-    method = Image.Quantize.LIBIMAGEQUANT if features.check("libimagequant") else Image.Quantize.MEDIANCUT
-    palette = sheet.quantize(COLORS, method=method, dither=Image.Dither.NONE)
+    # Median cut drops the colors few pixels have, the red of a failure among them.
+    if not features.check("libimagequant"):
+        raise SystemExit("This Pillow has no libimagequant: install the one of the distribution (python3-pil).")
+    palette = sheet.quantize(COLORS, method=Image.Quantize.LIBIMAGEQUANT, dither=Image.Dither.NONE)
     images = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image, _ in frames]
     gif.parent.mkdir(parents=True, exist_ok=True)
     images[0].save(gif, save_all=True, append_images=images[1:], duration=[ms for _, ms in frames], loop=0, optimize=True, disposal=1)

@@ -74,15 +74,22 @@ def texts():
     return found
 
 
-def wait(*wanted, timeout=60):
-    """Waits until every text wanted is on screen, in Lookout, and gives the screen back."""
+# What a screen no longer says: told all at once at the end, as the other screens are still taken.
+missed = []
+
+
+def wait(*wanted, timeout=40):
+    """Waits until every text wanted is on screen, in Lookout, and gives the screen back; what never comes is kept for the end."""
     end = time.time() + timeout
     while time.time() < end:
         screen = texts()
         if all(any(w in text for text, _, _ in screen) for w in wanted):
             return screen
         time.sleep(1)
-    sys.exit(f"not on screen after {timeout} s: {wanted}")
+    gone = [w for w in wanted if not any(w in text for text, _, _ in screen)]
+    print(f"not on screen after {timeout} s: {gone}, among {[text for text, _, _ in screen]}", file=sys.stderr)
+    missed.extend(gone)
+    return screen
 
 
 def tap(text, *then, exact=True, last=False):
@@ -223,7 +230,7 @@ def walk(theme):
     shot("namespace-holds", theme)
     link("object/deployment/media/immich-server", "Autoscalers and budgets")
     shot("autoscaled", theme)
-    link("object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server", "Applies in place, else by recreating pods", "they fight")
+    link("object/VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server", "InPlaceOrRecreate", "they fight")
     shot("vpa", theme)
     link("object/VerticalPodAutoscaler.autoscaling.k8s.io/home/home-assistant", "Recommends only", "CPU requests 500m")
     shot("vpa-off", theme)
@@ -354,5 +361,7 @@ finally:
             adb("shell", "settings", "put", "global", key, value)
     if zone:
         adb("shell", "cmd", "alarm", "set-timezone", zone)
+if missed:
+    sys.exit(f"not on screen when their picture was taken: {missed}")
 if args.readme:
     subprocess.run([sys.executable, str(ROOT / "dev/screenshots/compose.py")], check=True)

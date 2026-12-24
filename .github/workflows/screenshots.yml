@@ -1,0 +1,134 @@
+# Takes the pictures and the films of the README again, on emulators, from the
+# demo cluster held in the app. Nothing is committed: each one is an artifact
+# of the run, to look at before it goes into docs/. Started by hand when the
+# screens have changed, and by a pull request that changes how they are taken.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dev/screenshots/**'
+      - 'dev/demo/forge/**'
+      - '.github/workflows/screenshots.yml'
+
+concurrency:
+  group: screenshots-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  take:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # Each stands alone: one that fails is run again by itself.
+      fail-fast: false
+      matrix:
+        include:
+          - name: stills
+            script: shots.py --readme
+          - name: loop
+            script: take.py
+          - name: journey
+            script: journey.py
+            widget: true
+          - name: journey-tied
+            script: journey_tied.py
+          - name: journey-talos
+            script: journey_talos.py
+            device: pixel_tablet
+    env:
+      ANDROID_SERIAL: emulator-5554
+      # The screen lock of an emulator that lives as long as the job.
+      LOOKOUT_PIN: '2580'
+      # With Chrome and the launcher of a phone, which the on-call journey goes through.
+      EMULATOR_IMAGE: system-images;android-36;google_apis_playstore;x86_64
+      EMULATOR_DEVICE: ${{ matrix.device || 'medium_phone' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug
+          path: apk
+
+      # The Pillow of PyPI comes without libimagequant, which the palette of the films needs.
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq python3-pil
+          python3 -c 'from PIL import features; assert features.check("libimagequant")'
+
+      - name: Start an emulator
+        run: |
+          dev/ci-emulator.sh start
+          dev/ci-emulator.sh wait
+
+      - name: Take ${{ matrix.name }}
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb shell locksettings set-pin "$LOOKOUT_PIN"
+          touch before
+          # Kept with the stills: the log of a job cannot be read while the others run.
+          exec > >(tee script.log) 2>&1
+          if ! { ${{ matrix.widget && 'dev/screenshots/widget.py --apk apk/app-debug.apk &&' || '' }} dev/screenshots/${{ matrix.script }} --apk apk/app-debug.apk; }; then
+            adb exec-out screencap -p > screen.png
+            adb shell uiautomator dump /sdcard/screen.xml && adb exec-out cat /sdcard/screen.xml > screen.xml
+            adb logcat -d -b main,system,crash > logcat.txt
+            exit 1
+          fi
+          mkdir taken
+          find docs/assets docs/screenshots -newer before -type f -exec cp --parents {} taken/ \;
+          find taken -type f
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: taken-${{ matrix.name }}
+          path: taken
+          if-no-files-found: error
+          retention-days: 7
+
+      # What the films are drawn from, and what stood on the screen when one failed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stills-${{ matrix.name }}-${{ github.run_attempt }}
+          path: |
+            build/shots
+            build/loop
+            build/journey/*.png
+            emulator.log
+            script.log
+            screen.png
+            screen.xml
+            logcat.txt
+          retention-days: 7
