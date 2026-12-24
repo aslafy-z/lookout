@@ -13,7 +13,8 @@ sealed interface LinkTarget {
 
   data object Alerts : LinkTarget
 
-  data class Alert(val fingerprint: String) : LinkTarget
+  /** [name] and [about], the object it was on, are what is told of an alert that is over by the time of the tap. */
+  data class Alert(val fingerprint: String, val name: String? = null, val about: Object? = null) : LinkTarget
 
   /** [namespace] is null for a cluster-scoped kind; [group] tells kinds of the same name apart. */
   data class Object(val kind: String, val namespace: String?, val name: String, val group: String? = null) : LinkTarget
@@ -80,13 +81,8 @@ object Links {
       when (page) {
         "now" -> if (names.isEmpty()) LinkTarget.Now else null
         "alerts" -> if (names.isEmpty()) LinkTarget.Alerts else null
-        "alert" -> if (names.size == 1) LinkTarget.Alert(names[0]) else null
-        "object" ->
-          when (names.size) {
-            2 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, null, names[1], group) }
-            3 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, names[1], names[2], group) }
-            else -> null
-          }
+        "alert" -> if (names.size == 1) LinkTarget.Alert(names[0], query["name"]?.takeIf { it.isNotBlank() }?.let(::shown), query["object"]?.let { objectAt(it.split('/').map { part -> name(part) ?: return@let null }) }) else null
+        "object" -> objectAt(names)
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
         "machine" -> if (names.size == 1) LinkTarget.Machine(names[0]) else null
         // The page of a kind lists custom kinds only: a built-in kind is Search's to list.
@@ -105,14 +101,14 @@ object Links {
         LinkTarget.Alerts -> "alerts"
         is LinkTarget.Alert -> "alert/" + encode(target.fingerprint)
         // The group goes after the kind, as kubectl writes it: CephBlockPool.ceph.rook.io.
-        is LinkTarget.Object ->
-          listOfNotNull("object", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.namespace, target.name).joinToString("/") { encode(it) }
+        is LinkTarget.Object -> "object/" + path(target)
         is LinkTarget.Logs -> "logs/" + encode(target.namespace) + "/" + encode(target.pod)
         is LinkTarget.Machine -> "machine/" + encode(target.node)
         is LinkTarget.Kind -> "kind/" + encode(target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""))
         is LinkTarget.Explain -> listOfNotNull("explain", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.version).joinToString("/") { encode(it) }
       }
-    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, cluster?.let { "cluster=" + encode(it) }, server?.let { "server=" + encode(it) })
+    val alert = target as? LinkTarget.Alert
+    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, alert?.name?.let { "name=" + encode(it) }, alert?.about?.let { "object=" + path(it) }, cluster?.let { "cluster=" + encode(it) }, server?.let { "server=" + encode(it) })
     return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
   }
 
@@ -130,7 +126,7 @@ object Links {
     when (target) {
       LinkTarget.Now -> LinkRoute(TopLevel.NOW, emptyList())
       LinkTarget.Alerts -> LinkRoute(TopLevel.NOW, listOf(AlertsKey))
-      is LinkTarget.Alert -> LinkRoute(TopLevel.NOW, listOf(AlertLinkKey(target.fingerprint)))
+      is LinkTarget.Alert -> LinkRoute(TopLevel.NOW, listOf(AlertLinkKey(target.fingerprint, target.name, target.about?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) })))
       is LinkTarget.Object -> {
         val key = ObjectKey(target.kind, target.namespace, target.name, target.group)
         val screen = integrationScreen(key)
@@ -177,6 +173,18 @@ object Links {
     val dot = segment.indexOf('.')
     return if (dot > 0) segment.substring(0, dot) to segment.substring(dot + 1) else segment to null
   }
+
+  /** The object [names] spell: its kind, its namespace when it lives in one, its name. */
+  private fun objectAt(names: List<String>): LinkTarget.Object? =
+    when (names.size) {
+      2 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, null, names[1], group) }
+      3 -> kindOf(names[0]).let { (kind, group) -> objectOf(kind, names[1], names[2], group) }
+      else -> null
+    }
+
+  /** [target] as [objectAt] reads it back. */
+  private fun path(target: LinkTarget.Object): String =
+    listOfNotNull(target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.namespace, target.name).joinToString("/") { encode(it) }
 
   private fun objectOf(kind: String, namespace: String?, name: String, group: String?): LinkTarget.Object = named(kind, group).let { (k, g) -> LinkTarget.Object(k, namespace, name, g) }
 

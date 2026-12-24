@@ -107,6 +107,16 @@ class SilencesTest {
   }
 
   @Test
+  fun theFirstOfTheSilencedAlertsRingsWhenItsLastSilenceEnds() {
+    fun silence(id: String, ends: String?) = AmSilence(id, listOf(AmMatcher("alertname", "Crash")), endsAt = ends)
+    fun held(vararg by: String) = AmAlert(status = AmStatus(silencedBy = by.toList()))
+    val silences = listOf(silence("a", "2026-12-25T02:00:00Z"), silence("b", "2026-12-25T06:00:00Z"), silence("c", "2026-12-25T04:00:00Z"), silence("d", null))
+    assertEquals(Instant.parse("2026-12-25T06:00:00Z"), Silences.ringsAgain(listOf(held("a", "b")), silences))
+    assertEquals(Instant.parse("2026-12-25T04:00:00Z"), Silences.ringsAgain(listOf(held("a", "b"), held("c")), silences))
+    assertNull(Silences.ringsAgain(listOf(held("d"), held("gone")), silences))
+  }
+
+  @Test
   fun aSilenceIsByThePersonTheClusterKnows() {
     val hour = Instant.parse("2026-12-05T10:00:00Z")
     val silence = AlertWrite.Silence(listOf(AmMatcher("alertname", "Crash")), hour, hour.plusSeconds(3600), "swap")

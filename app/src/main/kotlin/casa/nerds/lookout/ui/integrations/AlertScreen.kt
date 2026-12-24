@@ -51,6 +51,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.integrations.AlertGroups
+import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.IntegrationKind
@@ -119,7 +120,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             } else {
               // Only an alert that names its machine by an address needs the list of nodes.
               val nodes = if (alert.machine != null) data.nodes.collectOnPage().value.value.orEmpty() else emptyList()
-              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open, onLonger = { extending = it }) { expiring = it }
+              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint, alert.name, AlertObjects.keyOf(alert)?.let { LinkTarget.Object(it.kind, it.namespace, it.name, it.group) }), cluster.context), navigate, open, onLonger = { extending = it }) { expiring = it }
             }
           }
         }

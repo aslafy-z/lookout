@@ -20,7 +20,7 @@ import casa.nerds.lookout.navigation.VeleroFileKey
 fun IntegrationPage(screen: IntegrationScreen, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit) {
   when (screen) {
     AlertsKey -> AlertsScreen(onBack, navigate)
-    is AlertLinkKey -> AlertsScreen(onBack, navigate, wanted = screen.fingerprint)
+    is AlertLinkKey -> AlertsScreen(onBack, navigate, wanted = screen)
     is AlertKey -> AlertScreen(screen, onBack, navigate)
     SilencesKey -> SilencesScreen(onBack, navigate)
     is SilenceKey -> SilenceScreen(screen, onBack, navigate)

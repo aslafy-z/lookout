@@ -160,6 +160,7 @@ class AlertTargetsTest {
     assertEquals("Down", about.first().name)
     assertEquals(1, shownCritical(about))
     assertEquals(0, AlertObjects.about(alerts, ObjectKey("Node", null, "plex-0")).size)
+    assertEquals("the one a silence holds back is told apart", listOf(alerts[2]), AlertObjects.silenced(alerts, ObjectKey("Pod", "media", "plex-0")))
   }
 
   @Test

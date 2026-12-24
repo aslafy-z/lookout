@@ -2651,6 +2651,7 @@
     <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
     <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
+    <string name="alerts_link_over">%1$s is not listed any more: it resolved, or its labels changed.</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
     <string name="copy_address">address</string>
     <string name="talos_live">Live</string>
@@ -2909,6 +2910,11 @@
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
     <string name="link_alerts_more">more alerts</string>
+    <!-- Before the name of the alert, on the page of the object it is about; %1$s is a clock time. -->
+    <string name="link_silenced_until">silenced until %1$s</string>
+    <!-- Before a number of alerts, as "alerts". -->
+    <string name="link_alerts_silenced">alerts silenced</string>
+    <string name="link_alerts_silenced_until">alerts silenced until %1$s</string>
     <string name="alert_critical">Critical alert</string>
     <string name="alert_critical_for">Critical alert for %1$s</string>
     <string name="link_member_of">member of</string>
