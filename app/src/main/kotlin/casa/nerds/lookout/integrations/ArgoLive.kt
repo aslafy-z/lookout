@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.kube.Kept
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +33,7 @@ fun argoLive(listed: Flow<Loaded<List<ArgoApp>>>, watch: (ArgoApp) -> Flow<ArgoA
   launch {
     combine(listed, told) { l, t ->
         val apps = l.value
-        if (apps == null || t.isEmpty()) l else l.copy(value = apps.map { app -> t[app.key()]?.app ?: app })
+        if (apps == null || t.isEmpty()) l else l.copy(value = Kept.of(apps.map { app -> t[app.key()]?.app ?: app }, listOf(apps)))
       }
       .collect { send(it) }
   }

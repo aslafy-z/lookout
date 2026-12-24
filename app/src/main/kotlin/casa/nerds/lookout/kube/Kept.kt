@@ -15,16 +15,21 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.builtins.MapSerializer
 
+/** What was read of an answer, [unread] items of which could not be. */
+interface Partial {
+  val unread: Int
+}
+
 /** The [items] of an answer that could be read, next to [unread] others that could not. */
-class Kept<T>(private val items: List<T>, val unread: Int) : AbstractList<T>(), RandomAccess {
+class Kept<T>(private val items: List<T>, override val unread: Int) : AbstractList<T>(), RandomAccess, Partial {
   override val size: Int
     get() = items.size
 
   override fun get(index: Int): T = items[index]
 
   companion object {
-    /** How many items of the answer [list] comes from could not be read. */
-    fun unread(list: Any?): Int = (list as? Kept<*>)?.unread ?: 0
+    /** How many items of the answer [read] comes from could not be read; of a pair, its second is what was read. */
+    fun unread(read: Any?): Int = ((if (read is Pair<*, *>) read.second else read) as? Partial)?.unread ?: 0
 
     /** [items] worked out of [from], with what could not be read of it. */
     fun <T> of(items: List<T>, from: List<List<*>>): List<T> = from.sumOf { unread(it) }.let { if (it == 0) items else Kept(items, it) }
