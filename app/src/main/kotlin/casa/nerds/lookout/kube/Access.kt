@@ -123,7 +123,12 @@ data class AccessView(
   val nodes: Boolean,
   /** The lists refused across the cluster so far: read in the namespaces instead, or not at all. */
   val refused: Set<Listed> = emptySet(),
+  /** Those of [refused] that at least one of [namespaces] refuses too. */
+  val inPart: Set<Listed> = emptySet(),
 ) {
+  /** Whether [what] is not read whole even where Lookout looks: refused across the cluster, and not made up for by every one of [namespaces]. */
+  fun missing(what: Listed): Boolean = what in refused && (!what.namespaced || namespaces.isEmpty() || what in inPart)
+
   /** Some list was refused across the cluster: what Lookout shows of it may not be all there is. */
   val limited: Boolean
     get() = !everyNamespace || !nodes || refused.isNotEmpty()
@@ -145,6 +150,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
 
   /** The lists refused across the cluster. */
   private val refused = ConcurrentHashMap<Listed, Refusal>()
+
+  /** The lists one of the namespaces read in place of the cluster refused, when they were last read. */
+  private val inPart: MutableSet<Listed> = ConcurrentHashMap.newKeySet()
 
   /** The API server's first 403 for each list refused across the cluster, the cause of a later refusal. */
   private val refusals = ConcurrentHashMap<Listed, KubeApiException>()
@@ -175,6 +183,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
           learned = true
           refused -= what
           refusals -= what
+          inPart -= what
         }
       } catch (e: KubeApiException) {
         if (e.code != FORBIDDEN) throw e
@@ -187,8 +196,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (!what.namespaced) throw ListRefusedException(what, said)
     // A namespace's 403 tells why when an access review kept the list from being asked across the cluster (no credentials reached the server, say).
     val inNamespace = AtomicReference<KubeApiException?>()
+    val asked = namespaces().distinct()
     val answers: Map<String?, T> = coroutineScope {
-      namespaces()
+      asked
         .map { namespace ->
           async {
             if (!rulesOf(namespace).mayList(what)) return@async null
@@ -206,6 +216,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
         .filterNotNull()
         .toMap()
     }
+    if (answers.size < asked.size) inPart += what else inPart -= what
     if (answers.isEmpty()) throw ListRefusedException(what, said ?: inNamespace.get())
     return answers
   }
@@ -221,7 +232,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
   suspend fun view(): AccessView {
     askOnce()
     if (!learned) throw AccessUnknownException()
-    return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet())
+    return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet(), inPart = inPart.toSet())
   }
 
   /**

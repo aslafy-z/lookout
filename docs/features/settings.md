@@ -191,7 +191,11 @@ pods, events, Jobs, CronJobs, claims, workloads, a list of an
 integration in use), or the read Now makes of an integration in use was
 refused, an empty Now says "Nothing found in what you may read", never
 "Nothing needs you", and a gray note under it ("These credentials may not
-read everything") opens the cluster's access. Reads
+read everything") opens the cluster's access. Credentials held to some
+namespaces are the exception: when each of them gave every list Now reads
+there, an empty Now says "Nothing needs you in shop" (over two namespaces,
+how many) without the note, and the tile of the nodes leaves. The note comes
+back the day one of those namespaces refuses a list. Reads
 made through a service or a kubelet (alert rules, volume fill) are not
 counted. Until the access was read after the core lists and the events
 answered (a list that answers and starts their watch counts, even with
