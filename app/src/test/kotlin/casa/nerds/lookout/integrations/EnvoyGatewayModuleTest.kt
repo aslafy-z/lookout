@@ -23,6 +23,7 @@ import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EnvoyGatewayModuleTest {
@@ -124,7 +125,7 @@ class EnvoyGatewayModuleTest {
     assertNull(page.problem)
     assertEquals(listOf("Gateway" to "main/https: accepted", "Not applied to" to "web/blog, web/shop"), page.rows.map { (label, value) -> label.en() to value.en() })
     assertEquals(listOf("Target" to Ref("Gateway", "edge", "main", GatewayPages.GROUP)), page.links.map { (label, ref) -> label.en() to ref })
-    assertEquals("its fields stay listed", true, page.values.any { "bufferLimit" in it.key })
+    assertTrue("its fields stay listed", page.values.any { it.key == "connection" && "bufferLimit" in it.value.orEmpty() })
     val silent = EnvoyPolicies.page("SecurityPolicy", policy("SecurityPolicy", "typo", "HTTPRoute/shpo", key, said = null).json)
     assertEquals(listOf("No status", "No Gateway has answered: check that what it targets exists and is attached to one."), listOf(silent.headline?.en(), silent.problem?.en()))
     assertEquals(PageHealth.WARN, silent.health)
