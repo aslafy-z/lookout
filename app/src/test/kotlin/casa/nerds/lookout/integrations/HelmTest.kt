@@ -337,13 +337,13 @@ class HelmTest {
   }
 
   @Test
-  fun aFailedRevisionIsACriticalNoticeWithHelmsWordsWhole() {
+  fun aFailedRevisionIsACriticalNoticeThatStartsAtTheCauseAndKeepsHelmsWordsWhole() {
     val description = "Upgrade \"shop\" failed: Deployment.apps \"shop\" is invalid: spec.selector: Invalid value: field is immutable"
     val n = Helm.failure(2, description)
     assertEquals(Tone.CRITICAL, n.tone)
     assertEquals(Presentation.EXPANDED, n.presentation)
     assertEquals("Revision 2 failed", n.title.en())
-    assertEquals(description, n.body?.en())
+    assertEquals("Deployment.apps \"shop\" is invalid: spec.selector: Invalid value: field is immutable", n.body?.en())
     assertTrue(n.excerpt)
     assertEquals(description, n.detail?.en())
   }
