@@ -258,7 +258,9 @@ own tool does:
     Secret, a ConfigMap, a field) is refused, and the form says where the
     value lives.
   - Requests and limits (same kinds): the CPU or memory request or limit of
-    one container, set or removed.
+    one container, set or removed. The card of a workload whose container is
+    killed for memory opens it on that limit ("Raise memory limit"), when the
+    container sets one and no operator owns the workload.
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
     asks for (`spec.resources.requests.storage`), prefilled with it, under
     larger sizes to pick (half as much again, twice, three and five times)
