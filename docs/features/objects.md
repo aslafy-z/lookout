@@ -249,7 +249,11 @@ ResourceQuota (the bars of its namespace's page, and what it applies to when
 it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
-API server takes it), a Role or ClusterRole (one row per rule: its resources
+API server takes it), a PersistentVolume (its capacity, its claim and its
+class, what becomes of its files when the claim is deleted, where it is: the
+driver and its handle, the server and path, or the path on a node, and the
+nodes that can mount it when not all can; a released one says that its claim
+is deleted), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
 only names it holds for; the labels of the roles an aggregated one is made
 of) and their bindings (a chip to the role, then who it is given to, a
