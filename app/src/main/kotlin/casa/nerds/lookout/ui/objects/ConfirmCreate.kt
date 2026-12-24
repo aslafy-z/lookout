@@ -198,6 +198,7 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
           color = if (failing) MaterialTheme.colorScheme.error else if (step == CreateStep.UNCONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      request?.caution?.let { CheckCaution(it) }
       // The request as the dry run checked it, else as it will be sent: the same method, path and body.
       val shown = request ?: Sent("POST", o.path, YamlCreate.shown(o.obj))
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {

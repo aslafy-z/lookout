@@ -2739,6 +2739,7 @@
         <item quantity="one">Quota %1$s has room for %2$d new pod of %3$d: %4$s, %5$s of %6$s used.</item>
         <item quantity="other">Quota %1$s has room for %2$d new pods of %3$d: %4$s, %5$s of %6$s used.</item>
     </plurals>
+    <string name="write_warned">The API server warns: %1$s</string>
     <string name="write_quota_none">Quota %1$s has no room for a new pod: %2$s, %3$s of %4$s used.</string>
     <string name="write_quota_waits">This rollout starts a new pod before it stops an old one: it waits until there is room.</string>
     <!-- 1: the LimitRange, 2: an amount ("1Gi"), 3: a resource ("memory"), 4: the container, 5: what it has ("2Gi"). -->

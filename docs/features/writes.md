@@ -797,6 +797,13 @@ data layer refuses one without it, so the unlock is not left to each sheet.
 A change made of several requests (a drain, a drain before a reboot, the
 objects of one YAML text) takes one unlock; going on after Stop asks again. While a confirmation's
 request is out, its sheet closes with its button only, not with a swipe.
+What the API server warns of as it checks a change (its `Warning` headers,
+which `kubectl` prints) is said in amber, in the block of its object when
+several are created: a deprecated version, a policy or a webhook set to warn,
+what Pod Security would refuse of the pods. Pod Security repeats its warning
+with every change of a workload: it is told on a creation and an edit of the
+YAML, which may give the pods other rights.
+
 A write or its dry run that cannot reach the server, or whose credentials
 are refused, says so in the same plain sentence a read would; what the API
 server refuses (a conflict, an invalid object, a webhook) keeps its words.
