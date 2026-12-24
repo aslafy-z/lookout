@@ -83,10 +83,16 @@ object CloudNativePgRecovery {
         }
       }
     }
-    return Drafted(txt(R.string.cnpg_recover), cluster, notes(old, made, spec, method, ownSecret = "secret" in app, needsWal, origin))
+    val fill =
+      listOfNotNull(
+        if (needsWal && origin == null) txt(R.string.cnpg_recover_no_archive) else null,
+        if (spec == null) txt(R.string.cnpg_recover_size) else null,
+        if (origin.text("plugin", "parameters", "barmanObjectName") == "") txt(R.string.cnpg_recover_store) else null,
+      )
+    return Drafted(txt(R.string.cnpg_recover), cluster, notes(old, made, method, ownSecret = "secret" in app, origin), fill)
   }
 
-  private fun notes(old: String, made: String, spec: JsonObject?, method: String?, ownSecret: Boolean, needsWal: Boolean, origin: JsonObject?): List<Txt> =
+  private fun notes(old: String, made: String, method: String?, ownSecret: Boolean, origin: JsonObject?): List<Txt> =
     listOfNotNull(
       when {
         made == old -> txt(R.string.cnpg_recover_back, old)
@@ -95,10 +101,7 @@ object CloudNativePgRecovery {
       },
       txt(R.string.cnpg_recover_no_backups, old),
       if (origin != null) txt(R.string.cnpg_recover_target) else null,
-      if (needsWal && origin == null) txt(R.string.cnpg_recover_no_archive) else null,
       if (method != "plugin" && method != "volumeSnapshot" || origin?.get("barmanObjectStore") != null) txt(R.string.cnpg_recover_native) else null,
-      if (spec == null) txt(R.string.cnpg_recover_size) else null,
-      if (origin.text("plugin", "parameters", "barmanObjectName") == "") txt(R.string.cnpg_recover_store) else null,
     )
 
   /** The archive of [old], a Cluster of [spec], as an external cluster: through the plugin that made [backup], else the one that archives its WAL. */

@@ -49,10 +49,8 @@ class VolumeSnapshotsTest {
   fun aClaimThatIsGoneGivesItsNameBack() {
     val draft = VolumeSnapshots.claim(snapshot(ready), SavedFrom(null, gone = true))!!
     assertEquals(claimed("library", "20Gi", ""), draft.obj)
-    assertEquals(
-      listOf("library is gone: this one takes its name, so the pods that wait for it find it.", "The storage class is left to the default one: it must be of the driver that took the snapshot."),
-      draft.notes.map { it.en() },
-    )
+    assertEquals(listOf("library is gone: this one takes its name, so the pods that wait for it find it."), draft.notes.map { it.en() })
+    assertEquals(listOf("The storage class is left to the default one: it must be of the driver that took the snapshot."), draft.fill.map { it.en() })
     // Not read is not gone.
     assertEquals("library-restored", VolumeSnapshots.claim(snapshot(ready), SavedFrom(null))!!.obj.text("metadata", "name"))
     val given = VolumeSnapshots.claim(snapshot(ready, """{"volumeSnapshotContentName":"snapcontent-1"}"""), SavedFrom(null))!!
@@ -63,7 +61,7 @@ class VolumeSnapshotsTest {
   fun aSnapshotWithoutASizeAsksForIt() {
     val draft = VolumeSnapshots.claim(snapshot("""{"readyToUse":true,"restoreSize":"0"}"""), SavedFrom(null, gone = true))!!
     assertEquals("", draft.obj.text("spec", "resources", "requests", "storage"))
-    assertEquals("Set its size: the snapshot does not tell it.", draft.notes.last().en())
+    assertEquals("Set its size: the snapshot does not tell it.", draft.fill.last().en())
   }
 
   @Test

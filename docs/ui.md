@@ -2318,6 +2318,9 @@ What stays out of the bar:
   of suggestions (chips in the monospace face) for the cursor's place; it
   keeps its 48 dp while empty, so the text does not jump as the cursor
   moves. What is wrong with the text shows in one line above the rows.
+  What there is to know of the text (what is left to set, that its object
+  changed) stands under the header and scrolls past four tenths of the
+  height, so the text keeps its room on a small phone with the keyboard up.
   When the keyboard opens or that line shows, the line with the cursor
   stays in view, unless a person scrolled away from it: a scroll holds until
   the cursor moves or the text changes. A tap on what is wrong brings its
