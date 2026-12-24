@@ -41,6 +41,14 @@ class ObjectListsTest {
   }
 
   @Test
+  fun aPodSaysHowItIsThenWhichMachineItIsOn() {
+    fun line(p: KubePod, machine: String?) = ObjectLists.line(p.copy(spec = p.spec.copy(nodeName = machine)))
+    assertEquals("Running · worker-1", line(pod("web-a", running, ready = true), "worker-1"))
+    assertEquals("CrashLoopBackOff · worker-2", line(pod("web-b", ContainerState(waiting = StateWaiting("CrashLoopBackOff")), ready = false), "worker-2"))
+    assertEquals("one that no machine has yet", "Pending", line(KubePod(PodMeta(name = "web"), status = PodStatus(phase = "Pending")), null))
+  }
+
+  @Test
   fun onlyAPodThatRunsReadyIsAsExpected() {
     fun health(phase: String, condition: PodCondition? = null) = ObjectLists.health(KubePod(PodMeta(name = "web"), status = PodStatus(phase = phase, conditions = listOfNotNull(condition))))
     assertEquals(Health.WARN, health("Pending", PodCondition("PodScheduled", "False", reason = "Unschedulable")))
