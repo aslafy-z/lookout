@@ -4300,6 +4300,8 @@
     <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
+    <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>
+    <string name="helm_remap">To fix the stored release, on a computer with Helm\'s mapkubeapis plugin:</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
@@ -5286,6 +5288,10 @@
     <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
     <string name="now_node_group_backoff">In backoff</string>
     <string name="now_node_removed">On %1$s, which %2$s is taking away</string>
+    <plurals name="now_on_lost_nodes">
+        <item quantity="one">On %1$s, which is not ready</item>
+        <item quantity="other">On %1$s, which are not ready</item>
+    </plurals>
     <string name="now_group_node_pools">%1$d NodePools launch no node</string>
     <string name="now_group_node_claims">%1$d NodeClaims not %2$s</string>
     <string name="now_group_node_groups">%1$d node groups in backoff</string>
@@ -5587,6 +5593,8 @@
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
+    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it.</string>
+    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s.</string>
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>

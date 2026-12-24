@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.kube.ClusterDns
 import casa.nerds.lookout.kube.EndlessRuns
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.ObjectFacts
@@ -339,6 +340,10 @@ private fun itemName(item: AttentionItem): String =
 /** The node of an item's pods a node autoscaler is taking away, in a calm line: what fails there may be its drain. */
 @Composable
 private fun removalLine(removal: NodeRemoval?): String? = removal?.let { stringResource(R.string.now_node_removed, it.node, it.by) }
+
+/** The machines that hold pods because they do not answer. */
+@Composable
+private fun lostLine(nodes: List<String>): String? = if (nodes.isEmpty()) null else pluralStringResource(R.plurals.now_on_lost_nodes, nodes.size, nodes.joinToString())
 
 /** A time of today as its hour, of another day with its weekday. */
 private fun clockTime(epochMillis: Long): String {
@@ -839,12 +844,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckStarting -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.reason)
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -929,6 +934,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.NoDns -> {
+      val detail = item.since?.let { stringResource(R.string.now_dns_down_for, ago(instant(it), now)) } ?: stringResource(R.string.now_dns_down)
+      SimpleRow(health, nested, where, ClusterDns.SERVICE, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }

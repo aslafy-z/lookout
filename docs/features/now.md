@@ -154,6 +154,11 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
+It lists the DNS of the cluster, before anything else, once the Service
+`kube-dns` of `kube-system` has had no endpoint that answers for 2 minutes:
+workloads that ask for a name fail after it, and the newest trouble comes
+first, so they would stand above their cause. It opens that Service. A
+cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
@@ -230,12 +235,15 @@ that work under way stays out:
   listed as NotReady or under pressure;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount);
+  event of one of them (FailedAttachVolume, FailedMount), and the machine
+  when it is not ready;
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload;
+  Terminating, a finalizer or a dead node), one item per workload, naming
+  the machines when none of those that hold its pods is ready ("On
+  worker-2, which is not ready"), as only their kubelet ends a pod;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being

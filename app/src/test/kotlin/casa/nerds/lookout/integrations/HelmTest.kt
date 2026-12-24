@@ -2,7 +2,10 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
@@ -289,6 +292,55 @@ class HelmTest {
   fun aReleaseKeptInConfigMapsNamesThatDriver() {
     val release = release(revision(2, storage = HelmStorage.CONFIG_MAP), revision(1, storage = HelmStorage.CONFIG_MAP))
     assertEquals("HELM_DRIVER=configmap helm rollback shop 1 -n apps", Helm.lastDeployed(release)?.let { Helm.rollback(release, it) })
+  }
+
+  /** What a cluster serves after an upgrade that dropped the beta of its disruption budgets, and pod security policies with the group of the first ingresses. */
+  private val upgraded =
+    ApiCatalog(
+      listOf(
+        ApiKind(ResourceType("Deployment", "apps", "v1", "deployments", true), "deployment", emptyList()),
+        ApiKind(ResourceType("PodDisruptionBudget", "policy", "v1", "poddisruptionbudgets", true), "poddisruptionbudget", emptyList()),
+        ApiKind(ResourceType("Ingress", "networking.k8s.io", "v1", "ingresses", true), "ingress", emptyList()),
+        ApiKind(ResourceType("HorizontalPodAutoscaler", "autoscaling", "v2", "horizontalpodautoscalers", true), "horizontalpodautoscaler", emptyList(), listOf("v2", "v1")),
+        ApiKind(ResourceType("Widget", "example.com", "v1", "widgets", true), "widget", emptyList()),
+      )
+    )
+
+  private val deployed = releases(stored("shop", "1", "superseded"), stored("shop", "2", "deployed")).single()
+
+  @Test
+  fun aReleaseNamesTheApisOfItsManifestTheClusterNoLongerServes() {
+    val budget = HelmObject("policy/v1beta1", "PodDisruptionBudget", null, "shop")
+    val ingress = HelmObject("extensions/v1beta1", "Ingress", null, "shop")
+    val policy = HelmObject("policy/v1beta1", "PodSecurityPolicy", null, "shop")
+    val widget = HelmObject("example.com/v1alpha1", "Widget", null, "shop")
+    val objects = listOf(HelmObject("apps/v1", "Deployment", null, "shop"), budget, budget.copy(name = "cart"), ingress, policy, widget)
+    assertEquals(listOf(budget, ingress, policy, widget), Helm.removed(deployed, objects, upgraded))
+  }
+
+  @Test
+  fun anApiStillServedOrUnknownIsNotCalledRemoved() {
+    // An older version of the group is served as well, and a kind the catalog does not hold may be one it could not read.
+    val objects = listOf(HelmObject("autoscaling/v1", "HorizontalPodAutoscaler", null, "shop"), HelmObject("example.com/v1", "Gadget", null, "shop"))
+    assertEquals(emptyList<HelmObject>(), Helm.removed(deployed, objects, upgraded))
+    assertEquals(emptyList<HelmObject>(), Helm.removed(deployed, listOf(HelmObject("policy/v1beta1", "PodDisruptionBudget", null, "shop")), null))
+  }
+
+  @Test
+  fun onlyADeployedRevisionIsWhatTheNextUpgradeStartsFrom() {
+    val failed = releases(stored("shop", "1", "deployed"), stored("shop", "2", "failed")).single()
+    assertEquals(emptyList<HelmObject>(), Helm.removed(failed, listOf(HelmObject("policy/v1beta1", "PodDisruptionBudget", null, "shop")), upgraded))
+  }
+
+  @Test
+  fun aReleaseWithRemovedApisSaysTheCommandThatRewritesThem() {
+    val budget = HelmObject("policy/v1beta1", "PodDisruptionBudget", null, "shop")
+    assertEquals("helm mapkubeapis shop --namespace apps", Helm.remap(deployed, listOf(budget)))
+    val kept = release(revision(1, storage = HelmStorage.CONFIG_MAP))
+    assertEquals("HELM_DRIVER=configmap helm mapkubeapis shop --namespace apps", Helm.remap(kept, listOf(budget)))
+    // The plugin knows the APIs of Kubernetes only, and one it leaves is enough for the upgrade to fail.
+    assertNull(Helm.remap(deployed, listOf(budget, HelmObject("example.com/v1alpha1", "Widget", null, "shop"))))
+    assertNull(Helm.remap(deployed, emptyList()))
   }
 
   private fun revision(n: Int, uid: String = "uid-$n", storage: HelmStorage = HelmStorage.SECRET) = HelmRevision("apps", "shop", n, "superseded", null, storage, uid)
