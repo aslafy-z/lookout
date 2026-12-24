@@ -109,7 +109,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
           if (clusters.isNotEmpty() || unreadable.isNotEmpty()) Hairline()
-          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
+          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = { imports.pick(null) }, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
           awsProfiles?.let { config ->
             Hairline()
             AwsProfilesRow(config.names.size, config.withKeys.size) { scope.launch { app.awsProfiles.forget() } }

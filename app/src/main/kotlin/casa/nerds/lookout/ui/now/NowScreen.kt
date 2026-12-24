@@ -234,7 +234,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
             }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = imports.pickKubeconfig) { Text(stringResource(R.string.settings_add_file)) }
+              Button(onClick = { imports.pick(null) }) { Text(stringResource(R.string.settings_add_file)) }
               OutlinedButton(onClick = { imports.paste(null) }) { Text(stringResource(R.string.fleet_paste)) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }

@@ -54,7 +54,8 @@ masked, and until when the kubeconfig's client certificate is valid,
 read from the file and never asked of the server, flagged as a warning in
 its last 14 days and as a failure once it is over (the line of the
 talosconfig certificate on the Talos page); **New kubeconfig**, with File,
-Paste and Scan, once only a new one opens the cluster (credentials or a
+Paste and Scan (the import says in amber when the file does not hold this
+cluster, which then keeps the credentials it has), once only a new one opens the cluster (credentials or a
 client certificate refused or over, a server's certificate the config does
 not trust, a stored file that does not read) or its certificate is in its
 last 14 days; its versions (Kubernetes, and

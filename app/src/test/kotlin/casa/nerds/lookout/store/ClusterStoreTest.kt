@@ -151,6 +151,14 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun aFileTakesOnlyTheClustersItHolds() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val plan = KubeImport.plan(s.clusters.value, mapOf(lab, "home" to "https://10.8.8.8:6443"))
+    assertEquals(listOf("lab"), s.clusters.value.filter(plan::takes).map { it.context })
+  }
+
+  @Test
   fun aServerWrittenWithItsDefaultPortIsTheSameServer() = runTest {
     val s = store()
     s.import(kubeconfig("work", work))

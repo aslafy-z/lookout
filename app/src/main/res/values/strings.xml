@@ -805,6 +805,7 @@
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">These contexts are on this device already: they take the new credentials and keep their settings.</string>
     <string name="import_replaces_some_kube">On this device already: %1$s. They take the new credentials and keep their settings, the read-only switch included. The others are added.</string>
+    <string name="import_misses">%1$s (%2$s) is not in this file: it keeps the credentials it has.</string>
     <string name="import_namesake">This name is on this device for %1$s. Adding makes a second cluster with its own settings.</string>
     <string name="import_namesake_read_only">This name is on this device for %1$s. Adding makes a second cluster, read-only like that one.</string>
     <string name="import_replaces_talos">It replaces what is stored for the contexts already on this device.</string>
