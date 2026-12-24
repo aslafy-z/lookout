@@ -13,6 +13,8 @@ import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.io.IOException
@@ -20,6 +22,7 @@ import java.net.URLEncoder
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
 /** The PostgreSQL [clusters] and what plans their backups. */
@@ -29,6 +32,9 @@ data class Databases(val clusters: List<JsonObject>, val schedules: List<JsonObj
 object CloudNativePgModule : IntegrationModule<Databases> {
   private const val CLUSTER = "Cluster"
   private const val PLURAL = "clusters"
+
+  /** A primary that does not answer within this is not waited for: the page says the rest. */
+  private const val LAG_WAIT = 4_000L
 
   override val kind = IntegrationKind.CLOUDNATIVE_PG
 
@@ -83,7 +89,9 @@ object CloudNativePgModule : IntegrationModule<Databases> {
     val schedules = async { beside(kube, versionOf, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES, namespace, "") }
     val backups = async { beside(kube, versionOf, "Backup", CloudNativePgBackups.BACKUPS, namespace, "?labelSelector=" + URLEncoder.encode("${CloudNativePgBackups.CLUSTER_LABEL}=${of.name}", "UTF-8")) }
     val obj = of.json()
-    CloudNativePgPages.database(obj, Instant.now(), CloudNativePgBackups.Beside(schedules.await()?.let { CloudNativePgBackups.schedulesOf(obj, it) }, backups.await()))
+    val primary = obj.text("status", "currentPrimary")
+    val lags = if (primary.isNullOrEmpty() || obj.list("status", "instanceNames").size < 2) null else withTimeoutOrNull(LAG_WAIT) { CloudNativePgReplication.read(namespace, primary) { kube.raw(it) } }
+    CloudNativePgPages.database(obj, Instant.now(), CloudNativePgPages.Beside(schedules.await()?.let { CloudNativePgBackups.schedulesOf(obj, it) }, backups.await(), lags))
   }
 
   /** The objects of [kind] in [namespace], for the page of their Cluster; null when they cannot be read, which is not to have none. */

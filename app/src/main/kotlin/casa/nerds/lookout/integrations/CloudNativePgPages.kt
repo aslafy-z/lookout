@@ -74,8 +74,14 @@ object CloudNativePgPages {
 
   private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
 
+  /**
+   * What the page of a Cluster shows beside it: the [schedules] of its backups, the [backups] kept,
+   * and how far each replica is behind ([lags]). Each is null when it cannot be read.
+   */
+  class Beside(val schedules: List<JsonObject>?, val backups: List<JsonObject>?, val lags: Map<String, CloudNativePgReplication.Lag>? = null)
+
   /** A CloudNativePG Cluster: its primary, how many instances are ready, its last backup, each instance, and the backups kept [beside] it. */
-  fun database(obj: JsonObject, now: Instant = Instant.now(), beside: CloudNativePgBackups.Beside? = null): KindPage {
+  fun database(obj: JsonObject, now: Instant = Instant.now(), beside: Beside? = null): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -125,16 +131,18 @@ object CloudNativePgPages {
       instances.map { name ->
         val stopped = name in fenced
         val state = states[name].takeUnless { stopped }
+        // One that starts, fails or is fenced says so: it does not stream.
+        val behind = beside?.lags?.takeIf { name != primary && state == "healthy" }?.let { CloudNativePgReplication.line(name, it) }
         Entry(
           name,
-          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(R.string.intg_fenced_word) else state?.let(::raw)).joined(" · "),
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(R.string.intg_fenced_word) else state?.let(::raw), behind?.first).joined(" · "),
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
             else -> null
           },
           target = Ref("Pod", ns, name),
-          look = stopped,
+          look = stopped || behind?.second == true,
         )
       }
     return KindPage(

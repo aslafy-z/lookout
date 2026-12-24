@@ -85,7 +85,11 @@ object CloudNativePgWrites {
     override val admission
       get() = AdmissionOp("UPDATE", "status")
 
-    override suspend fun send(api: WriteApi): Sent = api.patch("$path/status", promote(api.get(path), instance, Instant.now()))
+    override suspend fun send(api: WriteApi): Sent {
+      val body = promote(api.get(path), instance, Instant.now())
+      val lags = CloudNativePgReplication.read(namespace, primary, api::get)
+      return api.patch("$path/status", body).copy(caution = CloudNativePgReplication.caution(instance, lags))
+    }
   }
 
   /** A volume each instance has: the [field] of the Cluster's spec that sizes it, and what the name of its claim adds to the instance's ([claim]). */
