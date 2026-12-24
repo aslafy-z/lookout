@@ -97,11 +97,17 @@ sealed interface NowWidgetModel {
 
     /**
      * The headline when nothing needs a person, as Now words it for each cluster, the most
-     * cautious first: a limited access, then an access not known yet ("Checking…"), then quiet.
+     * cautious first: a limited access, then an access not known yet or a first read under way
+     * ("Checking…"), then quiet. One of several that was not read, or not this time, may hide
+     * trouble: the line under the headline says which, and why. A lone one says it beside its age.
      */
     @get:StringRes
     val quiet: Int
-      get() = clusters.mapNotNull { c -> c.summary?.let(NowRefusals::quiet) }.let { q -> QUIET_ORDER.firstOrNull { it in q } ?: R.string.now_quiet }
+      get() {
+        if (single == null && clusters.any { !it.checking && (it.savedAt == null || it.trouble != null) }) return R.string.widget_not_all_read
+        val told = clusters.map { c -> c.summary?.let(NowRefusals::quiet) ?: R.string.now_checking }
+        return QUIET_ORDER.firstOrNull { it in told } ?: R.string.now_quiet
+      }
 
     val failing: Int
       get() = clusters.sumOf { it.failing }
@@ -143,8 +149,8 @@ object NowWidgetModels {
     name: String = cluster.context,
     checking: Boolean = false,
   ): ClusterReport {
-    val named = linkName(cluster, stored)
-    val link = Links.text(LinkTarget.Now, named)
+    val at = serverToTell(cluster, stored)
+    val link = Links.text(LinkTarget.Now, cluster.context, at)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
     val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
@@ -157,7 +163,7 @@ object NowWidgetModels {
         }
       }
     val tag = name.takeIf { tagged }
-    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, named), tag) }
+    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, cluster.context, at), tag) }
     return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking)
   }
 
@@ -177,18 +183,14 @@ object NowWidgetModels {
     }
 
   /**
-   * How a link names [cluster]: its context, or its server where another stored cluster has the
+   * The server a link names beside the context of [cluster] where another stored cluster has the
    * same context (two kubeconfigs that both call theirs `default`), so a tap opens this one.
    */
-  internal fun linkName(cluster: StoredCluster, stored: List<StoredCluster>): String {
-    val server = cluster.server?.removePrefix("https://")?.trimEnd('/')
-    val sameContext = stored.count { it.context == cluster.context } > 1
-    val sameServer = stored.count { it.server?.removePrefix("https://")?.trimEnd('/') == server } > 1
-    return if (sameContext && server != null && !sameServer) server else cluster.context
-  }
+  private fun serverToTell(cluster: StoredCluster, stored: List<StoredCluster>): String? =
+    cluster.server?.removePrefix("https://")?.trimEnd('/')?.takeIf { stored.count { it.context == cluster.context } > 1 }
 
-  /** The link to the page Now opens [item] on, in [cluster]; Now itself for a page no link names. */
-  fun link(item: AttentionItem, cluster: String): String = Links.text(target(item), cluster)
+  /** The link to the page Now opens [item] on, in [cluster] at [server] when that name is not enough; Now itself for a page no link names. */
+  fun link(item: AttentionItem, cluster: String, server: String? = null): String = Links.text(target(item), cluster, server)
 
   /** Etcd, the Talos versions, the screens of modules and the page of a cluster have no link. */
   private fun target(item: AttentionItem): LinkTarget =
