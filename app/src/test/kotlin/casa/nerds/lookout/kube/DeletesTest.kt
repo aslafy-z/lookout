@@ -139,4 +139,37 @@ class DeletesTest {
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy: Recycle")), claim("Recycle"))
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy not read")), claim(null))
   }
+
+  private val claimed = index + listOf(o("StatefulSet", "db", "s2"), o("PersistentVolumeClaim", "data-db-0", "v0", "s2"), o("PersistentVolumeClaim", "data-db-1", "v1", "s2"), o("PersistentVolumeClaim", "films", "v2"), o("PersistentVolumeClaim", "films", "v3", namespace = "media"))
+
+  @Test
+  fun theClaimsThatGoAreThoseItOwnsOrItsNamespaceHolds() {
+    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1"), Deletes.claims(claimed, "s2"))
+    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1", "shop" to "films"), Deletes.claims(claimed, "n1", held = "shop"))
+    assertEquals(emptySet<Pair<String, String>>(), Deletes.claims(claimed, "d1"))
+  }
+
+  @Test
+  fun aVolumeIsLostOrKeptByItsPolicy() {
+    fun volume(name: String, claim: String, policy: String, namespace: String = "shop") =
+      """{"metadata":{"name":"$name"},"spec":{"persistentVolumeReclaimPolicy":"$policy","claimRef":{"namespace":"$namespace","name":"$claim"}}}"""
+    val volumes = json("""{"items":[${volume("a", "data-db-0", "Delete")},${volume("b", "data-db-1", "Delete")},${volume("c", "films", "Retain")},${volume("d", "films", "Delete", "media")},{"metadata":{"name":"free"},"spec":{}}]}""")
+    assertEquals(VolumesGone(lost = 2, kept = 1), Deletes.volumes(volumes, Deletes.claims(claimed, "n1", held = "shop")))
+    assertEquals(VolumesGone(lost = 2), Deletes.volumes(volumes, Deletes.claims(claimed, "s2")))
+    assertNull("a claim that waits for its volume", Deletes.volumes(volumes, setOf("shop" to "new")))
+  }
+
+  @Test
+  fun theSheetSaysWhichVolumesGoAndWhichStay() {
+    fun gone(volumes: VolumesGone) = said("Namespace", null, DeleteScope(held = listOf(KindCount("PersistentVolumeClaim", 3)), volumes = volumes)) - Fate.NOT_COUNTED
+    assertEquals(mapOf(Fate.DELETED to listOf("PersistentVolumeClaim 3", "PersistentVolume 2"), Fate.STAYS to listOf("PersistentVolume 1")), gone(VolumesGone(lost = 2, kept = 1)))
+    assertEquals(mapOf(Fate.DELETED to listOf("PersistentVolumeClaim 3"), Fate.POLICY to listOf("PersistentVolume reclaimPolicy not read")), gone(VolumesGone(unread = true)))
+  }
+
+  @Test
+  fun aStatefulSetLeavesTheClaimsItMade() {
+    val set = json("""{"metadata":{"namespace":"shop","name":"db"},"spec":{"volumeClaimTemplates":[{"metadata":{"name":"data"}},{"metadata":{"name":"wal"}}]}}""")
+    assertEquals(listOf("data-db-0", "data-db-11", "wal-db-0"), SetClaims.namesOf(set, listOf("data-db-0", "data-db-11", "wal-db-0", "data-db-old", "data-db-", "data-db2-0", "films")))
+    assertEquals(listOf("PersistentVolumeClaim 3"), said("StatefulSet", "apps", DeleteScope(left = 3))[Fate.STAYS])
+  }
 }

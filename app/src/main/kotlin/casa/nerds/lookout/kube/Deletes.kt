@@ -40,6 +40,10 @@ data class DeleteScope(
   val volume: String? = null,
   val reclaimPolicy: String? = null,
   val module: ModuleDelete? = null,
+  /** What becomes of the volumes of the claims that go with it; null when none goes. */
+  val volumes: VolumesGone? = null,
+  /** How many claims a StatefulSet leaves behind. */
+  val left: Int = 0,
   /** The kinds the index lacks because the credentials may not list them: not counted in [owned] or [held]. */
   val unlisted: List<String> = emptyList(),
   /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
@@ -47,6 +51,12 @@ data class DeleteScope(
   /** Why nothing was counted: a list the index is made of was never read. [owned] and [held] then say nothing. */
   val uncounted: ReadFailure? = null,
 )
+
+/**
+ * The volumes of the claims a delete takes: those [lost] with their data, and those [kept] by
+ * their reclaim policy. [unread] when their policies could not be read.
+ */
+data class VolumesGone(val lost: Int = 0, val kept: Int = 0, val unread: Boolean = false)
 
 /**
  * What an integration says of the delete of one of its objects, beyond what Kubernetes does:
@@ -131,6 +141,12 @@ object Deletes {
     while (next.isNotEmpty()) children[next.removeFirst()]?.forEach { c -> if (c.uid.isNotEmpty() && seen.add(c.uid)) { found += c; next += c.uid } }
     return counts(found)
   }
+
+  /** The claims of [index], each as its namespace and its name, that go with the object of [uid], or with the namespace [held]. */
+  @Suppress("UNUSED_PARAMETER") fun claims(index: List<IndexedObject>, uid: String, held: String? = null): Set<Pair<String, String>> = emptySet()
+
+  /** What becomes of the volumes of [claims], by the list of volumes [volumes]; null when no claim has one. */
+  @Suppress("UNUSED_PARAMETER") fun volumes(volumes: JsonObject, claims: Set<Pair<String, String>>): VolumesGone? = null
 
   /** What [index] holds in the namespace [name], counted by kind. */
   fun held(index: List<IndexedObject>, name: String): List<KindCount> = counts(index.filter { it.namespace == name })
