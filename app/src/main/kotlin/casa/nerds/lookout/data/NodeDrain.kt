@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -16,6 +17,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -92,13 +94,40 @@ data class DrainState(
   }
 }
 
-/** The pods [of] a section of the sheet, in the order they are listed once the drain [started]. */
-@Suppress("UNUSED_PARAMETER")
-fun DrainState.rows(of: List<DrainPod>, started: Boolean): DrainRows = DrainRows(of, emptyList())
+/**
+ * The pods [of] a section of the sheet, in the order of the plan. Once the drain [started] those
+ * that were held, turned away or refused come first, and those gone from the node are set apart.
+ */
+fun DrainState.rows(of: List<DrainPod>, started: Boolean): DrainRows {
+  if (!started) return DrainRows(of, emptyList())
+  val (gone, here) = of.partition { step(it) == DrainStep.GONE }
+  return DrainRows(here.sortedBy { step(it) !in TURNED_DOWN }, gone)
+}
 
-/** What is said [now] of [pod], which the API server let go and which is still on the node. */
-@Suppress("UNUSED_PARAMETER")
-fun DrainState.stopping(pod: DrainPod, now: Instant): Txt = txt(R.string.drain_step_leaving)
+/**
+ * What is said [now] of [pod], which the API server let go and which is still on the node: how
+ * long it may take, when that is long, and that its time is over once it is.
+ */
+fun DrainState.stopping(pod: DrainPod, now: Instant): Txt {
+  val since = pods[pod.uid]?.since
+  if (pod.grace == null || since == null) return txt(R.string.drain_step_leaving)
+  val lasted = Duration.between(since, now)
+  val given = ObjectFacts.age(pod.grace)
+  return when {
+    lasted > pod.grace.plus(LATE) -> txt(R.string.drain_step_late, ObjectFacts.age(lasted), given)
+    pod.grace > LONG -> txt(R.string.drain_step_leaving_long, given)
+    else -> txt(R.string.drain_step_leaving)
+  }
+}
+
+/** The steps of a pod that stays on the node until it is asked again. */
+private val TURNED_DOWN = setOf(DrainStep.BLOCKED, DrainStep.BUSY, DrainStep.FAILED)
+
+/** How long past its time a pod may still be there without it being told: the kubelet has to end it, and the API server to hear of it. */
+private val LATE = Duration.ofSeconds(30)
+
+/** From how long on the time a pod has to stop is told from the start. */
+private val LONG = Duration.ofMinutes(1)
 
 /** The budgets that hold [pod], in words, once its drain [started] or by its plan: null when none does. */
 fun DrainState.heldBy(pod: DrainPod, started: Boolean): Txt? {

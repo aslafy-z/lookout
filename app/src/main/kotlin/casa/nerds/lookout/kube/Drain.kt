@@ -242,6 +242,7 @@ object Drain {
             blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
             budgets = selecting.map { it.name },
             kept = selecting.singleOrNull()?.keeps,
+            grace = pod.text("spec", "terminationGracePeriodSeconds")?.toLongOrNull()?.let(Duration::ofSeconds),
             // One that has run to its end starts nowhere again.
             nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,
           )

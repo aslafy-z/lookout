@@ -2469,6 +2469,7 @@
     <string name="drain_bare_skipped">Skipped: nothing would start them again. They keep running on the cordoned node.</string>
     <string name="drain_bare_evicted">Evicted too, and lost for good: nothing starts them again.</string>
     <string name="drain_bare_choice">Also delete pods without a controller</string>
+    <string name="drain_gone">Gone from the node · %1$d</string>
     <string name="drain_left">Left on the node · %1$d</string>
     <plurals name="drain_left_daemon">
         <item quantity="one">%1$d DaemonSet pod, skipped: its DaemonSet would put it right back.</item>
@@ -2516,6 +2517,8 @@
     <string name="drain_step_waiting">Waiting its turn</string>
     <string name="drain_step_evicting">Evicting…</string>
     <string name="drain_step_leaving">Evicted; stopping…</string>
+    <string name="drain_step_leaving_long">Evicted; stopping, which may take %1$s</string>
+    <string name="drain_step_late">Still stopping after %1$s; it was given %2$s</string>
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
