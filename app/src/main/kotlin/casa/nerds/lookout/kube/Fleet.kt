@@ -339,7 +339,8 @@ object Fleet {
     pods.filter { it.node == machine && it.state != PodState.DONE }.sortedWith(compareBy<PodSummary> { TROUBLE_ORDER.indexOf(it.state).let { i -> if (i < 0) TROUBLE_ORDER.size else i } }.thenBy { it.namespace }.thenBy { it.name })
 
   /** What a cordoned machine still holds, from the [pods] on it: the ones that run because of the machine ([nodePod]) stay whatever is drained. */
-  fun leftToDrain(pods: List<PodSummary>): Txt {
+  @Suppress("UNUSED_PARAMETER")
+  fun leftToDrain(pods: List<PodSummary>, whole: Boolean): Txt? {
     val left = pods.count { !nodePod(it) }
     return when {
       left > 0 -> plural(R.plurals.machine_left_to_drain, left, left)

@@ -306,7 +306,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     ofNode.copy(title = txt(R.string.machine_dead), body = body)
                   }
                   ofNode != null -> {
-                    val left = pods?.takeIf { kubeNode?.spec?.unschedulable == true }?.let(Fleet::leftToDrain)
+                    val left = pods?.takeIf { kubeNode?.spec?.unschedulable == true }?.let { Fleet.leftToDrain(it, whole = true) }
                     ofNode.copy(body = ofNode.body ?: left)
                   }
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
