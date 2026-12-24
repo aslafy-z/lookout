@@ -159,7 +159,7 @@ fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null, full: Mem
     return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since, joined("\n", full?.said, found))
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
-  val cause = PodTrouble.cause(failing, log, logins)
+  val cause = PodTrouble.cause(failing, log, logins, probeStops[failing.metadata.name])
   val run = trouble
   // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
   val (title, rest) =

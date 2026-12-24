@@ -138,6 +138,7 @@ import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.ProbeStops
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
@@ -303,6 +304,8 @@ data class ObjectDetail(
   val latestRun: String? = null,
   /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
+  /** The probe that stopped the container a pod of the page fails by, by the name of the pod. */
+  val probeStops: Map<String, Txt> = emptyMap(),
   /** Why the last run of a CronJob failed, as its Job tells it. */
   val runFailure: Txt? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
@@ -1117,6 +1120,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
+      probeStops = ProbeStops.of(pods + listOfNotNull(family.pod), told.about),
       runFailure = family.runFailure,
       replicas = family.replicas,
       volume = family.volume,

@@ -274,6 +274,15 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aPodItsProbeStoppedSaysSoRatherThanTheLastLineOfItsLog() {
+    val pod = pod("web-1", crashing)
+    val detail = detail(ObjectKey("Pod", "shop", "web-1"), "{}").copy(pod = pod, headline = raw("0 of 1 containers ready"), problem = raw("CrashLoopBackOff"), health = PageHealth.FAIL)
+    val stopped = detail.copy(probeStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
+    assertEquals("Stopped by its liveness probe\n0 of 1 containers ready", stopped.model(null, "GET /healthz 200").failure!!.body!!.en())
+    assertEquals("of another pod", "GET /healthz 200\n0 of 1 containers ready", stopped.copy(probeStops = mapOf("web-2" to raw("x"))).model(null, "GET /healthz 200").failure!!.body!!.en())
+  }
+
+  @Test
   fun aWorkloadKeepsHowManyAreReadyAndSaysWhatItsPodDoes() {
     val image = """{"name":"web","restartCount":0,"state":{"waiting":{"reason":"ImagePullBackOff","message":"manifest unknown"}}}"""
     val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod("web-1", image)), headline = raw("0 of 1 ready"), problem = raw("ImagePullBackOff"), health = PageHealth.FAIL)

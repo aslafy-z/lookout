@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -136,7 +137,7 @@ class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : 
  * a creation gives [created], the name the API server answered with (made from `generateName`
  * when the document had no name); a delete gives [stays], null when the object is gone, else the
  * finalizers that hold it (none when only its grace period does). [caution] is what could not be
- * checked of the change and may still hold it, or what it leads to that the API server does not refuse. [ahead] are the requests that go before it.
+ * checked of the change and may still hold it, or what it leads to that the API server does not refuse, its own warnings included. [ahead] are the requests that go before it.
  */
 data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null, val ahead: List<Sent> = emptyList())
 
@@ -148,7 +149,13 @@ data class Sent(val method: String, val path: String, val body: String?, val dif
 class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   /** Sends [action]. An object of an integration kind is written at the version [versionOf] gives, the one its designed code knows. */
-  suspend fun apply(action: WriteAction, dryRun: Boolean, versionOf: VersionOf = { g, k -> KnownVersions.of(g, k)?.versions?.first() }): Sent =
+  suspend fun apply(action: WriteAction, dryRun: Boolean, versionOf: VersionOf = { g, k -> KnownVersions.of(g, k)?.versions?.first() }): Sent {
+    val heard = WriteWarnings.Heard()
+    val sent = withContext(heard) { change(action, dryRun, versionOf) }
+    return if (dryRun) sent.copy(caution = joined("\n", sent.caution, WriteWarnings.told(action, heard.said.toList()))) else sent
+  }
+
+  private suspend fun change(action: WriteAction, dryRun: Boolean, versionOf: VersionOf): Sent =
     when (action) {
       is WriteAction.Restart -> {
         val type = type(action.kind, RESTARTABLE)
@@ -446,7 +453,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
       val requestBody = OnceBody.of(method, body, contentType)
       val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
-      http.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else throw KubeApiException.from(response) }
+      val heard = currentCoroutineContext()[WriteWarnings.Heard]
+      http.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        heard?.said?.let { it += WriteWarnings.of(response.headers("Warning")) }
+        response.body.string()
+      }
     }
 
   companion object {
