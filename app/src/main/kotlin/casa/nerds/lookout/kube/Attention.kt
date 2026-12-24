@@ -722,8 +722,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedBy { it.severity.ordinal }.distinctBy { it.id }
+  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. A DNS that is down leads: the rest may only fail after it. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedWith(compareBy({ it.severity }, { it !is AttentionItem.NoDns })).distinctBy { it.id }
 
   /**
    * [items] with each one that stands only while pods wait for a node counting them, and left out
