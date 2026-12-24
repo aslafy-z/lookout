@@ -43,7 +43,7 @@ class MetricsPagesTest {
   fun aVmSingleAndAVmAlert() {
     val single = MetricsPages.metricsComponent(json("""{"metadata":{"namespace":"monitoring","name":"lookout"},"spec":{"retentionPeriod":"1y","image":{"tag":"v1.130.0"},"storage":{"resources":{"requests":{"storage":"10Gi"}},"storageClassName":"fast"}},"status":{"updateStatus":"expanding"}}"""), "VMSingle").en()
     assertEquals(listOf(Stat("expanding", "status"), Stat("1y", "retention"), Stat("10Gi", "storage")), single.stats)
-    assertEquals(listOf("Version" to "v1.130.0", "Storage" to "10Gi · fast"), single.rows)
+    assertEquals(listOf("Version" to "v1.130.0", "Storage class" to "fast"), single.rows)
     val alert = MetricsPages.metricsComponent(json("""{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"evaluationInterval":"30s","datasource":{"url":"http://vmselect:8481"},"notifiers":[{"url":"http://am:9093"}]}}"""), "VMAlert").en()
     assertEquals("VMAlert", alert.headline)
     assertEquals(listOf(Stat("1", "replicas"), Stat("30s", "evaluation")), alert.stats)
