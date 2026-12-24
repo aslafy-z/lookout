@@ -4987,6 +4987,8 @@
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
     <string name="now_api_others">Down with it: %1$s</string>
+    <string name="now_stuck_namespace">Being deleted for %1$s</string>
+    <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>
     <string name="now_group_webhooks_closed">%1$d webhook configurations making writes fail</string>
     <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>

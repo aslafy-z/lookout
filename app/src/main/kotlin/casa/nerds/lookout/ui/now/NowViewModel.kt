@@ -126,6 +126,8 @@ sealed interface NowUiState {
     val webhooksAt: Long? = null,
     /** The APIs of Services that do not answer. */
     val apis: List<AttentionItem> = emptyList(),
+    /** The namespaces whose deletion does not end. */
+    val namespaces: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
@@ -191,7 +193,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, claims, volumes, webhooks, apis, kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, claims, volumes, webhooks, apis, namespaces, kubeconfigCertificate, IntegrationModules.items(modules)) }
   }
 }
 
@@ -257,7 +259,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, apis = it.apis, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.all) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, apis = it.apis, namespaces = it.namespaces, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.all) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -278,7 +280,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, apis = fresh.apis, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, apis = fresh.apis, namespaces = fresh.namespaces, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()))
                 }
             }
             send(current)
@@ -291,7 +293,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             launch {
               // A cluster back from a failure: what failed with it is read again now, not at its next poll.
               combine(data.nodes.state, data.pods.state) { n, p -> NowRefusals.problem(n, p) != null }.recoveries().collect {
-                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.jobRuns, data.alertRules, data.admission, data.apisDown) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
+                data.refresh(*(listOf(data.volumeUse, data.pendingClaims, data.shortWorkloads, data.cronJobs, data.jobRuns, data.alertRules, data.admission, data.apisDown, data.stuckNamespaces) + followed + etcd).filter { it.last.value.error != null }.toTypedArray(), priority = Priority.VISIBLE)
               }
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
@@ -302,7 +304,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             while (true) {
               refreshRequests.receive()
               coroutineScope {
-                launch { data.refresh(data.nodes, data.pods, data.jobRuns, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, data.admission, data.apisDown, *(followed + etcd).toTypedArray()) }
+                launch { data.refresh(data.nodes, data.pods, data.jobRuns, data.cronJobs, data.pendingClaims, data.shortWorkloads, data.alertRules, data.admission, data.apisDown, data.stuckNamespaces, *(followed + etcd).toTypedArray()) }
                 launch { data.events.refresh() }
               }
             }
@@ -435,6 +437,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     launch { data.apisDown.state.mapNotNull { it.value }.distinctUntilChanged().collect { down -> update { it.copy(apis = down).read(NowPart.OfCluster.APIS) } } }
+    launch { data.stuckNamespaces.state.mapNotNull { it.value }.distinctUntilChanged().collect { stuck -> update { it.copy(namespaces = stuck).read(NowPart.OfCluster.NAMESPACES) } } }
     launch {
       // Before the first answer nothing is known; a failed read keeps the last answer.
       data.alertRules.state.filter { it.fetchedAt > 0 }.map { it.value }.distinctUntilChanged().collect { rules -> update { it.copy(alertRules = listOfNotNull(rules)).read(NowPart.OfCluster.ALERT_RULES) } }

@@ -90,6 +90,8 @@ data class NowSnapshot(
   val webhooksAt: Long? = null,
   /** The APIs of Services that do not answer. */
   val apis: List<AttentionItem> = emptyList(),
+  /** The namespaces whose deletion does not end. */
+  val namespaces: List<AttentionItem> = emptyList(),
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),

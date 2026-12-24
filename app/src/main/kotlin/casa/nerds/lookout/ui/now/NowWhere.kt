@@ -28,6 +28,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)
+    is AttentionItem.StuckNamespace -> raw("Namespace")
     is AttentionItem.OfModule ->
       if (item.title != null) null
       else IntegrationModules.of(item.integration).let { m -> listOfNotNull(m?.named(item.kind) ?: raw(item.kind), if (m?.placed == false) null else item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR) }

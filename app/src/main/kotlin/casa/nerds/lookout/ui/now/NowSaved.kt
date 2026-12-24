@@ -12,6 +12,7 @@ sealed interface NowPart {
     CLAIMS,
     WEBHOOKS,
     APIS,
+    NAMESPACES,
     VOLUMES,
     ALERT_RULES,
   }
@@ -52,6 +53,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
       NowPart.OfCluster.CLAIMS -> s.copy(claims = emptyList())
       NowPart.OfCluster.WEBHOOKS -> s.copy(webhooks = emptyList())
       NowPart.OfCluster.APIS -> s.copy(apis = emptyList())
+      NowPart.OfCluster.NAMESPACES -> s.copy(namespaces = emptyList())
       NowPart.OfCluster.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.OfCluster.ALERT_RULES -> s.copy(alertRules = emptyList())
       is NowPart.OfTalos ->
