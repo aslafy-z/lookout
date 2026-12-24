@@ -17,9 +17,9 @@ class KubeconfigErrorsTest {
 
   private fun failure(block: () -> Unit): ConfigException = (runCatching(block).exceptionOrNull() ?: error("no failure")) as ConfigException
 
-  private val flatten = "Embed it with kubectl config view --minify --flatten, or scan the codes of lookout-qr.sh, which does the same."
-  private val export = "Export the file again with kubectl config view --minify --flatten."
-  private val keep = "Export it with kubectl config view --minify --flatten, which keeps it."
+  private val flatten = "Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same."
+  private val export = "Export the file again with kubectl config view --flatten."
+  private val keep = "Export it with kubectl config view --flatten, which keeps it."
   private val credentials = "Embed a token or a client certificate."
 
   /** Fixture, context, then the problem and the fix the context gets. */

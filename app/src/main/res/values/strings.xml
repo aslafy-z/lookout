@@ -3413,9 +3413,9 @@
     <string name="kubeconfig_user_no_credentials">User \"%1$s\" has no credentials Lookout can use</string>
     <string name="kubeconfig_cluster_ca_file">Cluster \"%1$s\" reads certificate-authority from a file on the computer: %2$s</string>
     <string name="kubeconfig_data_omitted">%1$s of \"%2$s\" was left out by kubectl config view (%3$s)</string>
-    <string name="kubeconfig_fix_export">Export the file again with kubectl config view --minify --flatten.</string>
-    <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --minify --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
-    <string name="kubeconfig_fix_keep">Export it with kubectl config view --minify --flatten, which keeps it.</string>
+    <string name="kubeconfig_fix_export">Export the file again with kubectl config view --flatten.</string>
+    <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
+    <string name="kubeconfig_fix_keep">Export it with kubectl config view --flatten, which keeps it.</string>
     <string name="kubeconfig_fix_server">Add the address of its API server as server, such as https://10.0.0.1:6443.</string>
     <string name="kubeconfig_fix_identity">A token or a client certificate embedded in the kubeconfig works.</string>
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
