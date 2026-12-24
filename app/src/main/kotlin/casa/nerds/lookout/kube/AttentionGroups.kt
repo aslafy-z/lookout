@@ -35,6 +35,7 @@ object ReasonClass {
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val WEBHOOK = "webhook"
+  const val API = "api"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -100,6 +101,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
+      is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
     }
 
 /** What the reason class of an item under way ends with: it is another card than the trouble of the same kind. */
@@ -141,6 +143,7 @@ val AttentionItem.trouble: String
       // All targets down is worse than some; a selector that picks nothing is a trouble of its own.
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
+      is AttentionItem.ApiDown -> Reason.DOWN
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

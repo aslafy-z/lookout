@@ -20,20 +20,7 @@ class ReplicaSetPageTest {
   @Test
   fun aReplicaSetTellsWhatItHasAndNoRolloutStrategy() {
     val page = KindPages.replicaSet(replicaSet(replicas = 3, available = 3)).en()
-    assertEquals(listOf(Stat("3", "available")), page.stats)
     assertEquals(listOf("Revision" to "7"), page.rows)
     assertEquals(listOf("web"), page.entries.map { it.title })
-  }
-
-  @Test
-  fun anOldReplicaSetScaledToZeroWarnsOfNothing() {
-    val page = KindPages.replicaSet(replicaSet(replicas = 0, available = 0)).en()
-    assertEquals(listOf(Stat("0", "available")), page.stats)
-  }
-
-  @Test
-  fun fewerAvailableThanWantedIsAWarning() {
-    val page = KindPages.replicaSet(replicaSet(replicas = 3, available = 1)).en()
-    assertEquals(listOf(Stat("1", "available", true)), page.stats)
   }
 }

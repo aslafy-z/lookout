@@ -34,6 +34,7 @@ import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -192,7 +193,15 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 /** What [namespace] holds by this index, which is null when it could not be read at all. */
 internal fun MetadataIndex?.heldIn(namespace: String): HeldKinds =
   if (this == null) HeldKinds(unread = null)
-  else HeldKinds(objects.filter { it.namespace == namespace }.groupingBy { it.kind }.eachCount(), countable(true, unread).sorted(), countable(true, refused).sorted())
+  else {
+    val held = objects.filter { it.namespace == namespace }
+    HeldKinds(
+      counts = held.groupingBy { it.kind }.eachCount(),
+      failing = held.filter { it.problem != null }.groupingBy { it.kind }.eachCount(),
+      unread = countable(true, unread).sorted(),
+      refused = countable(true, refused).sorted(),
+    )
+  }
 
 /**
  * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
@@ -682,6 +691,9 @@ class ClusterData(
    * the workloads.
    */
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
+
+  /** The APIs of Services that do not answer. */
+  val apisDown: Resource<List<AttentionItem.ApiDown>> = Resource(scope, queue, poll = WORKLOAD_POLL) { ApiServices.read(kube()) }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
