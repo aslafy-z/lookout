@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.NoRoom
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
@@ -81,6 +82,8 @@ data class DrainState(
   val pods: Map<String, PodDrain> = emptyMap(),
   /** The node's pods were read again once this drain cordoned it ([plan] holds the ones that landed since). */
   val relisted: Boolean = false,
+  /** The pods to evict that may find no room on the other nodes; null when each finds some, or while that is not known. */
+  val noRoom: NoRoom? = null,
 ) {
   fun step(pod: DrainPod): DrainStep = pods[pod.uid]?.step ?: DrainStep.WAITING
 
@@ -311,6 +314,7 @@ class NodeDrain(
   private val patience: Int = PATIENCE,
   private val pause: suspend (Long) -> Unit = { delay(it) },
   private val now: () -> Instant = Instant::now,
+  @Suppress("UNUSED_PARAMETER") readRoom: suspend (DrainPlan) -> NoRoom? = { null },
 ) {
   private val _state = MutableStateFlow(DrainState())
   val state: StateFlow<DrainState> = _state

@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.NoRoom
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -27,6 +28,10 @@ class NodeDrainTest {
   private val api = DrainPod("shop", "api-1", "u-api", "ReplicaSet api", DrainFate.EVICT, blockedBy = listOf("api-pdb"))
   private val lonely = DrainPod("shop", "lonely", "u-lonely", null, DrainFate.BARE)
   private val proxy = DrainPod("kube-system", "proxy", "u-proxy", "DaemonSet proxy", DrainFate.DAEMON_SET)
+
+  /** What the read of the room on the other nodes answers, and how often it was made. */
+  private var noRoom: () -> NoRoom? = { null }
+  private var roomReads = 0
 
   private var plan = DrainPlan("n1", cordoned = false, listOf(web, api, lonely, proxy))
   private var readOnly = false
@@ -54,6 +59,10 @@ class NodeDrainTest {
     NodeDrain(
       "n1",
       readPlan = { plan },
+      readRoom = {
+        roomReads++
+        noRoom()
+      },
       podsThere = {
         rereads++
         if (there.size > 1) there.removeFirst() else there.firstOrNull() ?: emptySet()
@@ -509,6 +518,38 @@ class NodeDrainTest {
     assertEquals(kept + "Drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS))
     assertEquals(kept + "Reboot with the drain again once there are more replicas or the budget is looser.", held(BudgetKeeps.UNTIL_MORE, rebootNotSent = true))
     assertEquals(kept + "Reboot with the drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS, rebootNotSent = true))
+  }
+
+  @Test
+  fun theRoomOnTheOtherNodesIsReadOnceAndNeverHoldsTheDrain() = runTest {
+    val d = drain()
+    d.plan()
+    noRoom = {
+      assertEquals("the button does not wait for it", true, d.state.value.checked)
+      NoRoom(2, listOf("cpu", "memory"))
+    }
+    d.check(withBare = false)
+    assertEquals("2 pods may not fit on the other nodes, short of cpu, memory. They stay Pending unless an autoscaler adds a node.", d.state.value.noRoom?.words?.en())
+    d.check(withBare = true)
+    assertEquals(1, roomReads)
+
+    val refused = drain()
+    refused.plan()
+    assertEquals("1 pod may not fit on the other nodes, short of pod slots. It stays Pending unless an autoscaler adds a node.", NoRoom(1, listOf("pods")).words.en())
+    noRoom = { throw KubeApiException(403, "pods is forbidden") }
+    refused.check(withBare = false)
+    assertEquals("what cannot be read is not said", null, refused.state.value.noRoom)
+    assertEquals(true, refused.state.value.checked)
+  }
+
+  @Test
+  fun theRoomReadWhilePodsAlreadyLeaveIsNotTold() = runTest {
+    val d = drain()
+    d.plan()
+    noRoom = { NoRoom(1, listOf("cpu")).also { d.retry("u-web") } }
+    d.check(withBare = false)
+    assertEquals(null, d.state.value.noRoom)
+    assertEquals(1, roomReads)
   }
 
   @Test

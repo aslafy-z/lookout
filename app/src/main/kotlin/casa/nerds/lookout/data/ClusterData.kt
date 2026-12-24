@@ -352,6 +352,7 @@ class ClusterData(
           withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()) }
         }
       },
+      readRoom = { null },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },
       write = ::write,
       confirm = ::confirmed,

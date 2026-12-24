@@ -92,6 +92,9 @@ data class DrainPlan(
   val otherNodes: Int? = null,
   /** The kubelet of the node does not answer: what is evicted stays Terminating until it does. */
   val silent: Boolean = false,
+  /** The pods to evict that other nodes can take, and what those nodes have for their pods, by name and resource. */
+  val toPlace: List<ToPlace> = emptyList(),
+  val rooms: Map<String, Map<String, Double>> = emptyMap(),
 ) {
 
   /** What the pods to evict are up against, before they are listed: no other node for them; null when each has one. */
