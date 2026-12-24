@@ -319,6 +319,21 @@ class HelmTest {
   }
 
   @Test
+  fun aReleaseLeftHalfWaySaysThatHelmRefusesEveryUpgrade() {
+    val long = now.minusSeconds(3600)
+    fun way(vararg revisions: HelmStored) = Helm.wayOut(releases(*revisions).single(), now)?.let { it.said.en() to it.command }
+    val refuses = "refuses every upgrade until this is undone."
+    assertEquals("Helm stopped half way and $refuses To go back to revision 1, the last one deployed, on a computer:" to "helm rollback shop 1 -n apps", way(stored("shop", "1", "deployed"), stored("shop", "2", "pending-upgrade", long)))
+    assertEquals("Helm stopped in the middle of the first install and $refuses To delete what it made, then install again, on a computer:" to "helm uninstall shop -n apps", way(stored("shop", "1", "pending-install", long)))
+    assertEquals("Helm stopped half way and $refuses It keeps no revision that was deployed, to go back to." to null, way(stored("shop", "1", "failed"), stored("shop", "2", "pending-upgrade", long)))
+    // An upgrade goes over a revision that failed.
+    assertEquals("Revision 1 was the last one deployed. To go back to it, on a computer:" to "helm rollback shop 1 -n apps", way(stored("shop", "1", "deployed"), stored("shop", "2", "failed", long)))
+    assertNull(way(stored("shop", "1", "failed", long)))
+    assertNull("it still runs", way(stored("shop", "1", "deployed"), stored("shop", "2", "pending-upgrade", now.minusSeconds(60))))
+    assertNull(way(stored("shop", "1", "deployed", long)))
+  }
+
+  @Test
   fun aReleaseKeptInConfigMapsNamesThatDriver() {
     val release = release(revision(2, storage = HelmStorage.CONFIG_MAP), revision(1, storage = HelmStorage.CONFIG_MAP))
     assertEquals("HELM_DRIVER=configmap helm rollback shop 1 -n apps", Helm.lastDeployed(release)?.let { Helm.rollback(release, it) })
