@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -46,13 +47,17 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
   private val stops = ConcurrentHashMap<Int, () -> Unit>()
   private val ids = AtomicInteger()
 
-  /** Counts a sheet that drains [node] as open, until what it returns is called. */
-  @Suppress("UNUSED_PARAMETER")
-  fun sheet(clusterKey: String, node: String): () -> Unit = {}
+  private val sheets = CopyOnWriteArrayList<String>()
 
-  /** Whether a sheet that drains the node of [tag] is open. */
-  @Suppress("UNUSED_PARAMETER")
-  fun sheetOpen(tag: String): Boolean = false
+  /** Counts a sheet that drains [node] as open, until what it returns is called. */
+  fun sheet(clusterKey: String, node: String): () -> Unit {
+    val tag = drainTag(clusterKey, node)
+    sheets += tag
+    return { sheets -= tag }
+  }
+
+  /** Whether a sheet that drains the node of [tag] is open, on screen or behind another app: it tells how the drain ended. */
+  fun sheetOpen(tag: String): Boolean = tag in sheets
 
   /** Stops the drain [id] as Stop of its sheet does. */
   fun stop(id: Int) = stops[id]?.invoke() ?: Unit

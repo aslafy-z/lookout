@@ -470,7 +470,10 @@ package `casa.nerds.lookout`).
 - `drain/DrainService.kt`: the foreground service, of the same type, that
   keeps the process and the processor awake while a drain runs. The drain
   runs in its sheet, which lists it in `data/Drains.kt` for as long as it
-  does: an activity that is destroyed ends it.
+  does: an activity that is destroyed ends it. The sheet also counts itself
+  as open there (`Drains.sheet`): the notification of an ended drain goes
+  through `LinkActivity`, which comes back to that sheet, or follows the
+  link to the node when it is gone.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through

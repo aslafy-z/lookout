@@ -206,7 +206,7 @@ object NowWidgetModels {
    * The server a link names beside the context of [cluster] where another stored cluster has the
    * same context (two kubeconfigs that both call theirs `default`), so a tap opens this one.
    */
-  private fun serverToTell(cluster: StoredCluster, stored: List<StoredCluster>): String? =
+  fun serverToTell(cluster: StoredCluster, stored: List<StoredCluster>): String? =
     cluster.server?.removePrefix("https://")?.trimEnd('/')?.takeIf { stored.count { it.context == cluster.context } > 1 }
 
   /** The link to the page Now opens [item] on, in [cluster] at [server] when that name is not enough; Now itself for a page no link names. */
