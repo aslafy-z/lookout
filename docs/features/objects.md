@@ -375,6 +375,10 @@ the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
 
+When the kubelet or the scheduler says that a pod waits for a Secret, a
+ConfigMap or a claim the cluster does not have, its chip comes first on the
+page of the pod and says so ("missing secret").
+
 A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
 with how: environment, single file (a `subPath` mount), volume or image pull.
 The kubelet writes a change in the volumes of a pod that runs and nowhere

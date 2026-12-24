@@ -103,6 +103,7 @@ import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.LoadBalancers
+import casa.nerds.lookout.kube.MissingRef
 import casa.nerds.lookout.kube.CsiNodes
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
@@ -215,6 +216,12 @@ private fun linkOf(link: Pair<Txt, Ref>): Link = link.let { (label, ref) -> Link
 fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
   val own = ObjectKey("Namespace", null, namespace ?: return links)
   return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
+}
+
+/** [links] with the one to [missing], which the cluster does not have, first and marked as missing. */
+fun missingFirst(missing: Ref?, links: List<Link>): List<Link> {
+  val link = missing?.let { m -> links.firstOrNull { it.target == ObjectKey(m.kind, m.namespace, m.name) } } ?: return links
+  return listOf(link.copy(label = txt(R.string.link_missing, link.label))) + (links - link)
 }
 
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
@@ -1226,6 +1233,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
       links += holds.flatMap(VolumeHold::links).map(::linkOf)
       links += templateLinks(raw, key.kind, ns)
+      val ordered = missingFirst(MissingRef.of(p, about), links)
+      links.clear()
+      links += ordered
       podLabels = p.metadata.labels
       servicesAt = links.size
       val read = policyLists.map { it.await() }
