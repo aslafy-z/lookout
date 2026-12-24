@@ -297,6 +297,13 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
   }
+
+  /** The DNS of the cluster with nothing to answer behind it, [since] then when its endpoints say: no name resolves in a pod, and what asks for one fails after it. */
+  @Serializable
+  data class NoDns(val since: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
 }
 
 /** An object an item of a module opens. */
