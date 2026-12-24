@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LastActionTest {
   private val last = LastAction()
 
