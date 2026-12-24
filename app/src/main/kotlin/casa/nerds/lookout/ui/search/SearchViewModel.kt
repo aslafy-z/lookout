@@ -107,6 +107,8 @@ data class SearchUiState(
   val valueChoices: List<ValueChoice> = emptyList(),
   /** The filter the cursor was put in, whose other values the page lists. */
   val touched: TouchedFilter? = null,
+  /** The filters that leave nothing of a query that finds nothing, to change or to take out ([TouchedFilter.emptying]). */
+  val emptied: List<TouchedFilter> = emptyList(),
   /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
   val notFound: String? = null,
   /** The kinds the query covers that the credentials may not list, so they were not searched. */

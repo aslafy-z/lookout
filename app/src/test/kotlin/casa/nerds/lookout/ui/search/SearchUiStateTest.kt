@@ -70,6 +70,8 @@ class SearchUiStateTest {
     assertEquals(listOf("ns:monitoring" to 2, "ns:default" to 0, "ns:media" to 0, "ns:media-dev" to 0), choices("kind:cm ns:"))
     assertEquals(listOf("on:worker-1" to 1, "on:worker-2" to 0), choices("on:"))
     assertEquals(listOf("pool:batch" to 1), choices("pool:"))
+    assertEquals("the closest when none holds it", listOf("ns:monitoring" to 3), choices("ns:monitring"))
+    assertEquals(emptyList<Pair<String, Int>>(), choices("ns:nowhere"))
     // A whole name, a finished word or another filter lists what is found.
     listOf("ns:media", "ns:me ", "kind:", "media").forEach { assertEquals(it, emptyList<Pair<String, Int>>(), choices(it)) }
   }
