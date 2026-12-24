@@ -6,9 +6,9 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
-import casa.nerds.lookout.kube.PageHealth
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.id
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw

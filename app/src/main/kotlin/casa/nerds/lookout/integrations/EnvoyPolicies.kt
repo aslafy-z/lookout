@@ -6,7 +6,6 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.LabelSelectors
-import casa.nerds.lookout.kube.PageHealth
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
@@ -14,6 +13,7 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
