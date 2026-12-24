@@ -37,7 +37,7 @@ object ContainerProbes {
       )
     }
 
-  /** Without the headers of a request, which may hold a credential. */
+  /** What the probe asks, on a line: the YAML has the headers of a request. */
   private fun asked(probe: JsonElement): String? {
     probe.at("httpGet")?.let { get ->
       val host = get.text("host").orEmpty()
