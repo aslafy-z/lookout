@@ -249,8 +249,8 @@ class AttentionTest {
     val nodes =
       listOf(
         closed("long"),
-        closed("back", ready = "2026-12-04T13:55:00Z"),
-        closed("again", written = "2026-12-04T13:55:00Z"),
+        closed("back", ready = "2026-12-04T14:05:00Z"),
+        closed("again", written = "2026-12-04T14:05:00Z"),
         closed("undated", written = ""),
         closed("prefers", effect = "PreferNoSchedule"),
         closed("mine", taint = "gpu"),
