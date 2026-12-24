@@ -49,7 +49,9 @@ adb("shell", "input", "text", LABEL)
 time.sleep(3)
 adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
 time.sleep(1)
-# The search unfolds what it finds; a tap on the picture of a widget offers to add it.
+# What the search finds is folded or not; a tap on the picture of a widget offers to add it.
+if not any("Now widget," in text for text, _ in texts(None)):
+    tap("Lookout Dev")
 tap("Now widget,")
 tap("Add")
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
