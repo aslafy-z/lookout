@@ -2397,7 +2397,9 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
-    <string name="drains_channel">Node drains</string>
+    <string name="drains_channel">Node drains and reboots</string>
+    <string name="reboot_notify_title">Rebooting %1$s</string>
+    <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
     <string name="drain_notify_text">%1$d of %2$d pods gone</string>
     <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>

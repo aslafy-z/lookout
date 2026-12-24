@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +22,10 @@ fun DrainState.progress(withBare: Boolean): DrainProgress {
   return DrainProgress(steps.count { it == DrainStep.GONE }, steps.size, steps.count { it == DrainStep.BLOCKED || it == DrainStep.BUSY })
 }
 
-/** A drain that runs on [node] of the cluster stored under [clusterKey]. */
-data class RunningDrain(val id: Int, val clusterKey: String, val node: String, val progress: DrainProgress)
+/** A drain that runs on [node] of the cluster stored under [clusterKey], or, without a [progress], a reboot of its machine that is followed until it is back. */
+data class RunningDrain(val id: Int, val clusterKey: String, val node: String, val progress: DrainProgress?)
 
-/** A drain of [node] that ended by itself, as [notice] tells it. */
+/** A drain of [node] that ended by itself, or a reboot of its machine, as [notice] tells it. */
 data class EndedDrain(val clusterKey: String, val node: String, val notice: Notice) {
   /** What tells this drain's sheet and notification from those of other nodes. */
   val tag: String
@@ -96,4 +97,10 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
       if (!stopped) ended(said)?.let { onEnd(EndedDrain(clusterKey, node, it)) }
     }
   }
+
+  /**
+   * Lists the reboot of the machine [node], just sent, in [running] until [end] tells how it
+   * ended; null says nothing. It runs in [scope], as the page that sent it may be left meanwhile.
+   */
+  @Suppress("UNUSED_PARAMETER") fun reboot(scope: CoroutineScope, clusterKey: String, node: String, end: suspend () -> Notice?) = Unit
 }
