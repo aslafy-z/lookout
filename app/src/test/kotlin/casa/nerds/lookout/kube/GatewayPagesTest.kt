@@ -125,7 +125,7 @@ class GatewayPagesTest {
   fun aGatewayListsTheRoutesOfEveryKindAttachedToIt() {
     val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to listOf(certGrant))).en()
     assertEquals("Programmed", page.headline)
-    assertEquals(listOf(Stat("yes", "programmed"), Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
+    assertEquals(listOf(Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
     val (title, rows) = page.lists.single()
     assertEquals("Routes", title)
     assertEquals(listOf("web", "greeter", "secure", "db", "dns"), rows.map { it.title })
@@ -235,18 +235,19 @@ class GatewayPagesTest {
       ).en()
     assertEquals("Programmed", page.headline)
     assertEquals("Listener https: ResolvedRefs False · InvalidCertificateRef: Secret lab-tls not found\nProgrammed False · Invalid", page.problem)
-    assertEquals(listOf(Stat("yes", "programmed"), Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
+    assertEquals(listOf(Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
     assertEquals(Entry("http · HTTP :80", "any host · 3 routes", ok = true), page.entries[0])
     assertEquals(false, page.entries[1].ok)
     assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io"), "tls" to Ref("Secret", "edge", "lab-tls")), page.links)
-    assertEquals("192.168.0.240", page.rows.first { it.first == "Address" }.second)
+    // Its class is the first chip, and whether it is programmed the headline.
+    assertEquals(listOf("Address" to "192.168.0.240"), page.rows)
   }
 
   @Test
   fun aGatewayNoControllerPickedUp() {
     val page = GatewayPages.gateway(json("""{"metadata":{"namespace":"edge"},"spec":{"gatewayClassName":"none","listeners":[{"name":"http","port":80,"protocol":"HTTP"}]}}""")).en()
     assertEquals("No status", page.headline)
-    assertEquals(Stat("none", "status", true), page.stats[0])
+    assertEquals(listOf(Stat("0/1", "listeners ready", true), Stat("0", "routes attached")), page.stats)
     assertNull(page.entries.single().ok)
     assertTrue(page.problem!!.startsWith("No controller"))
   }
