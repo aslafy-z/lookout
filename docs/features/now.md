@@ -62,7 +62,9 @@ failing workloads (the one that broke last comes first, told in full: what is wr
 kubelet tries again, the line of its log that says why or, for a container that cannot
 start, what the kubelet says (of an image it cannot pull, in words: not in
 its registry, credentials refused, a limit reached, no build for the
-processor, a registry that does not answer), how the last run ended and after how long,
+processor, a registry that does not answer), how the last run ended and after how long
+(an exit code with a common meaning in words too, `kube/ExitCode.kt`: "Exit 139
+(segmentation fault)"),
 and the Argo CD app that lists the workload among its resources as a line
 that opens the app; a pod that runs reads as a crash loop for 10 min after
 its third restart and each one that follows, unless its machine restarted:

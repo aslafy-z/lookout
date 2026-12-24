@@ -55,9 +55,9 @@ object PodTrouble {
 
   private const val EXEC_FORMAT = "exec format error"
 
-  /** How a [run] of a container ended, and after how long: "Exit 1 after 3 s". */
+  /** How a [run] of a container ended, and after how long: "Exit 1 after 3 s", "Exit 139 (segmentation fault) after 3 s". */
   fun ended(run: EndedRun): Txt {
-    val end = run.reason?.let(::raw) ?: txt(R.string.now_failing_exit, run.exitCode)
+    val end = run.reason?.let(::raw) ?: ExitCode.words(run.exitCode)?.let { txt(R.string.now_failing_exit_words, run.exitCode, it) } ?: txt(R.string.now_failing_exit, run.exitCode)
     return run.lasted?.let { txt(R.string.now_failing_after, end, ObjectFacts.age(it)) } ?: end
   }
 
