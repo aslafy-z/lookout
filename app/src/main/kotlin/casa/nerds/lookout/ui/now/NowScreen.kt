@@ -894,6 +894,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val detail = listOfNotNull(down, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.StuckNamespace -> {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -992,6 +995,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
+    ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

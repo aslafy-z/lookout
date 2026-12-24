@@ -82,6 +82,7 @@ data class NowChecking(
         is AttentionItem.OfModule -> NowPart.OfModule(item.integration)
         is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
         is AttentionItem.ApiDown -> NowPart.OfCluster.APIS
+        is AttentionItem.StuckNamespace -> NowPart.OfCluster.NAMESPACES
       }
   }
 }

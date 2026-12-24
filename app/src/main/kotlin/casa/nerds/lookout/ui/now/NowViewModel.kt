@@ -126,6 +126,8 @@ sealed interface NowUiState {
     val webhooksAt: Long? = null,
     /** The APIs of Services that do not answer. */
     val apis: List<AttentionItem> = emptyList(),
+    /** The namespaces whose deletion does not end. */
+    val namespaces: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
