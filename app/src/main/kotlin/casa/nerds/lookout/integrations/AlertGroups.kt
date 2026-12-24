@@ -22,6 +22,9 @@ enum class AlertState {
 
   /** About another cluster that sends to the same Alertmanager, whatever is done with it ([AmAlert.elsewhere]). */
   ELSEWHERE,
+
+  /** Over, as the metrics store remembers it ([EndedAlerts]). */
+  ENDED,
 }
 
 /** The alert list as the Alerts screen shows it: filtered, then grouped by name. */
@@ -30,6 +33,7 @@ object AlertGroups {
   /** A silenced alert counts as silenced even when another alert inhibits it too: its silences are what can be acted on. */
   fun stateOf(alert: AmAlert): AlertState =
     when {
+      alert.ended != null -> AlertState.ENDED
       alert.elsewhere != null -> AlertState.ELSEWHERE
       alert.silenced -> AlertState.SILENCED
       alert.inhibited -> AlertState.INHIBITED
@@ -66,10 +70,10 @@ object AlertGroups {
   fun filter(alerts: List<AmAlert>, state: AlertState, severities: Set<String>): List<AmAlert> =
     alerts.filter { stateOf(it) == state && (severities.isEmpty() || severityOf(it) in severities) }
 
-  /** [alerts] by name: the groups with the most severe alert first, then by name. */
+  /** [alerts] by name: the groups with the most severe alert first, then the last to end, then by name. */
   fun group(alerts: List<AmAlert>): List<AlertGroup> =
     alerts
       .groupBy { it.name }
-      .map { (name, of) -> AlertGroup(name, of.sortedWith(compareBy<AmAlert> { rank(severityOf(it)) }.thenBy { it.startsAt.orEmpty() }.thenBy { it.fingerprint })) }
-      .sortedWith(compareBy<AlertGroup> { rank(it.worst) }.thenBy { it.name })
+      .map { (name, of) -> AlertGroup(name, of.sortedWith(compareBy<AmAlert> { rank(severityOf(it)) }.thenByDescending { it.ended?.at }.thenBy { it.startsAt.orEmpty() }.thenBy { it.fingerprint })) }
+      .sortedWith(compareBy<AlertGroup> { rank(it.worst) }.thenByDescending { g -> g.alerts.mapNotNull { it.ended?.at }.maxOrNull() }.thenBy { it.name })
 }

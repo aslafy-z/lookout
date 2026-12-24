@@ -21,6 +21,8 @@ data class AmAlert(
   val status: AmStatus = AmStatus(),
   /** The other cluster this one is about, when several send to the Alertmanager ([AlertClusters]); it counts for nothing here. */
   @Transient val elsewhere: String? = null,
+  /** How it ended, for one the metrics store remembers ([EndedAlerts]); null for those Alertmanager lists. */
+  @Transient val ended: AlertEnd? = null,
 ) {
   val name: String
     get() = labels["alertname"] ?: "alert"
@@ -43,9 +45,9 @@ data class AmAlert(
   val inhibited: Boolean
     get() = status.inhibitedBy.isNotEmpty()
 
-  /** Notified for: neither silenced nor inhibited. */
+  /** Notified for: not over, and neither silenced nor inhibited. */
   val firing: Boolean
-    get() = !silenced && !inhibited
+    get() = !silenced && !inhibited && ended == null
 
   /**
    * Firing and of a severity that asks for someone. Severity `none` marks alerts that always
@@ -389,7 +391,7 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 
 @Serializable data class RuleGroup(val name: String = "", val rules: List<RuleState> = emptyList())
 
-/** [health] is "ok", "err" or "unknown" (not evaluated yet); [lastError] says why the last evaluation failed. [query] is its expression, [labels] what it adds to its alerts. */
+/** [health] is "ok", "err" or "unknown" (not evaluated yet); [lastError] says why the last evaluation failed. [query] is its expression, [labels] what it adds to its alerts, [annotations] what they say, as templates. */
 @Serializable
 data class RuleState(
   val name: String = "",
@@ -398,4 +400,5 @@ data class RuleState(
   val lastError: String = "",
   val query: String = "",
   @Serializable(with = Labels::class) val labels: Map<String, String> = emptyMap(),
+  @Serializable(with = Labels::class) val annotations: Map<String, String> = emptyMap(),
 )

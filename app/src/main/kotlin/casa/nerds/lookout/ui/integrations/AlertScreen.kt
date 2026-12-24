@@ -54,6 +54,7 @@ import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.navigation.AlertKey
@@ -93,7 +94,8 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val loaded by data.alertsRead.collectOnPage()
   val alerts = loaded.value?.of(AlertmanagerModule)?.second.orEmpty()
   val alertmanager = loaded.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
-  val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint }
+  val past = if (EndedAlerts.isOne(key.fingerprint)) data.endedAlerts.collectOnPage().value else null
+  val alert = (alerts + past?.value.orEmpty()).firstOrNull { it.fingerprint == key.fingerprint }?.let { rememberWorded(it) }
   var silencing by remember { mutableStateOf(false) }
   var expiring by remember { mutableStateOf<AmSilence?>(null) }
   var extending by remember { mutableStateOf<AmSilence?>(null) }
@@ -114,7 +116,9 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
           LoadContent(data.alertsRead, navigate) {
-            if (alert == null) {
+            if (alert == null && past != null && past.value == null && past.error == null) {
+              Box(Modifier.padding(16.dp)) { Reading(stringResource(R.string.alerts_ended_reading)) }
+            } else if (alert == null) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
@@ -134,7 +138,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               logs?.let { PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = runbook == null, enabled = logsOff(it) == null) { navigate(it) } },
               runbook?.let { PageAction(stringResource(R.string.alert_runbook), ActionRole.READ, primary = true) { open(it) } },
               source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ, menu = true) { open(it) } },
-              PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true },
+              if (alert.ended == null) PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true } else null,
             ),
             reason = off?.reason(),
             notice = notice?.let { ActionNotices.done(raw(it)) },
@@ -174,6 +178,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
         StatusPill(AlertGroups.severityOf(alert), severityHealth(alert.severity))
         // The severity pill carries the glyph; firing is a state, told once in words.
         if (alert.firing) StatusPill(stringResource(R.string.alert_state_firing), null)
+        if (alert.ended != null) StatusPill(stringResource(R.string.alert_state_ended), null)
         if (alert.silenced) StatusPill(stringResource(R.string.alert_state_silenced), Health.PENDING)
         alert.elsewhere?.let { StatusPill(stringResource(R.string.alerts_of_cluster, it), null) }
         if (alert.inhibited) StatusPill(stringResource(R.string.alert_state_inhibited), Health.PENDING)
@@ -182,7 +187,8 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
     if (summary != null) item(key = "summary") { Selectable { Text(summary, style = MaterialTheme.typography.titleMedium) } }
     if (description != null) item(key = "description") { Selectable { Text(description, style = MaterialTheme.typography.bodyMedium) } }
     if (started != null) {
-      item(key = "since") { Text(stringResource(R.string.alert_since, agoPhrase(started, now), clockOf(started, now).text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      val told = alert.ended
+      item(key = "since") { Text(if (told != null) listOfNotNull(EndedAlerts.span(alert, now)?.text(), stringResource(R.string.alert_ended_ago, agoPhrase(told.at, now))).joinToString(" · ") else stringResource(R.string.alert_since, agoPhrase(started, now), clockOf(started, now).text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (objects.isNotEmpty()) {
       item(key = "objects") {
@@ -192,8 +198,8 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
     if (expr != null && started != null) item(key = "chart") { AlertChart(alert, expr, started) }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onLonger, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
-    // The first label names the alert: its menu also copies the link to this page and the addresses its buttons open.
-    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, listOf(PageCopy(txt(R.string.copy_link), link)) + AlertTargets.addresses(alert)) }
+    // The first label names the alert: its menu also copies the link to this page, which no Alertmanager knows once it is over, and the addresses its buttons open.
+    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, listOfNotNull(PageCopy(txt(R.string.copy_link), link).takeIf { alert.ended == null }) + AlertTargets.addresses(alert)) }
     if (annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), annotations, open) }
     // A web address has its button; what no browser opens is told.
     alert.generatorURL?.takeIf { it.isNotBlank() && AlertTargets.webUrl(it) == null }?.let { url ->
