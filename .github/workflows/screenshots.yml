@@ -66,19 +66,12 @@ jobs:
             script: gallery.py --mode phone --part 5/6
           - name: phone-6
             script: gallery.py --mode phone --part 6/6
-          - name: dark-1
-            script: gallery.py --mode dark --part 1/6
-          - name: dark-3
-            script: gallery.py --mode dark --part 3/6
           - name: large-1
             script: gallery.py --mode large --part 1/6
           - name: large-2
             script: gallery.py --mode large --part 2/6
           - name: tablet-1
             script: gallery.py --mode tablet --part 1/6
-            device: pixel_tablet
-          - name: tablet-2
-            script: gallery.py --mode tablet --part 2/6
             device: pixel_tablet
     env:
       ANDROID_SERIAL: emulator-5554

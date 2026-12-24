@@ -7,17 +7,24 @@ import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Managed
+import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RolloutPhase
+import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.kube.Verdict
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageCopy
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.page.PagePart
 import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
@@ -32,9 +39,10 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
  * its conditions, its labels and annotations, its events and its YAML. What only its kind has
  * (tiles, containers, pods, endpoints, a rollout, the designed Overview of an integration's
- * object) is drawn above these by the screen. [log] is the line that says why it crashed.
+ * object) is drawn above these by the screen. [log] is the line that says why it crashed, and
+ * [owned] the rows of its Resources tab.
  */
-fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
+fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null): PageModel {
   val kind = page
   val card = card(log)
   return PageModel(
@@ -46,6 +54,7 @@ fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
     problem = problem.takeIf { card == null },
     health = health,
     failure = card,
+    part = part(owned),
     sections =
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
@@ -59,6 +68,29 @@ fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
     events = events,
     eventsFailure = eventsFailure,
   )
+}
+
+/**
+ * The worst of what the page lists while the state of its object is fine: the first of the [owned]
+ * rows that need a look, or the failing pods and the quotas nearly full of a namespace.
+ */
+private fun ObjectDetail.part(owned: Managed?): PagePart? {
+  if (health != null) return null
+  val rows = owned?.shown(ManagedFilter.LOOK).orEmpty()
+  val worst = rows.firstOrNull()
+  if (worst != null) {
+    val why = worst.message ?: worst.states.takeIf { it.isNotEmpty() }?.joined(", ")
+    val said = if (why == null) raw(worst.name) else raw(worst.name + ": ") + why
+    val more = (rows.size - 1).takeIf { it > 0 }?.let { plural(R.plurals.page_part_more, it, it) }
+    return PagePart(if (worst.health == RowHealth.FAIL) PageHealth.FAIL else PageHealth.WARN, listOfNotNull(said, more).joined(" · "))
+  }
+  val full = quotas.filter { it.full }.map { it.resource }.distinct()
+  return listOfNotNull(
+      failing.size.takeIf { it > 0 }?.let { plural(R.plurals.page_part_pods, it, it) },
+      full.takeIf { it.isNotEmpty() }?.let { txt(R.string.page_part_quotas, it.joinToString()) },
+    )
+    .takeIf { it.isNotEmpty() }
+    ?.let { PagePart(PageHealth.FAIL, it.joined(" · ")) }
 }
 
 /** The state of the object; null for one that has no more to say of itself than its kind. */

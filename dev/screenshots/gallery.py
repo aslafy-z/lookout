@@ -303,7 +303,8 @@ else:
         if not name:
             problems.append(f"no {kind} {wanted}")
             continue
-        file = f"{kind.split('.')[0].lower()}-{name.split('/')[-1][:24]}"
+        # An artifact takes no ":" in a file name, which the name of an object may hold.
+        file = re.sub(r"[^\w.-]", "_", f"{kind.split('.')[0].lower()}-{name.split('/')[-1][:24]}")
         try:
             page(f"object/{kind}/{name}", file, most)
         except Exception as e:
