@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.IOException
 import java.net.URLEncoder
@@ -26,26 +27,29 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 
-/** The PostgreSQL [clusters] and what plans their backups. */
-data class Databases(val clusters: List<JsonObject>, val schedules: List<JsonObject> = emptyList())
+/** The PostgreSQL [clusters], what plans their backups, and what is [declared] inside them, by kind. */
+data class Databases(val clusters: List<JsonObject>, val schedules: List<JsonObject> = emptyList(), val declared: Map<String, List<JsonObject>> = emptyMap())
 
-/** The PostgreSQL clusters without a primary, short of instances, or whose archiving or backups fail or stopped. */
+/** The PostgreSQL clusters without a primary, short of instances, or whose archiving or backups fail or stopped, and what the operator could not apply inside them. */
 object CloudNativePgModule : IntegrationModule<Databases> {
   private const val CLUSTER = "Cluster"
   private const val PLURAL = "clusters"
+
+  /** The trouble of a database, a publication or a subscription that is not in PostgreSQL as it is declared. */
+  private const val NOT_APPLIED = "not-applied"
 
   /** A primary that does not answer within this is not waited for: the page says the rest. */
   private const val LAG_WAIT = 4_000L
 
   override val kind = IntegrationKind.CLOUDNATIVE_PG
 
-  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup", CloudNativePgBackups.SCHEDULE, *CloudNativePgPages.DECLARED.toTypedArray())
+  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup", CloudNativePgBackups.SCHEDULE, *CloudNativePgPages.DECLARED.keys.toTypedArray())
 
   override val searched = listOf(ResourceType(CLUSTER, CloudNativePgPages.GROUP, "v1", PLURAL, namespaced = true))
 
-  override val lists = setOf(Listed(CloudNativePgPages.GROUP, PLURAL), Listed(CloudNativePgPages.GROUP, CloudNativePgBackups.SCHEDULES))
+  override val lists = (listOf(PLURAL, CloudNativePgBackups.SCHEDULES) + CloudNativePgPages.DECLARED.values).map { Listed(CloudNativePgPages.GROUP, it) }.toSet()
 
-  override val watched = mapOf(CloudNativePgPages.GROUP to setOf(CLUSTER))
+  override val watched = mapOf(CloudNativePgPages.GROUP to CloudNativePgPages.DECLARED.keys + CLUSTER)
 
   override val reasonClass = ReasonClass.DATABASE
 
@@ -53,7 +57,7 @@ object CloudNativePgModule : IntegrationModule<Databases> {
   override val pace = ReadPace.PODS
 
   /** Several projects have a kind called Cluster. */
-  override fun named(kind: String): Txt = txt(R.string.now_where_database)
+  override fun named(kind: String): Txt = if (kind == CLUSTER) txt(R.string.now_where_database) else raw("PostgreSQL $kind")
 
   /**
    * The Backups themselves are left to the page of a Cluster: they pile up, and the Cluster says
@@ -61,15 +65,20 @@ object CloudNativePgModule : IntegrationModule<Databases> {
    */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): Databases = coroutineScope {
     val clusters = async { IntegrationReads.listed(kube, versionOf, CloudNativePgPages.GROUP, CLUSTER, PLURAL) }
-    val schedules = async { IntegrationReads.kept(IntegrationReads.Kinds(), kube, versionOf, CloudNativePgPages.GROUP, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES) }
-    Databases(clusters.await(), schedules.await())
+    fun kept(kind: String, plural: String) = async { IntegrationReads.kept(IntegrationReads.Kinds(), kube, versionOf, CloudNativePgPages.GROUP, kind, plural) }
+    val schedules = kept(CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES)
+    val declared = CloudNativePgPages.DECLARED.mapValues { (kind, plural) -> kept(kind, plural) }
+    Databases(clusters.await(), schedules.await(), declared.mapValues { it.value.await() })
   }
 
   override fun unread(read: Databases): Int = Kept.unread(read.clusters)
 
-  /** Failing first. */
+  /** The clusters, failing first, then what is declared inside them. */
   override fun problems(read: Databases, now: Instant): List<AttentionItem.OfModule> =
-    Attention.troubled(read.clusters) { CloudNativePgPages.databaseTrouble(it, now, CloudNativePgBackups.schedulesOf(it, read.schedules)) }.map { (namespace, name, t) -> item(namespace, name, t.message, t.failing) }
+    Attention.troubled(read.clusters) { CloudNativePgPages.databaseTrouble(it, now, CloudNativePgBackups.schedulesOf(it, read.schedules)) }.map { (namespace, name, t) -> item(namespace, name, t.message, t.failing) } +
+      read.declared.flatMap { (kind, objects) ->
+        Attention.troubled(objects) { CloudNativePgPages.declaredTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.OfModule(this.kind, kind, CloudNativePgPages.GROUP, namespace, name, t.message, t.failing, NOT_APPLIED) }
+      }
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
@@ -116,5 +125,10 @@ object CloudNativePgModule : IntegrationModule<Databases> {
       null
     }
 
-  override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      Reason.FAILING -> R.string.now_group_databases_failing
+      NOT_APPLIED -> R.string.now_group_databases_not_applied
+      else -> R.string.now_group_databases_degraded
+    }
 }

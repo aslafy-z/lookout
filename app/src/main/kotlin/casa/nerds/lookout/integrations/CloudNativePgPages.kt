@@ -32,7 +32,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-/** The pages of CloudNativePG's Cluster and Backup, of what is declared inside a database, and what is wrong with a Cluster, each read from one object's JSON. */
+/** The pages of CloudNativePG's Cluster and Backup, of what is declared inside a database, and what is wrong with either, each read from one object's JSON. */
 object CloudNativePgPages {
   const val GROUP = "postgresql.cnpg.io"
 
@@ -211,8 +211,15 @@ object CloudNativePgPages {
     )
   }
 
-  /** The kinds a person declares for what is inside PostgreSQL: the operator makes it, and says in the status whether it could. */
-  internal val DECLARED = setOf("Database", "Publication", "Subscription")
+  /** The kinds a person declares for what is inside PostgreSQL, with their plurals: the operator makes it, and says in the status whether it could. */
+  internal val DECLARED = mapOf("Database" to "databases", "Publication" to "publications", "Subscription" to "subscriptions")
+
+  /** Why an object of [DECLARED] needs a person: the operator could not apply it. One just created may wait for its cluster or its owner. */
+  fun declaredTrouble(obj: JsonObject, now: Instant): Trouble? {
+    val page = declared(obj)
+    if (page.health != PageHealth.FAIL || settingUp(obj, now)) return null
+    return joined(": ", page.headline, page.problem)?.let { Trouble(it, failing = true) }
+  }
 
   /**
    * An object of [DECLARED]: whether the operator applied it as it is written now (it dates only what it applied, a
