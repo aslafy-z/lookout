@@ -54,17 +54,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: stills
-            script: shots.py --readme
-          - name: loop
-            script: take.py
-          - name: journey
-            script: journey.py
-            widget: true
-          - name: journey-tied
-            script: journey_tied.py
-          - name: journey-talos
-            script: journey_talos.py
+          - name: phone-1
+            script: gallery.py --mode phone --part 1/6
+          - name: phone-2
+            script: gallery.py --mode phone --part 2/6
+          - name: phone-3
+            script: gallery.py --mode phone --part 3/6
+          - name: phone-4
+            script: gallery.py --mode phone --part 4/6
+          - name: phone-5
+            script: gallery.py --mode phone --part 5/6
+          - name: phone-6
+            script: gallery.py --mode phone --part 6/6
+          - name: dark-1
+            script: gallery.py --mode dark --part 1/6
+          - name: dark-3
+            script: gallery.py --mode dark --part 3/6
+          - name: large-1
+            script: gallery.py --mode large --part 1/6
+          - name: large-2
+            script: gallery.py --mode large --part 2/6
+          - name: tablet-1
+            script: gallery.py --mode tablet --part 1/6
+            device: pixel_tablet
+          - name: tablet-2
+            script: gallery.py --mode tablet --part 2/6
             device: pixel_tablet
     env:
       ANDROID_SERIAL: emulator-5554
@@ -107,8 +121,7 @@ jobs:
             exit 1
           fi
           mkdir taken
-          find docs/assets docs/screenshots -newer before -type f -exec cp --parents {} taken/ \;
-          find taken -type f
+          cp -r build/shots taken/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
