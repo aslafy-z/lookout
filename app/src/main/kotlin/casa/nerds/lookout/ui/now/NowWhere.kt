@@ -24,6 +24,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.ShortWorkload -> of(item.workload)
     is AttentionItem.FailedJob -> line("Job", item.namespace)
     is AttentionItem.FailingCronJob -> line("CronJob", item.namespace)
+    is AttentionItem.MissedRuns -> line("CronJob", item.namespace)
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
     is AttentionItem.LostClaim -> line(CLAIM, item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)

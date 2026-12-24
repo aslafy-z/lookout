@@ -16,8 +16,9 @@ data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration
  * [said] of it (by the kubelet of a container that cannot start, by the container itself as it
  * ended), and whether it has a log to read ([hasLog]). [memory] says that the last run was killed
  * for memory, and the limit it had: the kernel kills without a word, so its log does not tell.
+ * [image] says why its image cannot be pulled, in Lookout's words where it has some for what was [said].
  */
-data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null) {
+data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null, val image: Txt? = null) {
   companion object {
     private const val KILLED_FOR_MEMORY = "OOMKilled"
 
@@ -37,12 +38,14 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
       val finished = instant(ended?.finishedAt)
       val backOff = waiting?.message?.let { BACK_OFF.find(it) }?.let { kotlin.time.Duration.parseOrNull(it.groupValues[1]) }?.toJavaDuration()
       val cannotStart = waiting?.reason?.let(Reason::ofFailure).let { it == Reason.IMAGE || it == Reason.CONFIG }
+      val said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null }
       return PodFailure(
         run = ended?.let { EndedRun(it.exitCode, it.reason?.takeIf { r -> r !in PLAIN }, lasted(instant(it.startedAt), finished)) },
         retryAt = if (finished != null && backOff != null) finished.plus(backOff) else null,
-        said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null },
+        said = said,
         hasLog = PodLogs.hasLog(status),
         memory = if (ended?.reason == KILLED_FOR_MEMORY) killedForMemory(pod.spec, name) else null,
+        image = said?.takeIf { waiting?.reason?.let(Reason::ofFailure) == Reason.IMAGE }?.let { ImagePull.said(it, (pod.spec.initContainers + pod.spec.containers).firstOrNull { c -> c.name == name }?.image) },
       )
     }
 

@@ -227,6 +227,16 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun anImagePutInWordsKeepsTheWholeMessageUnderTheDetails() {
+    val message = "Back-off pulling image \"ghcr.io/acme/api:v3\": ErrImagePull: rpc error: code = NotFound desc = failed to pull and unpack image \"ghcr.io/acme/api:v3\": ghcr.io/acme/api:v3: not found"
+    val image = """{"name":"web","restartCount":0,"state":{"waiting":{"reason":"ImagePullBackOff","message":"${message.replace("\"", "\\\"")}"}}}"""
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod("web-1", image)), headline = raw("0 of 1 ready"), problem = raw("ImagePullBackOff"), health = PageHealth.FAIL)
+    val card = detail.model(null, null).failure!!
+    assertEquals("Cannot pull its image\nghcr.io/acme/api:v3 is not in its registry", card.body!!.en())
+    assertEquals(message, card.detail!!.en())
+  }
+
+  @Test
   fun aWorkloadIsDownSinceItsPodsAreNotSinceItsRolloutWasLate() {
     val down = Instant.parse("2026-12-07T16:30:00Z")
     val late = down.plusSeconds(600)

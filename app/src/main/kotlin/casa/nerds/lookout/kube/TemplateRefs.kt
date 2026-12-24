@@ -64,6 +64,18 @@ object TemplateRefs {
     return refs
   }
 
+  /** Whether the [volume] of a pod spec, a projected one included, holds the ConfigMap or the Secret [ref]. */
+  fun volumeReads(volume: JsonElement, ref: Ref): Boolean {
+    val name = if (ref.kind == "ConfigMap") volume.at("configMap", "name") else volume.at("secret", "secretName")
+    return name.text() == ref.name || volume.list("projected", "sources").any { it.at(if (ref.kind == "ConfigMap") "configMap" else "secret", "name").text() == ref.name }
+  }
+
+  /** Whether the [container] of a pod spec takes a variable, or all of them, from the ConfigMap or the Secret [ref]. */
+  fun environmentReads(container: JsonElement, ref: Ref): Boolean {
+    val (all, one) = if (ref.kind == "ConfigMap") "configMapRef" to "configMapKeyRef" else "secretRef" to "secretKeyRef"
+    return container.list("envFrom").any { it.at(all, "name").text() == ref.name } || container.list("env").any { it.at("valueFrom", one, "name").text() == ref.name }
+  }
+
   /** The ServiceAccount the pods of [spec] run as; null for the default one of their namespace. */
   fun account(spec: JsonObject?): String? = spec?.at("serviceAccountName").text()?.takeIf { it.isNotEmpty() && it != DEFAULT_ACCOUNT }
 
@@ -74,7 +86,8 @@ object TemplateRefs {
   /** The ServiceAccount of a pod that names none. */
   const val DEFAULT_ACCOUNT = "default"
 
-  private const val ROOT_CA = "kube-root-ca.crt"
+  /** The certificate authority of the cluster, which every pod mounts. */
+  const val ROOT_CA = "kube-root-ca.crt"
 
   private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

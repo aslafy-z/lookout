@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.AfterWrite.Shared
 import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.CloudNativePgWrites
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.WriteAction
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -52,6 +53,28 @@ class AfterWriteTest {
     assertEquals(IntegrationKind.CERT_MANAGER, AfterWrite.module(WriteAction.Delete("/apis/cert-manager.io/v1/namespaces/media/certificates/web", "Certificate", "cert-manager.io", "media", "web", "uid")))
     assertEquals(null, AfterWrite.module(yaml("/apis/apps/v1/namespaces/media/deployments/web")))
     assertEquals(null, AfterWrite.module(yaml("/api/v1/namespaces/media/configmaps/web")))
+  }
+
+  @Test
+  fun aChangeOfWhatNowWatchesMakesItsListStale() {
+    val delete = { path: String, kind: String -> WriteAction.Delete(path, kind, path.split('/')[2], "", "web", "uid") }
+    assertEquals(ClusterWatch.AUTOSCALERS, AfterWrite.watch(WriteAction.AutoscalerRange("media", "web", 1, 3, 2, 5)))
+    assertEquals(ClusterWatch.AUTOSCALERS, AfterWrite.watch(yaml("/apis/autoscaling/v2/namespaces/media/horizontalpodautoscalers/web")))
+    assertEquals(ClusterWatch.RUNS, AfterWrite.watch(WriteAction.CronSuspend("media", "backup", suspend = true)))
+    assertEquals(ClusterWatch.RUNS, AfterWrite.watch(yaml("/apis/batch/v1/namespaces/media/cronjobs/backup")))
+    assertEquals(ClusterWatch.APIS, AfterWrite.watch(delete("/apis/apiregistration.k8s.io/v1/apiservices/v1.example.com", "APIService")))
+    assertEquals(ClusterWatch.REQUESTS, AfterWrite.watch(delete("/apis/certificates.k8s.io/v1/certificatesigningrequests/csr-1", "CertificateSigningRequest")))
+    assertEquals(ClusterWatch.NAMESPACES, AfterWrite.watch(yaml("/api/v1/namespaces/media")))
+    assertEquals(null, AfterWrite.watch(yaml("/api/v1/namespaces/media/configmaps/web")))
+    assertEquals(null, AfterWrite.watch(WriteAction.Restart("Deployment", "media", "web")))
+  }
+
+  @Test
+  fun aChangedClaimOrWebhookIsReadAgain() {
+    assertEquals(setOf(Shared.CLAIMS), AfterWrite.of(yaml("/api/v1/namespaces/media/persistentvolumeclaims/data")))
+    for (kind in listOf("validatingwebhookconfigurations", "mutatingwebhookconfigurations")) {
+      assertEquals(setOf(Shared.ADMISSION), AfterWrite.of(yaml("/apis/admissionregistration.k8s.io/v1/$kind/policy")))
+    }
   }
 
   @Test

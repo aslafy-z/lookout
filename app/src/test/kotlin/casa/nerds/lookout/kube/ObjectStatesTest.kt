@@ -80,6 +80,14 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aCronJobThatMissedItsRunsAsksForALookUnlessItsLastRunFailed() {
+    val status = """{"lastScheduleTime":"2026-12-19T11:00:00Z"}"""
+    val last = run("2026-12-19T11:00:00Z", "Complete")
+    assertEquals(Triple("Next run in 3 h", "No run for 2 d, one was due 1 d ago", PageHealth.WARN), cron(listOf(last), status = status))
+    assertEquals(Triple("Next run in 3 h", "The last run failed", PageHealth.FAIL), cron(listOf(run("2026-12-19T11:00:00Z", "Failed")), status = status))
+  }
+
+  @Test
   fun aCronJobWhoseRunUnderWayKeepsCrashingSaysSo() {
     val job = json("""{"metadata":{"name":"backup-1","namespace":"shop"},"status":{"active":1}}""")
     fun state(jobName: String) =

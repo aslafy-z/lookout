@@ -90,15 +90,16 @@ data class NowReads(
    */
   private fun core(previous: NowSnapshot?, now: Instant): List<AttentionItem> {
     val cronJobs = if (CoreList.CRON_JOBS in unread) jobsByName() else jobs.cronJobs
-    val items = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), replicas, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings), jobs.over, jobs.failed)
+    val counts = replicas + jobs.counts
+    val items = Attention.items(pods, nodes, now, cronJobs, EventFold.lastPodWarnings(warnings), counts, EventFold.lastWorkloadWarnings(warnings), ScaleUpEvents.lastOfPods(warnings), jobs.over, jobs.failed)
     val short = previous?.core.orEmpty().filterIsInstance<AttentionItem.ShortWorkload>()
-    val failed = if (CoreList.CRON_JOBS in unread) previous?.core.orEmpty().filter { it is AttentionItem.FailedJob || it is AttentionItem.FailingCronJob } else emptyList()
+    val failed = if (CoreList.CRON_JOBS in unread) previous?.core.orEmpty().filter { it is AttentionItem.FailedJob || it is AttentionItem.FailingCronJob || it is AttentionItem.ShortWorkload && it.workload.kind == "Job" } else emptyList()
     val held =
-      failed + when {
+      (failed + when {
         CoreList.WORKLOADS in unread -> short
-        CoreList.WARNINGS in unread -> short.filter { s -> replicas.any { it.workload == s.workload && it.wants } }
+        CoreList.WARNINGS in unread -> short.filter { s -> counts.any { it.workload == s.workload && it.wants } }
         else -> emptyList()
-      }
+      }).distinct()
     val told = items.mapTo(HashSet()) { it.id.let { id -> Triple(id.kind, id.namespace, id.name) } }
     return items + held.filter { it.id.let { id -> Triple(id.kind, id.namespace, id.name) } !in told }
   }

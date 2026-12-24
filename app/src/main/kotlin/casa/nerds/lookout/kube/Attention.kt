@@ -44,6 +44,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A CronJob that started no run when one was [due]. Its last run started at [since], null when
+   * it never had one; [holding] is that run when it has not ended and lets no other start.
+   */
+  @Serializable
+  data class MissedRuns(val namespace: String, val name: String, val since: String?, val due: String, val holding: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
    * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
@@ -104,7 +114,7 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Deployment, StatefulSet or DaemonSet with [available] of the [desired] pods it wants and
+   * A Deployment, StatefulSet, DaemonSet or Job with [available] of the [desired] pods it wants and
    * none of its pods in trouble to tell why: [cause] is what the cluster says keeps it short
    * (a quota exceeded, an admission webhook that denies, a missing ServiceAccount, a rollout
    * past its deadline), [since] when it began to say so. None available is broken.
@@ -339,7 +349,7 @@ object Attention {
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
-   * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
+   * [replicas], with the Jobs that run ([JobHistory.counts]), and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
    * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]), and
    * [failedJobs] the ones that failed ([JobHistory.failed]), told where no pod of theirs is.
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
@@ -397,7 +407,13 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortWorkloads(replicas, pods, workloadWarnings, now) + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
+    // Each run of a CronJob is refused as the one before it.
+    val shortOfPods =
+      shortWorkloads(replicas, pods, workloadWarnings, now).distinctBy { item ->
+        val workload = (item as AttentionItem.ShortWorkload).workload
+        cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
+      }
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
   }
 
   /**
@@ -407,12 +423,13 @@ object Attention {
    * keeps it short must be said: a Deployment says it in its conditions, its ReplicaSet failing
    * to create pods (ReplicaFailure) for over [SHORT_GRACE] or its rollout past its deadline
    * (ProgressDeadlineExceeded, a grace of its own); a StatefulSet, a DaemonSet or a ReplicaSet
-   * of its own in its last warning event ([warnings]), begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
+   * of its own in its last warning event ([warnings]), as does a Job whose pods are refused, begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
    * Short with nothing said is a rollout or a scale-up under way, and is not listed.
    */
   fun shortWorkloads(counts: List<ReplicaCount>, pods: List<KubePod>, warnings: Map<WorkloadRef, WorkloadWarning>, now: Instant): List<AttentionItem> {
     if (counts.none { it.wants }) return emptyList()
-    val blamed = blamed(pods)
+    // The pods of a Job come and go: one that runs says that they are not refused.
+    val blamed = blamed(pods) + pods.filter { it.status.phase == "Running" && it.workload.kind == "Job" }.map { it.workload }
     return counts
       .filter { it.wants && it.workload !in blamed }
       .mapNotNull { c -> shortfall(c, warnings[c.workload], now)?.let { (cause, since) -> AttentionItem.ShortWorkload(c.workload, c.available, c.desired, cause, since.toString(), c.updated.takeIf { !c.short }) } }
@@ -594,6 +611,7 @@ object Attention {
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))

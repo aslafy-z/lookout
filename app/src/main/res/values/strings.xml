@@ -113,6 +113,15 @@
     <string name="now_failing_after">%1$s after %2$s</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
+    <string name="pull_missing">%1$s is not in its registry</string>
+    <string name="pull_missing_or_private">%1$s does not exist, or its registry wants credentials</string>
+    <string name="pull_refused">The registry of %1$s refuses the pull: its credentials are missing, wrong or without the right</string>
+    <string name="pull_limited">The registry of %1$s limits how often it is pulled, and the limit is reached</string>
+    <string name="pull_silent">The registry of %1$s does not answer the machine</string>
+    <string name="pull_untrusted">The machine does not trust the certificate of the registry of %1$s</string>
+    <string name="pull_platform">%1$s has no build for the processor of the machine</string>
+    <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
+    <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
@@ -195,6 +204,7 @@
     </plurals>
     <string name="now_behind_detail">%1$d of %2$d updated for %3$s</string>
     <string name="now_short_detail">%1$d of %2$d available for %3$s</string>
+    <string name="now_job_no_pod">No pod for %1$s</string>
     <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
@@ -203,6 +213,10 @@
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
+    <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
+    <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
+    <string name="cron_never_ran">Never ran, the first run was due %1$s</string>
+    <string name="cron_held">%1$s has run for %2$s and lets no other run start</string>
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
@@ -4582,6 +4596,16 @@
     <string name="bindings_unread">not all read: %1$s</string>
     <string name="list_roles">Roles</string>
     <string name="account_no_role">No role given to it</string>
+    <string name="list_read_by">Read by</string>
+    <string name="reader_nobody">No pod reads it now</string>
+    <string name="reader_environment">environment</string>
+    <string name="reader_file">single file</string>
+    <string name="reader_volume">volume</string>
+    <string name="reader_pull">image pull</string>
+    <plurals name="reader_behind">
+        <item quantity="one">%1$d of %2$d pod started before the last change</item>
+        <item quantity="other">%1$d of %2$d pods started before the last change</item>
+    </plurals>
     <string name="list_run_as_it">Pods that run as it</string>
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>

@@ -77,5 +77,8 @@ class FailingWordsTest {
   fun theLogOfARunBeforeIsNotTheErrorOfAnImageThatCannotBePulled() {
     assertEquals(Cause(raw("not found"), Cause.From.KUBELET), FailingWords.cause(item("ErrImagePull"), failure(said = "not found"), "listening on :8080"))
     assertNull(FailingWords.cause(item("ErrImagePull"), failure(), "listening on :8080"))
+    // In Lookout's words, a row that tells no more shows it too.
+    val read = failure(said = "rpc error: not found").copy(image = raw("Not in its registry"))
+    assertEquals(Cause(raw("Not in its registry"), Cause.From.LOOKOUT), FailingWords.cause(item("ErrImagePull"), read, null))
   }
 }

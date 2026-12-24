@@ -229,7 +229,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         val jobRuns = data.jobRuns.last.map { it.value ?: JobHistory() }.distinctUntilChanged()
         val objects =
           combine(pods, others, combine(nodeAddresses, nodePools, jobRuns) { a, p, j -> Triple(a, p, j) }, unserved, short) { p, o, (addr, pools, jobs), listed, s ->
-            if (p == null || o == null) null else Search.index(p, o + listed, addr, s.replicas, s.warnings, nodePools = pools, jobsOver = jobs.over, failedJobs = jobs.failed)
+            if (p == null || o == null) null else Search.index(p, o + listed, addr, s.replicas + jobs.counts, s.warnings, nodePools = pools, jobsOver = jobs.over, failedJobs = jobs.failed)
           }
         // What the index holds stays searchable when its read fails: dated by the stale line, not replaced by the failure.
         combine(objects, problem, refused, unread) { o, e, r, u -> Indexed(data.key, o, e?.takeIf { it.since == null }?.failure?.sentence, r, u, e?.stale) }

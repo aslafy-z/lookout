@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.JobHistory
+import casa.nerds.lookout.kube.JobRun
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
@@ -205,6 +206,27 @@ class NowReadsTest {
     fun kept(reads: NowReads) = reads.snapshot(before(core = failed), now).core!!.filter { it in failed }
     assertEquals(emptyList<AttentionItem>(), kept(reads))
     assertEquals(failed, kept(reads.copy(unread = setOf(CoreList.CRON_JOBS))))
+  }
+
+  @Test
+  fun aJobWhosePodsAreRefusedIsToldAndStaysWhileItsReadsAreMissing() {
+    val refused = AttentionItem.ShortWorkload(WorkloadRef("Job", "shop", "migrate"), 0, 1, "exceeded quota: pods", "2026-12-07T11:40:00Z")
+    val warning =
+      KubeEvent(
+        ObjectMeta(name = "e", uid = "e"),
+        ObjectReference(kind = "Job", name = "migrate", namespace = "shop", apiVersion = "batch/v1"),
+        reason = "FailedCreate",
+        message = "Error creating: exceeded quota: pods",
+        type = "Warning",
+        firstTimestamp = "2026-12-07T11:40:00Z",
+        lastTimestamp = "2026-12-07T11:59:00Z",
+      )
+    val jobs = JobHistory.of(listOf(JobRun("shop", "migrate", null, null, complete = false, failed = false)))
+    fun kept(reads: NowReads, previous: NowSnapshot? = before(core = listOf(refused))) = reads.snapshot(previous, now).core!!.filterIsInstance<AttentionItem.ShortWorkload>()
+    assertEquals(listOf(refused), kept(reads.copy(jobs = jobs, warnings = listOf(warning)), previous = null))
+    assertEquals(listOf(refused), kept(reads.copy(jobs = jobs, warnings = emptyList(), unread = setOf(CoreList.WARNINGS))))
+    assertEquals(listOf(refused), kept(reads.copy(unread = setOf(CoreList.CRON_JOBS))))
+    assertEquals(emptyList<AttentionItem>(), kept(reads))
   }
 
   @Test
