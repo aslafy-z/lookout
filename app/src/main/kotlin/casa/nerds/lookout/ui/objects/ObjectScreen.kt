@@ -209,6 +209,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var sizing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
+  // The uid of a claim being deleted to be made again: its form opens once it is gone.
+  var remaking by rememberSaveable { mutableStateOf<String?>(null) }
   var drafting by rememberSaveable { mutableStateOf(false) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
@@ -269,12 +271,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           shell = null
           debugging = null
           forwarding = false
+          if (remaking == d.uid) recreating = true
+          remaking = null
         }
         // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
         // A Namespace is changed with the rights given in it.
         val changes = rememberChanges(if (key.kind == "Namespace" && key.group.isNullOrEmpty()) key.name else key.namespace)
         val off = changes.off
         val mayPatch = changes.may(Right.on(d.path))
+        val mayDelete = changes.may(Right.on(d.path, "delete"))
         val mayShell = changes.may(Right.SHELL)
         // A copy may go to another namespace, where they may do more.
         val copyOff = rememberActionsOff()
@@ -384,13 +389,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true, refused = !changes.may(Right.DEBUG)) { debugging = ShellAsk(listOf(pod), null) } },
             // What its object is kept for: a claim from a snapshot, a database from its backup.
             d.page?.next?.let { next -> PageAction(next.label.text(), ActionRole.CHANGE, enabled = copyOff == null && gone == null) { drafting = true } },
+            // A claim keeps the class it was made with: another one takes a delete, then the form of a new claim.
+            deletion(d, ns)?.takeIf { d.remake }?.let { delete ->
+              PageAction(stringResource(R.string.claim_remake), ActionRole.CHANGE, enabled = !readOnly && copyOff == null && d.deleting == null, refused = !mayDelete) {
+                remaking = d.uid
+                removing = delete
+              }
+            },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
             if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
-            removal(d, ns, readOnly, refused = !changes.may(Right.on(d.path, "delete"))) { removing = it },
+            removal(d, ns, readOnly, refused = !mayDelete) { removing = it },
           )
         // The actions of the integration a page is opened for come before the edits every object has.
         val actions = undo.map { ask(it, false) } + if (integration.any { it.primary }) integration + general else general + integration
@@ -542,8 +554,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
+            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission, next = if (remaking != null) stringResource(R.string.claim_remake_next) else null) { message ->
               removing = null
+              if (message == null) remaking = null
               if (message != null) {
                 done(message)
                 viewModel.refresh()
@@ -588,16 +601,20 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
  */
 @Composable
 private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, refused: Boolean, ask: (WriteAction.Delete) -> Unit): PageAction? {
-  if (d.managedBy != null || d.path.isEmpty()) return null
-  if (!IntegrationModules.deletable(d.key.kind, d.key.group)) return null
-  val key = d.key
+  val delete = deletion(d, namespace) ?: return null
   val pod = d.pod
-  val delete = WriteAction.Delete(d.path, key.kind, key.group, namespace.orEmpty(), key.name, d.uid.ifEmpty { null }, owned = pod?.metadata?.ownerReferences?.isNotEmpty() == true)
   if (pod != null && d.deleting != null) {
     val force = delete.copy(force = true)
     return PageAction(stringResource(labelOf(force)), ActionRole.DESTRUCTIVE, enabled = !readOnly && Deletes.forceable(d.deleting, Instant.now()), refused = refused) { ask(force) }
   }
   return PageAction(stringResource(labelOf(delete)), ActionRole.DESTRUCTIVE, enabled = !readOnly && d.deleting == null, menu = pod == null, refused = refused) { ask(delete) }
+}
+
+/** The delete of the object of [d]; null for one its page does not delete. */
+private fun deletion(d: ObjectDetail, namespace: String?): WriteAction.Delete? {
+  if (d.managedBy != null || d.path.isEmpty()) return null
+  if (!IntegrationModules.deletable(d.key.kind, d.key.group)) return null
+  return WriteAction.Delete(d.path, d.key.kind, d.key.group, namespace.orEmpty(), d.key.name, d.uid.ifEmpty { null }, owned = d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
 }
 
 /** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */

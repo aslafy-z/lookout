@@ -2938,6 +2938,13 @@
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
     <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
+    <string name="claim_wait_by_hand">It asks for no StorageClass, so it waits for a volume made by hand</string>
+    <string name="claim_wait_no_default">It names no StorageClass, and the cluster has no default one</string>
+    <string name="claim_wait_set_by">%1$s, set by %2$s</string>
+    <string name="claim_wait_pod">Waits for its first pod: StorageClass %1$s makes the volume then</string>
+    <string name="claim_wait_node">Waits for pod %1$s to get a node: its volume is made there</string>
+    <string name="claim_remake">Change class</string>
+    <string name="claim_remake_next">A claim keeps its class, so this one is deleted first. It never had a volume: no data is lost. Once it is gone, a form opens to make it again with the class you pick.</string>
     <string name="object_claim_growing">Growing from %1$s to %2$s</string>
     <string name="object_claim_grows_mounted">Grows to %1$s once a pod mounts it</string>
     <string name="object_claim_growth_refused">The storage driver cannot give it this size.</string>
