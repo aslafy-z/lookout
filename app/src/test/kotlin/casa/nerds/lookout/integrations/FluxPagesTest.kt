@@ -52,6 +52,49 @@ class FluxPagesTest {
     assertNull(page("ReconciliationSucceeded").problem)
   }
 
+  private fun failing(message: String) =
+    json(
+      """{"metadata":{"namespace":"flux-system"},
+      "spec":{"sourceRef":{"kind":"GitRepository","name":"homelab"},"healthChecks":[{"apiVersion":"helm.toolkit.fluxcd.io/v2","kind":"HelmRelease","name":"charts"}]},
+      "status":{"lastAppliedRevision":"main@sha1:77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334",
+      "inventory":{"entries":[{"id":"shop_web_apps_Deployment","v":"v1"},{"id":"_system:shop_rbac.authorization.k8s.io_ClusterRole","v":"v1"},{"id":"shop_web__Service","v":"v1"}]},
+      "conditions":[{"type":"Ready","status":"False","reason":"HealthCheckFailed","message":"$message"}]}}"""
+    )
+
+  @Test
+  fun theObjectsAFailureNamesAreRows() {
+    val page =
+      FluxPages.kustomization(
+        failing("health check failed after 5m0s: timeout waiting for: [Deployment/shop/web status: 'InProgress', HelmRelease/flux-system/charts status: 'Failed', ClusterRole/system:shop status: 'NotFound', Deployment/other/web status: 'InProgress', Deployment/shop/web status: 'InProgress']")
+      ).en()
+    val rows = page.sections.single()
+    assertEquals("Objects that failed", rows.title)
+    // One that neither the inventory nor a health check holds has no group to open it by.
+    assertEquals(
+      listOf(
+        Ref("Deployment", "shop", "web", "apps") to "Deployment · shop · InProgress",
+        Ref("HelmRelease", "flux-system", "charts", "helm.toolkit.fluxcd.io") to "HelmRelease · Failed",
+        Ref("ClusterRole", null, "system:shop", "rbac.authorization.k8s.io") to "ClusterRole · NotFound",
+      ),
+      rows.entries.map { it.target to it.detail },
+    )
+    // What could not be applied is named without a state.
+    assertEquals(listOf("Service · shop"), FluxPages.kustomization(failing("Service/shop/web dry-run failed (Invalid): spec.ports: Required value")).en().sections.single().entries.map { it.detail })
+    assertEquals(emptyList<Any>(), FluxPages.kustomization(failing("kustomize build failed: no such file")).lists)
+  }
+
+  @Test
+  fun aRevisionOpensItsCommitWhereItsRepositoryIsKnown() {
+    val obj = failing("kustomize build failed")
+    val page = FluxPages.kustomization(obj, json("""{"spec":{"url":"ssh://git@gitlab.example.com/acme/homelab.git"}}"""))
+    assertEquals(
+      listOf("https://gitlab.example.com/acme/homelab/-/commit/77d02b1aa5c3e9f0011223344be1a7f0c2d9e1aa", "https://gitlab.example.com/acme/homelab/-/commit/4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"),
+      page.rows.mapNotNull { page.urls[it.second] },
+    )
+    assertEquals(emptyMap<Any, Any>(), FluxPages.kustomization(obj, json("""{"spec":{"url":"https://forge.example/acme/homelab"}}""")).urls)
+    assertEquals(emptyMap<Any, Any>(), FluxPages.kustomization(obj).urls)
+  }
+
   @Test
   fun aHelmReleaseWhoseUpgradeFailed() {
     val page =

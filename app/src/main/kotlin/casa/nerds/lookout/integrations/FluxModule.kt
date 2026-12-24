@@ -17,6 +17,7 @@ import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -31,10 +32,9 @@ data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<Js
 object FluxModule : IntegrationModule<FluxLists> {
   private const val KUSTOMIZATION = "Kustomization"
   private const val RELEASE = "HelmRelease"
-  internal const val HELM_CHART = "HelmChart"
 
   /** The kinds of sources, with their plurals. */
-  internal val SOURCES = mapOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
+  internal val SOURCES = mapOf(FluxSources.GIT to "gitrepositories", FluxSources.OCI to "ocirepositories", FluxSources.BUCKET to "buckets", FluxSources.HELM_REPOSITORY to "helmrepositories", FluxSources.HELM_CHART to "helmcharts")
 
   override val kind = IntegrationKind.FLUX
 
@@ -44,7 +44,7 @@ object FluxModule : IntegrationModule<FluxLists> {
    */
   override val known =
     listOf(Known(FluxPages.KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(FluxPages.HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
-      Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), "GitRepository", "OCIRepository", "Bucket", "HelmRepository", HELM_CHART)
+      Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), *SOURCES.keys.toTypedArray())
 
   override val searched =
     listOf(
@@ -99,7 +99,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   private fun byCause(items: List<AttentionItem.OfModule>, read: FluxLists): List<AttentionItem.OfModule> {
     if (items.isEmpty()) return items
     fun byName(kind: String, objects: List<JsonObject>) = objects.associateBy { o -> Attention.named(o).let { (namespace, name) -> Subject(kind, namespace, name) } }
-    val charts = byName(HELM_CHART, read.sources.filter { it.first == HELM_CHART }.flatMap { it.second })
+    val charts = byName(FluxSources.HELM_CHART, read.sources.filter { it.first == FluxSources.HELM_CHART }.flatMap { it.second })
     val deployed = byName(KUSTOMIZATION, read.kustomizations) + byName(RELEASE, read.releases)
     // The chart a release names, and the source of that chart.
     val sources =
@@ -161,7 +161,7 @@ object FluxModule : IntegrationModule<FluxLists> {
    * [deployed], or the source it is read from says why already.
    */
   internal fun ofSources(sources: List<Pair<String, List<JsonObject>>>, deployed: List<AttentionItem.OfModule>, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): List<AttentionItem.OfModule> {
-    val (charts, others) = sources.partition { it.first == HELM_CHART }
+    val (charts, others) = sources.partition { it.first == FluxSources.HELM_CHART }
     val listed = others.flatMap { (kind, items) -> of(kind, items.filter { ((it["spec"] as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull != "oci" }, now, before) }
     val told = listed.filter { it.failing }.mapTo(HashSet()) { Triple(it.kind, it.namespace, it.name) }
     // The helm-controller names the chart it makes after the namespace and the name of its release.
@@ -171,7 +171,7 @@ object FluxModule : IntegrationModule<FluxLists> {
         val (namespace, name) = Attention.named(chart)
         name !in releases && FluxPages.chartSource(chart)?.let { (kind, source) -> Triple(kind, namespace, source) in told } != true
       }
-    return listed + of(HELM_CHART, own, now, before)
+    return listed + of(FluxSources.HELM_CHART, own, now, before)
   }
 
   /** Whether [item] is a HelmRelease of Flux: a failed upgrade of it fails its release of Helm too. */
@@ -186,11 +186,48 @@ object FluxModule : IntegrationModule<FluxLists> {
       else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
 
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? =
+    when {
+      of.group == FluxPages.KUSTOMIZE && of.kind == KUSTOMIZATION -> kustomization(of.json(), kube, versionOf)
+      of.group == FluxPages.SOURCE && of.kind in SOURCES -> source(of, kube, versionOf)
+      else -> null
+    }
+
+  /** A Kustomization is read with its Git repository, which says where its commits are; without it, they are text. */
+  private suspend fun kustomization(obj: JsonObject, kube: KubeClient, versionOf: VersionOf): KindPage {
+    val source = FluxPages.fluxReads(obj)?.takeIf { it.kind == FluxSources.GIT }
+    val version = source?.let { versionOf(FluxPages.SOURCE, FluxSources.GIT) }
+    val repository =
+      if (source == null || version == null) null
+      else orNone { kube.raw(KubeClient.collection("/apis/${FluxPages.SOURCE}/$version", SOURCES.getValue(FluxSources.GIT), source.namespace) + "/${source.name}") }
+    return FluxPages.kustomization(obj, repository)
+  }
+
+  /** A source is read with what Flux may make from it, in any namespace. A Kustomization is made from no chart. */
+  private suspend fun source(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage = coroutineScope {
+    val charts = of.kind == FluxSources.HELM_CHART || of.kind == FluxSources.HELM_REPOSITORY
+    val releases = async { orNone { IntegrationReads.listed(kube, versionOf, FluxPages.HELM, RELEASE, "helmreleases") } }
+    val kustomizations = async { if (charts) emptyList() else orNone { IntegrationReads.listed(kube, versionOf, FluxPages.KUSTOMIZE, KUSTOMIZATION, "kustomizations") } }
+    val obj = of.json()
+    val deployed = listOf(KUSTOMIZATION to kustomizations.await(), RELEASE to releases.await())
+    FluxSources.page(of.kind, obj, deployed.flatMap { (kind, items) -> items.orEmpty().map { FluxSources.User(kind, it) } }, complete = deployed.none { it.second == null }, Instant.now())
+  }
+
+  /** What [read] gives, null when it failed: a page goes without it. */
+  private suspend fun <T> orNone(read: suspend () -> T): T? =
+    try {
+      read()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when (group to kind) {
-      FluxPages.KUSTOMIZE to "Kustomization" -> FluxPages.kustomization(obj)
+      FluxPages.KUSTOMIZE to KUSTOMIZATION -> FluxPages.kustomization(obj)
       FluxPages.HELM to "HelmRelease" -> FluxPages.helmRelease(obj)
-      else -> null
+      else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxSources.page(kind, obj, emptyList(), complete = false, now) else null
     }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended
