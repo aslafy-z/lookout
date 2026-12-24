@@ -75,6 +75,10 @@ class ObjectPageModelTest {
     assertEquals("app", page.killedAtLimit(now))
     assertEquals("running between two kills", "app", page.copy(problem = null, pods = listOf(pod(""""running":{}""", "OOMKilled"))).killedAtLimit(now))
     assertNull("it failed for something else", page.copy(pods = listOf(pod(waits, "Error"))).killedAtLimit(now))
+    assertNull(
+      "the card tells of the new pod",
+      page.copy(problem = raw("ErrImagePull"), pods = listOf(pod(""""running":{}""", "OOMKilled"), pod(""""waiting":{"reason":"ErrImagePull"}""", "Error"))).killedAtLimit(now),
+    )
     assertNull("no limit to raise", page.copy(edits = edits(""""cpu":"1"""")).killedAtLimit(now))
     assertNull("its operator sets it back", page.copy(edits = edits(memory, ""","ownerReferences":[{"apiVersion":"v1","kind":"Database","name":"db","uid":"u","controller":true}]""")).killedAtLimit(now))
     assertNull("the page of the pod itself", page.copy(edits = null).killedAtLimit(now))

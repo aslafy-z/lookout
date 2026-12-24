@@ -119,7 +119,8 @@ val ObjectDetail.failingPod: KubePod?
  */
 fun ObjectDetail.killedAtLimit(now: Instant = Instant.now()): String? {
   val source = edits?.takeIf { ObjectEdits.Kind.RESOURCES in it.kinds && WorkloadWrites.controller(it.obj) == null } ?: return null
-  val killed = (failingPod?.let { PodFailure.of(it).killed } ?: RepeatedFailures.killed(pods, now)) ?: return null
+  val failing = failingPod
+  val killed = (if (failing != null) PodFailure.of(failing).killed else RepeatedFailures.killed(pods, now)) ?: return null
   return killed.takeIf { ObjectEdits.containers(source.obj).any { it.name == killed && "limits.memory" in it.resources } }
 }
 
