@@ -244,8 +244,8 @@ class DrainTest {
     fun here(operator: String, key: String = "kubernetes.io/hostname", value: String = "n1", of: String = "matchExpressions") =
       """{"required":{"nodeSelectorTerms":[{"$of":[{"key":"$key","operator":"$operator","values":["$value"]}]}]}}"""
     fun required(affinity: String) = affinity.replace("required", "requiredDuringSchedulingIgnoredDuringExecution").let { ""","affinity":{"nodeAffinity":$it}""" }
-    fun volume(claim: String, affinity: String, namespace: String = "shop") =
-      json("""{"metadata":{"name":"pv-$claim"},"spec":{"claimRef":{"namespace":"$namespace","name":"$claim"},"nodeAffinity":$affinity}}""")
+    fun volume(claim: String, affinity: String, namespace: String = "shop", phase: String = "Bound") =
+      json("""{"metadata":{"name":"pv-$claim"},"spec":{"claimRef":{"namespace":"$namespace","name":"$claim"},"nodeAffinity":$affinity},"status":{"phase":"$phase"}}""")
     fun claims(claim: String) = ""","volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"$claim"}}]"""
 
     val nodes = listOf(named("n1", labels = ""","pool":"db""""), named("n2", labels = ""","pool":"db""""), named("n3"))
@@ -255,6 +255,8 @@ class DrainTest {
     assertEquals("a disk of this machine", Nowhere.VOLUME, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In")))))
     assertEquals("the volume of another namespace", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In"), "blog"))))
     assertEquals("a volume every node reaches", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", "null"))))
+    val earlier = volume("data-db-0", here("In"), phase = "Released")
+    assertEquals("the volume of an earlier claim of that name", null, of(claims("data-db-0"), nodes, listOf(earlier, volume("data-db-0", "null"))))
     val scratch = ""","volumes":[{"name":"tmp","ephemeral":{"volumeClaimTemplate":{}}}]"""
     assertEquals("a claim made for the pod", Nowhere.VOLUME, of(scratch, nodes, listOf(volume("db-0-tmp", here("In")))))
 
