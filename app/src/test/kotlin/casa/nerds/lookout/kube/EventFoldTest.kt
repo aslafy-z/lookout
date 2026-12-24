@@ -39,6 +39,19 @@ class EventFoldTest {
     )
 
   @Test
+  fun aMessageLeavesOutThePodItIsAbout() {
+    fun said(message: String) = EventFold.rows(listOf(event("a", "BackOff", last = "2026-12-04T12:00:00Z").copy(message = message)), warningsOnly = false, foldRepeats = true).single().message
+    val uid = "a36b77d5-ea43-4aa7-9256-5eba3b2aa23d"
+    assertEquals("Back-off restarting failed container app", said("Back-off restarting failed container app in pod immich-ml_media($uid)"))
+    assertEquals(
+      "Error syncing pod, skipping: \"back-off 5m0s restarting failed container=app\"",
+      said("Error syncing pod, skipping: \"back-off 5m0s restarting failed container=app pod=immich-ml_media($uid)\""),
+    )
+    // Another pod is news.
+    assertEquals("Preempted by pod web-1_shop($uid)", said("Preempted by pod web-1_shop($uid)"))
+  }
+
+  @Test
   fun keepsTheEventsOfOneObjectAmongThoseOfItsName() {
     val events = listOf(event("a", "Killing", objectUid = "pod-0", last = "2026-12-04T12:00:00Z"), event("b", "Started", objectUid = "pod-1", last = "2026-12-04T13:00:00Z"))
     assertEquals(listOf("b"), EventFold.about(events, "pod-1").map { it.metadata.name })

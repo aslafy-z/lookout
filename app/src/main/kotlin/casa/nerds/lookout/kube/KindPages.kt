@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
@@ -29,6 +30,12 @@ data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false, val f
 fun stat(value: String, @StringRes label: Int, warn: Boolean = false) = Stat(raw(value), txt(label), warn)
 
 fun stat(value: Txt, @StringRes label: Int, warn: Boolean = false) = Stat(value, txt(label), warn)
+
+/** A tile that counts: [label] follows [count], "1 backend", "2 backends". It shows [value] when there is more to say than the count ("1/3"). */
+fun countStat(count: Number, @PluralsRes label: Int, warn: Boolean = false, value: String = "$count") = Stat(raw(value), plural(label, count.toInt()), warn)
+
+/** How many failed, as [failedStat], with a [label] that follows [count]. */
+fun failedCountStat(count: Int, @PluralsRes label: Int) = Stat(raw("$count"), plural(label, count), failed = count > 0)
 
 /** How many failed: red from the first one, as the glyph of each in the rows under it. */
 fun failedStat(count: Int, @StringRes label: Int) = Stat(raw("$count"), txt(label), failed = count > 0)
@@ -103,7 +110,7 @@ val Entry.tap: RowTap
  * the page's details leave the phase out. [details] are rows of that section, before the ones
  * every object has: facts of the kind that say nothing of its state. [pods] run the
  * object, listed as those of a workload; [podsRefused] is why these, or the pods the page
- * compares its object with, are not known.
+ * compares its object with, are not known. [holds] is what a namespace holds, by kind.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -125,31 +132,20 @@ data class KindPage(
   val details: List<Pair<Txt, Txt>> = emptyList(),
   val pods: List<KubePod>? = null,
   val podsRefused: ReadFailure? = null,
+  val holds: List<HeldKind> = emptyList(),
 )
 
 object KindPages {
 
   /**
-   * Deployment, StatefulSet, DaemonSet: how a rollout goes, the revision it is at, which the
-   * [holders] date, and the containers. How many are ready is the headline of the page.
+   * Deployment, StatefulSet, DaemonSet: the revision it is at, which the [holders] date, and the
+   * containers. How many pods are ready is the headline of the page and how far a rollout is its own
+   * block, so neither is a tile. How it rolls out is a detail, unless it holds pods back on the
+   * revision before: a partition, or pods updated once deleted.
    */
   fun workload(obj: JsonObject, kind: String, holders: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
-    val stats =
-      if (kind == "DaemonSet") {
-        val want = status.int("desiredNumberScheduled")
-        listOf(
-          stat("${status.int("updatedNumberScheduled")}", R.string.stat_up_to_date, status.int("updatedNumberScheduled") < want),
-          stat("${status.int("numberAvailable")}", R.string.stat_available, status.int("numberAvailable") < want),
-        )
-      } else {
-        val want = spec.int("replicas", 1)
-        listOf(
-          stat("${status.int("updatedReplicas")}", R.string.stat_up_to_date, status.int("updatedReplicas") < want),
-          stat("${if (kind == "StatefulSet") status.int("currentReplicas") else status.int("availableReplicas")}", if (kind == "StatefulSet") R.string.stat_current else R.string.stat_available),
-        )
-      }
     val strategy = (spec?.at(if (kind == "Deployment") "strategy" else "updateStrategy")) as? JsonObject
     val type = strategy?.at("type")?.text() ?: "RollingUpdate"
     val rolling = strategy?.at("rollingUpdate")
@@ -160,26 +156,28 @@ object KindPages {
         rolling?.at("maxUnavailable")?.text()?.let { txt(R.string.page_max_unavailable, it) },
         rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { txt(R.string.page_partition, it) },
       ).joined(" · ")
+    val (updated, want) =
+      if (kind == "DaemonSet") status.int("updatedNumberScheduled") to status.int("desiredNumberScheduled") else status.int("updatedReplicas") to spec.int("replicas", 1)
+    val partitioned = rolling?.at("partition")?.text().let { it != null && it != "0" }
+    val holds = kind != "Deployment" && updated < want && (type == "OnDelete" || partitioned)
     val rows =
       listOfNotNull(
-        row(R.string.label_strategy, how),
+        if (holds) row(R.string.label_strategy, listOf(how, txt(R.string.rollout_updated, updated, want)).joined(" · ")) else null,
         Revisions.current(kind, obj, holders)?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
-        spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
+    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
     val template = spec?.at("template", "spec")
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template), details = details)
   }
 
   /**
-   * A ReplicaSet: the pods available, the revision of its Deployment it holds, and the containers.
+   * A ReplicaSet: the revision of its Deployment it holds, and the containers.
    * It rolls nothing out, so it has no strategy nor pods up to date; how many are ready is the headline.
    */
   fun replicaSet(obj: JsonObject): KindPage {
-    val available = obj.at("status").int("availableReplicas")
-    val stats = listOf(stat("$available", R.string.stat_available, available < obj.at("spec").int("replicas", 1)))
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
     val template = obj.at("spec", "template", "spec")
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template))
   }
 
   /**
@@ -261,15 +259,27 @@ object KindPages {
           val format = Packing.ofBase64(b64)
           KeyValue(k, null, detail = format?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64)), packing = format?.let { Packing(it, base64 = false) }).unpackable(b64)
         }
-    return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
+    return KindPage(listOf(countStat(values.size, R.plurals.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
-  /** A Secret: type and keys with their sizes; each value hidden until asked for. */
-  fun secret(obj: JsonObject): KindPage {
+  /** A Secret: type and keys with their sizes; each value hidden until asked for. One that holds a server's certificate says its names and its end. */
+  fun secret(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
+    val certificate = data["tls.crt"]?.let { ServedCertificate.of(it.decodeToString()) }
+    val end = certificate?.let { Instant.ofEpochSecond(it.end.expires) }
+    val left = certificate?.end?.left(now.epochSecond)
+    val over = left == CertificateEnd.Left.Over
+    val soon = left is CertificateEnd.Left.Soon
     return KindPage(
-      listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
+      listOfNotNull(
+        countStat(data.size, R.plurals.stat_keys),
+        stat(type.substringAfterLast('/'), R.string.stat_type),
+        end?.let { if (over) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
+      ),
+      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, it.toString()) }),
+      headline = end?.takeIf { over }?.let { txt(R.string.intg_expired_ago, ObjectFacts.ago(it, now)) } ?: txt(R.string.state_expiring).takeIf { soon },
+      health = if (over) PageHealth.FAIL else PageHealth.WARN.takeIf { soon },
       listTitle = txt(R.string.list_keys),
       values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (IntegrationModules.keepsState(type)) v else v.unpackable(s) } } },
     )
@@ -286,31 +296,45 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** An Ingress: class, address, TLS hosts, and each host and path to its Service, with the address a browser opens for it. */
-  fun ingress(obj: JsonObject): KindPage {
+  /**
+   * An Ingress: class, address, TLS hosts, the Secrets of their certificates, and each host and
+   * path to its Service, with the address a browser opens for it, then the Service of what no rule
+   * takes. [behind] is what answers behind the Services that could be read: each line says it, and
+   * the worst one leads the page.
+   */
+  fun ingress(obj: JsonObject, behind: Map<Ref, Backend> = emptyMap()): KindPage {
     val ns = obj.at("metadata", "namespace")?.text()
     val address = (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { it.at("ip")?.text() ?: it.at("hostname")?.text() }
     val sections = (obj.at("spec", "tls") as? JsonArray).orEmpty().map { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
     val tls = sections.flatten()
+    val secrets = obj.list("spec", "tls").mapNotNull { it.text("secretName")?.ifEmpty { null } }.distinct()
     val rows =
       listOfNotNull(
         (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, it) },
-        address.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) },
+        row(R.string.label_address, if (address.isEmpty()) txt(R.string.ingress_no_address) else raw(address.joinToString())),
         tls.takeIf { it.isNotEmpty() }?.let { row(R.string.label_tls, it.joinToString()) },
       )
+    val lines = mutableListOf<Pair<String, ObjectState?>>()
+    fun line(title: String, backend: JsonElement?, url: String? = null): Entry? {
+      val svc = backend?.at("service") ?: return null
+      val name = svc.at("name")?.text() ?: return null
+      val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
+      val target = Ref("Service", ns, name)
+      val fares = behind[target]?.let { Backends.state(it, port) }
+      lines += name to fares
+      return Entry(title, listOfNotNull(raw("→ $name${port?.let { ":$it" }.orEmpty()}"), fares?.headline).joined(" · "), ok = Backends.ok(behind[target], fares), target = target, url = url, look = fares?.health == PageHealth.WARN)
+    }
     val entries =
       (obj.at("spec", "rules") as? JsonArray).orEmpty().flatMap { rule ->
         val named = rule.at("host")?.text()
         val host = named ?: "*"
         (rule.at("http", "paths") as? JsonArray).orEmpty().mapNotNull { p ->
-          val svc = p.at("backend", "service") ?: return@mapNotNull null
-          val name = svc.at("name")?.text() ?: return@mapNotNull null
-          val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
           val path = p.at("path")?.text()
-          Entry("$host${path ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name), url = HostUrl.ingress(named, path, sections))
+          line("$host${path ?: "/"}", p.at("backend"), HostUrl.ingress(named, path, sections))
         }
-      }
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries)
+      } + listOfNotNull(line("defaultBackend", obj.at("spec", "defaultBackend")))
+    val lead = Backends.lead(lines)
+    return KindPage(listOf(countStat(entries.size, R.plurals.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, headline = lead?.headline, problem = lead?.problem, health = lead?.health, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
@@ -352,8 +376,8 @@ object KindPages {
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
-        start?.let { row(R.string.label_started, it.toString()) },
-        end?.let { row(R.string.label_finished, it.toString()) },
+        start?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
+        end?.let { row(R.string.label_finished, ObjectFacts.ago(it, now) + " · $it") },
       )
     val template = obj.at("spec", "template", "spec")
     return KindPage(stats, rows, txt(R.string.list_containers), containers(template))

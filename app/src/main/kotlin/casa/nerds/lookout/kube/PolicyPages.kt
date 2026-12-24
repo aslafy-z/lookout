@@ -80,7 +80,7 @@ object Autoscalers {
 
   /**
    * The page of [hpa]: how many replicas it holds against its range, its metrics against their
-   * targets, its conditions in plain words, its last scale and how it may move. At its maximum
+   * targets, whether it is held at an end of its range, its last scale and how it may move. At its maximum
    * with a metric past its target the headline needs a look: it cannot add the replicas it wants.
    */
   fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
@@ -91,7 +91,6 @@ object Autoscalers {
     val current = status.int("currentReplicas")
     val desired = status.int("desiredReplicas")
     val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
-    val able = conditions["AbleToScale"]
     val active = conditions["ScalingActive"]
     val limited = conditions["ScalingLimited"]
     val reading = active?.at("status")?.text() != "False"
@@ -109,10 +108,10 @@ object Autoscalers {
       )
     val rows =
       listOfNotNull(
-        row(R.string.label_can_scale, able?.let { if (it.at("status")?.text() == "False") txt(R.string.hpa_no_because, reason(it)) else txt(R.string.word_yes) } ?: txt(R.string.word_pending)),
-        row(R.string.label_metrics, active?.let { if (reading) txt(R.string.hpa_metrics_read) else if (it.at("reason")?.text() == DISABLED) txt(R.string.hpa_metrics_off) else txt(R.string.hpa_metrics_not_read, reason(it)) } ?: txt(R.string.word_pending)),
-        limited?.takeIf { it.at("status")?.text() == "True" }?.let {
-          row(R.string.label_range, txt(when (it.at("reason")?.text()) { "TooFewReplicas" -> R.string.hpa_held_at_min; else -> R.string.hpa_held_at_max }))
+        // The headline says that it cannot scale, that its metrics are not read or that it is at its maximum.
+        row(R.string.label_metrics, txt(R.string.word_pending)).takeIf { active == null },
+        limited?.takeIf { it.at("status")?.text() == "True" && current < max }?.let {
+          row(R.string.label_range, txt(if (it.at("reason")?.text() == "TooFewReplicas") R.string.hpa_held_at_min else R.string.hpa_held_at_max))
         },
         status?.at("lastScaleTime")?.text()?.let { t -> runCatching { Instant.parse(t) }.getOrNull()?.let { row(R.string.label_last_scale, ObjectFacts.ago(it, now)) } },
         behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
@@ -197,8 +196,6 @@ object Autoscalers {
 
   private fun said(c: JsonElement?): Txt? = listOfNotNull(c?.at("reason")?.text(), c?.at("message")?.text()?.ifEmpty { null }).joinToString(": ").ifEmpty { null }?.let(::raw)
 
-  private fun reason(c: JsonElement): Txt = raw(c.at("reason")?.text() ?: c.at("message")?.text().orEmpty())
-
   /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
   private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
 
@@ -207,6 +204,12 @@ object Autoscalers {
   private fun same(read: JsonElement, type: String, field: String, name: String): Boolean = read.at("type")?.text() == type && read.at(field)?.let { nameOf(it, type) } == name
 
   private val FIELDS = mapOf("Resource" to "resource", "ContainerResource" to "containerResource", "Pods" to "pods", "Object" to "object", "External" to "external")
+}
+
+/** The pod [p] in a list of a page: its phase or its problem, green once all its containers are ready. */
+internal fun podEntry(p: KubePod): Entry {
+  val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
+  return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
 }
 
 /** PodDisruptionBudgets: their page, and which ones cover the pods of a workload. */
@@ -255,7 +258,7 @@ object Budgets {
         stat("$allowed", R.string.stat_allowed, blocked),
         stat("$healthy", R.string.stat_healthy, healthy < needed),
         stat("$needed", R.string.stat_must_stay_healthy),
-        stat("$expected", R.string.stat_pods_covered),
+        countStat(expected, R.plurals.stat_pods_covered),
       )
     val why =
       when {
@@ -271,17 +274,12 @@ object Budgets {
         row(R.string.label_selector, LabelSelectors.query(spec?.at("selector"))?.let(::raw) ?: txt(if (spec?.at("selector") is JsonObject) R.string.pdb_every_pod else R.string.pdb_no_selector)),
         spec?.at("unhealthyPodEvictionPolicy")?.text()?.let { row(R.string.label_unhealthy_pods, it) },
       )
-    val entries =
-      pods.sortedBy { it.metadata.name }.map { p ->
-        val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
-        Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
-      }
-    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, health = PageHealth.WARN.takeIf { blocked })
+    return KindPage(stats, rows, txt(R.string.list_pods_covered), pods.sortedBy { it.metadata.name }.map(::podEntry), headline, health = PageHealth.WARN.takeIf { blocked })
   }
 }
 
-/** What is used of one resource a ResourceQuota caps: [used] of [hard], in the unit of the cap, and as a [fraction] (0 to 1, null when the two cannot be compared). */
-data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?) {
+/** What is used of one resource a ResourceQuota caps: [used] of [hard], in the unit of the cap, and as a [fraction] (0 to 1, null when the two cannot be compared). [shares] are the workloads that take the most of it, when that is known. */
+data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?, val shares: List<QuotaShare> = emptyList()) {
   /** So near its cap that the API server is about to refuse what asks for more. */
   val full: Boolean
     get() = (fraction ?: 0f) >= FULL
@@ -299,16 +297,22 @@ data class QuotaUse(val quota: String, val resource: String, val used: String, v
   }
 }
 
-/** What a namespace holds, kind to count, pods left out; [unread] are the kinds whose list could not be read (null: none could), [refused] those the credentials may not list. */
-data class HeldKinds(val counts: Map<String, Int> = emptyMap(), val unread: List<String>? = emptyList(), val refused: List<String> = emptyList())
+/** A [kind] a namespace holds: [count] objects, [failing] of them with a problem; [search] lists them in Search. */
+data class HeldKind(val kind: String, val count: Int, val failing: Int, val search: String)
+
+/**
+ * What a namespace holds, kind to count, pods left out, and how many of each have a problem ([failing]); [unread] are the kinds
+ * whose list could not be read (null: none could), [refused] those the credentials may not list.
+ */
+data class HeldKinds(val counts: Map<String, Int> = emptyMap(), val failing: Map<String, Int> = emptyMap(), val unread: List<String>? = emptyList(), val refused: List<String> = emptyList())
 
 /** Namespaces: their page, from the namespace, its pods, what Search's index holds of it, its quotas and its limit ranges. */
 object Namespaces {
 
   /**
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
-   * ([held], from Search's index), each opening Search on it, and its limit
-   * ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
+   * and how many of each have a problem ([held], from Search's index), each opening Search on it, and its
+   * limit ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
    * one ("12+"). A namespace being deleted says what holds it, in the words of its
    * conditions, and needs a look. [pods] is null when the credentials may not list them: the
    * figures that count them are left out, not shown as none.
@@ -316,10 +320,6 @@ object Namespaces {
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val holding =
-      (ns.at("status", "conditions") as? JsonArray).orEmpty()
-        .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
-        .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val gaps = gaps(held)
     val stats =
       pods?.let {
@@ -330,25 +330,33 @@ object Namespaces {
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
           failedStat(failing, R.string.stat_failing),
-          stat("${held.counts.values.sum() + it.size}" + if (gaps == null) "" else "+", R.string.stat_objects),
+          (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
         )
       }.orEmpty()
     val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)
     val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
-    val entries =
+    val failing = held.failing + ("Pod" to pods.orEmpty().count { it.problem != null })
+    val holds =
       counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
-        Entry(kind, plural(R.plurals.ns_objects, n, n), search = "ns:$name kind:${Search.short(kind)} ")
+        HeldKind(kind, n, failing[kind] ?: 0, "ns:$name kind:${Search.short(kind)} ")
       }
     return KindPage(
       stats,
       rows,
-      txt(R.string.list_holds),
-      entries,
+      holds = holds,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
+      problem = if (terminating) holding(ns)?.let(::raw) else null,
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
+
+  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
+  fun holding(ns: JsonObject): String? =
+    ns.list("status", "conditions")
+      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
+      .mapNotNull { it.text("message")?.ifEmpty { null } }
+      .takeIf { it.isNotEmpty() }
+      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
@@ -359,14 +367,17 @@ object Namespaces {
       ?.joined(" · ")
   }
 
-  /** What is used of each resource [quotas] cap, the fullest first within each quota. */
-  fun quotas(quotas: List<JsonObject>): List<QuotaUse> =
+  /** What is used of each resource [quotas] cap, the fullest first within each quota, and which workloads of [pods], those of the namespace, take the most of it. */
+  fun quotas(quotas: List<JsonObject>, pods: List<KubePod> = emptyList()): List<QuotaUse> =
     quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
       val name = q.at("metadata", "name")?.text().orEmpty()
       val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
       val used = (q.at("status", "used") as? JsonObject).orEmpty()
+      // A quota with scopes counts some of the pods alone, and which ones is the API server's to say.
+      val counted = pods.takeIf { q.at("spec", "scopes") == null && q.at("spec", "scopeSelector") == null }.orEmpty()
       hard.mapNotNull { (resource, cap) ->
-        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", cap.text() ?: return@mapNotNull null)
+        val most = cap.text() ?: return@mapNotNull null
+        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, counted))
       }.sortedByDescending { it.fraction ?: 0f }
     }
 

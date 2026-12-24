@@ -69,15 +69,15 @@ class NetworkPoliciesTest {
     assertEquals(
       listOf(
         // A named port of an incoming rule is read on the pods the policy picks.
-        EntryEn("TCP http (8080)", "Allows TCP http from pods app=web in namespace netpol-shop", facts = listOf("Matches" to "web-74fc5cf7f8-blspx, web-74fc5cf7f8-xh8tc")),
-        EntryEn("TCP 9090", "Allows TCP 9090 from pods app=prometheus in namespaces team=ops", target = prometheus),
+        EntryEn("TCP http (8080)", "From pods app=web in namespace netpol-shop", facts = listOf("Matches" to "web-74fc5cf7f8-blspx, web-74fc5cf7f8-xh8tc")),
+        EntryEn("TCP 9090", "From pods app=prometheus in namespaces team=ops", target = prometheus),
       ),
       page.list("Incoming"),
     )
     assertEquals(
       listOf(
-        EntryEn("TCP 5432", "Allows TCP 5432 to pods app=db in namespace netpol-shop", target = db),
-        EntryEn("TCP 32000-32768", "Allows TCP 32000-32768 to 10.0.0.0/8 except 10.1.0.0/16"),
+        EntryEn("TCP 5432", "To pods app=db in namespace netpol-shop", target = db),
+        EntryEn("TCP 32000-32768", "To 10.0.0.0/8 except 10.1.0.0/16"),
       ),
       page.list("Outgoing"),
     )
@@ -97,7 +97,7 @@ class NetworkPoliciesTest {
     assertEquals(listOf("Selects" to "app=api", "Description" to "Only GET /public from the web"), page.rows)
     val line = page.list("Incoming").single()
     assertEquals("TCP 8080", line.title)
-    assertEquals("Allows TCP 8080 from pods app=web in namespace netpol-shop", line.detail)
+    assertEquals("From pods app=web in namespace netpol-shop", line.detail)
     assertEquals(listOf("HTTP" to "GET /public", "Matches" to "web-74fc5cf7f8-blspx, web-74fc5cf7f8-xh8tc"), line.facts)
     assertTrue(page.lists.none { it.first == "Outgoing" })
   }
@@ -107,9 +107,9 @@ class NetworkPoliciesTest {
     val page = page(cilium("web-edge"))
     assertEquals(
       listOf(
-        "Allows TCP 80 from anywhere outside the cluster (world)",
-        "Allows TCP 80 from anything in the cluster (cluster)",
-        "Denies all traffic from 192.0.2.0/24",
+        "From anywhere outside the cluster (world)",
+        "From anything in the cluster (cluster)",
+        "Denied from 192.0.2.0/24, on any port",
       ),
       page.list("Incoming").map { it.detail },
     )
@@ -117,10 +117,10 @@ class NetworkPoliciesTest {
     assertEquals(null, page.list("Incoming").last().ok)
     val (dns, name) = page.list("Outgoing")
     assertEquals("53", dns.title)
-    assertEquals("Allows port 53 to pods k8s-app=kube-dns in namespace kube-system", dns.detail)
+    assertEquals("To pods k8s-app=kube-dns in namespace kube-system", dns.detail)
     assertEquals(listOf("DNS" to "*", "Matches" to "kube-system/coredns-559f6c778d-kcfcc, kube-system/coredns-559f6c778d-m6j4w"), dns.facts)
-    assertEquals("Allows TCP 443 to api.example.com", name.detail)
-    assertEquals(listOf("namespace" to Ref("Namespace", null, "kube-system")), page.links)
+    assertEquals("To api.example.com", name.detail)
+    assertEquals(listOf("ns" to Ref("Namespace", null, "kube-system")), page.links)
   }
 
   @Test
@@ -138,8 +138,8 @@ class NetworkPoliciesTest {
   fun aCalicoPolicyWithANamedPort() {
     val page = page(calico("db"))
     assertEquals(listOf(db), page.entries.map { it.target })
-    assertEquals(listOf(EntryEn("TCP postgres (5432)", "Allows TCP postgres from pods app=api in namespace netpol-shop", target = api)), page.list("Incoming"))
-    assertEquals(listOf(EntryEn("*", "Allows all traffic to anywhere")), page.list("Outgoing"))
+    assertEquals(listOf(EntryEn("TCP postgres (5432)", "From pods app=api in namespace netpol-shop", target = api)), page.list("Incoming"))
+    assertEquals(listOf(EntryEn("*", "To anywhere, on any port")), page.list("Outgoing"))
     // The default tier is no news.
     assertTrue(page.rows.none { it.first == "Tier" })
   }
@@ -151,9 +151,9 @@ class NetworkPoliciesTest {
     assertEquals("Incoming restricted", page.headline)
     assertEquals(
       listOf(
-        "Logs all traffic from all pods in namespaces team=ops",
-        "Denies all traffic from all pods in namespaces team=ops",
-        "Passes all traffic from anywhere to the next tier",
+        "Logged from all pods in namespaces team=ops, on any port",
+        "Denied from all pods in namespaces team=ops, on any port",
+        "Left to the next tier, from anywhere, on any port",
       ),
       page.list("Incoming").map { it.detail },
     )
@@ -166,7 +166,7 @@ class NetworkPoliciesTest {
     assertTrue(page.entries.none { it.detail == "kube-system" })
     assertEquals(5, page.entries.size)
     assertEquals(listOf("Selects" to "every pod", "Namespaces" to "projectcalico.org/name,projectcalico.org/name notin (kube-system,calico-system)"), page.rows)
-    assertEquals(listOf("Allows UDP 53 to pods k8s-app=kube-dns in any namespace"), page.list("Outgoing").map { it.detail })
+    assertEquals(listOf("To pods k8s-app=kube-dns in any namespace"), page.list("Outgoing").map { it.detail })
   }
 
   @Test
@@ -175,7 +175,7 @@ class NetworkPoliciesTest {
     assertEquals(listOf("Selects" to "app == 'prometheus' || role == 'monitoring'", "Namespaces" to "every namespace"), page.rows)
     assertEquals(emptyList<EntryEn>(), page.entries)
     assertEquals("No pod matches its selector.", page.empty)
-    assertEquals(listOf(EntryEn("TCP 9000-9100", "Allows TCP 9000-9100 to 10.96.0.0/12")), page.list("Outgoing"))
+    assertEquals(listOf(EntryEn("TCP 9000-9100", "To 10.96.0.0/12")), page.list("Outgoing"))
   }
 
   @Test

@@ -56,8 +56,7 @@ object ForwardPorts {
     }
 
   /** The label selector of [service] as a query value, or null when it selects no pods (an ExternalName, endpoints kept by hand). */
-  fun selector(service: JsonObject): String? =
-    (service.at("spec", "selector") as? JsonObject)?.entries?.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.contentOrNull?.let { "$key=$it" } }?.takeIf { it.isNotEmpty() }?.joinToString(",")
+  fun selector(service: JsonObject): String? = Services.selector(service).takeIf { it.isNotEmpty() }?.entries?.joinToString(",") { (key, value) -> "$key=$value" }
 
   /** The pod a forward asked through a Service goes to: of [pods], the first by name that is ready. */
   fun firstReady(pods: List<JsonObject>): JsonObject? = pods.filter(::ready).minByOrNull { it.text("metadata", "name").orEmpty() }

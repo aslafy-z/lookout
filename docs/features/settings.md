@@ -53,7 +53,12 @@ name and that proxy when the kubeconfig sets them, the proxy's password
 masked, and until when the kubeconfig's client certificate is valid,
 read from the file and never asked of the server, flagged as a warning in
 its last 14 days and as a failure once it is over (the line of the
-talosconfig certificate on the Talos page); its versions (Kubernetes, and
+talosconfig certificate on the Talos page); **New kubeconfig**, with File,
+Paste and Scan (the import says in amber when the file does not hold this
+cluster, which then keeps the credentials it has), once only a new one opens the cluster (credentials or a
+client certificate refused or over, a server's certificate the config does
+not trust, a stored file that does not read) or its certificate is in its
+last 14 days; its versions (Kubernetes, and
 Talos when a talosconfig reaches a control plane), its integrations with their
 switches and Rescan (a row whose integration adds a view, Argo CD apps,
 Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops
@@ -269,9 +274,10 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
 `region`. A Rancher kubeconfig that holds its token
 (Rancher's default) needs nothing of this.
 
-- **When it asks**: importing a kubeconfig, once past the first run, opens the sheet of each of its
-  clusters that signs in at a cloud and has no credentials yet, one after
-  the other. Cancel leaves it for later: the cluster's row says "AWS
+- **When it asks**: importing a kubeconfig, once past the first run, opens
+  one sheet at most, for a cluster that signs in at a cloud and has no
+  credentials yet: the only one, or the one in use. The others, and one
+  left with Cancel, are for later: the cluster's row says "AWS
   sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
   button, in the first run and in the cluster switcher of Now, and Now
   and the cluster's page show a card "Sign in to AWS to reach this
@@ -342,8 +348,10 @@ in Settings.
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its
-  Kubernetes version and nodes, or why it does not answer. Another can be
-  picked to open first, and one that signs in has its **Sign in** button.
+  Kubernetes version and nodes, or why it does not answer, with Retry and
+  the setting of the device that may help (VPN, date), and **Add a
+  kubeconfig** goes back to the ways in. Another can be picked to open
+  first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
   or could not be read, the app lock and, on a build that follows a
   release channel, automatic updates.

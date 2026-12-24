@@ -82,9 +82,10 @@ fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, 
 }
 
 @Composable
-private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
+internal fun Choice(selected: Boolean, label: String, enabled: Boolean = true, onClick: () -> Unit) {
   FilterChip(
     selected = selected,
+    enabled = enabled,
     onClick = onClick,
     label = { Text(label) },
     leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }) else null,
@@ -176,12 +177,14 @@ private fun owner(s: TalosSocket): String? = s.process?.let { name -> s.pid?.let
 private fun socketLine(s: TalosSocket): String = listOf(s.proto, s.local, s.remote ?: "", s.state, owner(s) ?: "").joinToString("\t")
 
 /**
- * Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files.
+ * Mounts with their fill, the fullest first; one above 85 % is flagged. A mount opens its files. Those
+ * in memory with room left ([TalosMount.idle]) come last, folded unless [memoryOpen].
  * A volume of Kubernetes is named by its claim, from [claims] (by volume name), else by its
  * volume: its kubelet path holds a pod UID and tells less.
  */
-fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, retry: (() -> Unit)? = null, onOpen: (TalosMount) -> Unit) {
+fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, String>, memoryOpen: Boolean, onMemory: () -> Unit, retry: (() -> Unit)? = null, onOpen: (TalosMount) -> Unit) {
   val list = state.value
+  val (memory, shown) = list.orEmpty().partition { it.idle }
   item(key = "mounts") {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(stringResource(R.string.machine_mounts), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -194,20 +197,26 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
   }
   if (state.error != null || list == null) item(key = "mounts-state") { StateLine(state, stringResource(R.string.machine_reading_mounts), fixes = talosFixes(retry)) }
   if (list?.isEmpty() == true) item(key = "mounts-none") { EmptyNote(stringResource(R.string.machine_no_mounts)) }
-  items(list.orEmpty(), key = { "mount-" + it.mountedOn }) { m ->
-    Row(Modifier.fillMaxWidth().clickable { onOpen(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
-      Column(Modifier.weight(1f)) {
-        val claim = claims[m.volume]
-        Text(claim ?: m.volume ?: m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-        Text(
-          listOfNotNull(m.volume.takeIf { claim != null }, m.filesystem, stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble()))).joinToString(" · "),
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (m.nearlyFull) Text(stringResource(R.string.machine_mount_full), style = MaterialTheme.typography.bodySmall)
-      }
-      Text(percent(m.fill), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+  items(shown, key = { "mount-" + it.mountedOn }) { m -> MountRow(m, claims[m.volume]) { onOpen(m) } }
+  if (memory.isNotEmpty()) {
+    item(key = "mounts-memory") { FoldHeader(stringResource(R.string.machine_mounts_memory), memoryOpen, onMemory, memory.size, copy = null) }
+    if (memoryOpen) items(memory, key = { "mount-" + it.mountedOn }) { m -> MountRow(m, claim = null) { onOpen(m) } }
+  }
+}
+
+@Composable
+private fun MountRow(m: TalosMount, claim: String?, onOpen: () -> Unit) {
+  Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    HealthGlyph(if (m.nearlyFull) Health.WARN else Health.OK)
+    Column(Modifier.weight(1f)) {
+      Text(claim ?: m.volume ?: m.mountedOn, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+      Text(
+        listOfNotNull(m.volume.takeIf { claim != null }, m.filesystem, stringResource(R.string.machine_used_of, bytes(m.used.toDouble()), bytes(m.size.toDouble()))).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      if (m.nearlyFull) Text(stringResource(R.string.machine_mount_full), style = MaterialTheme.typography.bodySmall)
     }
+    Text(percent(m.fill), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
   }
 }

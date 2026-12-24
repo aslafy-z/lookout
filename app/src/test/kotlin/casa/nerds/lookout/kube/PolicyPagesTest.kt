@@ -41,8 +41,6 @@ class PolicyPagesTest {
     assertEquals(listOf(Stat("2", "current"), Stat("2", "min"), Stat("4", "max")), page.stats)
     assertEquals(
       listOf(
-        "Can scale" to "yes",
-        "Metrics" to "not read, FailedGetResourceMetric",
         "Scale up" to "the most of 100 % per 15 s, 4 pods per 15 s",
         "Scale down" to "waits 5 min · 1 pod per 1 min",
       ),
@@ -85,9 +83,9 @@ class PolicyPagesTest {
     assertEquals("At max 4 of 4, CPU 92 % of 70 %", en.headline)
     assertNull(en.problem)
     assertEquals(listOf(Stat("4", "current"), Stat("4", "desired"), Stat("2", "min"), Stat("4", "max", warn = true)), en.stats)
-    assertEquals("held at its maximum", en.rows.toMap()["Range"])
+    // The headline says that it is at its maximum, and what it reads.
+    assertEquals(listOf("Last scale", "Scale up", "Scale down"), en.rows.map { it.first })
     assertEquals("3 min ago", en.rows.toMap()["Last scale"])
-    assertEquals("read", en.rows.toMap()["Metrics"])
     assertEquals(listOf("92 % of 70 %", "80 of 100 · per pod", "1500 of 2k · Ingress web", "12 of 30 · outside the cluster"), en.entries.map { it.detail })
   }
 
@@ -108,7 +106,10 @@ class PolicyPagesTest {
     assertEquals("Scaling 4 → 6", Autoscalers.page(JsonObject(hpa + ("status" to JsonObject(hpa["status"]!!.jsonObject + ("desiredReplicas" to Json.parseToJsonElement("6"))))), now).en().headline)
     val page = Autoscalers.page(hpa, now)
     assertEquals("4 replicas, CPU 92 % of 70 %", page.en().headline)
+    assertEquals("held at its maximum", page.en().rows.toMap()["Range"])
     assertNull(page.health)
+    val new = JsonObject(hpa - "status")
+    assertEquals("pending", Autoscalers.page(new, now).en().rows.toMap()["Metrics"])
   }
 
   @Test
@@ -205,7 +206,7 @@ class PolicyPagesTest {
   @Test
   fun aNamespaceCountsItsPodsAndWhatItHoldsAndSumsItsLimits() {
     val held = mapOf("Deployment" to 2, "ReplicaSet" to 2, "ConfigMap" to 1, "HorizontalPodAutoscaler" to 1, "PodDisruptionBudget" to 2, "Service" to 0)
-    val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), HeldKinds(held), items("limitranges.json"))
+    val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), HeldKinds(held, failing = mapOf("Deployment" to 1)), items("limitranges.json"))
     assertNull(page.health)
     val en = page.en()
     assertEquals("Active", en.headline)
@@ -217,10 +218,8 @@ class PolicyPagesTest {
       ),
       en.rows,
     )
-    assertEquals(listOf("Pod", "Deployment", "PodDisruptionBudget", "ReplicaSet", "ConfigMap", "HorizontalPodAutoscaler"), en.entries.map { it.title })
-    assertEquals("4 objects", en.entries.first().detail)
-    assertEquals(listOf("ns:hp-lab kind:pod ", "ns:hp-lab kind:deploy "), page.entries.take(2).map { it.search })
-    assertEquals(RowTap.OPEN, page.entries.first().tap)
+    assertEquals(listOf("Pod", "Deployment", "PodDisruptionBudget", "ReplicaSet", "ConfigMap", "HorizontalPodAutoscaler"), page.holds.map { it.kind })
+    assertEquals(listOf(HeldKind("Pod", 4, 0, "ns:hp-lab kind:pod "), HeldKind("Deployment", 2, 1, "ns:hp-lab kind:deploy ")), page.holds.take(2))
   }
 
   @Test
@@ -229,7 +228,7 @@ class PolicyPagesTest {
     val page = Namespaces.page(json("namespace-active.json"), null, HeldKinds(held), emptyList())
     // No "0/0 pods ready", no count of objects that leaves the pods out: the Pods section says why.
     assertEquals(emptyList<Stat>(), page.en().stats)
-    assertEquals(listOf("Deployment", "ConfigMap"), page.en().entries.map { it.title })
+    assertEquals(listOf("Deployment", "ConfigMap"), page.holds.map { it.kind })
   }
 
   @Test

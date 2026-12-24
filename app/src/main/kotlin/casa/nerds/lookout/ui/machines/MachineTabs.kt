@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,10 +44,11 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.ClaimList
+import casa.nerds.lookout.kube.PodSort
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.PodUses
 import casa.nerds.lookout.kube.claimsByVolume
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
@@ -162,15 +164,28 @@ private const val READY = "Ready"
 
 /**
  * The pods on the machine, those not running cleanly first: flat rows, each opening its pod.
- * [pods] is null until [all], the cluster's shared list they are taken from, was read.
+ * [pods] is null until [all], the cluster's shared list they are taken from, was read. What each
+ * uses comes from the kubelet of the machine, and orders them on demand, or at once when the
+ * machine is short of it ([pressures]). Without that answer the list is as it is.
  */
 @Composable
-fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, navigate: (NavKey) -> Unit, retry: (() -> Unit)? = null) {
+fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, navigate: (NavKey) -> Unit, retry: (() -> Unit)? = null) {
   val fixes = clusterFixes(navigate, retry)
+  val used = loaded(rememberRead("machine|pod-use|$name", ClusterData.SLOW_POLL) { PodUses.read(kube(), name) })
+  val uses = used.value.orEmpty()
+  var picked by rememberSaveable { mutableStateOf<PodSort?>(null) }
+  val sort = if (used.value == null) PodSort.STATE else picked ?: PodSort.first(pressures)
+  val sorted = remember(pods, uses, sort) { pods?.let { PodUses.sorted(it, uses, sort) } }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods), fixes = fixes) }
     if (pods?.isEmpty() == true) item(key = "none") { EmptyNote(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
-    itemsIndexed(pods.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
+    if (!pods.isNullOrEmpty() && (used.value != null || used.error == null))
+      item(key = "sort") {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          PodSort.entries.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
+        }
+      }
+    itemsIndexed(sorted.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
       if (i > 0) Hairline()
       Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { navigate(ObjectKey("Pod", p.namespace, p.name)) }.padding(vertical = 8.dp),
@@ -190,8 +205,11 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
           Text(p.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
           Text(p.namespace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // A pod that runs as expected says nothing more.
-        if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(horizontalAlignment = Alignment.End) {
+          // A pod that runs as expected says nothing of its state.
+          if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          uses["${p.namespace}/${p.name}"]?.let(sort::said)?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+        }
       }
     }
     // Search narrows them further: by namespace, by state, by name.
@@ -199,19 +217,27 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
   }
 }
 
+private fun labelOf(sort: PodSort): Int =
+  when (sort) {
+    PodSort.STATE -> R.string.machine_pods_state
+    PodSort.MEMORY -> R.string.metrics_memory
+    PodSort.CPU -> R.string.metrics_cpu
+    PodSort.DISK -> R.string.machine_pods_disk
+  }
+
 /**
  * What only the Talos API tells of the machine reached through [node]: its services, disks,
  * mounts, processes, sockets and resource types, each on its own read and its own line of state,
- * so one that fails holds no other back. The reads live while the tab is composed and are put in
- * [reads] meanwhile, for the page's pull. [info] is the page's read of the machine, which carries
+ * so one that fails holds no other back. [info] is the page's read of the machine, which carries
  * the services; [onOp] asks for a change to the machine.
  */
 @Composable
-fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, reads: MutableSet<Resource<*>>, navigate: (NavKey) -> Unit, retryInfo: (() -> Unit)? = null, onOp: (TalosOp) -> Unit) {
+fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, navigate: (NavKey) -> Unit, retryInfo: (() -> Unit)? = null, onOp: (TalosOp) -> Unit) {
   val data = rememberClusterData()
   val disksRead = rememberRead("machine|disks|$node") { talosCall { talos().list(CosiType.DISKS, node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
   val catalogRead = data?.talosCatalog
   val mountsRead = remember(data, node) { data?.talosMounts(node) }
+  var memoryOpen by rememberSaveable { mutableStateOf(false) }
   // Processes and sockets are long lists that move: they are read only while their section is open.
   var processesOpen by rememberSaveable { mutableStateOf(false) }
   var processSort by rememberSaveable { mutableStateOf(ProcessSort.MEMORY) }
@@ -228,16 +254,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val sockets = loaded(socketsRead)
   val disks = loaded(disksRead)
   val catalog = loaded(catalogRead)
-  val mine = listOfNotNull(disksRead, catalogRead, mountsRead, processesRead, socketsRead)
   val retryDisks = rememberPull(disksRead)
   val retryCatalog = rememberPull(catalogRead)
   val retryMounts = rememberPull(mountsRead)
   val retryProcesses = rememberPull(processesRead)
   val retrySockets = rememberPull(socketsRead)
-  DisposableEffect(mine) {
-    reads += mine
-    onDispose { reads -= mine.toSet() }
-  }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
@@ -272,7 +293,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         }
       }
     }
-    mounts(mounts, claims, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
+    mounts(mounts, claims, memoryOpen, { memoryOpen = !memoryOpen }, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
     processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true }, retryProcesses)
     sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it }, retrySockets)
     item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }

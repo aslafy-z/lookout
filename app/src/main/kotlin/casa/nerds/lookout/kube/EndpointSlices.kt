@@ -27,7 +27,7 @@ object EndpointSlices {
 
   private fun points(slice: JsonElement): List<Point> =
     slice.list("endpoints").map { e ->
-      val ready = e.at("conditions", "ready")?.text() != "false"
+      val ready = ObjectFacts.ready(e)
       Point(e, ready, e.at("conditions", "serving")?.text()?.let { it != "false" } ?: ready, e.at("conditions", "terminating")?.text() == "true")
     }
 
@@ -77,7 +77,7 @@ object EndpointSlices {
         (p.at("name")?.text()?.takeIf { it.isNotEmpty() }?.let { txt(R.string.label_port_named, it) } ?: txt(R.string.label_port)) to raw(on)
       }
     return KindPage(
-      listOfNotNull(stat("$ready/${points.size}", R.string.stat_ready, ready < points.size), terminating.takeIf { it > 0 }?.let { stat("$it", R.string.stat_terminating, true) }),
+      listOfNotNull(terminating.takeIf { it > 0 }?.let { stat("$it", R.string.stat_terminating, true) }),
       listOfNotNull(obj.at("addressType")?.text()?.let { row(R.string.label_address_type, it) }) + ports + listOfNotNull(obj.at("metadata", "labels", MANAGED_BY)?.text()?.let { row(R.string.label_managed_by, it) }),
       txt(R.string.object_endpoints),
       entries,
@@ -86,13 +86,19 @@ object EndpointSlices {
     )
   }
 
-  /** The rows of the slices of a Service, from their list: one per slice, with its address type and how many of its endpoints are ready. */
-  fun rows(list: JsonObject): List<Entry> =
+  /**
+   * The rows of the slices of a Service, from their list: one per slice, with its address type and
+   * how many of its endpoints are ready. With [needPort], one without a port says so: no traffic
+   * reaches its endpoints.
+   */
+  fun rows(list: JsonObject, needPort: Boolean = false): List<Entry> =
     list.list("items").map { s ->
       val points = points(s)
       val ready = points.count { it.ready }
       val name = s.at("metadata", "name")?.text().orEmpty()
-      val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size)).joined(" · ")
-      Entry(name, detail, ok = (ready == points.size).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), look = ready < points.size)
+      val closed = needPort && s.list("ports").isEmpty()
+      val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size), txt(R.string.endpoint_slice_no_port).takeIf { closed }).joined(" · ")
+      val look = ready < points.size || closed
+      Entry(name, detail, ok = (!look).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), look = look)
     }
 }

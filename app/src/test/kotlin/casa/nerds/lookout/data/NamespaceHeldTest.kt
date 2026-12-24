@@ -23,7 +23,13 @@ class NamespaceHeldTest {
     val page = page(MetadataIndex(objects, refused = listOf("Secret", "Node"), unread = listOf("Service", "Deployment", "PersistentVolume")))
     assertEquals(listOf("Not counted" to "Deployment, Service not read · Secret may not be listed"), page.en().rows)
     assertEquals("2+", page.count())
-    assertEquals(listOf("ConfigMap"), page.en().entries.map { it.title })
+    assertEquals(listOf("ConfigMap"), page.holds.map { it.kind })
+  }
+
+  @Test
+  fun aKindSaysHowManyOfItsObjectsHaveAProblem() {
+    val certificates = listOf(IndexedObject("Certificate", "shop", "a", problem = "Expired"), IndexedObject("Certificate", "shop", "b"), IndexedObject("Certificate", "other", "c", problem = "Expired"))
+    assertEquals(listOf("Certificate" to 1, "ConfigMap" to 0), page(MetadataIndex(certificates + objects, refused = emptyList())).holds.map { it.kind to it.failing })
   }
 
   @Test

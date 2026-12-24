@@ -44,6 +44,73 @@ class AlertTargetsTest {
   }
 
   @Test
+  fun anAlertOfKubeStateMetricsIsAboutTheObjectItCounts() {
+    val exporter = arrayOf("namespace" to "media", "job" to "kube-state-metrics", "pod" to "prometheus-kube-state-metrics-6d5-x", "service" to "prometheus-kube-state-metrics", "instance" to "10.0.0.9:8080")
+    fun opens(label: Pair<String, String>, key: ObjectKey, word: String) {
+      val alert = alert(label, *exporter)
+      assertEquals(key, AlertObjects.keyOf(alert))
+      // The namespace is the exporter's when the object lives in none.
+      val namespace = listOf("ns" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
+      assertEquals(namespace + (word to key), AlertTargets.objects(alert).map { it.label.en() to it.target })
+      assertEquals(1, AlertObjects.about(listOf(alert), key).size)
+    }
+    opens("job_name" to "backup-1", ObjectKey("Job", "media", "backup-1"), "job")
+    opens("cronjob" to "backup", ObjectKey("CronJob", "media", "backup"), "cronjob")
+    opens("horizontalpodautoscaler" to "web", ObjectKey("HorizontalPodAutoscaler", "media", "web"), "autoscaler")
+    opens("poddisruptionbudget" to "web", ObjectKey("PodDisruptionBudget", "media", "web"), "disruption budget")
+    opens("persistentvolume" to "pv-1", ObjectKey("PersistentVolume", null, "pv-1"), "volume")
+  }
+
+  @Test
+  fun anAlertOnAMachineOrAQuotaIsNotAboutThePodThatCountsThem() {
+    val pressure =
+      alert("alertname" to "KubeNodePressure", "node" to "worker-1", "condition" to "DiskPressure", "job" to "kube-state-metrics", "container" to "kube-state-metrics", "namespace" to "monitoring", "pod" to "prometheus-kube-state-metrics-6d5-x")
+    val node = ObjectKey("Node", null, "worker-1")
+    assertEquals(node, AlertObjects.keyOf(pressure))
+    assertEquals(listOf(node), AlertTargets.objects(pressure).map { it.target })
+    assertEquals(1, AlertObjects.about(listOf(pressure), node).size)
+    // The rule drops the scrape job.
+    val quota = alert("alertname" to "KubeQuotaExceeded", "namespace" to "shop", "resourcequota" to "compute", "container" to "kube-state-metrics", "pod" to "prometheus-kube-state-metrics-6d5-x")
+    val compute = ObjectKey("ResourceQuota", "shop", "compute")
+    assertEquals(compute, AlertObjects.keyOf(quota))
+    assertEquals(listOf(ObjectKey("Namespace", null, "shop"), compute), AlertTargets.objects(quota).map { it.target })
+    // A pod told with the node it runs on is what the alert is about, even one named after its job.
+    val web = alert("pod" to "cart-7f-x", "namespace" to "shop", "job" to "cart", "node" to "worker-1")
+    assertEquals(ObjectKey("Pod", "shop", "cart-7f-x"), AlertObjects.keyOf(web))
+    assertEquals(3, AlertTargets.objects(web).size)
+    val exported = alert("exported_pod" to "cart-7f-x", "exported_namespace" to "shop", "node" to "worker-1", "pod" to "prometheus-kube-state-metrics-6d5-x", "namespace" to "monitoring")
+    assertEquals(ObjectKey("Pod", "shop", "cart-7f-x"), AlertObjects.keyOf(exported))
+  }
+
+  @Test
+  fun aTargetDownIsAboutTheServiceItIsScrapedBy() {
+    val down = alert("alertname" to "TargetDown", "job" to "cart", "namespace" to "shop", "service" to "cart")
+    assertEquals(ObjectKey("Service", "shop", "cart"), AlertObjects.keyOf(down))
+    assertEquals(listOf(ObjectKey("Namespace", null, "shop"), ObjectKey("Service", "shop", "cart")), AlertTargets.objects(down).map { it.target })
+    // A Service of Knative of the same name is another object.
+    assertEquals(0, AlertObjects.about(listOf(down), ObjectKey("Service", "shop", "cart", "serving.knative.dev")).size)
+    assertEquals(1, AlertObjects.about(listOf(down), ObjectKey("Service", "shop", "cart")).size)
+  }
+
+  @Test
+  fun anAlertOfACustomResourceOpensIt() {
+    val mqtt = ObjectKey("Certificate", "home", "mqtt", "cert-manager.io")
+    val scraped = arrayOf("name" to "mqtt", "exported_namespace" to "home", "namespace" to "cert-manager", "pod" to "cert-manager-5f-x", "job" to "cert-manager", "instance" to "10.0.0.9:9402")
+    val soon = alert("alertname" to "CertManagerCertExpirySoon", *scraped)
+    assertEquals(mqtt, AlertObjects.keyOf(soon))
+    assertEquals(listOf("certificate" to mqtt, "ns" to ObjectKey("Namespace", null, "home")), AlertTargets.objects(soon).map { it.label.en() to it.target })
+    assertEquals(1, AlertObjects.about(listOf(soon), mqtt).size)
+    assertEquals(0, AlertObjects.about(listOf(soon), mqtt.copy(group = "networking.internal.knative.dev")).size)
+    // A rule of one's own is known by the metric its expression reads.
+    val own = alert("alertname" to "TlsSoon", *scraped).copy(generatorURL = "http://prometheus/graph?g0.expr=certmanager_certificate_expiration_timestamp_seconds+-+time%28%29")
+    assertEquals(mqtt, AlertObjects.keyOf(own))
+    val state = alert("alertname" to "GitOpsStuck", "customresource_kind" to "Kustomization", "customresource_group" to "kustomize.toolkit.fluxcd.io", "name" to "apps", "exported_namespace" to "flux-system")
+    assertEquals(ObjectKey("Kustomization", "flux-system", "apps", "kustomize.toolkit.fluxcd.io"), AlertObjects.keyOf(state))
+    // The `name` of any other alert names no kind.
+    assertNull(AlertObjects.keyOf(alert("alertname" to "NodeSystemdServiceFailed", "name" to "ssh.service", "instance" to "10.0.0.1:9100")))
+  }
+
+  @Test
   fun namesNothingToOpenWithoutAKindOrItsNamespace() {
     assertNull(AlertObjects.keyOf(alert("alertname" to "Watchdog")))
     assertNull(AlertObjects.keyOf(alert("pod" to "plex-0")))
@@ -119,7 +186,7 @@ class AlertTargetsTest {
     val links = AlertTargets.objects(alert("alertname" to "Crash", "namespace" to "media", "pod" to "plex-0", "deployment" to "plex", "node" to "wasabi", "job_name" to "backup-1", "severity" to "warning"))
     assertEquals(
       listOf(
-        Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")),
+        Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")),
         Link(raw("deployment"), "plex", ObjectKey("Deployment", "media", "plex")),
         Link(raw("job"), "backup-1", ObjectKey("Job", "media", "backup-1")),
         Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0")),
@@ -138,10 +205,10 @@ class AlertTargetsTest {
     assertEquals(listOf(worker1), targets("instance" to "10.0.0.1:9100"))
     assertEquals(listOf(worker1), targets("instance" to "worker-1"))
     assertEquals(listOf(ObjectKey("Node", null, "worker-2")), targets("instance" to "[2001:db8::2]:9100"))
-    assertEquals(
-      listOf(worker1, ObjectKey("Namespace", null, "monitoring"), ObjectKey("Pod", "monitoring", "node-exporter-x")),
-      targets("instance" to "10.0.0.1:9100", "job" to "node-exporter", "pod" to "node-exporter-x", "namespace" to "monitoring", "node" to "worker-1"),
-    )
+    // The pod of the node exporter and its namespace are not what the alert is about, once its scrape names the node.
+    val exporter = arrayOf("instance" to "10.0.0.1:9100", "job" to "node-exporter", "pod" to "node-exporter-x", "namespace" to "monitoring")
+    assertEquals(listOf(worker1), targets(*exporter, "node" to "worker-1"))
+    assertEquals(listOf(worker1, ObjectKey("Namespace", null, "monitoring"), ObjectKey("Pod", "monitoring", "node-exporter-x")), targets(*exporter))
     // An address no node has, and the address of a pod's own metrics.
     assertEquals(emptyList<ObjectKey>(), targets("instance" to "10.0.0.9:9100"))
     assertEquals(listOf(ObjectKey("Namespace", null, "media"), ObjectKey("Pod", "media", "plex-0")), targets("instance" to "10.0.0.1:8080", "pod" to "plex-0", "namespace" to "media"))
@@ -167,7 +234,7 @@ class AlertTargetsTest {
     assertEquals(listOf(Link(raw("node"), "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")).map { it.copy(label = raw(it.label.en())) })
     // The object's own labels come before the exporter's.
     assertEquals(
-      listOf(Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
+      listOf(Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
       AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")).map { it.copy(label = raw(it.label.en())) },
     )
   }

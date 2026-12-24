@@ -58,8 +58,9 @@ package `casa.nerds.lookout`).
   whose failure to connect, or to answer in 3 s while no other call is
   answered, decides. A server gone behind a kept HTTP/2 connection is told
   within seconds of a read. It decides the actions a page offers
-  (`actionsOff`). A network found again reads at once what failed on the
-  way (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, an
+  (`actionsOff`). A network found again, or another one (a VPN turned on,
+  Wi-Fi left for mobile data; `networksFound`), reads at once what failed on
+  the way (`ClusterData.networkBack`: `ResourceRegistry.retryFailed`, an
   object's page, a log not opened) and, for the cluster a started screen
   shows (`LookoutApplication.foreground` and the selection), listens to
   the events again and asks the API server once with 3 s waits
@@ -79,7 +80,7 @@ package `casa.nerds.lookout`).
   where shown, else by the next screen that shows it), in `ClusterData`, so
   every screen that shows it gets it, not only the one that sent it.
   `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
-  (nodes, pods, the workloads short of pods, the runs of the CronJobs) and
+  (nodes, pods, the workloads short of pods, the CronJobs and their runs) and
   the integration whose read it touches, which a `ModuleWrite` names itself;
   `data/TalosAfter.kt` the keyed reads a Talos change touches (its
   machine's, etcd's), and follows the machine until it settled.
@@ -217,7 +218,9 @@ package `casa.nerds.lookout`).
   Snapshots, Repositories, ClusterRepositories, Restores and Maintenances),
   and the admission webhooks and policies with the endpoint slices of the
   webhooks' Services (a webhook down is listed after 5 minutes, counted
-  from the snapshot's last admission read). No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
+  from the snapshot's last admission read), the APIServices and the
+  namespaces being deleted. No watch, no log, no metric, no Talos or etcd
+  call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave
   Now stays from the last snapshot, which holds Now's nearly full volumes and
   failing rules too, so the widget counts the items Now counts. A cluster that fails is

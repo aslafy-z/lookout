@@ -26,6 +26,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,10 +87,25 @@ fun <T> rememberRead(key: String, poll: () -> Long, fetch: suspend Clients.() ->
 @Composable
 fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
 
+/** What a pull of the page does, for a Retry on it: [onRefresh], then every read the page shows ([PageReads.pulled]). */
+@Composable
+fun rememberPagePull(onRefresh: () -> Unit): () -> Unit {
+  val page = LocalPageReads.current
+  val asked by rememberUpdatedState(onRefresh)
+  return remember(page) {
+    {
+      asked()
+      page?.pulled() ?: Unit
+    }
+  }
+}
+
 /**
- * Pull to refresh over [content]: the pull calls [onRefresh] and lets go at once, the line of
- * the page ([LoadLine]) saying the rest. [refreshing] keeps its spinner for what is not a read
- * of the page (a reveal waiting for the unlock).
+ * Pull to refresh over [content]: the pull calls [onRefresh], for what the page reads by itself,
+ * then reads again every read the page shows ([PageReads.pulled]). It lets go at once, the line
+ * of the page ([LoadLine]) saying the rest. Without [wholePage], [onRefresh] alone says what is
+ * read: Now leaves out what asks every machine of the cluster. [refreshing] keeps its spinner for
+ * what is not a read of the page (a reveal waiting for the unlock).
  *
  * Only a finger pulls. A scroll the system asks for (a scrolling screenshot, a screen reader)
  * comes to a page as a drag does: at the top of the page the pull would take it and answer that
@@ -97,12 +113,13 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, wholePage: Boolean = true, content: @Composable BoxScope.() -> Unit) {
   val state = rememberPullToRefreshState()
+  val whole = rememberPagePull(onRefresh)
   var touched by remember { mutableStateOf(false) }
   // A pull under way ends as it would, once the finger is up.
   val pulled by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
-  PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = if (wholePage) whole else onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
 }
 
 /** Tells [onTouch] while a finger is on it, without taking anything from what is under it. */

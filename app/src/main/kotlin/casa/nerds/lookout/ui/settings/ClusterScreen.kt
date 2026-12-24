@@ -139,6 +139,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
   var renaming by rememberSaveable { mutableStateOf(false) }
   val name = cluster?.let { clusterName(it) }
+  var importNotice by remember { mutableStateOf<String?>(null) }
+  val imports = rememberConfigImports { importNotice = it }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val where = if (cluster?.demo == true) stringResource(R.string.demo_where) else cluster?.server
@@ -161,6 +163,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
     val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
+    val newConfig = if (cluster.demo) NewConfig.NO else ClusterParts.newConfig(cluster.problem != null, connection?.kind, cluster.certificate, now)
     LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
         is ContextStatus.UnknownPlugin -> item { UnknownPluginNote(status) }
@@ -168,6 +171,16 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         else -> Unit
       }
       item { ConnectionFacts(cluster, connection, now) }
+      if (newConfig != NewConfig.NO)
+        item {
+          Column {
+            Section(stringResource(R.string.cluster_new_config))
+            Text(stringResource(R.string.cluster_new_config_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+            // A cluster not in use has Use as the action of its page.
+            AddConfigButtons(onFile = { imports.pick(cluster.key) }, onPaste = { imports.paste(cluster.key) }, onScan = { imports.scan(cluster.key) }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), primary = inUse && newConfig == NewConfig.NOW)
+            importNotice?.let { ImportNotice(it) }
+          }
+        }
       for (part in parts) {
         when (part) {
           ClusterPart.SIGN_IN_CARD -> item { CloudSignInCard(cluster) }

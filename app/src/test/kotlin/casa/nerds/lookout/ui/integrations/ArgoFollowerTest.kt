@@ -24,12 +24,12 @@ class ArgoFollowerTest {
   private val json = Json { ignoreUnknownKeys = true }
   private val t0 = Instant.parse("2026-12-22T10:00:00Z")
 
-  /** An app with auto-sync, compared last at [compared]; [asked] while a refresh is, its operation begun at [started] in [phase]. */
-  private fun app(sync: String, compared: String, asked: Boolean = false, started: String? = null, phase: String = "Running"): ArgoApp =
+  /** An app with auto-sync, compared last at [compared]; [asked] while a refresh is, its operation begun at [started] in [phase], ended at [finished]. */
+  private fun app(sync: String, compared: String, asked: Boolean = false, started: String? = null, phase: String = "Running", finished: String? = null, health: String = "Healthy"): ArgoApp =
     json.decodeFromString(
       ArgoApp.serializer(),
       """{"metadata":{"name":"shop","namespace":"argocd","annotations":{${if (asked) "\"${ArgoProgress.REFRESH}\":\"normal\"" else ""}}},"spec":{"syncPolicy":{"automated":{}}},""" +
-        """"status":{"reconciledAt":"$compared","sync":{"status":"$sync"},"health":{"status":"Healthy"}${started?.let { ""","operationState":{"phase":"$phase","startedAt":"$it"}""" }.orEmpty()}}}""",
+        """"status":{"reconciledAt":"$compared","sync":{"status":"$sync"},"health":{"status":"$health"}${started?.let { ""","operationState":{"phase":"$phase","startedAt":"$it"${finished?.let { f -> ""","finishedAt":"$f"""" }.orEmpty()}}""" }.orEmpty()}}}""",
     )
 
   /** The page: [cluster] gives the app at a second of the test, and each read of it is told to the follower. */
@@ -125,6 +125,42 @@ class ArgoFollowerTest {
   }
 
   @Test
+  fun anAppIsReadOnAfterItsSyncUntilItSettles() = runTest {
+    val start = "2026-12-22T10:00:00Z"
+    val end = "2026-12-22T10:00:05Z"
+    val page =
+      Page(this, t0) { s ->
+        when {
+          s < 5 -> app("OutOfSync", "2026-12-22T09:00:00Z", started = start)
+          // Argo CD has not compared the app since its sync ended: the health is the one before it.
+          s < 8 -> app("OutOfSync", "2026-12-22T09:00:00Z", started = start, phase = "Succeeded", finished = end)
+          s < 30 -> app("Synced", "2026-12-22T10:00:08Z", started = start, phase = "Succeeded", finished = end, health = "Progressing")
+          else -> app("Synced", "2026-12-22T10:00:08Z", started = start, phase = "Succeeded", finished = end, health = "Degraded")
+        }
+      }
+    runCurrent()
+    advanceTimeBy(25_000)
+    assertTrue("read on after the sync: ${page.reads}", page.reads > 20)
+    advanceTimeBy(8_000)
+    val settled = page.reads
+    advanceTimeBy(60_000)
+    assertEquals("back to the page's own poll", settled, page.reads)
+  }
+
+  @Test
+  fun aSyncNothingIsComparedAfterIsNotFollowedForEver() = runTest {
+    val page = Page(this, t0) { s -> if (s < 5) app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z") else app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z", phase = "Succeeded", finished = "2026-12-22T10:00:05Z") }
+    runCurrent()
+    advanceTimeBy(20_000)
+    assertTrue("the page waits for the comparison", page.follower.following.value)
+    advanceTimeBy(40_000)
+    assertFalse("the page tells that it no longer waits", page.follower.following.value)
+    val reads = page.reads
+    advanceTimeBy(60_000)
+    assertEquals(reads, page.reads)
+  }
+
+  @Test
   fun onlyARefreshASyncAndARollbackAreFollowed() = runTest {
     val page = Page(this, t0) { app("Synced", "2026-12-22T09:00:00Z") }
     assertTrue(page.follower.sent(ArgoWrites.Refresh("argocd", "shop", hard = true)))
@@ -132,5 +168,30 @@ class ArgoFollowerTest {
     assertTrue(page.follower.sent(ArgoWrites.Sync("argocd", "shop", null)))
     assertTrue(page.follower.sent(ArgoWrites.Rollback("argocd", "shop", 3, "abc")))
     assertFalse(page.follower.sent(ArgoWrites.Terminate("argocd", "shop")))
+  }
+
+  /** The health the line of a sync tells at each of [reads] (seconds), the app being in [health] at each second; the sync ran from 0 to 5 s. */
+  private fun TestScope.told(reads: List<Long>, health: (second: Long) -> String): List<String?> {
+    fun at(s: Long) =
+      if (s < 5) app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z")
+      else app("Synced", t0.plusSeconds(s).toString(), started = "2026-12-22T10:00:00Z", phase = "Succeeded", finished = "2026-12-22T10:00:05Z", health = health(s))
+    val page = Page(this, t0, ::at)
+    runCurrent()
+    return reads.map { s ->
+      advanceTimeBy(s * 1_000 - testScheduler.currentTime + 1)
+      page.read()
+      ArgoProgress.told(at(s), page.follower.follow.value, t0.plusSeconds(s))?.health
+    }
+  }
+
+  @Test
+  fun anAppThatBreaksLongAfterItsSyncIsNotPutOnTheSync() = runTest {
+    assertEquals(listOf("Healthy", "Healthy", "Healthy"), told(listOf(10, 1_200, 3_600)) { s -> if (s < 1_000) "Healthy" else if (s < 3_000) "Progressing" else "Degraded" })
+  }
+
+  @Test
+  fun anAppThatBreaksRightAfterItsSyncIsPutOnIt() = runTest {
+    // Argo CD can say Healthy before the controllers have touched what the sync applied. Mended later, it is told as mended.
+    assertEquals(listOf("Healthy", "Progressing", "Degraded", "Healthy"), told(listOf(10, 60, 900, 3_600)) { s -> if (s < 30) "Healthy" else if (s < 600) "Progressing" else if (s < 3_000) "Degraded" else "Healthy" })
   }
 }

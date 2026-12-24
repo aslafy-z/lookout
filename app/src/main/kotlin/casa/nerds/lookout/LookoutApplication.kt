@@ -27,6 +27,7 @@ import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.answering
+import casa.nerds.lookout.data.networksFound
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -81,6 +82,7 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.KeystoreBox
+import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.ui.objects.YamlDrafts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
@@ -155,6 +157,8 @@ class LookoutApplication : Application() {
       online = online(),
       signIn = cluster?.oidcIssuer != null || cluster?.cloud != null,
       certificateEnded = cluster?.certificate?.let { it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
+      onVpn = if (cluster == null || cluster.demo) null else onVpn(),
+      server = cluster?.server,
     )
   }
 
@@ -162,10 +166,10 @@ class LookoutApplication : Application() {
   fun failure(e: Throwable): ReadFailure = clusters.selected.value?.let { data(it).failure(e) } ?: ReadFailure.of(e, online = online())
 
   /**
-   * The phone's default network, null while it has none; a new collector gets the current one
-   * first, read from the system then, so what comes after it is a change. A live stream on a
-   * network that went away can hang without failing, so live logs open their streams again when
-   * it changes. Registered while someone collects it.
+   * The phone's default network (the VPN that is on, where it carries the app), null while it has
+   * none; a new collector gets the current one first, so what comes after it is a change. A live
+   * stream on a network that went away can hang without failing, so live logs open their streams
+   * again when it changes. Kept for the life of the process.
    */
   val defaultNetwork: Flow<Network?> by lazy {
     callbackFlow {
@@ -191,8 +195,7 @@ class LookoutApplication : Application() {
         awaitClose { manager.unregisterNetworkCallback(callback) }
       }
       .distinctUntilChanged()
-      // The last network is forgotten once nobody collects: a later collector starts from the network then.
-      .shareIn(appScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+      .shareIn(appScope, SharingStarted.Eagerly, replay = 1)
   }
 
   /**
@@ -224,6 +227,12 @@ class LookoutApplication : Application() {
   fun online(): Boolean {
     val manager = getSystemService(ConnectivityManager::class.java) ?: return true
     return manager.getNetworkCapabilities(manager.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+  }
+
+  /** Whether the calls of the app go through a VPN now: the one that is on may leave the app out. Null when the system does not say. */
+  private fun onVpn(): Boolean? {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return null
+    return manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
   }
 
   /** The reads of the selected cluster, once the stored clusters are known; null when none is selected. */
@@ -338,10 +347,10 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * Keys of the clusters a kubeconfig just brought that sign in at a cloud and have no
-   * credentials yet: each is asked for them once, by its sheet, first to last.
+   * Key of the cluster a kubeconfig just brought that signs in at a cloud and has no credentials
+   * yet, whose sheet asks for them once ([KubeImport.toSignIn]).
    */
-  val cloudToAsk = MutableStateFlow<List<String>>(emptyList())
+  val cloudToAsk = MutableStateFlow<String?>(null)
 
   /** What failed for want of a token is read again, and integrations are looked for again. */
   private fun signedIn(clusterKey: String) {
@@ -409,12 +418,8 @@ class LookoutApplication : Application() {
       }
     )
     appScope.launch {
-      // A network found again: every cluster read is tried again at once, not at its next poll.
-      var was = deviceOnline.value
-      deviceOnline.collect { now ->
-        if (now && !was) clusterData.values.forEach { it.networkBack() }
-        was = now
-      }
+      // A network found again, or another one (a VPN turned on, Wi-Fi left for mobile data): every cluster read is tried again at once, not at its next poll.
+      networksFound(defaultNetwork, deviceOnline).collect { clusterData.values.forEach { it.networkBack() } }
     }
     // Failures worded by Lookout and the snapshots written to disk are put in words with these.
     Words.resources = resources
@@ -504,7 +509,7 @@ class LookoutApplication : Application() {
       clusterData.values.forEach { it.credentialsChanged() }
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
-      cloudToAsk.value = (cloudToAsk.value + ask).distinct()
+      KubeImport.toSignIn(ask, clusters.selected.value?.key)?.let { cloudToAsk.value = it }
       clusters.clusters.value.filter { clusterData.containsKey(it.key) && acted[it.key].let { was -> was != null && was != clusters.actAsOf(it) } }.forEach { startOver(it) }
     }
   }
@@ -583,7 +588,7 @@ class LookoutApplication : Application() {
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)
     cloudCredentials.forget(gone)
-    cloudToAsk.value -= gone.toSet()
+    if (cloudToAsk.value in gone) cloudToAsk.value = null
   }
 
   /**

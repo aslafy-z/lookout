@@ -196,8 +196,9 @@ own tool does:
     `allowVolumeExpansion`, or the claim was bound by hand without one, the
     line says so and stays off; a class that cannot be read leaves the dry
     run to tell. Sent as a JSON merge patch of that one field, as a label is;
-    the StorageClass's driver then grows the volume, and the claim's
-    conditions say while the filesystem waits for a pod to be resized.
+    the StorageClass's driver then grows the volume, and the claim's page
+    says from what to what until it has. The page of a claim that fills
+    opens this form from its bar.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
@@ -782,7 +783,10 @@ every screen: its row in Machines, its page and its System tab, and etcd
 read every 3 s, with what shows it, until the restarted service runs again
 without a failing health check (2 min at most), or until the rebooted
 machine went away and answers again with every service settled (10 min at
-most, the node and pod lists read once more at the end). The end of a debug
+most, the node and pod lists read once more at the end). The action bar of the
+machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
+the machine or the service has not settled in that time, or when a machine told
+to reboot answered all along. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

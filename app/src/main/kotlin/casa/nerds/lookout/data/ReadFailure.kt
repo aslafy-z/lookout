@@ -27,19 +27,22 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.TimeoutCancellationException
 
-/** What stopped a read, in the kinds a person acts on differently; [OTHER] is told in the words of the failure. */
-enum class FailureKind(@param:StringRes val sentence: Int?) {
+/**
+ * What stopped a read, in the kinds a person acts on differently; [OTHER] is told in the words of
+ * the failure. [withoutVpn] is the sentence of one that a VPN turned on may mend, while none is.
+ */
+enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val withoutVpn: Int? = null) {
   /** The phone has no network. */
   OFFLINE(R.string.read_offline),
 
   /** The server's name does not resolve: most often a VPN that is off. */
-  NO_NAME(R.string.read_no_name),
+  NO_NAME(R.string.read_no_name, withoutVpn = R.string.read_no_name_no_vpn),
 
   /** Nothing listens at the server's address. */
-  REFUSED(R.string.read_refused),
+  REFUSED(R.string.read_refused, withoutVpn = R.string.read_refused_no_vpn),
 
   /** No answer in time, or no route to the server. */
-  NO_ANSWER(R.string.read_no_answer),
+  NO_ANSWER(R.string.read_no_answer, withoutVpn = R.string.read_no_answer_no_vpn),
 
   /** The server's certificate is not signed by an authority the config trusts. */
   UNTRUSTED(R.string.read_untrusted),
@@ -105,8 +108,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?) {
 /**
  * Why a read failed: its [kind], [sentence], the one plain sentence that says it with the next
  * step, and [said], the failure in its own words, kept for the page of the thing that failed.
+ * With [vpnOff], a VPN that is off may be the cause: its notice opens the VPN settings.
  */
-data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) {
+data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, val vpnOff: Boolean = false) {
   /**
    * The one plain sentence a person reads: its kind's, with the next step. A failure of no known
    * kind is told in its own words, after [other] when given ("Not downloaded: …").
@@ -129,9 +133,11 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
     /**
      * [e] put in its kind. [online] is false when the phone has no network; [signIn] when the
      * cluster signs people in (OpenID Connect, a cloud) rather than using the credentials of the
-     * kubeconfig; [certificateEnded] when the kubeconfig's client certificate has ended.
+     * kubeconfig; [certificateEnded] when the kubeconfig's client certificate has ended. [onVpn]
+     * is false when the calls of the app go through no VPN, null when that is not known, and
+     * [server] the address of the cluster in its kubeconfig.
      */
-    fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false): ReadFailure {
+    fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false, onVpn: Boolean? = null, server: String? = null): ReadFailure {
       val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
       // Its words say what to allow; the API server's are kept as said.
@@ -143,14 +149,18 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt) 
       if (kind == FailureKind.CREDENTIALS && signIn) kind = FailureKind.SIGN_IN
       if (certificateEnded && (kind == FailureKind.CREDENTIALS || kind == FailureKind.CLIENT_REFUSED)) kind = FailureKind.CERTIFICATE_ENDED
       val talosRefused = kind == FailureKind.FORBIDDEN && chain.any { it is GrpcException }
+      // A machine that apid could not reach was asked by a machine that answered: the phone's VPN has no part in it.
+      val relayed = chain.any { it is GrpcException && it.code >= 0 }
+      val withoutVpn = kind.withoutVpn?.takeIf { onVpn == false && !relayed && e !is SaysNextStep && (kind == FailureKind.NO_NAME || PrivateAddress.dialed(words(chain), server)) }
       val sentence =
         when {
           // Lookout's own words for this way to the server already say what to do.
           e is SaysNextStep -> said
           talosRefused -> txt(R.string.talos_api_role)
+          withoutVpn != null -> txt(withoutVpn)
           else -> kind.sentence?.let(::txt) ?: said
         }
-      return ReadFailure(kind, sentence, said)
+      return ReadFailure(kind, sentence, said, vpnOff = withoutVpn != null)
     }
 
     /** The kinds a phone without a network gives, whatever the server. */

@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.settings
 
 import casa.nerds.lookout.cloud.CloudProvider
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
@@ -65,7 +67,36 @@ enum class ClusterPart {
   NODE_SHELLS,
 }
 
+/** How much the page of a cluster asks for a new kubeconfig. */
+enum class NewConfig {
+  /** Nothing of the stored one is at fault. */
+  NO,
+
+  /** The stored one still opens the cluster, and will not for long. */
+  SOON,
+
+  /** Only a new one opens the cluster. */
+  NOW,
+}
+
 object ClusterParts {
+  /** The failures whose sentence asks for a new config, or for a change of what the config says of the server. */
+  private val MENDED_BY_CONFIG = setOf(FailureKind.UNTRUSTED, FailureKind.WRONG_NAME, FailureKind.CLIENT_REFUSED, FailureKind.CERTIFICATE_ENDED, FailureKind.CREDENTIALS)
+
+  /**
+   * Whether the page offers to import a new kubeconfig: the stored one is [broken] (it does not
+   * read, or asks for a plugin a phone cannot run), the cluster [failed] on what it holds, or its
+   * [certificate] is over or in its last days.
+   */
+  fun newConfig(broken: Boolean, failed: FailureKind?, certificate: CertificateEnd?, nowSeconds: Long): NewConfig {
+    val left = certificate?.left(nowSeconds)
+    return when {
+      broken || failed in MENDED_BY_CONFIG || left == CertificateEnd.Left.Over -> NewConfig.NOW
+      left is CertificateEnd.Left.Soon -> NewConfig.SOON
+      else -> NewConfig.NO
+    }
+  }
+
   /**
    * Whether nothing can be read before a sign-in. A cloud cluster whose state is not read yet
    * ([signIn] null) counts as signed out, so what needs the connection never shows for a moment.

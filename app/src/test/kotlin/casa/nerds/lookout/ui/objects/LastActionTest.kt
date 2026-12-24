@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LastActionTest {
   private val last = LastAction()
 
@@ -44,6 +46,34 @@ class LastActionTest {
     rolls.complete(false)
     runCurrent()
     assertEquals(failed, last.notice)
+  }
+
+  @Test
+  fun whatStillRunsIsThereOnTheWayBack() = runTest {
+    val back = CompletableDeferred<Unit>()
+    val accepted = ActionNotices.info(raw("accepted"))
+    launch {
+      last.until(accepted) {
+        back.await()
+        ActionNotices.done(raw("back"))
+      }
+    }
+    runCurrent()
+    last.left()
+    assertEquals(accepted, last.notice)
+    last.shown()
+    back.complete(Unit)
+    runCurrent()
+    assertEquals(ActionNotices.done(raw("back")), last.notice)
+  }
+
+  @Test
+  fun aGoodEndIsNotToldToAPageThatIsAway() = runTest {
+    last.left()
+    last.until(ActionNotices.info(raw("accepted"))) { ActionNotices.done(raw("back")) }
+    assertNull(last.notice)
+    last.until(ActionNotices.info(raw("accepted"))) { ActionNotices.unsettled(raw("not back")) }
+    assertEquals(ActionNotices.unsettled(raw("not back")), last.notice)
   }
 
   @Test

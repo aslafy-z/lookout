@@ -103,7 +103,8 @@ writes before it; a tap unfolds the type and the whole message, with
 Copy, a row that counts the
 resources it manages and those that need a look, opening its Resources
 tab, how the last sync ended under "Last sync" (its phase, when, the
-cause in Argo CD's message, Copy on the title when it failed, and "2
+cause in Argo CD's message, whole on a tap when it failed and is cut,
+Copy on the title when it failed, and "2
 objects failed" (resources and hooks), which opens the tab on them), every source with the
 revision last compared under "Source" (an app with several sources has
 one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
@@ -157,7 +158,8 @@ What is under way on the app leads its Overview, live: the app is
 watched while a sync is asked or runs, started from the page or by
 auto-sync, or while a refresh asked from the page is not done (and, when
 it finds an app with auto-sync OutOfSync, for 20 s more while no sync has
-started, so the sync Argo CD starts then shows at once), then the
+started, so the sync Argo CD starts then shows at once), or while the app
+is Progressing, as in the list of apps (30 min at most), then the
 page goes back to its poll (where the cluster refuses the watch, it is
 read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
 resources synced" with a bar, the hooks that run (PreSync, PostSync) or
@@ -170,7 +172,15 @@ removed its `argocd.argoproj.io/refresh` annotation or compared the app
 again (`status.reconciledAt` later than before the request), then what it
 found ("OutOfSync at 1a2b3c4", "Still Synced at 1a2b3c4"), or that it is
 not done after 2 min; Refresh and Hard refresh turn meanwhile. The line
-above the action bar says the same in a few words.
+above the action bar says the same in a few words. A sync succeeds once
+its objects are applied, before they work: the line goes on with the
+health it leaves, "Synced to 1a2b3c4", then "· Progressing", then
+"· Healthy" in green or "· Degraded" in red. That health is told once
+Argo CD has compared the app after the sync (the app is watched up to
+30 s for it): until then it is the one of before, and the line stays gray
+at "Synced to 1a2b3c4". It turns only while the page follows the app.
+Once the app has been healthy for 2 min the line keeps "Healthy": what
+breaks the app later is told by its state, not put on the sync.
 
 - **An AppProject** has its page, for argoproj.io/v1alpha1: its
   description, source repositories and the namespaces its apps may live
@@ -210,7 +220,7 @@ Helm is found when a metadata-only list with that label returns an object.
   gzip of the release as JSON, in base64), read as one Secret when the
   page opens: chart name and version, app version, first and last
   deployment, description (for a failed release, a notice under the
-  headline: "Revision 2 failed", Helm's reason under it), the notes and
+  headline: "Revision 2 failed", Helm's reason under it from its cause on), the notes and
   the values. The objects the manifest names are on the Resources tab,
   one row each with what Lookout's search index holds of it: the problem
   it sees (a Deployment whose pods fail), or "Missing" for an object of a
@@ -305,7 +315,7 @@ TiB): used, total, free.
 - **OSDs**: how many are up, then one row each, the ones that are down
   first. A row names the OSD, its machine and device class, and says why
   it is down as far as Rook's pods tell: its node is not ready, its pod
-  is being deleted, cannot be scheduled (with the scheduler's words),
+  is being deleted, cannot be scheduled (and why no node takes it),
   fails (CrashLoopBackOff), has not started or is not ready, or its
   Deployment is scaled to 0 or has no pod. The metrics add what the pods
   cannot: an OSD Ceph counts down while its pod runs, and one that is

@@ -129,8 +129,12 @@ count while a machine has not answered, past 12 machines, nor for a type
 that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
 search that finds nothing counts them. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
-(its Ready condition or phase, labels, events, YAML) where Lookout has no
-page of its own. Recent and pinned objects per cluster. Pins also show on
+where Lookout has no page of its own: its Ready condition or phase, the
+fields of its spec (its own fields for a kind without one, such as a
+PriorityClass), its conditions, labels, events and YAML. A field is a row,
+as on the page of a Talos resource: what is nested folds and says how much
+it holds, and one named as a credential (`password`, `apiToken`) is hidden
+until Show. The rest of its status is in the YAML. Recent and pinned objects per cluster. Pins also show on
 Now, under the tiles, with the kind in short and a state each: red or
 amber as the worst item Now lists about the object (for a namespace, about
 anything in it), a gray dot when there is none, no mark for a kind Now does
@@ -146,16 +150,19 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (strategy, the revision and when it came, containers with
-images and resources, and their rollout, see
-[A rollout, live](#a-rollout-live)), ReplicaSets (pods available, the
+workloads (the revision and when it came, containers with images and
+resources, and their rollout, see [A rollout, live](#a-rollout-live);
+the strategy is under Details, and comes first with how many pods are
+updated while a partition or OnDelete holds some back), ReplicaSets (the
 Deployment revision they hold, containers; no strategy, they roll nothing
 out), Pods
 (containers ready in the headline, its sidecars counted with them as
 Kubernetes counts them, "2 of 2 containers ready", and plain init
 containers left out; under it what is wrong: the reason a
-container fails, or for a pod that does not start or is not ready the
-scheduler's message or its last warning event, "FailedMount: ..."; a pod
+container fails, or for a pod that does not start or is not ready why no
+node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
+`kube/Scheduling.kt`; the scheduler's message is whole in its
+conditions) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line
@@ -176,8 +183,11 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, its EndpointSlices one row each,
-and the endpoints that are not ready with their pods; ports),
+read, or the name an ExternalName one points to, the pods it picks, or why
+they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
+these pods; ports. With no ready endpoint it says why: "No pod has
+app=web", or a named port that no pod has, whose slices Kubernetes
+writes as ready and without the port),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
@@ -188,6 +198,12 @@ last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, 
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
+with "Give it more room" under the bar of one that fills, which opens the
+form of its size, or the object to change when an operator made the claim
+(a database), or says why its class lets none grow; a claim that asks for
+more than its volume has says "Growing from 20Gi to 40Gi", why it does not
+get there, and that it waits for a pod, is read every 10 s meanwhile, and
+its fill anew once it has grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a
@@ -200,16 +216,21 @@ Prometheus operator writes its configuration) unpacks to the text it
 holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
 as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
-screenshot and Recents shows no picture), Ingresses and
+screenshot and Recents shows no picture; one with a `tls.crt` says the names
+that certificate holds for and when it ends, amber in its last 14 days, or
+the last quarter of a shorter life, and red once over), Ingresses (each
+route to its Service, the default backend last, a chip to the Secret of each
+certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
-red while its last run failed, its last runs, jobs, each by how it ended)
+red while its last run failed, with the line of the log that says why while
+its pod is there, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
-value against its target, the conditions in plain words, can it scale,
-are its metrics read, is it held at an end of its range, the last scale
-and how its behavior lets the count move; the headline says what matters,
+value against its target, whether it is held at an end of its range, the
+last scale and how its behavior lets the count move; the headline says what
+matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
 maximum and a metric is past its target, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
@@ -222,8 +243,13 @@ what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
-amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
-kind, counted from Search's index, each kind opening Search on
+amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
+workloads whose pods take the most of it, each opening its page
+(`QuotaShares`: counted from the pod specs as the API server counts them,
+pods that ended left out; none for claims and objects, nor for a quota with
+scopes, which counts some of the pods alone), and what it holds by
+kind in the grid of Browse, with how many of a kind have a problem in
+red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
 the count of objects ends with "+"). A workload names its
@@ -245,15 +271,34 @@ such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
-ResourceQuota (the bars of its namespace's page, and what it applies to when
-it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+ResourceQuota (the bars of its namespace's page, with their workloads from
+one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
-API server takes it), a Role or ClusterRole (one row per rule: its resources
+API server takes it), a PersistentVolume (its capacity, its claim and its
+class, what becomes of its files when the claim is deleted, where it is: the
+driver and its handle, the server and path, or the path on a node, and the
+nodes that can mount it when not all can; a released one says that its claim
+is deleted), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
-only names it holds for; the labels of the roles an aggregated one is made
-of) and their bindings (a chip to the role, then who it is given to, a
-ServiceAccount opening its page).
+only names it holds for; the rules that hold a `*` first, as a long list is
+cut after a few; the labels of the roles an aggregated one is made of, any
+when its selector is empty; then who has it and in which namespaces, those
+of every namespace first) and their bindings (a chip to the role, then who
+it is given to, a ServiceAccount opening its page). A ServiceAccount lists
+its roles and where it has them, its own before those every account is given
+(what anyone signed in may do is left out), the pods that run as it, its
+image pull secrets as chips, and says when its pods get no token. Both read
+the bindings of the cluster with the page; credentials that may not list
+those of every namespace get those of the account's, and the page says some
+are missing.
+
+A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
+condition nor phase: they are Ready or Not ready by `readyToUse`, with the
+last error of the driver, on their page and in the list of their kind. The
+page of a snapshot adds its size, when it was taken, and chips to its
+claim, its content and its class; the page of a content adds its driver,
+its handle and what becomes of the data when the VolumeSnapshot is deleted.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
@@ -292,7 +337,13 @@ backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants
 (what each lets in, "HTTPRoutes of apps may point at Services here", and
-the routes and Gateways that point into its namespace through it). The
+the routes and Gateways that point into its namespace through it). Each line of an Ingress or a route says what the page of its Service says
+("0 of 2 endpoints ready", "Service not found", "the Service has no port
+8080"), green or red, amber when only some ports of the Service answer, and
+the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
+Service behind it answers and amber when others do; what a gateway refuses
+comes first, and a backend of weight 0 is no trouble (`Backends`: each Service
+read once with its slices, left out when it cannot be read). The
 Gateway API pages know the versions of its experimental channel v1.7.0:
 v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
 v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and
@@ -443,9 +494,10 @@ what the policy makes of each direction ("All incoming denied", "Outgoing
 restricted"); tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
-incoming and outgoing rules, one line per peer, the ports as title and the
-rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
-"Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+incoming and outgoing rules, one line per peer, the ports as title and
+under it with whom, and what the rule does when that is not to let it
+through: "From pods app=web in namespace shop",
+"Denied from 192.0.2.0/24, on any port", Cilium entities ("anywhere outside
 the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
 an incoming rule shows the number it stands for on the selected pods
 (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
@@ -525,12 +577,15 @@ that claims devices (Dynamic Resource Allocation, `resource.k8s.io` v1 or
 v1beta2) has a line per claim: the device it got, or that it waits for
 one; open, each device with its model and memory as its driver tells them
 and the other pods that share it, a tap opening the claim. A workload has
-those of its pods. Then its pods under
+those of its pods. The page of a ResourceClaim says whether it is
+allocated, what it asks for, the devices it got, their node and the pods
+that use it; that of a ResourceSlice, the devices it offers. Then its pods under
 their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
 or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
-mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
+mount a claim (`uses:pvc/data`), those a Service picks
+(`kind:pod ns:media app=web`) and the Jobs of a CronJob
 (`kind:job of:cronjob/backup`) too; the endpoints of a Service and the
 other lists unfold in the page, as Search cannot name them, and fold back
 with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
@@ -579,13 +634,14 @@ Chips link the objects around it (its owner, its node, its Services, read
 once for every page of the namespace and again every 5 min or at a pull, and
 for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
 its pod spec reads: volumes, projected volumes, env, envFrom, image pull
-secrets), never one the Overview lists: the pods of
+secrets, and the account its pods run as unless it is the default one),
+never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
-red or amber, with its state, since when, and what is wrong (the last
-line of the log of a container that crashed, what the kubelet said of one
-that cannot start, a long message of the cluster kept whole under
+red or amber, with its state, since when, and what is wrong (that a
+container was killed for memory, with its limit, the line of the log that
+says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), and an "alerts N" chip that opens Alerts while

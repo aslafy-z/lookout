@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.RuleGroup
 import java.time.Duration
@@ -204,6 +205,25 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }
+
+  /** The namespace [name], asked to go at [since] and still there, with what holds it in the words of its conditions. */
+  @Serializable
+  data class StuckNamespace(val name: String, val since: String, val holding: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
+   * An API of a Service that does not answer ([service], `namespace/name`), by its APIService
+   * [name], with the others of that Service that do not either ([others]) and what the API server
+   * says of it. Its kinds are out of reach, and a namespace deleted meanwhile stays: its deletion
+   * asks every API what it holds there.
+   */
+  @Serializable
+  data class ApiDown(val name: String, val others: List<String>, val service: String, val message: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
 }
 
 /** An object an item of a module opens. */
@@ -276,10 +296,6 @@ object Attention {
 
   /** A new app is assessed within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
-
-  /** The alert labels that name an object an item can be about, with its kind. */
-  private val ALERT_KINDS =
-    mapOf("persistentvolumeclaim" to "PersistentVolumeClaim", "deployment" to "Deployment", "statefulset" to "StatefulSet", "daemonset" to "DaemonSet", "pod" to "Pod", "node" to "Node", "service" to "Service")
 
   private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
 
@@ -508,13 +524,8 @@ object Attention {
       .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine) }) }
       .sortedBy { it.name }
 
-  /** The object [alert] names, when it is of a kind an item can be about; a namespaced one needs the alert's namespace. */
-  private fun subjectOf(alert: AmAlert): Subject? {
-    val name = alert.target ?: return null
-    val kind = ALERT_KINDS[alert.targetLabel] ?: return null
-    if (kind == "Node") return Subject(kind, "", name)
-    return alert.targetNamespace?.let { Subject(kind, it, name) }
-  }
+  /** The object [alert] names, as an item names the one it is about. */
+  private fun subjectOf(alert: AmAlert): Subject? = AlertObjects.keyOf(alert)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) }
 
   /**
    * [items] with each alert instance about an object that has an item of its own told there
@@ -554,7 +565,7 @@ object Attention {
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
-        is AttentionItem.OfModule -> about + standsFor
+        is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()
       }
 

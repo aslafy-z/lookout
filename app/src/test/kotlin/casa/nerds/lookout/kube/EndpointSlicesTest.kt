@@ -28,7 +28,7 @@ class EndpointSlicesTest {
     val page = EndpointSlices.page(slice).en()
     assertEquals("2 of 4 endpoints ready", page.headline)
     assertNull(page.problem)
-    assertEquals(listOf(Stat("2/4", "ready", true), Stat("1", "terminating", true)), page.stats)
+    assertEquals(listOf(Stat("1", "terminating", true)), page.stats)
     assertEquals(listOf("Address type" to "IPv4", "Port http" to "8080/TCP", "Port https" to "8443/TCP", "Managed by" to "endpointslice-controller.k8s.io"), page.rows)
     assertEquals(listOf("svc" to Ref("Service", "gwfx-apps", "web")), page.links)
     val byPod = page.entries.associateBy { it.title }
@@ -61,6 +61,10 @@ class EndpointSlicesTest {
       listOf(EntryEn(name, "IPv4 · 2 of 4 endpoints ready", target = Ref("EndpointSlice", "gwfx-apps", name, "discovery.k8s.io"), look = true)),
       EndpointSlices.rows(list).map { it.en() },
     )
+    // Its endpoints answer nothing without a port, which only a headless Service may leave out.
+    val closed = Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"a","name":"s"},"addressType":"IPv4","endpoints":[{"addresses":["10.0.0.1"]}],"ports":[]}]}""").jsonObject
+    assertEquals("IPv4 · 1 of 1 endpoint ready · no port" to true, EndpointSlices.rows(closed, needPort = true).single().let { it.detail?.en() to it.look })
+    assertEquals("IPv4 · 1 of 1 endpoint ready" to false, EndpointSlices.rows(closed).single().let { it.detail?.en() to it.look })
     // The endpoints of the Service read from the same list: the page shows the counts and the ones not ready.
     val endpoints = ObjectFacts.endpoints(list)
     assertEquals(listOf("web-unready", "web-leaving"), endpoints.filter { !it.ready }.map { it.pod })

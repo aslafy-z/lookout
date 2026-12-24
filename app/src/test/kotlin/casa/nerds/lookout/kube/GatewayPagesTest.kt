@@ -77,7 +77,7 @@ class GatewayPagesTest {
       assertEquals("Backends not resolved", page.headline)
       assertEquals("edge/http: accepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)", page.problem)
       assertEquals("edge/http: accepted, backends not resolved", page.rows.single { it.first == "Gateway" }.second)
-      assertEquals(listOf(Stat("1", "backends"), Stat("0/1", "gateways ok", true)), page.stats)
+      assertEquals(listOf(Stat("1", "backend"), Stat("0/1", "gateways ok", true)), page.stats)
       assertTrue(page.urls.isEmpty())
     }
   }
@@ -125,7 +125,7 @@ class GatewayPagesTest {
   fun aGatewayListsTheRoutesOfEveryKindAttachedToIt() {
     val page = GatewayPages.gateway(fixture("gateway"), routes, mapOf("gwfx-certs" to listOf(certGrant))).en()
     assertEquals("Programmed", page.headline)
-    assertEquals(listOf(Stat("yes", "programmed"), Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
+    assertEquals(listOf(Stat("5/5", "listeners ready"), Stat("5", "routes attached")), page.stats)
     val (title, rows) = page.lists.single()
     assertEquals("Routes", title)
     assertEquals(listOf("web", "greeter", "secure", "db", "dns"), rows.map { it.title })
@@ -235,18 +235,19 @@ class GatewayPagesTest {
       ).en()
     assertEquals("Programmed", page.headline)
     assertEquals("Listener https: ResolvedRefs False · InvalidCertificateRef: Secret lab-tls not found\nProgrammed False · Invalid", page.problem)
-    assertEquals(listOf(Stat("yes", "programmed"), Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
+    assertEquals(listOf(Stat("1/2", "listeners ready", true), Stat("4", "routes attached")), page.stats)
     assertEquals(Entry("http · HTTP :80", "any host · 3 routes", ok = true), page.entries[0])
     assertEquals(false, page.entries[1].ok)
     assertEquals(listOf("class" to Ref("GatewayClass", null, "cilium", "gateway.networking.k8s.io"), "tls" to Ref("Secret", "edge", "lab-tls")), page.links)
-    assertEquals("192.168.0.240", page.rows.first { it.first == "Address" }.second)
+    // Its class is the first chip, and whether it is programmed the headline.
+    assertEquals(listOf("Address" to "192.168.0.240"), page.rows)
   }
 
   @Test
   fun aGatewayNoControllerPickedUp() {
     val page = GatewayPages.gateway(json("""{"metadata":{"namespace":"edge"},"spec":{"gatewayClassName":"none","listeners":[{"name":"http","port":80,"protocol":"HTTP"}]}}""")).en()
     assertEquals("No status", page.headline)
-    assertEquals(Stat("none", "status", true), page.stats[0])
+    assertEquals(listOf(Stat("0/1", "listeners ready", true), Stat("0", "routes attached")), page.stats)
     assertNull(page.entries.single().ok)
     assertTrue(page.problem!!.startsWith("No controller"))
   }
@@ -335,11 +336,11 @@ class GatewayPagesTest {
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""
     val only = page(redirect)
     assertEquals(Entry("/", "Redirects to https, 301"), only.entries.single())
-    assertEquals("redirects", only.stats.first().label)
+    assertEquals("redirect", only.stats.first().label)
     val mixed = page("""$redirect,{"matches":[{"path":{"value":"/old"}}],"filters":[{"type":"RequestRedirect","requestRedirect":{"hostname":"new.lab","port":8443,"path":{"type":"ReplaceFullPath","replaceFullPath":"/x"}}}]},{"backendRefs":[{"name":"web","port":80}]},{"matches":[{"path":{"value":"/none"}}]},{"filters":[{"type":"ExtensionRef","extensionRef":{"group":"g","kind":"HTTPRouteFilter","name":"teapot"}}]}""")
     assertEquals(listOf("Redirects to https, 301", "Redirects to new.lab:8443/x, 302", "→ web:80", "No backend: answers 500", "No backend · filter HTTPRouteFilter/teapot"), mixed.entries.map { it.detail })
     assertEquals(listOf(false, false, false, true, false), mixed.entries.map { it.look })
-    assertEquals(listOf("1" to "backends", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
+    assertEquals(listOf("1" to "backend", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
   }
 
   @Test

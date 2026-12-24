@@ -12,14 +12,14 @@ object PodTrouble {
   /**
    * The reason a container of [pod] fails. Of a pod that was [stopped], what was said of it: how
    * its containers ended then says nothing. A pod with nothing failing
-   * that does not start or is not ready says why in the scheduler's message or in its last
+   * that does not start or is not ready says why no node takes it ([Scheduling]) or in its last
    * warning among [events], the events about it. A pod asked to go has none: its headline says
    * so ([PodDeletion.said]), as that of one that was replaced does ([ending]).
    */
   fun of(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     if (pod.metadata.deletionTimestamp != null || pod.replaced) return null
     if (stopped(pod) != null) return raw(pod.status.message?.trim()?.ifEmpty { null } ?: pod.status.reason.orEmpty())
-    return (pod.problem ?: pod.status.reason ?: waitingFor(pod, events))?.let(::raw)
+    return (pod.problem ?: pod.status.reason)?.let(::raw) ?: waitingFor(pod, events)
   }
 
   /**
@@ -34,14 +34,20 @@ object PodTrouble {
     }
 
   /**
-   * What to read first of [pod], which fails: the last line of the [log] of what crashed, else
-   * what was said of it. Of a container that cannot start, what the kubelet says: a log it has
-   * is of a run before.
+   * What to read first of [pod], which fails: that it was killed for memory, else the line of the
+   * [log] that says why it crashed, else what was said of it. Of a container that cannot start,
+   * what the kubelet says: how it ended and a log it has are of a run before.
    */
-  fun cause(pod: KubePod, log: String?): String? = log?.takeIf { crashed(pod) } ?: PodFailure.of(pod).said
+  fun cause(pod: KubePod, log: String?): Txt? {
+    val failure = PodFailure.of(pod)
+    if (!ranAndFailed(pod)) return failure.said?.let(::raw)
+    return failure.memory ?: (log ?: failure.said)?.let(::raw)
+  }
 
-  /** Whether a container of [pod] ran and failed, so its log tells why. */
-  fun crashed(pod: KubePod): Boolean = pod.problem?.let(Reason::ofFailure) == Reason.CRASH && PodFailure.of(pod).hasLog
+  /** Whether a container of [pod] ran and failed for a reason that its log tells. */
+  fun logTells(pod: KubePod): Boolean = ranAndFailed(pod) && PodFailure.of(pod).let { it.hasLog && it.memory == null }
+
+  private fun ranAndFailed(pod: KubePod): Boolean = pod.problem?.let(Reason::ofFailure) == Reason.CRASH
 
   /** What stopped [pod] for good from outside its containers (an eviction, its deadline, a node that refuses it), in a few words; null when nothing did. */
   fun stopped(pod: KubePod): Txt? {
@@ -66,12 +72,12 @@ object PodTrouble {
       else -> txt(R.string.pod_ended)
     }
 
-  private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): String? {
-    if (pod.isUnschedulable) return pod.unschedulableMessage
+  private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
+    if (pod.isUnschedulable) return pod.unschedulableMessage?.let(Scheduling::said)
     if (pod.starting == null && pod.notReadySince == null) return null
     // A warning from before the pod got its node (FailedScheduling) is over once it has one.
     val scheduled = pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val since = if (scheduled == null) events else events.filter { it.lastSeen?.isBefore(scheduled) != true }
-    return EventFold.lastPodWarnings(since)[pod.metadata.namespace.orEmpty() to pod.metadata.name]
+    return EventFold.lastPodWarnings(since)[pod.metadata.namespace.orEmpty() to pod.metadata.name]?.let(::raw)
   }
 }

@@ -56,6 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
@@ -124,6 +125,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ScaleUpEvents
+import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.Reason
@@ -233,7 +235,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
             }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = imports.pickKubeconfig) { Text(stringResource(R.string.settings_add_file)) }
+              Button(onClick = { imports.pick(null) }) { Text(stringResource(R.string.settings_add_file)) }
               OutlinedButton(onClick = { imports.paste(null) }) { Text(stringResource(R.string.fleet_paste)) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -243,7 +245,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         // Right after a switch the state is still the cluster before's: beside a page, never under the new name.
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
-          PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
+          PullToRead(viewModel::refresh, Modifier.fillMaxSize(), wholePage = false) {
             val checking = if (s.problem != null) NowChecking() else if (s === reopened) NowChecking.opening(s.readAt, saved = false, reopenedAt) else s.checking
             CompositionLocalProvider(LocalNowChecking provides checking) { Sheen(checking.any) { NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) }) } }
           }
@@ -423,9 +425,10 @@ private fun NowContent(
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
       val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
       // The fixes open this cluster's page, even while the cluster in use switches.
-      val fixes = remember(s.key, onRetry, navigate) {
+      val context = LocalContext.current
+      val fixes = remember(s.key, onRetry, navigate, context) {
         val page = { navigate(ClusterKey(s.key)) }
-        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) })
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }) + deviceFixes(context)
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
@@ -892,6 +895,13 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val detail = listOfNotNull(down, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.StuckNamespace -> {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.ApiDown -> {
+      val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
       val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
@@ -912,8 +922,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
-      // The autoscaler's words come before the scheduler's, which run long and are cut.
-      val said = listOfNotNull(scaleUp, item.message ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      // The autoscaler's words come first: they say whether to wait.
+      val said = listOfNotNull(scaleUp, item.message?.let(Scheduling::said)?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
       SimpleRow(health, nested, where, item.workload.name, said, note = note, onSnooze = onSnooze) {
         open()
       }
@@ -985,6 +995,8 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
+    ReasonClass.API -> stringResource(R.string.now_group_apis, n)
+    ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }
@@ -1178,9 +1190,9 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
       SnoozeButton(soft, onSnooze)
     }
     if (cause != null) {
-      val tap = if (cause.fromLog && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
+      val tap = if (cause.from == Cause.From.LOG && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
       UnderName(tap.padding(vertical = 4.dp)) {
-        CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
     }
     UnderName {
@@ -1219,7 +1231,8 @@ private fun UnderName(modifier: Modifier = Modifier, lines: @Composable ColumnSc
 private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   val failure = remember(pod) { PodFailure.of(pod) }
-  val cause = log?.let { FailingWords.cause(item, failure, it) }
+  // Without its log only what the pod tells by itself shows: that it was killed for memory.
+  val cause = FailingWords.cause(item, failure, log)?.takeIf { log != null || it.from == Cause.From.LOOKOUT }
   val logs = remember(item) { workloadLogs(item.workload, item.pods, failing = pod) }
   val off = logsOff(logs)
   // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
@@ -1237,7 +1250,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       )
       removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (cause != null) CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      if (cause != null) CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }

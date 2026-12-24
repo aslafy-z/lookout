@@ -22,6 +22,9 @@ data class KubeImport(
   val known: Set<String>
     get() = taken.values.flatten().toSet()
 
+  /** Whether [cluster] takes the credentials of this kubeconfig. */
+  fun takes(cluster: StoredCluster): Boolean = cluster.context in taken[cluster.fileId].orEmpty()
+
   companion object {
     /** The plan for a kubeconfig whose contexts are [incoming], each name with its server, given what is [stored]. */
     fun plan(stored: List<StoredCluster>, incoming: Map<String, String?>): KubeImport {
@@ -33,6 +36,12 @@ data class KubeImport(
       val namesakes = stored.filter { !it.demo && it.context in added }.groupBy { it.context }
       return KubeImport(taken, added, home.takeIf { added.isNotEmpty() }, namesakes)
     }
+
+    /**
+     * Whose sign-in opens by itself after an import that left the clusters [signedOut], by key: the one
+     * in use ([selected]), or the only one. The others wait for their Sign in button.
+     */
+    fun toSignIn(signedOut: List<String>, selected: String?): String? = signedOut.singleOrNull() ?: signedOut.firstOrNull { it == selected }
 
     /** Whether [a] and [b] are one server, written with its default port or without. */
     fun sameServer(a: String?, b: String?): Boolean = a == b || (a != null && b != null && a.toHttpUrlOrNull().let { it != null && it == b.toHttpUrlOrNull() })

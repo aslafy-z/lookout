@@ -36,8 +36,9 @@ class ArgoLive(val designed: DesignedObject.Application, val actions: List<Write
 /**
  * What the page of an Argo CD app follows of it: a refresh asked from the page until Argo CD has
  * done it (and, when it found an app with auto-sync OutOfSync, until the sync that follows
- * starts, for [ArgoProgress.AUTO_SYNC_WAIT] at most), and an operation while it is asked or
- * runs, started from the page or by auto-sync.
+ * starts, for [ArgoProgress.AUTO_SYNC_WAIT] at most), an operation while it is asked or
+ * runs, started from the page or by auto-sync, then the app until it says how that left it: until
+ * it is compared again ([ArgoProgress.COMPARE_WAIT] at most), and while it is Progressing.
  * While one is in flight and the page collects [live], the app is watched ([watch], from
  * `ClusterData`), and [reread] reads the rest of the page again: `true` when it may wait for the
  * next read due, `false` for a read now. Once nothing is in flight the page is read once more and
@@ -53,6 +54,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
   val follow: StateFlow<ArgoFollow> = _follow.asStateFlow()
 
   private val watching = MutableStateFlow(false)
+
+  /** Whether something of the app is in flight and followed; false once the page is back to its normal poll. */
+  val following: StateFlow<Boolean> = watching.asStateFlow()
 
   /** The app as last read or watched. */
   @Volatile private var latest: ArgoApp? = null
@@ -71,6 +75,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
 
   /** When the page first saw the refresh asked here done, on the phone's clock: the wait for an auto-sync counts from it. */
   @Volatile private var refreshDone: Instant? = null
+
+  /** When the page first saw the operation it follows succeed, on the phone's clock: the wait for the health it leaves counts from it. */
+  @Volatile private var synced: Instant? = null
 
   /** The app as its watch tells it while something is in flight and the page shows; null otherwise, and the page shows what it read. */
   val live: StateFlow<ArgoLive?> =
@@ -118,7 +125,8 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     val ask = _follow.value.refresh
     if (ask != null && app == askedOn) return Duration.between(ask.at, now) < ArgoProgress.REFRESH_WAIT
     if (ask != null && refreshDone == null && ArgoProgress.refresh(app, ask, now) is ArgoRefreshState.Done) refreshDone = now
-    return ArgoProgress.inFlight(app, ask, now, refreshDone)
+    if (synced == null && _follow.value.followed?.let { ArgoProgress.succeeded(app, it) } == true) synced = now
+    return ArgoProgress.inFlight(app, ask, now, refreshDone, synced)
   }
 
   /** The page read or watched [app]: notes the operation it runs, and watches it while something is in flight. */
@@ -134,10 +142,12 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     // An operation seen running is followed; so is the first one that starts after one was seen asked, even when it ended between two reads.
     val new = waiting && stage != ArgoOpStage.ASKED && op?.startedAt != before
     if (started != null && (new || stage == ArgoOpStage.RUNNING || stage == ArgoOpStage.TERMINATING) && started != _follow.value.followed) {
-      _follow.value = _follow.value.copy(followed = started, askedHere = syncAsked)
+      _follow.value = _follow.value.copy(followed = started, askedHere = syncAsked, healthySince = null)
+      synced = null
       syncAsked = false
       waiting = false
     }
+    _follow.value = ArgoProgress.noted(app, _follow.value, clock())
     if (inFlight(app)) watching.value = true
   }
 
@@ -146,6 +156,7 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     latest = null
     askedOn = null
     refreshDone = null
+    synced = null
     syncAsked = false
     waiting = false
     _follow.value = ArgoFollow()
@@ -165,6 +176,7 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
   fun refreshAsked(hard: Boolean) {
     val app = latest ?: return
     refreshDone = null
+    synced = null
     askedOn = app
     _follow.value = ArgoFollow(refresh = ArgoProgress.ask(app, hard, clock()))
     watching.value = true

@@ -1,10 +1,16 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,7 +20,7 @@ class KindPagesTest {
 
   @Test
   fun aDeploymentMidRollout() {
-    val page =
+    val read =
       KindPages.workload(
         json(
           """{"metadata":{"generation":4,"annotations":{"deployment.kubernetes.io/revision":"7"}},
@@ -24,14 +30,30 @@ class KindPagesTest {
           "status":{"observedGeneration":3,"readyReplicas":2,"updatedReplicas":1,"availableReplicas":2}}"""
         ),
         "Deployment",
-      ).en()
-    assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
-    assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
+      )
+    val page = read.en()
+    // Its headline says how many are ready, its rollout block how many are up to date.
+    assertEquals(emptyList<StatEn>(), page.stats)
+    assertEquals(listOf("Strategy" to "RollingUpdate · max surge 25% · max unavailable 0"), read.details.en())
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertEquals("nginx:1.27", page.entries.single().detail)
     assertEquals("nginx:1.27", page.entries.single().image)
     assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
-    assertEquals(listOf("Strategy", "Revision"), page.rows.map { it.first })
+    assertEquals(listOf("Revision"), page.rows.map { it.first })
+  }
+
+  @Test
+  fun aStrategyThatHoldsPodsBackComesFirst() {
+    fun page(kind: String, spec: String, status: String) = KindPages.workload(json("""{"spec":$spec,"status":$status}"""), kind)
+    val partition = """{"replicas":3,"serviceName":"db","updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":2}}}"""
+    val held = page("StatefulSet", partition, """{"updatedReplicas":1}""")
+    assertEquals(listOf("Strategy" to "RollingUpdate · partition 2 · 1 of 3 pods updated"), held.en().rows)
+    assertEquals(listOf("Service" to "db"), held.details.en())
+    val done = page("StatefulSet", partition, """{"updatedReplicas":3}""")
+    assertEquals(emptyList<Pair<String, String>>(), done.en().rows)
+    assertEquals(listOf("Strategy", "Service"), done.details.en().map { it.first })
+    val onDelete = page("DaemonSet", """{"updateStrategy":{"type":"OnDelete"}}""", """{"desiredNumberScheduled":5,"updatedNumberScheduled":2}""")
+    assertEquals(listOf("Strategy" to "OnDelete · 2 of 5 pods updated"), onDelete.en().rows)
   }
 
   @Test
@@ -66,6 +88,55 @@ class KindPagesTest {
     // A binary value is given back as base64.
     assertEquals("AAEC", page.values[1].value)
     assertEquals("tls", page.stats[1].value)
+  }
+
+  private val today = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+
+  /** The page of a TLS Secret whose certificate lasts [days] and has [left], for [names]. */
+  private fun tls(days: Long, left: Duration, vararg names: String): KindPage {
+    val end = today.plus(left)
+    val certificate = HeldCertificate.Builder().commonName("tv").validityInterval(end.minus(Duration.ofDays(days)).toEpochMilli(), end.toEpochMilli())
+    names.forEach(certificate::addSubjectAlternativeName)
+    fun b64(pem: String) = Base64.getEncoder().encodeToString(pem.toByteArray())
+    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
+  }
+
+  @Test
+  fun aTlsSecretSaysWhenItsCertificateEndsAndForWhichNames() {
+    val left = Duration.ofHours(40 * 24 + 12)
+    val page = tls(90, left, "tv.lab", "*.apps.lab", "192.0.2.7")
+    val en = page.en()
+    assertEquals(listOf(Stat("2", "keys"), Stat("tls", "type"), Stat("40 d", "to expiry")), en.stats)
+    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to today.plus(left).toString()), en.rows)
+    assertNull("all is well: the page says nothing of its state", page.health)
+    assertNull(en.headline)
+    assertTrue("the values stay hidden", page.values.all { it.hidden })
+    assertEquals("a certificate for no other name", "tv", tls(90, left).en().rows.first { it.first == "Names" }.second)
+  }
+
+  @Test
+  fun aCertificateNearItsEndAsksForALookAndOneThatEndedIsBroken() {
+    val soon = tls(90, Duration.ofHours(13 * 24 + 12), "tv.lab")
+    assertEquals(PageHealth.WARN to "Expiring", soon.health to soon.en().headline)
+    assertEquals(Stat("13 d", "to expiry", warn = true), soon.en().stats.last())
+    val over = tls(90, Duration.ofHours(-(3 * 24 + 12)), "tv.lab")
+    assertEquals(PageHealth.FAIL to "Expired 3 d ago", over.health to over.en().headline)
+    assertEquals(Stat("3 d ago", "expired", failed = true), over.en().stats.last())
+    // One made for a week is renewed in its last days: it is late only past three quarters of its life.
+    assertNull(tls(8, Duration.ofHours(3 * 24 + 12), "tv.lab").health)
+    assertEquals(PageHealth.WARN, tls(8, Duration.ofHours(24 + 12), "tv.lab").health)
+  }
+
+  @Test
+  fun anIngressOpensTheSecretsOfItsCertificates() {
+    val page =
+      KindPages.ingress(
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"tls":[{"hosts":["tv.lab"],"secretName":"lab-tls"},{"hosts":["photos.lab"],"secretName":"photos-tls"},
+          {"hosts":["apps.lab"],"secretName":"lab-tls"},{"hosts":["plain.lab"]}],"rules":[]}}"""
+        )
+      ).en()
+    assertEquals(listOf("tls" to Ref("Secret", "media", "lab-tls"), "tls" to Ref("Secret", "media", "photos-tls")), page.links)
   }
 
   @Test

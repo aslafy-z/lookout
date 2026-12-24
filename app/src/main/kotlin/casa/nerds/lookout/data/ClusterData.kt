@@ -34,6 +34,7 @@ import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -93,6 +94,7 @@ import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.StoredUsage
+import casa.nerds.lookout.kube.StuckNamespaces
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.WriteAction
@@ -192,7 +194,15 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 /** What [namespace] holds by this index, which is null when it could not be read at all. */
 internal fun MetadataIndex?.heldIn(namespace: String): HeldKinds =
   if (this == null) HeldKinds(unread = null)
-  else HeldKinds(objects.filter { it.namespace == namespace }.groupingBy { it.kind }.eachCount(), countable(true, unread).sorted(), countable(true, refused).sorted())
+  else {
+    val held = objects.filter { it.namespace == namespace }
+    HeldKinds(
+      counts = held.groupingBy { it.kind }.eachCount(),
+      failing = held.filter { it.problem != null }.groupingBy { it.kind }.eachCount(),
+      unread = countable(true, unread).sorted(),
+      refused = countable(true, refused).sorted(),
+    )
+  }
 
 /**
  * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
@@ -286,6 +296,7 @@ class ClusterData(
           AfterWrite.Shared.PODS -> pods
           AfterWrite.Shared.WORKLOADS -> shortWorkloads
           AfterWrite.Shared.JOBS -> jobRuns
+          AfterWrite.Shared.CRON_JOBS -> cronJobs
         }
       }
     (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
@@ -392,6 +403,9 @@ class ClusterData(
    * the same gate as [write], and the machine is followed once it took the call.
    */
   val talosWrites = TalosWrites(gate, talosTarget, { talos().send(it) }) { talosFollows.after(it) }
+
+  /** How the machine of [op], which it just took, ends up: once it has settled, or is followed no longer. */
+  suspend fun talosEnd(op: TalosOp): Followed? = talosFollows.end(op.node)
 
   /**
    * What may tell something else once [op] is done: the reads of its machine, etcd's when it
@@ -679,6 +693,12 @@ class ClusterData(
    */
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
+  /** The APIs of Services that do not answer. */
+  val apisDown: Resource<List<AttentionItem.ApiDown>> = Resource(scope, queue, poll = WORKLOAD_POLL) { ApiServices.read(kube()) }
+
+  /** The namespaces whose deletion does not end. */
+  val stuckNamespaces: Resource<List<AttentionItem.StuckNamespace>> = Resource(scope, queue, poll = WORKLOAD_POLL) { StuckNamespaces.read(kube()) }
+
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
     IntegrationModules.all.flatMap { m -> m.kinds.map { it to moduleTrouble.getValue(m.kind) } }.toMap()
@@ -722,7 +742,7 @@ class ClusterData(
    * is asked while no claim is bound.
    */
   val volumeUse: Resource<VolumeUse> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
       val kube = kube()
       // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
       val claims =

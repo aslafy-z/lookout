@@ -3,6 +3,7 @@ package casa.nerds.lookout.navigation
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.TalosItem
 
@@ -29,6 +30,8 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is TalosItem -> target()
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
+    is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
+    is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey
     is AttentionItem.Unschedulable -> ObjectKey(workload.kind, workload.namespace, workload.name)

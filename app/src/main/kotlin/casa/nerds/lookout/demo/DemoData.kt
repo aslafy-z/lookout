@@ -74,8 +74,16 @@ class DemoData(private val root: JsonObject) {
   /** What the service [service] (`namespace/name:port`) answered at [path], without its query. */
   fun service(service: String, path: String): JsonElement? = (services[service] as? JsonObject)?.get(path)
 
-  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query. */
-  fun kubelet(node: String, path: String): JsonElement? = (kubelets[node] as? JsonObject)?.get(path)
+  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query: what was captured of its volumes, with what the metrics server says each of its pods uses. */
+  fun kubelet(node: String, path: String): JsonElement? {
+    val summary = (kubelets[node] as? JsonObject)?.get(path) as? JsonObject ?: return null
+    val here = list("v1/pods").orEmpty().filter { (it["spec"] as? JsonObject)?.get("nodeName")?.let(::string) == node }.mapTo(HashSet(), ::id)
+    val measured = list("metrics.k8s.io/v1beta1/pods").orEmpty().filter { id(it) in here }.associate { id(it) to DemoPodUse.of(it) }
+    val captured = (summary["pods"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associateBy { p -> (p["podRef"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" } }
+    return JsonObject(summary + ("pods" to JsonArray((captured.keys + measured.keys).sorted().map { pod -> JsonObject(measured[pod].orEmpty() + captured[pod].orEmpty()) })))
+  }
+
+  private fun id(o: JsonObject): String = (o["metadata"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" }
 
   companion object {
     private val json = Json { ignoreUnknownKeys = true }
