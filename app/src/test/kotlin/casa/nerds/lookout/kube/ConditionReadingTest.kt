@@ -86,6 +86,9 @@ class ConditionReadingTest {
   fun aResizeNoMachineCanHoldNeedsALook() {
     assertEquals(Verdict.LOOK, read("PodResizePending", "True", "Infeasible").verdict)
     assertEquals(Verdict.WAITING, read("PodResizePending", "True", "Deferred").verdict)
+    assertEquals("Its machine can never give its new requests", read("PodResizePending", "True", "Infeasible").words?.en())
+    assertEquals(Verdict.WAITING to "Takes its new requests and limits", read("PodResizeInProgress", "True").said())
+    assertEquals(Verdict.LOOK, read("PodResizeInProgress", "True", "Error").verdict)
   }
 
   @Test

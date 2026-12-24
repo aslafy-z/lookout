@@ -9,9 +9,10 @@ import kotlinx.serialization.json.contentOrNull
  * One kind the cluster serves and lists, with what people type for it. [type] is at the
  * preferred version of its group, or the first one that serves the kind when the preferred one
  * does not; [versions] are every version that serves it, in the group's order of preference;
- * [creates] says the server takes new objects of it.
+ * [creates] says the server takes new objects of it; [resizes] that one takes other requests and
+ * limits as it runs, a pod since Kubernetes 1.33.
  */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true) {
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false) {
   val kind: String
     get() = type.kind
 
@@ -104,6 +105,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
                 singular = r.str("singularResource") ?: kind.lowercase(),
                 shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 creates = "create" in verbs,
+                resizes = r.arr("subresources").any { (it as? JsonObject)?.str("subresource") == RESIZE },
               )
             }
           }
@@ -116,8 +118,10 @@ class ApiCatalog(val kinds: List<ApiKind>) {
       versions.flatten().groupBy { it.kind }.values.map { same -> same.first().copy(versions = same.map { it.type.version }.distinct()) }
 
     /** Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. */
-    fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> =
-      doc.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
+    fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> {
+      val resources = doc.arr("resources").mapNotNull { it as? JsonObject }
+      val names = resources.mapNotNull { it.str("name") }.toSet()
+      return resources.mapNotNull { r ->
         val plural = r.str("name")?.takeIf { '/' !in it } ?: return@mapNotNull null
         val kind = r.str("kind") ?: return@mapNotNull null
         val verbs = r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
@@ -127,8 +131,12 @@ class ApiCatalog(val kinds: List<ApiKind>) {
           singular = r.str("singularName")?.ifEmpty { null } ?: kind.lowercase(),
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
           creates = "create" in verbs,
+          resizes = "$plural/$RESIZE" in names,
         )
       }
+    }
+
+    private const val RESIZE = "resize"
 
     private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
 

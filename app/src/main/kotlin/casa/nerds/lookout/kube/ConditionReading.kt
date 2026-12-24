@@ -73,6 +73,7 @@ object ConditionReadings {
       c.type == "Progressing" && c.reason == PAST_DEADLINE -> R.string.cond_rollout_late
       c.type == "Issuing" && c.status == "False" && c.reason != "Failed" -> R.string.cond_issued
       c.type == "ScalingActive" && c.reason == Autoscalers.DISABLED -> R.string.cond_scaling_off
+      c.type == "PodResizePending" && c.status == "True" && c.reason == "Infeasible" -> R.string.cond_pod_resize_impossible
       c.status == "True" -> yes
       c.status == "False" -> no
       else -> null
@@ -101,10 +102,11 @@ object ConditionReadings {
 
   /**
    * What an object goes through, True while it does: False, or Unknown as nobody ever asked for it, is an object
-   * at rest. An autoscaler paused by a person, a cluster that adds or replaces machines, a volume being restored.
+   * at rest. An autoscaler paused by a person, a cluster that adds or replaces machines, a volume being restored, a
+   * pod given other requests or limits.
    */
   private val PASSING =
-    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun")
+    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
   private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling")
@@ -145,6 +147,8 @@ object ConditionReadings {
       "Unused" to (R.string.cond_not_in_use to R.string.cond_in_use),
       "Resizing" to (R.string.cond_resizing to R.string.cond_not_resizing),
       "FileSystemResizePending" to (R.string.cond_resize_waits to R.string.cond_not_resizing),
+      "PodResizePending" to (R.string.cond_pod_resize_waits to R.string.cond_pod_not_resizing),
+      "PodResizeInProgress" to (R.string.cond_pod_resizing to R.string.cond_pod_not_resizing),
       "Established" to (R.string.cond_established to R.string.cond_not_established),
       "NamesAccepted" to (R.string.cond_names_accepted to R.string.cond_names_refused),
       "AbleToScale" to (R.string.cond_can_scale to R.string.cond_cannot_scale),

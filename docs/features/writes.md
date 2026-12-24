@@ -262,6 +262,17 @@ own tool does:
     one container, set or removed. The card of a workload whose container is
     killed for memory opens it on that limit ("Raise memory limit"), when the
     container sets one and no operator owns the workload.
+  - Requests and limits of a running pod, where the cluster takes them
+    (Kubernetes 1.33 or later, seen from `pods/resize` in its discovery):
+    this one pod changes in place, so a process short of memory gets more
+    without a restart. The confirmation says that a pod made after it
+    starts with what its workload says, and that the container restarts
+    when its `resizePolicy` asks for it. A pod keeps its QoS class as it
+    runs: the request and the limit of a Guaranteed one are sent together,
+    and the line is off, with why, on a pod that has none. It is off too on
+    a pod that has ended and on a static one, whose file sets them. Nothing
+    can be removed. While the machine has no room or can never have it, the
+    pod's conditions say so (`PodResizePending`, `PodResizeInProgress`).
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
     asks for (`spec.resources.requests.storage`), prefilled with it, under
     larger sizes to pick (half as much again, twice, three and five times)
