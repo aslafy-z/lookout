@@ -86,10 +86,10 @@ object ClusterParts {
   /**
    * Whether the page offers to import a new kubeconfig: the stored one is [broken] (it does not
    * read, or asks for a plugin a phone cannot run), the cluster [failed] on what it holds, or its
-   * [certificate] is over or in its last days.
+   * certificate or token, which [ends], is over or in its last days.
    */
-  fun newConfig(broken: Boolean, failed: FailureKind?, certificate: CertificateEnd?, nowSeconds: Long): NewConfig {
-    val left = certificate?.left(nowSeconds)
+  fun newConfig(broken: Boolean, failed: FailureKind?, ends: CertificateEnd?, nowSeconds: Long): NewConfig {
+    val left = ends?.left(nowSeconds)
     return when {
       broken || failed in MENDED_BY_CONFIG || left == CertificateEnd.Left.Over -> NewConfig.NOW
       left is CertificateEnd.Left.Soon -> NewConfig.SOON
