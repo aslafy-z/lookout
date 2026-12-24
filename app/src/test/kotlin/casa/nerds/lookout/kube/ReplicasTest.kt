@@ -157,4 +157,25 @@ class ReplicasTest {
     assertEquals("exceeded quota: q", Replicas.cause("(combined from similar events): Error creating: pods \"web-6f9-abc\" is forbidden: exceeded quota: q"))
     assertEquals("exceeded quota: q", Replicas.cause("create Pod db-0 in StatefulSet db failed error: pods \"db-0\" is forbidden: exceeded quota: q\nmore"))
   }
+
+  @Test
+  fun aRefusedClaimOfAStatefulSetLeadsWithItsNameAndWhy() {
+    val why = "exceeded quota: disks, requested: requests.storage=10Gi, used: requests.storage=95Gi, limited: requests.storage=100Gi"
+    val refused = "persistentvolumeclaims \"data-db-0\" is forbidden: $why"
+    // The controller warns of the claim, then of the pod it is for.
+    assertEquals("data-db-0: $why", Replicas.cause("create Claim data-db-0 for Pod db-0 in StatefulSet db failed error: $refused"))
+    assertEquals("data-db-0: $why", Replicas.cause("create Pod db-0 in StatefulSet db failed error: failed to create PVC data-db-0: $refused"))
+    assertEquals("data-db-0: $why", Replicas.cause("(combined from similar events): update Pod db-0 in StatefulSet db failed error: failed to create PVC data-db-0: $refused"))
+    assertEquals("data-db-0: denied by policy", Replicas.cause("create Claim data-db-0 for Pod db-0 in StatefulSet db failed error: denied by policy"))
+  }
+
+  @Test
+  fun severalRefusedClaimsLeadWithTheFirst() {
+    assertEquals(
+      "data-db-0: exceeded quota: q, failed to create PVC wal-db-0: persistentvolumeclaims \"wal-db-0\" is forbidden: exceeded quota: q",
+      Replicas.cause(
+        "create Pod db-0 in StatefulSet db failed error: [failed to create PVC data-db-0: persistentvolumeclaims \"data-db-0\" is forbidden: exceeded quota: q, failed to create PVC wal-db-0: persistentvolumeclaims \"wal-db-0\" is forbidden: exceeded quota: q]"
+      ),
+    )
+  }
 }
