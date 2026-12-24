@@ -259,6 +259,10 @@ that work under way stays out:
   Without it only a sync that still runs dates the app, by its start
   (`status.operationState.startedAt`): a sync that ended says nothing of
   an app that turned Progressing later, so such an app is not listed;
+- Argo CD apps whose auto-sync a person turned off over 24 h ago, from
+  Lookout or from the Argo CD UI, and forgot: nothing is deployed any more.
+  Who and when are read in the managed fields, so one Git keeps off is not
+  listed. An app OutOfSync meanwhile says it as its reason, from the start;
 - Argo CD apps whose sync has run for over 30 min, whatever their
   health ("Sync running for 2 h"): it waits on something that does not
   come, a hook that hangs or a resource that never turns healthy. Within

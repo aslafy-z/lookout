@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.settingUp
 import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.integrations.Conditions.why
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -38,9 +39,6 @@ object FluxPages {
   const val KUSTOMIZE = "kustomize.toolkit.fluxcd.io"
   const val HELM = "helm.toolkit.fluxcd.io"
   const val SOURCE = "source.toolkit.fluxcd.io"
-
-  /** A Flux object suspended for less than this is a change under way. */
-  val SUSPEND_GRACE: Duration = Duration.ofHours(24)
 
   /** How long a Flux object may wait for another: a large one takes many minutes to be healthy. */
   val WAIT_GRACE: Duration = Duration.ofMinutes(30)
@@ -175,7 +173,7 @@ object FluxPages {
   /**
    * Why a Flux Kustomization, HelmRelease or source needs a person: its last reconciliation
    * failed, the one under way included when it tries again after a failure ([fluxRetrying]), or
-   * it has been suspended for over [SUSPEND_GRACE]. Since when it is suspended is read from the
+   * it has been suspended for over [Attention.LEFT_OFF_GRACE]. Since when it is suspended is read from the
    * managed fields; a suspension they do not date is not reported. One that waits for another
    * ([fluxWaits]) did not fail: it needs a look after [WAIT_GRACE]. Reconciling otherwise, or not
    * Ready within [SETUP_GRACE] of its creation, is work under way.
@@ -183,7 +181,7 @@ object FluxPages {
   fun fluxTrouble(obj: JsonObject, now: Instant): Trouble? {
     if (fluxSuspended(obj)) {
       val since = ManagedFields.since(obj.at("metadata", "managedFields"), "spec", "suspend")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-      return if (Duration.between(since, now) > SUSPEND_GRACE) Trouble(txt(R.string.intg_suspended_for, ObjectFacts.age(Duration.between(since, now))), failing = false) else null
+      return if (Duration.between(since, now) > Attention.LEFT_OFF_GRACE) Trouble(txt(R.string.intg_suspended_for, ObjectFacts.age(Duration.between(since, now))), failing = false) else null
     }
     val ready = obj.condition("Ready")
     if (settingUp(obj, now)) return null

@@ -92,9 +92,11 @@
     <string name="now_where_helm">Helm release</string>
     <string name="now_where_node_group">Cluster Autoscaler node group</string>
     <string name="now_argo_syncing">Sync running</string>
+    <string name="now_argo_auto_sync_off">Auto-sync off for %1$s</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
     <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
+    <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_pin_calm">nothing needs you</string>
