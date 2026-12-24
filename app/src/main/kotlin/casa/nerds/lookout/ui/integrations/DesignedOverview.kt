@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.WriteAction
@@ -44,6 +45,7 @@ class ProgressLine(val notice: Notice, val inFlight: Boolean)
  * what is under way: the [line] that tells it, [moving] while a block of the Overview does,
  * the [actions] its state allows now, null for those of the last read, and which of them is [busy].
  * [owns] is false where the page need not read what the object owns through ownerReferences.
+ * [shell] is where its own commands run.
  */
 class DesignedPart(
   val overview: DesignedOverview? = null,
@@ -53,7 +55,11 @@ class DesignedPart(
   val moving: Boolean = false,
   val owns: Boolean = true,
   val busy: (WriteAction) -> Boolean = { false },
+  val shell: PartShell? = null,
 )
+
+/** The [pods] an integration keeps to run its commands in, and the [label] of the button that opens a shell in one. */
+class PartShell(val label: String, val pods: List<KubePod>)
 
 /** What the integrations give the page of an object they designed ([DesignedObject]), and follow of it between two reads: the page asks this and names none. */
 class DesignedPage(scope: CoroutineScope, watch: () -> Flow<WorkloadLive>?, reread: suspend (soon: Boolean) -> Unit, gap: Long) {
@@ -76,7 +82,7 @@ class DesignedPage(scope: CoroutineScope, watch: () -> Flow<WorkloadLive>?, rere
       null -> DesignedPart()
       is DesignedObject.Application -> argoAppPart(designed, argo, page)
       is DesignedObject.Project -> argoProjectPart(designed, page)
-      is DesignedObject.CephClusterObject -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterOverview(designed.cluster, page.navigate) else null)
+      is DesignedObject.CephClusterObject -> if (integrationOn(IntegrationKind.ROOK_CEPH)) cephClusterPart(designed.cluster, page.navigate) else DesignedPart()
       is DesignedObject.CephPool -> DesignedPart(if (integrationOn(IntegrationKind.ROOK_CEPH)) cephPoolOverview(designed, page.navigate) else null)
     }
 }

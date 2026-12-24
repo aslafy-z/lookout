@@ -276,7 +276,9 @@ ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
-API server takes it), a PersistentVolume (its capacity, its claim and its
+API server takes it), an IngressClass (its controller, its parameters, whether
+it is the default class), a PriorityClass (its number, whether its pods evict
+those of a lower one, whether it is the default class), a PersistentVolume (its capacity, its claim and its
 class, what becomes of its files when the claim is deleted, where it is: the
 driver and its handle, the server and path, or the path on a node, and the
 nodes that can mount it when not all can; a released one says that its claim
@@ -311,6 +313,17 @@ or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
+A CSINode (`CsiNodes`) lists the storage drivers of its node, each with how
+many volumes it holds there of how many it can attach, from one list of the
+VolumeAttachments; one at its limit needs a look, as a pod with a volume more
+does not start there. Without the right to list them, only the limit shows.
+
+A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
+and how often it changed hands, with a chip to the pod that holds it when one
+of its namespace goes by that name (one or two reads of a pod). It needs a look
+once it was not renewed for its own duration and a minute more, as the clock of
+the device may differ. The list of leases names the holder of each.
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
@@ -335,8 +348,8 @@ tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
 issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
-(primary, instances, WAL archiving, what plans their backups, the last one
-that succeeded and those kept) and Backups; Gateways
+(primary, instances with the fenced ones, WAL archiving, what plans their
+backups, the last one that succeeded and those kept) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each

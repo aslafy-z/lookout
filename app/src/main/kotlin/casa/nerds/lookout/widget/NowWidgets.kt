@@ -56,7 +56,7 @@ object NowWidgets {
         val snapshot = app.nowSnapshots.read(cluster.key)
         val snoozes = app.snoozes.all.value[cluster.key].orEmpty()
         val trouble = RefreshSchedule.standing(statuses[cluster.key], snapshot?.savedAt)?.trouble
-        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster), checking = cluster.key in reading) }
+        withContext(Dispatchers.Default) { NowWidgetModels.report(cluster, snapshot, snoozes, hidden, now, stored, trouble, tagged = clusters.size > 1, name = app.clusters.nameOf(cluster), checking = cluster.key in reading, old = RefreshSchedule.old(snapshot?.savedAt, now, settings.interval)) }
       }
     return NowWidgetModels.of(reports, hidden, chosenGone = choice is WidgetClusters.Chosen && stored.isNotEmpty())
   }

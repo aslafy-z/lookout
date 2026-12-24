@@ -26,6 +26,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -40,12 +41,15 @@ object CloudNativePgPages {
   /** WAL that could not be archived for less than this may be one failed upload. */
   val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
 
+  /** The annotation a person fences instances with: a JSON list of their names, or of a star for all. */
+  private const val FENCED = "cnpg.io/fencedInstances"
+
   /**
    * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
-   * fewer instances are ready than asked for, its WAL has not been archived for over
-   * [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or its backups fail
-   * or are not made, given its [schedules] ([CloudNativePgBackups.trouble]). A hibernated cluster
-   * is stopped on purpose.
+   * its primary is fenced (no failover follows), some of its replicas are, fewer instances are
+   * ready than asked for, its WAL has not been archived for over [ARCHIVING_GRACE] (no recovery
+   * to a point in time, and the volume fills), or its backups fail or are not made, given its
+   * [schedules] ([CloudNativePgBackups.trouble]). A hibernated cluster is stopped on purpose.
    */
   fun databaseTrouble(obj: JsonObject, now: Instant, schedules: List<JsonObject> = emptyList()): Trouble? {
     if (hibernated(obj) || settingUp(obj, now)) return null
@@ -57,8 +61,11 @@ object CloudNativePgPages {
     // The operator writes "pending" as the target while it picks the replica to promote.
     if (target == "pending") return Trouble(txt(R.string.intg_primary_lost, primary), failing = true)
     if (target.isNotEmpty() && target != primary) return Trouble(txt(R.string.intg_primary_moving, primary, target), failing = false)
+    val fenced = fenced(obj)
+    if (primary in fenced) return Trouble(txt(R.string.intg_primary_fenced, primary), failing = true)
     val want = obj.at("spec").int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
+    if (fenced.isNotEmpty() && ready >= want - fenced.size) return Trouble(txt(R.string.intg_fenced, fenced.joinToString()), failing = false)
     if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
     val archiving = obj.condition("ContinuousArchiving")
     if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
@@ -95,10 +102,12 @@ object CloudNativePgPages {
           else -> null
         },
       )
+    val fenced = fenced(obj)
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
         status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
+        if (fenced.isEmpty()) null else row(R.string.label_fence, txt(R.string.intg_fence_ends, FENCED)),
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
         schedules?.let { row(R.string.label_backups_planned, CloudNativePgBackups.planned(it)) },
@@ -111,19 +120,21 @@ object CloudNativePgPages {
         status?.at("timelineID")?.text()?.let { row(R.string.label_timeline, it) },
       )
     val states = (status?.at("instancesStatus") as? JsonObject).orEmpty().flatMap { (state, names) -> (names as? JsonArray).orEmpty().mapNotNull { it.text() }.map { it to state } }.toMap()
-    val instances = status.list("instanceNames").mapNotNull { it.text() }.ifEmpty { states.keys.sorted() }
+    val instances = instances(obj).ifEmpty { states.keys.sorted() }
     val entries =
       instances.map { name ->
-        val state = states[name]
+        val stopped = name in fenced
+        val state = states[name].takeUnless { stopped }
         Entry(
           name,
-          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), state?.let(::raw)).joined(" · "),
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(R.string.intg_fenced_word) else state?.let(::raw)).joined(" · "),
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
             else -> null
           },
           target = Ref("Pod", ns, name),
+          look = stopped,
         )
       }
     return KindPage(
@@ -188,6 +199,15 @@ object CloudNativePgPages {
       links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", ns, it, GROUP) }, pod?.let { txt(R.string.link_pod) to Ref("Pod", ns, it) }),
       phaseTold = true,
     )
+  }
+
+  private fun instances(obj: JsonObject): List<String> = obj.list("status", "instanceNames").mapNotNull { it.text() }
+
+  /** The instances of the cluster a person fenced: PostgreSQL is stopped on them while their pods run. */
+  private fun fenced(obj: JsonObject): List<String> {
+    val written = obj.at("metadata", "annotations", FENCED)?.text() ?: return emptyList()
+    val names = (runCatching { Json.parseToJsonElement(written) }.getOrNull() as? JsonArray).orEmpty().mapNotNull { it.text() }
+    return instances(obj).filter { it in names || "*" in names }
   }
 
   private fun hibernated(obj: JsonObject) = obj.at("metadata", "annotations", "cnpg.io/hibernation")?.text() == "on"

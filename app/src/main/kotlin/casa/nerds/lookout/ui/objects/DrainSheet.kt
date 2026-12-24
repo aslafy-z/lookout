@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,11 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var withBare by remember { mutableStateOf(false) }
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
+  // Its notification comes back here, and leaves once it did.
+  DisposableEffect(Unit) {
+    val close = app.drains.sheet(cluster.key, node)
+    onDispose(close)
+  }
   var started by remember { mutableStateOf(false) }
   var stopped by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }

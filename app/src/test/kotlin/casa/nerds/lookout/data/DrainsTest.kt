@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,7 +37,7 @@ class DrainsTest {
     gate.complete(Unit)
     job.join()
     assertTrue(drains.running.value.isEmpty())
-    assertEquals(listOf(done), ended.map { it.notice })
+    assertEquals(listOf(EndedDrain("c", "n1", done)), ended)
   }
 
   @Test
@@ -50,6 +51,22 @@ class DrainsTest {
     job.join()
     assertTrue(drains.running.value.isEmpty())
     assertTrue(ended.isEmpty())
+  }
+
+  @Test
+  fun aSheetIsOpenUntilItIsClosedAndOnlyForItsNode() {
+    val ended = EndedDrain("c", "n1", done)
+    assertFalse(drains.sheetOpen(ended.tag))
+    val close = drains.sheet("c", "n1")
+    assertTrue(drains.sheetOpen(ended.tag))
+    assertFalse(drains.sheetOpen(ended.copy(node = "n2").tag))
+    assertFalse(drains.sheetOpen(ended.copy(clusterKey = "d").tag))
+    // One drawn again opens before the one it takes the place of is gone.
+    val again = drains.sheet("c", "n1")
+    close()
+    assertTrue(drains.sheetOpen(ended.tag))
+    again()
+    assertFalse(drains.sheetOpen(ended.tag))
   }
 
   @Test
