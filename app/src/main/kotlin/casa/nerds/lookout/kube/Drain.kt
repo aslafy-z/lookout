@@ -197,12 +197,11 @@ object Drain {
   fun claims(pod: JsonObject): Boolean = pod.list("spec", "volumes").any { it.at("persistentVolumeClaim") != null || it.at("ephemeral") != null }
 
   /** Whether [volume] is bound to a claim [pod] mounts, one it names or the one made for it from an `ephemeral` volume. */
-  private fun mounts(pod: JsonObject, volume: JsonObject): Boolean =
-    volume.text("spec", "claimRef", "namespace") == pod.text("metadata", "namespace") &&
-      volume.text("spec", "claimRef", "name").let { claim ->
-        claim != null &&
-          pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
-      }
+  private fun mounts(pod: JsonObject, volume: JsonObject): Boolean {
+    val (namespace, claim) = PersistentVolumes.claimOf(volume) ?: return false
+    return namespace == pod.text("metadata", "namespace") &&
+      pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
+  }
 
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
