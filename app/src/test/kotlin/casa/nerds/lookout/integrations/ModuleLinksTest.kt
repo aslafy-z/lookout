@@ -74,7 +74,7 @@ class ModuleLinksTest {
   }
 
   @Test
-  fun aTlsSecretAndAnIngressLinkToTheirCertificate() {
+  fun aTlsSecretAndAnIngressLinkToTheirCertificate() = runTest {
     val site = ObjectKey("Certificate", "storage", "site-tls", "cert-manager.io")
     assertEquals(listOf("site-tls" to site), marked("Secret", annotations = mapOf("cert-manager.io/certificate-name" to "site-tls")).map { it.name to it.target })
     val ingress = """{"spec":{"tls":[{"hosts":["a"],"secretName":"site-tls"},{"hosts":["b"],"secretName":"site-tls"},{"hosts":["c"]}]}}"""
