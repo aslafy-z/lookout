@@ -55,6 +55,8 @@ data class NowReads(
   val apis: List<AttentionItem>? = null,
   /** The namespaces whose deletion does not end; null when the read failed, as above. */
   val namespaces: List<AttentionItem>? = null,
+  /** The autoscalers that no longer scale; null when the read failed, as above. */
+  val autoscalers: List<AttentionItem>? = null,
   /** What each integration module told, of those in use whose read answered. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val failed: Set<IntegrationKind> = emptySet(),

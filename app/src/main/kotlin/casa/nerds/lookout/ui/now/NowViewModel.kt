@@ -128,6 +128,8 @@ sealed interface NowUiState {
     val apis: List<AttentionItem> = emptyList(),
     /** The namespaces whose deletion does not end. */
     val namespaces: List<AttentionItem> = emptyList(),
+    /** The autoscalers that no longer scale. */
+    val autoscalers: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */

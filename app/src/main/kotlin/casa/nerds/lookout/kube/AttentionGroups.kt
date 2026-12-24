@@ -37,6 +37,7 @@ object ReasonClass {
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val STUCK_NAMESPACE = "stuck-namespace"
+  const val AUTOSCALER = "autoscaler"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -51,6 +52,8 @@ object Reason {
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val LOST = "lost"
+  const val UNREAD = "unread"
+  const val CANNOT_SCALE = "cannot-scale"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
@@ -104,6 +107,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
+      is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
     }
@@ -150,6 +154,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
+      is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

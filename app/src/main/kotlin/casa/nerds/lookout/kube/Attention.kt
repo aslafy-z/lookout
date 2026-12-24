@@ -213,6 +213,16 @@ sealed interface AttentionItem {
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }
 
+  /**
+   * An autoscaler that has not set the replicas of its workload [since]: its metrics are not read
+   * ([unread]), or it cannot scale; [message] is what the cluster says of it, "Reason: message".
+   */
+  @Serializable
+  data class StuckAutoscaler(val namespace: String, val name: String, val unread: Boolean, val since: String, val message: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** The namespace [name], asked to go at [since] and still there, with what holds it in the words of its conditions. */
   @Serializable
   data class StuckNamespace(val name: String, val since: String, val holding: String?) : AttentionItem {
@@ -276,6 +286,9 @@ object Attention {
 
   /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
   val DELETION_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** An autoscaler that sets nothing for less than this may wait for the first metrics of new pods. */
+  val AUTOSCALER_GRACE: Duration = Duration.ofMinutes(10)
 
   /** Volumes attached and images pulled within this is a slow start; past it, something is in the way. */
   val STARTING_GRACE: Duration = Duration.ofMinutes(10)
@@ -573,6 +586,7 @@ object Attention {
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
