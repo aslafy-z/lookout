@@ -39,7 +39,7 @@ class CertManagerPagesTest {
       listOf("issuer" to Ref("ClusterIssuer", null, "letsencrypt", "cert-manager.io"), "secret" to Ref("Secret", "media", "tv-tls")),
       page.links,
     )
-    assertEquals("2160h · renewed 720h before the end", page.rows.first { it.first == "Duration" }.second)
+    assertEquals("90 d · renewed 30 d before the end", page.rows.first { it.first == "Duration" }.second)
   }
 
   @Test

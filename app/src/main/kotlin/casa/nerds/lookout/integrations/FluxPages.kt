@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -76,7 +77,7 @@ object FluxPages {
         spec?.at("path")?.text()?.let { row(R.string.label_path, it) },
         applied?.let { row(R.string.label_applied_revision, it) },
         attempted?.takeIf { it != applied }?.let { row(R.string.label_attempted_revision, it) },
-        spec?.at("interval")?.text()?.let { row(R.string.label_interval, it) },
+        spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         spec?.at("prune")?.text()?.let { row(R.string.label_prune, txt(if (it == "true") R.string.word_on else R.string.word_off)) },
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
         needs.takeIf { it.isNotEmpty() }?.let { n -> row(R.string.label_depends_on, n.joinToString { it.name }) },
@@ -191,7 +192,7 @@ object FluxPages {
         current?.at("name")?.text()?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
         current?.at("appVersion")?.text()?.let { row(R.string.label_app_version, it) },
         attempted?.takeIf { it != version }?.let { row(R.string.label_attempted_version, it) },
-        spec?.at("interval")?.text()?.let { row(R.string.label_interval, it) },
+        spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }

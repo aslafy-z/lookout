@@ -13,7 +13,7 @@ class FluxDriftTest {
   @Test
   fun aKustomizationRevertsAtEachReconcile() {
     assertEquals(FluxDrift.Reverted("10m"), drift("Kustomization", """{"interval":"10m","prune":true,"force":false}"""))
-    assertEquals(FluxDrift.Reverted("1h0m0s"), drift("Kustomization", """{"interval":"1h0m0s","force":true}"""))
+    assertEquals(FluxDrift.Reverted("1h"), drift("Kustomization", """{"interval":"1h0m0s","force":true}"""))
   }
 
   @Test

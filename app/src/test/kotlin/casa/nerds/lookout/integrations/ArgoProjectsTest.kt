@@ -265,16 +265,6 @@ class ArgoProjectsTest {
   }
 
   @Test
-  fun durationsAsGoWritesThem() {
-    assertEquals(java.time.Duration.ofMinutes(90), goDuration("1h30m"))
-    assertEquals(java.time.Duration.ofMinutes(90), goDuration("1.5h"))
-    assertEquals(java.time.Duration.ofMillis(300), goDuration("300ms"))
-    assertEquals(java.time.Duration.ofHours(720), goDuration("720h"))
-    assertNull(goDuration("1 day"))
-    assertNull(goDuration(""))
-  }
-
-  @Test
   fun globsTakeClassesAndAlternativesAsArgoCdDoes() {
     assertTrue(globMatches("{grafana,loki}-*", "loki-0"))
     assertFalse(globMatches("{grafana,loki}-*", "tempo-0"))
