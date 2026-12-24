@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -157,6 +159,13 @@ fun CoroutineScope.probeWhileUnreachable(reach: Reach, active: Flow<Boolean>, fi
         }
       }
   }
+
+/**
+ * The networks the phone finds after the first one: the same again once it was [online] no more,
+ * or another ([network]), as a VPN turned on over the network it had.
+ */
+fun <T : Any> networksFound(network: Flow<T?>, online: Flow<Boolean>): Flow<T> =
+  combine(network, online) { now, up -> now.takeIf { up } }.distinctUntilChanged().drop(1).filterNotNull()
 
 /**
  * A network found again: [reach] forgets its last failure and [retry] marks what failed to be

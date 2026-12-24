@@ -56,6 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.openVpnSettings
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
@@ -423,9 +424,10 @@ private fun NowContent(
       // Why the cluster was not read: over what Now still shows, a strip that dates it; with nothing read, the whole notice.
       val failure = NowNotices.failure(s.problem, s.notReadSince, signedOut)
       // The fixes open this cluster's page, even while the cluster in use switches.
-      val fixes = remember(s.key, onRetry, navigate) {
+      val context = LocalContext.current
+      val fixes = remember(s.key, onRetry, navigate, context) {
         val page = { navigate(ClusterKey(s.key)) }
-        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) })
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }, Fix.VPN_SETTINGS to { openVpnSettings(context) })
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
@@ -1178,9 +1180,9 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
       SnoozeButton(soft, onSnooze)
     }
     if (cause != null) {
-      val tap = if (cause.fromLog && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
+      val tap = if (cause.from == Cause.From.LOG && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
       UnderName(tap.padding(vertical = 4.dp)) {
-        CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
     }
     UnderName {
@@ -1219,7 +1221,8 @@ private fun UnderName(modifier: Modifier = Modifier, lines: @Composable ColumnSc
 private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   val failure = remember(pod) { PodFailure.of(pod) }
-  val cause = log?.let { FailingWords.cause(item, failure, it) }
+  // Without its log only what the pod tells by itself shows: that it was killed for memory.
+  val cause = FailingWords.cause(item, failure, log)?.takeIf { log != null || it.from == Cause.From.LOOKOUT }
   val logs = remember(item) { workloadLogs(item.workload, item.pods, failing = pod) }
   val off = logsOff(logs)
   // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
@@ -1237,7 +1240,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       )
       removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (cause != null) CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      if (cause != null) CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }

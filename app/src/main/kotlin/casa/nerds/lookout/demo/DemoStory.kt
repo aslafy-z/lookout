@@ -281,6 +281,8 @@ class DemoStory(val road: Road, private val ticks: () -> Long = System::nanoTime
       put("syncResult", result)
     }
     return found
+      // Argo CD compares the app again once a sync has ended.
+      .at("status", "reconciledAt", value = ended)
       .at("status", "history", value = JsonArray(history + last))
       .at("status", "sync", "status", value = JsonPrimitive(sync))
       .at("status", "health", value = buildJsonObject { put("status", "Healthy") })

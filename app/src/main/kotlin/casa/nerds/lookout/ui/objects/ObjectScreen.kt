@@ -589,7 +589,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 /** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
 @Composable
 private fun rememberCrashLine(pod: KubePod?): String? {
-  if (pod == null || !PodTrouble.crashed(pod)) return null
+  if (pod == null || !PodTrouble.logTells(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
@@ -645,11 +645,16 @@ private fun LazyListScope.kindOverview(
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
       val named = d.quotas.distinctBy { it.quota }.size > 1
-      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named) }
+      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named, navigate = navigate) }
     }
     if (d.failing.isNotEmpty()) {
       item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }
       rowList("failing-rows", d.failing, cap) { p -> PodRow(p, navigate) }
+    }
+    if (d.picksPods.isNotEmpty()) {
+      val more: (@Composable RowScope.() -> Unit)? = if (d.picksPods.size > cap) ({ SeeAll(d.picksPods.size, d.edits?.obj?.let { ObjectLists.pickedQuery(d.key, it) }, "picked" in unfolded, counted = true, { onUnfold("picked") }, navigate) }) else null
+      item(key = "picked") { SectionTitle(stringResource(R.string.object_pods, d.picksPods.size), trailing = more) }
+      rowList("picked-rows", d.picksPods, if ("picked" in unfolded) d.picksPods.size else cap) { p -> PodRow(p, navigate) }
     }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {

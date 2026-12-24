@@ -176,8 +176,11 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, its EndpointSlices one row each,
-and the endpoints that are not ready with their pods; ports),
+read, or the name an ExternalName one points to, the pods it picks,
+its EndpointSlices one row each, an endpoint not ready that is none of
+these pods; ports. With no ready endpoint it says why: "No pod has
+app=web", or a named port that no pod has, whose slices Kubernetes
+writes as ready and without the port),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
@@ -200,7 +203,10 @@ Prometheus operator writes its configuration) unpacks to the text it
 holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
 as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
-screenshot and Recents shows no picture), Ingresses and
+screenshot and Recents shows no picture; one with a `tls.crt` says the names
+that certificate holds for and when it ends, amber in its last 14 days, or
+the last quarter of a shorter life, and red once over), Ingresses (each
+route to its Service, a chip to the Secret of each certificate) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
@@ -222,7 +228,11 @@ what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
-amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
+workloads whose pods take the most of it, each opening its page
+(`QuotaShares`: counted from the pod specs as the API server counts them,
+pods that ended left out; none for claims and objects, nor for a quota with
+scopes, which counts some of the pods alone), and what it holds by
 kind, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
@@ -245,8 +255,8 @@ such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
-ResourceQuota (the bars of its namespace's page, and what it applies to when
-it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+ResourceQuota (the bars of its namespace's page, with their workloads from
+one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), a PersistentVolume (its capacity, its claim and its
@@ -255,8 +265,9 @@ driver and its handle, the server and path, or the path on a node, and the
 nodes that can mount it when not all can; a released one says that its claim
 is deleted), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
-only names it holds for; the labels of the roles an aggregated one is made
-of) and their bindings (a chip to the role, then who it is given to, a
+only names it holds for; the rules that hold a `*` first, as a long list is
+cut after a few; the labels of the roles an aggregated one is made of, any
+when its selector is empty) and their bindings (a chip to the role, then who it is given to, a
 ServiceAccount opening its page).
 
 A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
@@ -541,7 +552,8 @@ their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
 or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
-mount a claim (`uses:pvc/data`) and the Jobs of a CronJob
+mount a claim (`uses:pvc/data`), those a Service picks
+(`kind:pod ns:media app=web`) and the Jobs of a CronJob
 (`kind:job of:cronjob/backup`) too; the endpoints of a Service and the
 other lists unfold in the page, as Search cannot name them, and fold back
 with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
@@ -594,9 +606,9 @@ secrets), never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
-red or amber, with its state, since when, and what is wrong (the last
-line of the log of a container that crashed, what the kubelet said of one
-that cannot start, a long message of the cluster kept whole under
+red or amber, with its state, since when, and what is wrong (that a
+container was killed for memory, with its limit, the line of the log that
+says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), and an "alerts N" chip that opens Alerts while

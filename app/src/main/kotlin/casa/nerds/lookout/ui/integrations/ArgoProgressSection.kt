@@ -89,6 +89,8 @@ fun argoUnderWayLine(stage: ArgoOpStage?, synced: Int, total: Int, step: String?
 /** The health Argo CD gives an app on its way to Healthy. */
 private const val PROGRESSING = "Progressing"
 
+private const val HEALTHY = "Healthy"
+
 /**
  * What is under way on an Argo CD app, one block at the top of its Overview: its operation while
  * it is asked or runs (how far it is, the hooks or the wave it is at, what fails, runs or waits,
@@ -265,8 +267,10 @@ private fun bar(text: String, working: Boolean, failed: Boolean, inFlight: Boole
 
 /**
  * The line of the action bar for [told]: the operation while it is asked or runs and once it
- * ended, else the refresh asked from the page. An outcome takes the color of a write's answer
- * only when the page asked for it; one of auto-sync stays in the secondary color.
+ * ended, else the refresh asked from the page. A sync that succeeded goes on with the health it
+ * leaves the app in: good news only once Healthy, red when Degraded or Missing. Good news takes
+ * the color of a write's answer only when the page asked for it; that of auto-sync stays in the
+ * secondary color.
  */
 @Composable
 fun argoNotice(told: ArgoTold?): ProgressLine? {
@@ -280,7 +284,16 @@ fun argoNotice(told: ArgoTold?): ProgressLine? {
       ArgoOpStage.TERMINATING -> bar(stringResource(R.string.argo_bar_terminating), working = true, failed = false, inFlight = true)
       ArgoOpStage.SUCCEEDED -> {
         val revisions = sync.revisions.joinToString(" ") { Argo.short(it) }
-        bar(if (revisions.isEmpty()) stringResource(R.string.argo_progress_succeeded) else stringResource(R.string.argo_bar_synced, revisions), working = !told.askedHere, failed = false, inFlight = false)
+        val synced = if (revisions.isEmpty()) stringResource(R.string.argo_progress_succeeded) else stringResource(R.string.argo_progress_synced_to_now, revisions)
+        val health = told.health
+        val text = raw(listOfNotNull(synced, health?.let { argoHealthLabel(it) ?: it }).joinToString(" · "))
+        val notice =
+          when (health) {
+            HEALTHY -> if (told.askedHere) ActionNotices.done(text) else ActionNotices.info(text)
+            "Degraded", "Missing" -> ActionNotices.trouble(text)
+            else -> ActionNotices.info(text)
+          }
+        ProgressLine(notice, inFlight = told.settling)
       }
       ArgoOpStage.FAILED,
       ArgoOpStage.ERROR -> bar(sync.message?.let { stringResource(R.string.argo_bar_failed, it) } ?: stringResource(R.string.argo_progress_failed), working = false, failed = true, inFlight = false)

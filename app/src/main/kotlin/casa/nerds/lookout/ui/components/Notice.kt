@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.components
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -116,15 +119,17 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
 /**
  * The fixes a page can do for a failed read: [retry], and, when the page can [navigate], the
  * pages where a person mends the credentials or sees the access of the selected cluster, and
- * the Talos page.
+ * the Talos page. Android's VPN settings open from any page.
  */
 @Composable
 fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, () -> Unit> {
-  val app = LocalContext.current.applicationContext as LookoutApplication
+  val context = LocalContext.current
+  val app = context.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
-  return remember(navigate, retry, cluster) {
+  return remember(navigate, retry, cluster, context) {
     buildMap {
       if (retry != null) put(Fix.RETRY, retry)
+      put(Fix.VPN_SETTINGS) { openVpnSettings(context) }
       if (navigate != null) {
         put(Fix.TALOS_SETTINGS) { navigate(TalosKey) }
         if (cluster != null) {
@@ -136,6 +141,11 @@ fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, 
       }
     }
   }
+}
+
+/** Android's list of VPNs; nothing opens on a device without one. */
+fun openVpnSettings(context: Context) {
+  val _ = runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
 }
 
 /**
@@ -192,6 +202,7 @@ private fun Fix.label(n: Notice): String =
     Fix.SIGN_IN -> stringResource(R.string.notice_fix_sign_in)
     Fix.CLUSTER_SETTINGS -> stringResource(R.string.notice_fix_cluster)
     Fix.TALOS_SETTINGS -> stringResource(R.string.notice_fix_talos)
+    Fix.VPN_SETTINGS -> stringResource(R.string.notice_fix_vpn)
     Fix.SEE_ACCESS -> stringResource(R.string.notice_fix_access)
     Fix.OPEN -> stringResource(R.string.notice_fix_open, n.source?.name?.text().orEmpty())
     Fix.RESOURCES -> stringResource(R.string.notice_fix_resources)

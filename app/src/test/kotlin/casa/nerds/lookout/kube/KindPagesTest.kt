@@ -1,10 +1,16 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,6 +72,55 @@ class KindPagesTest {
     // A binary value is given back as base64.
     assertEquals("AAEC", page.values[1].value)
     assertEquals("tls", page.stats[1].value)
+  }
+
+  private val today = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+
+  /** The page of a TLS Secret whose certificate lasts [days] and has [left], for [names]. */
+  private fun tls(days: Long, left: Duration, vararg names: String): KindPage {
+    val end = today.plus(left)
+    val certificate = HeldCertificate.Builder().commonName("tv").validityInterval(end.minus(Duration.ofDays(days)).toEpochMilli(), end.toEpochMilli())
+    names.forEach(certificate::addSubjectAlternativeName)
+    fun b64(pem: String) = Base64.getEncoder().encodeToString(pem.toByteArray())
+    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
+  }
+
+  @Test
+  fun aTlsSecretSaysWhenItsCertificateEndsAndForWhichNames() {
+    val left = Duration.ofHours(40 * 24 + 12)
+    val page = tls(90, left, "tv.lab", "*.apps.lab", "192.0.2.7")
+    val en = page.en()
+    assertEquals(listOf(Stat("2", "keys"), Stat("tls", "type"), Stat("40 d", "to expiry")), en.stats)
+    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to today.plus(left).toString()), en.rows)
+    assertNull("all is well: the page says nothing of its state", page.health)
+    assertNull(en.headline)
+    assertTrue("the values stay hidden", page.values.all { it.hidden })
+    assertEquals("a certificate for no other name", "tv", tls(90, left).en().rows.first { it.first == "Names" }.second)
+  }
+
+  @Test
+  fun aCertificateNearItsEndAsksForALookAndOneThatEndedIsBroken() {
+    val soon = tls(90, Duration.ofHours(13 * 24 + 12), "tv.lab")
+    assertEquals(PageHealth.WARN to "Expiring", soon.health to soon.en().headline)
+    assertEquals(Stat("13 d", "to expiry", warn = true), soon.en().stats.last())
+    val over = tls(90, Duration.ofHours(-(3 * 24 + 12)), "tv.lab")
+    assertEquals(PageHealth.FAIL to "Expired 3 d ago", over.health to over.en().headline)
+    assertEquals(Stat("3 d ago", "expired", failed = true), over.en().stats.last())
+    // One made for a week is renewed in its last days: it is late only past three quarters of its life.
+    assertNull(tls(8, Duration.ofHours(3 * 24 + 12), "tv.lab").health)
+    assertEquals(PageHealth.WARN, tls(8, Duration.ofHours(24 + 12), "tv.lab").health)
+  }
+
+  @Test
+  fun anIngressOpensTheSecretsOfItsCertificates() {
+    val page =
+      KindPages.ingress(
+        json(
+          """{"metadata":{"namespace":"media"},"spec":{"tls":[{"hosts":["tv.lab"],"secretName":"lab-tls"},{"hosts":["photos.lab"],"secretName":"photos-tls"},
+          {"hosts":["apps.lab"],"secretName":"lab-tls"},{"hosts":["plain.lab"]}],"rules":[]}}"""
+        )
+      ).en()
+    assertEquals(listOf("tls" to Ref("Secret", "media", "lab-tls"), "tls" to Ref("Secret", "media", "photos-tls")), page.links)
   }
 
   @Test

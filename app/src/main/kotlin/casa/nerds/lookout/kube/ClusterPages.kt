@@ -54,14 +54,22 @@ object ClusterPages {
 
   private fun yesNo(value: Boolean): Txt = txt(if (value) R.string.word_yes else R.string.word_no)
 
-  /** The rules of a role, one row each; one made of other roles says which labels they carry. */
-  private fun role(obj: JsonObject): KindPage =
-    KindPage(
-      rows = listOfNotNull(obj.list("aggregationRule", "clusterRoleSelectors").mapNotNull(LabelSelectors::query).takeIf { it.isNotEmpty() }?.let { row(R.string.label_aggregates, it.joinToString(" · ")) }),
+  /**
+   * The rules of a role, one row each, those that hold a `*` first: a long list is cut after a few.
+   * One made of other roles says which labels they carry; an empty selector takes every ClusterRole.
+   */
+  private fun role(obj: JsonObject): KindPage {
+    val madeOf = obj.list("aggregationRule", "clusterRoleSelectors").map { s -> LabelSelectors.text(s)?.let(::raw) ?: txt(R.string.role_any_label) }
+    return KindPage(
+      rows = listOfNotNull(madeOf.takeIf { it.isNotEmpty() }?.let { row(R.string.label_aggregates, it.joined(" · ")) }),
       listTitle = txt(R.string.list_rules),
-      entries = obj.list("rules").map(::rule),
+      entries = obj.list("rules").sortedByDescending(::wide).map(::rule),
       empty = txt(R.string.role_no_rule),
     )
+  }
+
+  /** Whether [rule] gives every verb, or holds for every resource or path. */
+  private fun wide(rule: JsonElement): Boolean = listOf("verbs", "resources", "nonResourceURLs").any { field -> rule.list(field).any { it.text() == "*" } }
 
   /** What a rule is about, resources or paths of the API server, and what it lets do with them. The core group alone goes without saying. */
   private fun rule(rule: JsonElement): Entry {

@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.toJavaDuration
@@ -11,10 +14,13 @@ data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration
  * What a failing pod says of its failure past its reason, told by the container its Logs opens
  * on: how its last run ended ([run]), when the kubelet starts it again ([retryAt]), what was
  * [said] of it (by the kubelet of a container that cannot start, by the container itself as it
- * ended), and whether it has a log to read ([hasLog]).
+ * ended), and whether it has a log to read ([hasLog]). [memory] says that the last run was killed
+ * for memory, and the limit it had: the kernel kills without a word, so its log does not tell.
  */
-data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean) {
+data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null) {
   companion object {
+    private const val KILLED_FOR_MEMORY = "OOMKilled"
+
     /** The reasons that say no more than an exit code does. */
     private val PLAIN = setOf("Error", "Completed")
 
@@ -36,7 +42,14 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
         retryAt = if (finished != null && backOff != null) finished.plus(backOff) else null,
         said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null },
         hasLog = PodLogs.hasLog(status),
+        memory = if (ended?.reason == KILLED_FOR_MEMORY) killedForMemory(pod.spec, name) else null,
       )
+    }
+
+    /** The limit is the one of the [container], else of its pod as a whole. */
+    private fun killedForMemory(spec: PodSpec, container: String): Txt {
+      val limit = (spec.initContainers + spec.containers).firstOrNull { it.name == container }?.resources?.limits?.get("memory") ?: spec.resources.limits["memory"]
+      return if (limit == null) txt(R.string.pod_killed_memory_no_limit) else txt(R.string.pod_killed_memory, ContainerResources.quantity(limit)?.let { ContainerResources.show("memory", it) } ?: limit)
     }
 
     /** A run the kubelet lost track of is dated 1970, or not at all. */

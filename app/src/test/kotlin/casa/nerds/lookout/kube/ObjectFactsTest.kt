@@ -105,16 +105,4 @@ class ObjectFactsTest {
   fun aRunningOrFailedPodStillWarnsOfWhatIsNotReady() {
     for (phase in listOf("Running", "Failed")) assertEquals(phase, emptyList<String>(), ObjectFacts.conditions(pod(phase)).filter { it.neutral }.map { it.type })
   }
-
-  @Test
-  fun aServiceSaysItHasNoEndpointOnlyWhenThatWasRead() {
-    fun service(spec: String) = KubeClient.json.parseToJsonElement("""{"spec":$spec}""") as kotlinx.serialization.json.JsonObject
-    val balancer = service("""{"type":"LoadBalancer"}""")
-    assertEquals("LoadBalancer", ObjectFacts.serviceHeadline(balancer, null).en())
-    assertEquals("No endpoint", ObjectFacts.serviceHeadline(balancer, emptyList()).en())
-    assertEquals("1 of 2 endpoints ready", ObjectFacts.serviceHeadline(balancer, listOf(Endpoint("10.244.1.5", true, null), Endpoint("10.244.1.6", false, null))).en())
-    assertEquals("ClusterIP", ObjectFacts.serviceHeadline(service("{}"), null).en())
-    // It points to a name: it never has an endpoint of its own.
-    assertEquals("db.example.com", ObjectFacts.serviceHeadline(service("""{"type":"ExternalName","externalName":"db.example.com"}"""), emptyList()).en())
-  }
 }
