@@ -64,7 +64,7 @@ object CertManagerPages {
     if (notAfter == null) return null
     val left = Duration.between(now, notAfter)
     val attempts = failedAttempts(obj)
-    if (attempts >= RETRIED) return Trouble(plural(R.plurals.intg_renewal_failed, attempts, ObjectFacts.age(left)) + said, failing = false)
+    if (attempts >= RETRIED) return Trouble(plural(R.plurals.intg_renewal_failed, attempts, attempts, ObjectFacts.age(left)) + said, failing = false)
     val late = time(obj.at("status", "renewalTime"))?.let { Duration.between(it, now) } ?: Duration.ZERO
     return if (late > LATE || (left <= EXPIRY_WARNING && !late.isNegative)) Trouble(txt(R.string.intg_expires_not_renewed, ObjectFacts.age(left)) + said, failing = false) else null
   }
