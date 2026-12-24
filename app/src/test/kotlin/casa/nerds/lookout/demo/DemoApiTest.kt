@@ -9,6 +9,8 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.PodSort
+import casa.nerds.lookout.kube.PodUses
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.StatsSummary
@@ -115,6 +117,19 @@ class DemoApiTest {
     assertEquals(404, (runCatching { kube.raw(VolumeStats.path("worker-9")) }.exceptionOrNull() as KubeApiException).code)
     assertEquals(404, (runCatching { kube.raw("/api/v1/nodes/worker-1/proxy/metrics") }.exceptionOrNull() as KubeApiException).code)
     assertTrue(network.isEmpty())
+  }
+
+  /** The same capture as the metrics server saw it: the pod's use joins its volumes in the kubelet's summary. */
+  @Test
+  fun aKubeletsSummaryHasWhatEachPodUses() = runBlocking {
+    val metrics = """{"metadata":{"name":"jellyfin-1","namespace":"media"},"containers":[{"name":"app","usage":{"cpu":"250m","memory":"400Mi"}},{"name":"proxy","usage":{"cpu":"50m","memory":"112Mi"}}]}"""
+    val data = DemoData.parse(DATA.replaceFirst("\"lists\": {", "\"lists\": {\"metrics.k8s.io/v1beta1/pods\":[$metrics],"))
+    val measured = KubeClient(DemoHttp.SERVER, DemoHttp.client(base) { DemoApi(data, clock = { now }) }).get(VolumeStats.path("worker-1"), StatsSummary.serializer())
+    val pod = measured.pods.single()
+    assertEquals("jellyfin-config", pod.volume.single().pvcRef?.name)
+    val use = PodUses.of(measured).getValue("media/jellyfin-1")
+    assertEquals(listOf("512Mi", "300m"), listOf(PodSort.MEMORY.said(use), PodSort.CPU.said(use)))
+    assertTrue(use.disk!! > 0)
   }
 
   @Test
