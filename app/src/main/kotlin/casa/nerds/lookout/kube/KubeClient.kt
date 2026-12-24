@@ -35,6 +35,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import org.bouncycastle.cert.X509CertificateHolder
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -238,6 +239,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
    */
   suspend fun probe() =
     withContext(Dispatchers.IO) { prober.newCall(request("/version").newBuilder().tag(Probe::class.java, Probe).build()).await().close() }
+
+  /**
+   * The certificate the server showed on the connection of a small request, whatever it answers
+   * to it. Null without TLS, and where the kubeconfig asks not to check the certificate: the chain
+   * is then not held.
+   */
+  suspend fun served(): ServedCertificate? =
+    withContext(Dispatchers.IO) {
+      http.newCall(request("/version")).await().use { response -> response.handshake?.peerCertificates?.firstOrNull()?.let { ServedCertificate.of(X509CertificateHolder(it.encoded)) } }
+    }
 
   /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */
   private val prober by lazy {

@@ -367,7 +367,12 @@ that work under way stays out:
   token when it is a JWT that tells its end, in the last quarter of its
   life (14 days at most), read from
   the stored kubeconfig and not from the cluster, so it shows whatever the
-  reads answer. It opens the cluster page.
+  reads answer. It opens the cluster page;
+- the certificate the server shows, in its last 14 days or the last
+  quarter of its life when that is shorter: once it has ended, Lookout and
+  kubectl no longer connect. It is read from the connection every 2 min,
+  and is the one of a proxy where one answers before the API server. A
+  kubeconfig that asks not to check the certificate has no such item.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under
 it says why: a short title ("Connection timed out", "Credentials
