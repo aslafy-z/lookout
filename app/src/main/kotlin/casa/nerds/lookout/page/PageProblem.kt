@@ -32,7 +32,7 @@ object PageProblem {
    * starts at the cause ([Causes]). [found] is what Lookout found out of it, its way out included:
    * always whole, and the body alone when what the cluster wrote is long.
    */
-  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, found: Txt? = null, said: Txt? = joined("\n", problem, found)): Notice? {
+  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, found: Txt? = null, said: Txt? = problem): Notice? {
     val tone =
       when (health) {
         PageHealth.PENDING -> return null
@@ -41,16 +41,17 @@ object PageProblem {
         null -> if (problem == null) return null else Tone.CRITICAL
       }
     val whole = said?.takeIf(::long)
+    val body = problem?.let { withoutState(it, headline) }
     return Notice(
       Cause.FAILED,
       headline ?: txt(R.string.page_problem_said),
-      joined("\n", problem?.let { withoutState(it, headline) }, found)?.let { if (whole != null) Causes.of(it) else it },
+      if (whole == null) joined("\n", body, found) else found ?: body?.let { Causes.of(it) },
       whole,
       tone = tone,
       recovery = Recovery.PERSON,
       scope = Scope.STATE,
       fixes = listOf(Fix.RESOURCES),
-      excerpt = whole != null,
+      excerpt = whole != null && found == null,
       since = since,
     )
   }

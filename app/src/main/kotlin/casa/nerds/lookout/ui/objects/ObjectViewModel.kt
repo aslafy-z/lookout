@@ -1164,7 +1164,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
-      // The event of a volume that does not attach names no machine: where it is comes right under it.
+      // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
       found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
