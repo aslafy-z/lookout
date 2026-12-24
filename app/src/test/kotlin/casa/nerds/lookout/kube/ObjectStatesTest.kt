@@ -118,7 +118,7 @@ class ObjectStatesTest {
   @Test
   fun aWorkloadNoNodeTakesSaysWhyAndAsksForALookOnceNowListsIt() {
     val long = ObjectStates.unscheduled(listOf(waiting("2026-12-22T07:00:00Z")), now)!!
-    assertEquals("0/3 nodes are available: 3 Insufficient cpu.", long.problem?.en())
+    assertEquals("0 of 3 nodes fit: 3 lack cpu", long.problem?.en())
     assertEquals(PageHealth.WARN, long.health)
     assertEquals(PageHealth.PENDING, ObjectStates.unscheduled(listOf(waiting("2026-12-22T07:59:30Z")), now)!!.health)
     assertNull(ObjectStates.unscheduled(listOf(KubePod(status = PodStatus(phase = "Running"))), now))
@@ -136,7 +136,7 @@ class ObjectStatesTest {
     assertEquals("Not ready for 1 h" to PageHealth.WARN, lasting(unready("2026-12-22T07:00:00Z")))
     assertNull("within its grace", lasting(unready("2026-12-22T07:55:00Z")))
     assertEquals("Starting for 2 h" to PageHealth.WARN, lasting(web("Pending")))
-    assertEquals("0/3 nodes are available: 3 Insufficient cpu." to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
+    assertEquals("0 of 3 nodes fit: 3 lack cpu" to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
   }
 
   @Test

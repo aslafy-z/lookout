@@ -1139,7 +1139,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = when (key.kind) {
         "Job" -> KindPages.job(raw)
         "ReplicaSet" -> KindPages.replicaSet(raw)
-        else -> KindPages.workload(raw, key.kind, revisions)
+        else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
       }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {

@@ -218,7 +218,7 @@ Helm is found when a metadata-only list with that label returns an object.
   gzip of the release as JSON, in base64), read as one Secret when the
   page opens: chart name and version, app version, first and last
   deployment, description (for a failed release, a notice under the
-  headline: "Revision 2 failed", Helm's reason under it), the notes and
+  headline: "Revision 2 failed", Helm's reason under it from its cause on), the notes and
   the values. The objects the manifest names are on the Resources tab,
   one row each with what Lookout's search index holds of it: the problem
   it sees (a Deployment whose pods fail), or "Missing" for an object of a
@@ -313,7 +313,7 @@ TiB): used, total, free.
 - **OSDs**: how many are up, then one row each, the ones that are down
   first. A row names the OSD, its machine and device class, and says why
   it is down as far as Rook's pods tell: its node is not ready, its pod
-  is being deleted, cannot be scheduled (with the scheduler's words),
+  is being deleted, cannot be scheduled (and why no node takes it),
   fails (CrashLoopBackOff), has not started or is not ready, or its
   Deployment is scaled to 0 or has no pod. The metrics add what the pods
   cannot: an OSD Ceph counts down while its pod runs, and one that is
