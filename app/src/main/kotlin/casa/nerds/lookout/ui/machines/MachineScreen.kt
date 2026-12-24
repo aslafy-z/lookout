@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -195,9 +196,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
-  var notice by remember { mutableStateOf<Notice?>(null) }
-  // The PodDisruptionBudget that holds what the last drain left, which its notice opens.
-  var heldBy by remember { mutableStateOf<Ref?>(null) }
+  val last = viewModel.last
+  DisposableEffect(last) { onDispose { last.left() } }
   var nodeShell by remember { mutableStateOf(false) }
   var draining by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
@@ -384,7 +384,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         val fixes =
           buildMap<Fix, () -> Unit> {
             if (!readOnly && detail != null) put(Fix.RETRY) { draining = true }
-            heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
+            last.heldBy?.let { b -> put(Fix.OPEN) { navigate(ObjectKey(b.kind, b.namespace, b.name, b.group)) } }
           }
         // Kubernetes not answering leaves the Talos actions on: the line says so on a machine read through Talos.
         // Offline outranks read-only here: it turns off the Talos reads too, which read-only leaves on.
@@ -395,13 +395,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             off == ActionsOff.UNREACHABLE && talos && talosOff == null -> stringResource(R.string.actions_unreachable_talos_reason)
             else -> (off ?: talosOff)?.reason()
           }
-        ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = notice, fixes = fixes)
+        ActionBar(actions, reason = reason.takeIf { actions.any { !it.enabled } }, notice = last.notice, fixes = fixes)
       }
     }
   }
   val told: (Notice, Ref?) -> Unit = { n, budget ->
-    notice = n
-    heldBy = budget
+    last.told(n, heldBy = budget)
     viewModel.refresh()
   }
   val done: (String?) -> Unit = { message -> message?.let { told(ActionNotices.done(raw(it)), null) } }

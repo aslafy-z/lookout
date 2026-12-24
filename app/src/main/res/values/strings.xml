@@ -1809,6 +1809,7 @@
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="write_sent">Sent: %1$s</string>
     <string name="delete">Delete</string>
     <string name="delete_force">Force delete</string>
     <string name="delete_title">Delete this %1$s?</string>

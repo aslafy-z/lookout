@@ -148,6 +148,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -464,6 +465,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
       }
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+  /** What the last action of the page answered. */
+  val last = LastAction()
+
+  /** A change of the object was accepted, as [done] says: the page is read again, and tells of a workload what that read finds ([LastAction.sent]). */
+  fun changed(done: String) {
+    val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
+    val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
+    if (!workload) last.told(ActionNotices.done(raw(done)))
+    refresh()
+    if (workload)
+      viewModelScope.launch {
+        last.sent(key.name, done) {
+          state.first { it is ObjectUiState.Ready && it.problem == null && it.since?.isBefore(sentAt) == false }
+          rolling.value
+        }
+      }
+  }
 
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
