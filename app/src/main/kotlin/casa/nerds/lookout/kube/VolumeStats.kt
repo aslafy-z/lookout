@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.Series
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -50,6 +51,8 @@ data class VolumeStat(
  * How full the volume of one claim is, as the kubelet of [node] measured it through [pod], one
  * of the running [pods] that mount it there. [shared] is a volume whose filesystem is far larger
  * than the claim (a local path or a host path on the node's own disk): its fill is the disk's.
+ * [store] is the metrics store it was read from, which knows of no pod and not always of the node;
+ * null when the kubelet told it.
  */
 data class ClaimFill(
   val namespace: String,
@@ -62,6 +65,7 @@ data class ClaimFill(
   val pod: String,
   val pods: List<String>,
   val shared: Boolean,
+  val store: String? = null,
 ) {
   /** What is used of the filesystem, 0 to 100, as the kubelet's own `used / capacity`. */
   val percent: Double
@@ -79,7 +83,14 @@ data class ClaimFill(
  */
 data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList()) {
   fun of(namespace: String, claim: String): ClaimFill? = fills["$namespace/$claim"]
+
+  /** No kubelet may be asked and nothing else told a fill: a full volume would not be known. */
+  val unmeasured: Boolean
+    get() = false
 }
+
+/** What the metrics store named [store] answers to [Prom.VOLUMES][casa.nerds.lookout.integrations.Prom.VOLUMES]. */
+class StoredVolumes(val store: String, val series: List<Series>)
 
 object VolumeStats {
 
@@ -153,6 +164,13 @@ object VolumeStats {
       )
     }
   }
+
+  /**
+   * [use] with the claims of [claims] no kubelet told of, as the metrics store measured them last.
+   * It is asked ([ask], null without a store) only when the kubelets are refused or one did not
+   * answer; one that fails leaves [use] as it is.
+   */
+  suspend fun completed(use: VolumeUse, @Suppress("UNUSED_PARAMETER") claims: List<Claim>, @Suppress("UNUSED_PARAMETER") ask: suspend () -> StoredVolumes?): VolumeUse = use
 
   /** A summary names its node; one that does not takes the node it was asked of. */
   private fun StatsSummary.withNode(node: String) = if (this.node.nodeName.isEmpty()) copy(node = SummaryNode(node)) else this

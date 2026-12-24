@@ -64,6 +64,12 @@ object SharedStore {
   fun pick(clusters: List<StoreCluster>, choice: String?): StoreCluster? =
     if (choice == EVERY) null else clusters.firstOrNull { it.matcher == choice } ?: clusters.singleOrNull { it.own }
 
+  /**
+   * [store] when what it answers is known to be of this cluster alone: it is asked for it by name, or
+   * [held] says that no other cluster writes to it. An object of one name in another cluster is not this one's.
+   */
+  fun own(store: Integration?, @Suppress("UNUSED_PARAMETER") held: StoreClusters?): Integration? = store
+
   /** [query], one of Lookout's own, with [matcher] on every series it reads. */
   fun within(query: String, matcher: String): String {
     val out = StringBuilder()

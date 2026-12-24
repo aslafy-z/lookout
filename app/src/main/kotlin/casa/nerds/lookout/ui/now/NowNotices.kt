@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Source
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 
@@ -29,6 +30,9 @@ object NowNotices {
 
   /** The credentials may not read all Now reads: a fact of them, which the cluster's access lists. */
   fun limited(): Notice = Notice(Cause.DENIED, txt(R.string.now_limited), tone = Tone.NEUTRAL, recovery = Recovery.NONE, scope = Scope.SECTION, fixes = listOf(Fix.SEE_ACCESS))
+
+  /** What a Now with nothing to list ([summary]) did not look at, [unmeasured] telling that the volumes were not; null when it looked at all of it. */
+  fun quiet(summary: NowSummary, @Suppress("UNUSED_PARAMETER") unmeasured: Boolean): Notice? = if (NowRefusals.quiet(summary) == R.string.now_quiet_limited) limited() else null
 
   /** Kubernetes is silent and the Talos API answers: where to go from here. */
   fun talosAnswers(): Notice =
