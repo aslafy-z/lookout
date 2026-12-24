@@ -3,8 +3,10 @@ package casa.nerds.lookout.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
@@ -39,19 +42,33 @@ fun rememberTried(cluster: StoredCluster): Tried? {
     val version by data.version.collectOnPage()
     val nodes by data.nodes.collectOnPage()
     val scope = rememberCoroutineScope()
-    val answered = version.value
-    val failed = version.error
+    // What was read before now may have been with other credentials: it is asked again.
+    val since = remember { System.currentTimeMillis() }
+    LaunchedEffect(Unit) { data.refresh(data.version, data.nodes) }
+    val told = tried(version, since)
     Tried(
       answer =
-        when {
-          answered != null -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, answered), nodes.value?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
-          failed == null || version.refreshing -> ClusterAnswer.Trying
-          else -> null
+        when (told) {
+          TryState.ANSWERS -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, version.value.orEmpty()), nodes.value?.takeIf { nodes.fetchedAt >= since }?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
+          TryState.TRYING -> ClusterAnswer.Trying
+          TryState.FAILED -> null
         },
-      failure = failed.takeIf { answered == null },
+      failure = version.error.takeIf { told == TryState.FAILED },
       retry = { scope.launch { data.refresh(data.version, data.nodes) } },
     )
   }
+}
+
+internal enum class TryState {
+  TRYING,
+  ANSWERS,
+  FAILED,
+}
+
+/** How a try begun at [since] goes by [read], which keeps its last good value when it fails: only an answer read since then is one. */
+internal fun tried(read: Loaded<*>, since: Long): TryState {
+  val answered = read.value != null && read.error == null && read.fetchedAt >= since
+  return if (answered) TryState.ANSWERS else if (read.error != null && !read.refreshing) TryState.FAILED else TryState.TRYING
 }
 
 /** The row of [cluster] among those just added ([ClusterPickRow]) and, once it was [tried] in vain, why, with what helps. */
