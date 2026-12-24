@@ -876,7 +876,7 @@ class ClusterData(
     Resource(scope, queue, poll = SLOW_POLL, saved = heldLists?.metadata?.savedFor(key)) {
       val kube = kube()
       val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable
-      // Null for a kind the cluster does not serve (no Gateway API, say).
+      // Null for a kind the cluster does not serve (no HTTPRoute, say).
       suspend fun list(type: ResourceType, discovered: Deferred<Result<ApiCatalog>>): List<IndexedObject>? {
         // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves.
         val served = if (KnownVersions.of(type.group, type.kind) == null) type else type.copy(version = discovered.await().getOrThrow().version(type.group, type.kind) ?: return null)

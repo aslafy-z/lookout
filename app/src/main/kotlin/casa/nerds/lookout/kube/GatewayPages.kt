@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -8,6 +9,8 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -111,7 +114,7 @@ object GatewayPages {
       obj.list("spec", "listeners").map { l ->
         val listener = l.at("name")?.text().orEmpty()
         val status = reported[listener]
-        val unmet = status?.let { unmet(it.list("conditions")) }
+        val unmet = status?.let { unmet(it.list("conditions")).map(::said) }
         val count = status.int("attachedRoutes")
         attached += count ?: 0
         val refusedCerts =
@@ -125,23 +128,9 @@ object GatewayPages {
         val title = "$listener · ${l.at("protocol")?.text().orEmpty()} :${l.at("port")?.text().orEmpty()}"
         Listener(listener, Entry(title, (listOf(facts) + unmet.orEmpty().map(::raw) + refusedCerts.map { refusal(it, said = false) }).joined("\n"), ok = unmet?.isEmpty(), look = refusedCerts.isNotEmpty()), unmet.orEmpty())
       }
-    val accepted = obj.condition("Accepted")
-    val programmed = obj.condition("Programmed")
-    val headline =
-      when {
-        accepted == null && programmed == null -> R.string.state_no_status
-        !accepted.isTrue() -> R.string.state_not_accepted
-        !programmed.isTrue() -> R.string.state_not_programmed
-        else -> R.string.state_programmed
-      }
+    val state = standing(obj)
     val broken = listeners.firstOrNull { it.entry.ok == false }
-    val problem =
-      when (headline) {
-        R.string.state_no_status -> txt(R.string.intg_gateway_no_controller)
-        R.string.state_not_accepted -> why(accepted)?.let(::raw) ?: txt(R.string.intg_gateway_not_accepted)
-        R.string.state_not_programmed -> why(programmed)?.let(::raw) ?: txt(R.string.intg_gateway_not_programmed)
-        else -> broken?.let { txt(R.string.intg_listener_problem, it.name, it.unmet.joinToString("\n")) }
-      }
+    val problem = state.problem ?: broken?.let { txt(R.string.intg_listener_problem, it.name, it.unmet.joinToString("\n")) }
     val addresses = obj.list("status", "addresses").ifEmpty { obj.list("spec", "addresses") }.mapNotNull { it.at("value")?.text() }
     val secrets =
       obj.list("spec", "listeners").flatMap { it.list("tls", "certificateRefs") }
@@ -158,11 +147,66 @@ object GatewayPages {
       listOfNotNull(addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
       txt(R.string.list_listeners),
       listeners.map { it.entry },
-      headline = txt(headline),
+      headline = txt(state.headline),
       problem = problem,
       links = listOfNotNull(cls?.let { txt(R.string.link_class) to Ref("GatewayClass", null, it, GROUP) }) + secrets.map { txt(R.string.link_tls) to it },
       lists = listOfNotNull(mine?.let { EntryList("routes", txt(R.string.list_routes), it.map { r -> attachedRoute(r, ns, name) }, empty = txt(R.string.gw_no_route)) }),
     )
+  }
+
+  /** Whether a Gateway as a whole is taken and set up: its [headline], why not in [problem], and the condition that says so ([by]), null when none does. */
+  private data class Standing(@param:StringRes val headline: Int, val problem: Txt? = null, val by: JsonElement? = null)
+
+  private fun standing(gateway: JsonObject): Standing {
+    val accepted = gateway.condition("Accepted")
+    val programmed = gateway.condition("Programmed")
+    return when {
+      accepted == null && programmed == null -> Standing(R.string.state_no_status, txt(R.string.intg_gateway_no_controller))
+      !accepted.isTrue() -> Standing(R.string.state_not_accepted, why(accepted)?.let(::raw) ?: txt(R.string.intg_gateway_not_accepted), accepted)
+      !programmed.isTrue() -> Standing(R.string.state_not_programmed, why(programmed)?.let(::raw) ?: txt(R.string.intg_gateway_not_programmed), programmed)
+      else -> Standing(R.string.state_programmed)
+    }
+  }
+
+  /** Why a Gateway needs a person, and the [listeners] that are down: null when none of it serves. */
+  data class GatewayTrouble(val trouble: Trouble, val listeners: Set<String>?)
+
+  /**
+   * What is wrong with the Gateway [obj] at [now], in the words of its page: it is not accepted or
+   * not programmed, or a listener has a condition that is not met, for [GRACE]. A controller that
+   * accepts it and writes no Programmed condition says nothing of its data plane, which is no
+   * trouble. A listener whose references alone are not resolved serves on.
+   */
+  fun gatewayTrouble(obj: JsonObject, now: Instant): GatewayTrouble? {
+    if (going(obj)) return null
+    val state = standing(obj)
+    val silent = state.headline == R.string.state_not_programmed && state.by == null
+    if (state.problem != null && !silent) return GatewayTrouble(Trouble(state.problem, failing = true), listeners = null).takeIf { lasting(obj, state.by, now) }
+    val reported = obj.list("status", "listeners").associateBy { it.at("name")?.text() }
+    val broken =
+      obj.list("spec", "listeners").mapNotNull { l ->
+        val name = l.at("name")?.text() ?: return@mapNotNull null
+        val unmet = unmet(reported[name]?.list("conditions").orEmpty()).filter { lasting(obj, it, now) }
+        if (unmet.isEmpty()) null else name to unmet
+      }
+    val down = broken.filter { (_, unmet) -> unmet.any { it.at("type")?.text() != RESOLVED } }
+    val (name, unmet) = (down.firstOrNull() ?: broken.firstOrNull()) ?: return null
+    // A listener is not programmed because of what its other conditions say.
+    val causes = unmet.filter { it.at("type")?.text() != "Programmed" }.ifEmpty { unmet }
+    return GatewayTrouble(Trouble(txt(R.string.intg_listener_problem, name, causes.joinToString("\n", transform = ::said)), failing = down.isNotEmpty()), down.mapTo(mutableSetOf()) { it.first })
+  }
+
+  /** The Gateways that hold [route] back, by namespace and name, when every parent it names is one of [down] or a listener of it that is; none when another may serve it. */
+  fun heldBy(route: JsonObject, down: Map<Pair<String, String>, GatewayTrouble>): List<Pair<String, String>> {
+    val ns = route.namespace()
+    val holding =
+      route.list("spec", "parentRefs").map { ref ->
+        val key = (ref.at("namespace")?.text() ?: ns).orEmpty() to ref.at("name")?.text().orEmpty()
+        val trouble = down[key]?.takeIf { names(ref, ns, key.first, key.second) } ?: return emptyList()
+        if (trouble.listeners != null && ref.at("sectionName")?.text() !in trouble.listeners) return emptyList()
+        key
+      }
+    return holding.distinct()
   }
 
   /** The row of a route on the page of the Gateway [gatewayName] of [gatewayNamespace]: its kind, namespace and hostnames, and what that Gateway said of it. */
@@ -237,7 +281,7 @@ object GatewayPages {
     val answers = answers(asked, obj.list("status", "parents"), ns)
     val parents = answers.mapNotNull { it.second }
     val silent = if (parents.isEmpty()) emptyList() else answers.filter { it.second == null }.map { parentName(it.first) }
-    val saidRefused = obj.list("status", "parents").any { p -> p.list("conditions").any { it.at("type")?.text() == "ResolvedRefs" && !it.isTrue() && it.at("reason")?.text() == REF_NOT_PERMITTED } }
+    val saidRefused = obj.list("status", "parents").any { p -> p.list("conditions").any { it.at("type")?.text() == RESOLVED && !it.isTrue() && it.at("reason")?.text() == REF_NOT_PERMITTED } }
     val crossing = crossRefs(kind, obj)
     val lines = mutableListOf<Pair<String, ObjectState?>>()
     val entries =
@@ -303,6 +347,23 @@ object GatewayPages {
         },
       urls = if (kind == "HTTPRoute") hostnames.mapNotNull { h -> HostUrl.route(h, listeners)?.let { raw(h) to it } }.toMap() else emptyMap(),
     )
+  }
+
+  /** Why a route needs a person, and whether a gateway [refused] it: when it did not, the gateway cannot resolve what the route points at. */
+  data class RouteTrouble(val trouble: Trouble, val refused: Boolean)
+
+  /**
+   * What the gateways of the route [obj] say against it at [now], in the words of its page, for
+   * [GRACE]: failing when none took it or answered. One that names no parent asks for nothing, and
+   * one that some of its parents took while others are silent is served.
+   */
+  fun routeTrouble(obj: JsonObject, now: Instant): RouteTrouble? {
+    val asked = obj.list("spec", "parentRefs")
+    if (asked.isEmpty() || going(obj)) return null
+    val parents = answers(asked, obj.list("status", "parents"), obj.namespace()).mapNotNull { it.second }
+    if (parents.isEmpty()) return RouteTrouble(Trouble(txt(R.string.intg_route_no_gateway), failing = true), refused = true).takeIf { lasting(obj, null, now) }
+    val bad = parents.firstOrNull { !it.accepted } ?: parents.firstOrNull { !it.ok } ?: return null
+    return RouteTrouble(Trouble(raw("${bad.name}: ") + bad.full, failing = parents.none { it.accepted }), refused = !bad.accepted).takeIf { lasting(obj, bad.by, now) }
   }
 
   /**
@@ -376,10 +437,10 @@ object GatewayPages {
   private fun parent(p: JsonElement): Parent {
     val name = parentName(p.at("parentRef"))
     val accepted = p.list("conditions").firstOrNull { it.at("type")?.text() == "Accepted" }
-    val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == "ResolvedRefs" }
+    val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == RESOLVED }
     return when {
-      !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted), why(accepted), ok = false, accepted = false)
-      resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved), why(resolved), ok = false, accepted = true)
+      !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted), why(accepted), ok = false, accepted = false, by = accepted)
+      resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved), why(resolved), ok = false, accepted = true, by = resolved)
       else -> Parent(name, txt(if (resolved != null) R.string.intg_parent_resolved else R.string.intg_parent_accepted), why = null, ok = true, accepted = true)
     }
   }
@@ -400,8 +461,8 @@ object GatewayPages {
     }
   }
 
-  /** A gateway a route attaches to: what it [said] of the route and [why] when it refuses some of it, whether all of it is good, and whether it [accepted] the route. */
-  private data class Parent(val name: String, val said: Txt, val why: String?, val ok: Boolean, val accepted: Boolean) {
+  /** A gateway a route attaches to: what it [said] of the route and [why] when it refuses some of it, in the condition [by], whether all of it is good, and whether it [accepted] the route. */
+  private data class Parent(val name: String, val said: Txt, val why: String?, val ok: Boolean, val accepted: Boolean, val by: JsonElement? = null) {
     val full: Txt
       get() = said + why?.let { " ($it)" }.orEmpty()
   }
@@ -443,13 +504,31 @@ object GatewayPages {
 
   // Reading JSON
 
-  /** The conditions of a listener that are not as they should be, each as one line. */
-  private fun unmet(conditions: List<JsonElement>): List<String> =
-    conditions
-      .filter { c -> if (c.at("type")?.text() == "Conflicted") c.isTrue() else c.at("type")?.text() in LISTENER_CONDITIONS && !c.isTrue() }
-      .map { c -> "${c.at("type")?.text()} ${c.at("status")?.text()}" + why(c)?.let { " · $it" }.orEmpty() }
+  /** The conditions of a listener that are not as they should be. */
+  private fun unmet(conditions: List<JsonElement>): List<JsonElement> =
+    conditions.filter { c -> if (c.at("type")?.text() == "Conflicted") c.isTrue() else c.at("type")?.text() in LISTENER_CONDITIONS && !c.isTrue() }
 
-  private val LISTENER_CONDITIONS = setOf("Accepted", "Programmed", "ResolvedRefs")
+  /** The condition [c] as one line. */
+  private fun said(c: JsonElement): String = "${c.at("type")?.text()} ${c.at("status")?.text()}" + why(c)?.let { " · $it" }.orEmpty()
+
+  /** The condition that says whether what an object points at was found and may be used. */
+  private const val RESOLVED = "ResolvedRefs"
+
+  private val LISTENER_CONDITIONS = setOf("Accepted", "Programmed", RESOLVED)
+
+  /** How long what is not met may take to settle before it is told: a controller answers in seconds, a load balancer in minutes. */
+  private val GRACE: Duration = Duration.ofMinutes(5)
+
+  /** Whether the [condition] of [obj] has said the same for [GRACE]. It counts from the creation of [obj] when it has no date or an older one: the conditions a Gateway is created with are dated 1970. */
+  private fun lasting(obj: JsonObject, condition: JsonElement?, now: Instant): Boolean {
+    val since = listOfNotNull(time(condition?.at("lastTransitionTime")), time(obj.at("metadata", "creationTimestamp"))).maxOrNull() ?: return true
+    return Duration.between(since, now) >= GRACE
+  }
+
+  private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  /** Whether [obj] is being deleted. */
+  private fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null
 
   private fun JsonElement.namespace(): String? = at("metadata", "namespace")?.text()
 

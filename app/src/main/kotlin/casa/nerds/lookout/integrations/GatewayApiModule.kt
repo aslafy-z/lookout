@@ -1,10 +1,15 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.kept
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Subject
+import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.VersionOf
 import java.time.Instant
 import kotlinx.coroutines.async
@@ -32,6 +37,14 @@ object GatewayApiModule : IntegrationModule<GatewayLists> {
 
   override val kind = IntegrationKind.GATEWAY_API
 
+  override val known =
+    // v1 is v1beta1 promoted without a change of shape.
+    Known.each(GatewayPages.GROUP, listOf("v1", "v1beta1"), GATEWAY, "GatewayClass", "HTTPRoute", "ReferenceGrant") +
+      // As the experimental channel v1.7.0 serves them: its v1alpha2 and v1alpha3 routes have the fields of v1.
+      Known(GatewayPages.GROUP, "GRPCRoute", listOf("v1")) +
+      Known(GatewayPages.GROUP, "TLSRoute", listOf("v1", "v1alpha3", "v1alpha2")) +
+      Known.each(GatewayPages.GROUP, listOf("v1", "v1alpha2"), "TCPRoute", "UDPRoute")
+
   override val lists = (listOf("gateways") + ROUTES.map { it.second }).map { Listed(GatewayPages.GROUP, it) }.toSet()
 
   override val watched = mapOf(GatewayPages.GROUP to setOf(GATEWAY) + ROUTES.map { it.first })
@@ -46,7 +59,40 @@ object GatewayApiModule : IntegrationModule<GatewayLists> {
     GatewayLists(gateways.await(), routes.awaitAll().flatten()).also { kinds.check() }
   }
 
-  override fun problems(read: GatewayLists, now: Instant): List<AttentionItem.OfModule> = emptyList()
+  /**
+   * Failing first; of the same severity the Gateways, which every route goes through, then the
+   * routes. A Gateway that is down says how many routes it holds back, and stands for those of
+   * them that are refused or unanswered because of it.
+   */
+  override fun problems(read: GatewayLists, now: Instant): List<AttentionItem.OfModule> {
+    val down = read.gateways.mapNotNull { g -> GatewayPages.gatewayTrouble(g, now)?.let { Attention.named(g) to it } }.toMap()
+    val routes = read.routes.map { Route(it, GatewayPages.heldBy(it.json, down), GatewayPages.routeTrouble(it.json, now)) }
+    val gateways =
+      down.map { (at, trouble) ->
+        val held = routes.filter { at in it.heldBy }
+        val word = if (trouble.listeners == null) GatewayWord.GATEWAY else GatewayWord.LISTENER
+        item(Subject(GATEWAY, at.first, at.second), trouble.trouble, word).copy(holds = held.size, standsFor = held.filter { it.waits }.map { it.subject })
+      }
+    val own = routes.filter { !it.waits }.mapNotNull { r -> r.trouble?.let { item(r.subject, it.trouble, if (it.refused) GatewayWord.REFUSED else GatewayWord.UNRESOLVED) } }
+    return listOf(gateways, own).flatMap { items -> items.sortedWith(compareBy({ it.namespace }, { it.name })) }.sortedBy { it.severity }
+  }
 
-  override fun groupTitle(trouble: String): Int? = null
+  /** A route with the Gateways that hold it back, and what is wrong with it. */
+  private class Route(route: GatewayPages.Obj, val heldBy: List<Pair<String, String>>, val trouble: GatewayPages.RouteTrouble?) {
+    val subject = Attention.named(route.json).let { (namespace, name) -> Subject(route.kind, namespace, name) }
+
+    /** Whether it is refused or unanswered because of those Gateways. */
+    val waits = heldBy.isNotEmpty() && trouble?.refused == true
+  }
+
+  private fun item(of: Subject, trouble: Trouble, word: String) =
+    AttentionItem.OfModule(kind, of.kind, GatewayPages.GROUP, of.namespace, of.name, trouble.message, trouble.failing, word)
+
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      GatewayWord.GATEWAY -> R.string.now_group_gateways
+      GatewayWord.LISTENER -> R.string.now_group_gateway_listeners
+      GatewayWord.REFUSED -> R.string.now_group_routes_refused
+      else -> R.string.now_group_routes_unresolved
+    }
 }
