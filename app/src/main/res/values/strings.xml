@@ -2501,6 +2501,8 @@
     <string name="machine_sockets_all">All</string>
     <string name="machine_no_sockets">No sockets.</string>
     <string name="machine_mounts">Mounts</string>
+    <!-- Mounts whose filesystem is in memory (tmpfs). -->
+    <string name="machine_mounts_memory">In memory</string>
     <string name="machine_reading_mounts">Reading mounts…</string>
     <string name="machine_no_mounts">No mount with a size reported.</string>
     <string name="machine_mount_full">Above 85 % full</string>
@@ -2878,8 +2880,6 @@
     <string name="list_groups">Groups</string>
 
     <!-- Kind pages: the label under the number of a tile -->
-    <string name="stat_up_to_date">up to date</string>
-    <string name="stat_available">available</string>
     <string name="stat_current">current</string>
     <string name="stat_status">status</string>
     <string name="stat_capacity">capacity</string>
@@ -3261,6 +3261,8 @@
     <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
+    <string name="link_content">content</string>
+    <string name="link_snapshot">snapshot</string>
     <string name="link_statefulset">statefulset</string>
     <string name="link_daemonset">daemonset</string>
     <string name="link_cronjob">cronjob</string>
@@ -3604,6 +3606,68 @@
     <string name="error_no_log_store">No log store found, or it is turned off</string>
     <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
     <string name="error_no_version">The API server told no version</string>
+    <!-- Why no node takes a pod: "0 of 6 nodes fit: 3 lack cpu, 2 are cordoned, 1 has the taint pool=gpu". -->
+    <plurals name="unfit_nodes">
+        <item quantity="one">0 of %1$d node fits</item>
+        <item quantity="other">0 of %1$d nodes fit</item>
+    </plurals>
+    <plurals name="unfit_lacks">
+        <item quantity="one">%1$d lacks %2$s</item>
+        <item quantity="other">%1$d lack %2$s</item>
+    </plurals>
+    <plurals name="unfit_taint">
+        <item quantity="one">%1$d has the taint %2$s</item>
+        <item quantity="other">%1$d have the taint %2$s</item>
+    </plurals>
+    <plurals name="unfit_taints">
+        <item quantity="one">%1$d has a taint it does not tolerate</item>
+        <item quantity="other">%1$d have a taint it does not tolerate</item>
+    </plurals>
+    <plurals name="unfit_cordoned">
+        <item quantity="one">%1$d is cordoned</item>
+        <item quantity="other">%1$d are cordoned</item>
+    </plurals>
+    <plurals name="unfit_selector">
+        <item quantity="one">%1$d is not among those it asks for</item>
+        <item quantity="other">%1$d are not among those it asks for</item>
+    </plurals>
+    <plurals name="unfit_anti_affinity">
+        <item quantity="one">%1$d runs a pod it stays away from</item>
+        <item quantity="other">%1$d run a pod it stays away from</item>
+    </plurals>
+    <!-- The pod already there has the rule, not the one that waits. -->
+    <plurals name="unfit_kept_away">
+        <item quantity="one">%1$d runs a pod that keeps it away</item>
+        <item quantity="other">%1$d run a pod that keeps it away</item>
+    </plurals>
+    <plurals name="unfit_affinity">
+        <item quantity="one">%1$d lacks the pod it stays by</item>
+        <item quantity="other">%1$d lack the pod it stays by</item>
+    </plurals>
+    <plurals name="unfit_spread">
+        <item quantity="one">%1$d would break its spread</item>
+        <item quantity="other">%1$d would break its spread</item>
+    </plurals>
+    <plurals name="unfit_spread_label">
+        <item quantity="one">%1$d lacks the label it spreads by</item>
+        <item quantity="other">%1$d lack the label it spreads by</item>
+    </plurals>
+    <plurals name="unfit_volume">
+        <item quantity="one">%1$d cannot reach its volume</item>
+        <item quantity="other">%1$d cannot reach its volume</item>
+    </plurals>
+    <plurals name="unfit_ports">
+        <item quantity="one">%1$d has its host port taken</item>
+        <item quantity="other">%1$d have its host port taken</item>
+    </plurals>
+    <plurals name="unfit_volumes">
+        <item quantity="one">%1$d takes no more volumes</item>
+        <item quantity="other">%1$d take no more volumes</item>
+    </plurals>
+    <plurals name="unfit_pods">
+        <item quantity="one">%1$d takes no more pods</item>
+        <item quantity="other">%1$d take no more pods</item>
+    </plurals>
     <string name="pod_ended_shutdown">Stopped by a node shutdown</string>
     <string name="pod_ended_evicted">Evicted by its node</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
@@ -4191,10 +4255,6 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
-    <plurals name="ns_objects">
-        <item quantity="one">%1$d object</item>
-        <item quantity="other">%1$d objects</item>
-    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
@@ -4249,6 +4309,11 @@
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
     <string name="label_volume_handle">Volume handle</string>
+    <string name="label_taken">Taken</string>
+    <string name="label_deletion_policy">Deletion policy</string>
+    <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
+    <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>

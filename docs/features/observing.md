@@ -166,7 +166,8 @@ then.
 
 ## Events
 
-List then watch, paged. Warnings and Fold repeats are two
+List then watch, paged. A message leaves out the name and UID the kubelet
+repeats of the pod it is about. Warnings and Fold repeats are two
 toggles; next to them Namespace, Kind and Reason each open the values the
 listed events carry as chips, the most frequent first with its count, the
 rest behind "more". The values of one kind add up, the kinds narrow each
