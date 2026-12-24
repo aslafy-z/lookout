@@ -40,6 +40,9 @@ enum class ManagedFilter {
   /** What the last sync failed on, its hooks too. */
   SYNC_FAILED,
 
+  /** What the last sync made or changed, as its owner tells: not what it found as it should be. */
+  CHANGED,
+
   /** The hooks the owner's syncs run, which it does not manage: never in [ALL] nor counted. */
   HOOKS,
 
