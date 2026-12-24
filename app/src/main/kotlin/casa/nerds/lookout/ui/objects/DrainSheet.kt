@@ -52,11 +52,13 @@ import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.heldBy
 import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.data.progress
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
+import casa.nerds.lookout.kube.Nowhere
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
@@ -66,6 +68,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -248,8 +251,8 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     // Asked of a kubelet that does not answer: accepted, never done. A look, as the node may come back.
     if (plan.silent && plan.targets(withBare).isNotEmpty()) Text(stringResource(R.string.drain_silent), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
-    // A single-node cluster, or every other node cordoned, down or tainted against these pods: they have nowhere to run. A look, the drain stays possible.
-    if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
+    // They have nowhere else to run. A look, the drain stays possible.
+    plan.stranded?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
@@ -319,12 +322,12 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
         Text(listOfNotNull(pod.namespace, pod.owner).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pod.owner == null) Text(stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
-        // the API server's answer is the better one.
-        // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
-        // selects it may be the one (one that allowed a disruption may have given it to another pod).
-        val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
-        if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Told of all of them at once when no other node takes any ([DrainPlan.stranded]).
+        if (step != DrainStep.GONE && !(pod.nowhere == Nowhere.CLOSED && state.plan?.otherNodes == 0)) {
+          pod.nowhere?.let { Text(stringResource(it.words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        // A budget that holds a pod is a reason, not a fault: the glyph carries the warning.
+        state.heldBy(pod, started)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (!started) {
           // What the API server said of the dry run is worth a line only when it is not a plain yes.
           if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

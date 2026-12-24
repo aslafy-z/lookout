@@ -28,7 +28,8 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
     /** "back-off 5m0s restarting failed container=app pod=...": how long the kubelet waits from the end of a run to the next one. */
     private val BACK_OFF = Regex("""^back-off (\S+) restarting""")
 
-    fun of(pod: KubePod): PodFailure {
+    /** [logins], once read, tells what the pod gave a registry that refuses its image. */
+    fun of(pod: KubePod, logins: PullLogins? = null): PodFailure {
       // The node put it out: its containers say nothing of why, and their logs went with them.
       if (pod.lost) return PodFailure(null, null, pod.status.message?.trim()?.ifEmpty { null }, hasLog = false)
       val name = PodLogs.target(pod, preferPrevious = true).container
@@ -47,7 +48,7 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
         said = said,
         hasLog = PodLogs.hasLog(status),
         memory = if (ended?.reason == KILLED_FOR_MEMORY) killedForMemory(pod.spec, name) else null,
-        image = said?.takeIf { waiting?.reason?.let(Reason::ofFailure) == Reason.IMAGE }?.let { ImagePull.said(it, (pod.spec.initContainers + pod.spec.containers).firstOrNull { c -> c.name == name }?.image) },
+        image = said?.takeIf { waiting?.reason?.let(Reason::ofFailure) == Reason.IMAGE }?.let { ImagePull.said(it, (pod.spec.initContainers + pod.spec.containers).firstOrNull { c -> c.name == name }?.image, logins) },
       )
     }
 

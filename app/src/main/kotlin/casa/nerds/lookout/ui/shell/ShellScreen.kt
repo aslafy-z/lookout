@@ -189,7 +189,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
         }
       }
     } else if (state.noShell) {
-      NoShellNotice(onAdd = { debugSheet = true })
+      NoShellNotice(state.shell, onSh = viewModel::useSh, onAdd = { debugSheet = true })
     } else {
       val earlier = remember(state.blocks) { state.blocks.map { it.command }.asReversed().distinct() }
       if (earlier.isNotEmpty()) {
@@ -259,12 +259,21 @@ internal fun ShellMenu(key: ShellKey, container: String, onDebug: () -> Unit) {
   }
 }
 
-/** What a shell screen shows in the place of its input when the image has no shell: the way to a debug container. */
+/**
+ * What a shell screen shows in the place of its input when the image could not run [shell]: plain `sh` first when that is
+ * still to be tried ([NoShell.trySh]), as a debug container stays in the pod, then the way to one.
+ */
 @Composable
-internal fun NoShellNotice(onAdd: () -> Unit) {
+internal fun NoShellNotice(shell: List<String>, onSh: () -> Unit, onAdd: () -> Unit) {
+  val trySh = NoShell.trySh(shell)
   Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
-    Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
+    Text(if (trySh) stringResource(R.string.shell_no_program, shell.firstOrNull().orEmpty()) else stringResource(R.string.shell_no_shell), style = MaterialTheme.typography.bodyMedium)
+    if (trySh) {
+      Button(onClick = onSh, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.shell_open_sh)) }
+      TextButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.debug_title)) }
+    } else {
+      Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.debug_title)) }
+    }
   }
 }
 

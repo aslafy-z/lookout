@@ -334,7 +334,8 @@ class ClusterData(
    * A drain of [node]: its plan from the node, the pods bound to it and the cluster's
    * PodDisruptionBudgets, read ahead of background reads, and its cordon and evictions through
    * [write]. A cluster that does not let the budgets be listed gets a plan without them: the
-   * dry run of each eviction still tells which one is held.
+   * dry run of each eviction still tells which one is held. The nodes and the volumes, which tell
+   * where the pods can go, are left out the same way.
    */
   fun drain(node: String): NodeDrain =
     NodeDrain(
@@ -350,7 +351,8 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes) }
+          val volumes = if (pods.any(Drain::claims)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else null
+          withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },

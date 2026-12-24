@@ -61,7 +61,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
       onDone(null)
     } else {
       // The sheet opened the shell window of the container, with the unlock it asked for.
-      onDone(ShellKey(namespace, pod.metadata.name, name, ShellChoice.command(ShellChoice.SHELLS.first(), Terminals.available), Terminals.available))
+      onDone(ShellKey(namespace, pod.metadata.name, name, ShellChoice.command(ShellChoice.PLAIN, Terminals.available), Terminals.available))
     }
   }
 }

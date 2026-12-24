@@ -93,7 +93,7 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
         onPaste = { clipboardText(context)?.let(terminal::paste) },
       )
     } else if (state.noShell && state.unlocked) {
-      NoShellNotice(onAdd = { debugSheet = true })
+      NoShellNotice(state.shell, onSh = viewModel::useSh, onAdd = { debugSheet = true })
     } else {
       Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!state.unlocked) Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
