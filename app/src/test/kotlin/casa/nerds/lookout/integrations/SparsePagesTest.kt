@@ -59,14 +59,23 @@ class SparsePagesTest {
   private val versions: VersionOf = { group, kind -> KnownVersions.of(group, kind)?.versions?.first() }
   private val now = Instant.parse("2026-12-25T00:00:00Z")
 
+  /** Objects that say next to nothing; the last is what tells a resource a provider of Crossplane manages. */
+  private val bare =
+    listOf(
+        "{}",
+        """{"spec":{},"status":{}}""",
+        """{"spec":null,"status":null}""",
+        """{"status":{"conditions":[]}}""",
+        """{"status":{"conditions":[{}]}}""",
+        """{"status":{"conditions":null}}""",
+        """{"spec":{"forProvider":{},"providerConfigRef":{}}}""",
+      )
+      .map { JsonObject(parsed(it) + ("metadata" to parsed("""{"namespace":"shop","name":"web"}"""))) }
+
   @Test
   fun aBareObjectOfEachKindOpens() {
-    val shapes =
-      listOf("{}", """{"spec":{},"status":{}}""", """{"spec":null,"status":null}""", """{"status":{"conditions":[]}}""", """{"status":{"conditions":[{}]}}""", """{"status":{"conditions":null}}""").map(::parsed)
     val broken = Broken()
-    for (known in KnownVersions.all) for (shape in shapes) {
-      open(known.group, known.kind, JsonObject(shape + ("metadata" to parsed("""{"namespace":"shop","name":"web"}"""))))?.let { broken.add(it, "${known.kind}.${known.group} $shape") }
-    }
+    for (known in KnownVersions.all) for (obj in bare) open(known.group, known.kind, obj)?.let { broken.add(it, "${known.kind}.${known.group} $obj") }
     assertEquals("", broken.toString())
   }
 
@@ -74,9 +83,8 @@ class SparsePagesTest {
   @Test
   fun eachKnownKindIsDrawnHere() {
     val objects = samples()
-    val bare = JsonObject(mapOf("metadata" to parsed("""{"namespace":"shop","name":"web"}""")))
-    val undrawn = KnownVersions.all.filterNot { known -> draw(known.group, known.kind, objects[known.group to known.kind] ?: bare) }.map { "${it.kind}.${it.group}" }
-    assertEquals("", undrawn.joinToString("\n"))
+    val undrawn = KnownVersions.all.filterNot { known -> (listOfNotNull(objects[known.group to known.kind]) + bare).any { draw(known.group, known.kind, it) } }.map { it.kind }
+    assertEquals(PLAIN, undrawn.toSet())
   }
 
   @Test
@@ -270,6 +278,9 @@ class SparsePagesTest {
   private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 
   private companion object {
+    /** What Lookout asks Velero through, gone once answered: known for that alone, their page is that of any kind. */
+    val PLAIN = setOf("DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest")
+
     /** Past this an object is mostly data: a CRD, a dashboard. */
     const val LARGEST = 20_000
 
