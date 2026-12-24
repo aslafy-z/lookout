@@ -161,7 +161,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 
-/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
+/** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {

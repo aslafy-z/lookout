@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.FormCustom
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -21,6 +22,7 @@ import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Partial
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.PoolLabel
 import casa.nerds.lookout.kube.Ref
@@ -73,6 +75,9 @@ interface IntegrationModule<R> {
 
   /** The same with the lists Lookout already holds, for a read that need not make them again. */
   suspend fun read(kube: KubeClient, versionOf: VersionOf, shared: SharedLists): R = read(kube, versionOf)
+
+  /** How many entries of its lists [read] left out as they could not be read: the screen that shows the others counts them. */
+  fun unread(read: R): Int = Kept.unread(read)
 
   /** What of [read] needs a person at [now], the worst first. */
   fun problems(read: R, now: Instant): List<AttentionItem.OfModule>
@@ -292,7 +297,7 @@ interface LiveObjects {
  * One read of a module as Now takes it: what it brought back ([of]), what needs a
  * person ([trouble]) or moves ([underWay]), the certificates close to their end ([endsAhead]), what it
  * changed lately ([changes]), the workloads it manages ([owners]), the alerts [firing], its [tile],
- * the [states] of its objects, those that Search lists from it ([indexed]), and what runs soon after an instant, null when it schedules nothing.
+ * the [states] of its objects, those that Search lists from it ([indexed]), how many entries it left out ([unread]), and what runs soon after an instant, null when it schedules nothing.
  */
 class ModuleRead(
   private val read: Any?,
@@ -305,15 +310,16 @@ class ModuleRead(
   val tile: ModuleTile?,
   val states: Map<String, Txt>,
   val indexed: List<IndexedObject>,
+  override val unread: Int,
   val runsAhead: (Instant) -> List<ComingUp.Run>?,
-) {
+) : Partial {
   /** What the read of [module] brought back, for a screen that shows it whole; this must be a read of that module. */
   @Suppress("UNCHECKED_CAST") fun <R> of(module: IntegrationModule<R>): R = read as R
 
   companion object {
     /** What [module] tells of [read] at [now], after it told [before]. */
     fun <R> of(module: IntegrationModule<R>, read: R, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): ModuleRead =
-      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.firing(read), module.tile(read), module.states(read), module.indexed(read)) { module.runsAhead(read, it) }
+      ModuleRead(read, module.problems(read, now, before), module.underWay(read, now), module.endsAhead(read, now), module.changes(read, now), module.owners(read), module.firing(read), module.tile(read), module.states(read), module.indexed(read), module.unread(read)) { module.runsAhead(read, it) }
   }
 }
 

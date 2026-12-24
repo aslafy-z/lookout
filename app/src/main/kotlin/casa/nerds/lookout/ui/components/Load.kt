@@ -145,7 +145,7 @@ internal fun <T> Loaded<T>.toLoad(talos: Boolean = false): Load<T> {
  * again ahead of background reads. Collecting it keeps it polled. A read that fails with nothing
  * to show is an expanded notice in the room of the content; a refresh that fails keeps the
  * content and puts a compact notice above it, with the time it was read. Items of a list that
- * could not be read ([Kept]) are counted in a line above the others. [navigate] opens the
+ * could not be read ([UnreadLine]) are counted in a line above the others. [navigate] opens the
  * page where a person mends the failure (the cluster's, or the Talos page on a [talos] page).
  */
 @Composable
@@ -164,19 +164,24 @@ private fun <T> LoadBody(state: Load<T>, onRefresh: () -> Unit, fixes: Map<Fix, 
       is Load.Ready ->
         Column(Modifier.fillMaxSize()) {
           StaleStrip(s.problem, fixes)
-          val unread = Kept.unread(s.value).takeIf { it > 0 } ?: Kept.unread((s.value as? Pair<*, *>)?.second)
-          if (unread > 0) {
-            Text(
-              pluralStringResource(R.plurals.load_unread, unread, unread),
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-          }
+          UnreadLine(s.value)
           Box(Modifier.weight(1f)) { content(s.value) }
         }
     }
   }
+}
+
+/** How many entries of [read] could not be read ([Kept.unread]), above those that were; nothing when all of them were. */
+@Composable
+fun UnreadLine(read: Any?) {
+  val unread = Kept.unread(read)
+  if (unread == 0) return
+  Text(
+    pluralStringResource(R.plurals.load_unread, unread, unread),
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+  )
 }
 
 /**
