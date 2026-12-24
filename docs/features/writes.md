@@ -151,7 +151,8 @@ own tool does:
   (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
   picked, a tap picks another, and the dry run and the request follow the
-  pick. An older revision taken again by a roll back has a new number and the
+  pick, with a diff of the workload now and as the dry run returned it, as an
+  edit has: what each field was and will be. An older revision taken again by a roll back has a new number and the
   date of its first time: its age is left out. The check also asks for the
   ConfigMaps, Secrets and claims that the picked revision needs and the
   running one does not (their metadata only), as a ConfigMap named by its
