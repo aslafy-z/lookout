@@ -190,6 +190,9 @@ enum class ActionsOff {
 
   /** The API server does not answer. */
   UNREACHABLE,
+
+  /** The credentials may only read in the namespace. */
+  CREDENTIALS,
 }
 
 /**
@@ -199,7 +202,8 @@ enum class ActionsOff {
  * it is offline. A [talos] action goes through the Talos API, which may answer while the API
  * server does not: only offline and read-only turn it off.
  */
-fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false): ActionsOff? =
+@Suppress("UNUSED_PARAMETER")
+fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false, mayWrite: Boolean = true): ActionsOff? =
   when {
     reach is ReachState.DeviceOffline -> ActionsOff.OFFLINE
     reach is ReachState.Unreachable && !talos -> ActionsOff.UNREACHABLE

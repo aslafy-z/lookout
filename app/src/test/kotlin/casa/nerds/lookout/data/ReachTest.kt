@@ -95,6 +95,18 @@ class ReachTest {
   }
 
   @Test
+  fun credentialsThatOnlyReadTurnTheChangesOffBeforeTheReadOnlySwitch() {
+    val cut = ReachState.Unreachable(failure(FailureKind.NO_ANSWER))
+    assertEquals(ActionsOff.CREDENTIALS, actionsOff(readOnly = false, ReachState.Reachable, mayWrite = false))
+    // Turning the switch off would not help.
+    assertEquals(ActionsOff.CREDENTIALS, actionsOff(readOnly = true, ReachState.Reachable, mayWrite = false))
+    assertEquals(ActionsOff.OFFLINE, actionsOff(readOnly = false, ReachState.DeviceOffline, mayWrite = false))
+    assertEquals(ActionsOff.UNREACHABLE, actionsOff(readOnly = false, cut, mayWrite = false))
+    // The Talos API has roles of its own.
+    assertNull(actionsOff(readOnly = false, ReachState.Reachable, talos = true, mayWrite = false))
+  }
+
+  @Test
   fun oneRuleTurnsTheActionsOff() {
     val cut = ReachState.Unreachable(failure(FailureKind.NO_ANSWER))
     assertNull(actionsOff(readOnly = false, ReachState.Reachable))

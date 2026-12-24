@@ -76,5 +76,6 @@ fun ActionsOff.reason(): String =
       ActionsOff.READ_ONLY -> R.string.read_only_reason
       ActionsOff.OFFLINE -> R.string.actions_offline_reason
       ActionsOff.UNREACHABLE -> R.string.actions_unreachable_reason
+      ActionsOff.CREDENTIALS -> R.string.actions_credentials_reason
     }
   )

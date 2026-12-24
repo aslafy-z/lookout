@@ -54,6 +54,10 @@ data class NamespaceRules(
   /** Whether [what] may be listed in the namespace; what the rules leave open is tried. */
   fun mayList(what: Listed): Boolean = incomplete || rules.any { it.lists(what) }
 
+  /** Whether anything may be changed in the namespace, be it one kind or one object; true when the rules are not all told. */
+  val mayWrite: Boolean
+    get() = true
+
   companion object {
     /** Nothing known: every list is tried. */
     val UNKNOWN = NamespaceRules(incomplete = true, rules = emptyList())
@@ -189,6 +193,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (!learned) throw AccessUnknownException()
     return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet())
   }
+
+  /** Whether the credentials may change anything in [namespace] ([NamespaceRules.mayWrite]); true while its rules are not known. */
+  suspend fun mayWrite(namespace: String): Boolean = rulesOf(namespace).mayWrite
 
   /**
    * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is
