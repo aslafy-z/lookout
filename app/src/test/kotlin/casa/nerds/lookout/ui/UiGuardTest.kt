@@ -257,6 +257,7 @@ class UiGuardTest {
         Kept("ui/settings/TalosScreen.kt", UiRule.BARE_EMPTY, "R.string.talos_none", "The title of a choice (no Talos) and what it means, not an empty list.", count = 2),
         Kept("ui/objects/DrainSheet.kt", UiRule.BARE_EMPTY, "drain_pod_empty_dir", "What a pod loses on its emptyDir volumes, not an empty list."),
         Kept("ui/events/EventsScreen.kt", UiRule.BARE_EMPTY, "events_facet_none", "The facet panel is a card: \"A chart with nothing to draw keeps its line in its card, where a note would draw a box in a card\", and so does the panel."),
+        Kept("ui/integrations/CephScreen.kt", UiRule.BARE_EMPTY, "ceph_tools_none", "What to deploy to run Ceph's commands from here, under the checks, not an empty list."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.BARE_EMPTY, "write_diff_none", "What a dry run answered, in the diff's place: the answer of a write keeps its own line."),
       )
 
