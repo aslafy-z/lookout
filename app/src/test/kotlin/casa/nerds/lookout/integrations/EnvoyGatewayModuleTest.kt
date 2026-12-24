@@ -210,7 +210,7 @@ class EnvoyGatewayModuleTest {
     assertEquals(listOf("Target" to Ref("Gateway", "edge", "main", GatewayPages.GROUP)), page.links.map { (label, ref) -> label.en() to ref })
     assertTrue("its fields stay listed", page.values.any { it.key == "connection" && "bufferLimit" in it.value.orEmpty() })
     val silent = EnvoyPolicies.page("SecurityPolicy", policy("SecurityPolicy", "typo", "HTTPRoute/shpo", key, said = null).json)
-    assertEquals(listOf("No status", "No Gateway has answered: check that what it targets exists and is attached to one."), listOf(silent.headline?.en(), silent.problem?.en()))
+    assertEquals(listOf("No status", "No Gateway has answered: check that what it targets exists and is attached to one"), listOf(silent.headline?.en(), silent.problem?.en()))
     assertEquals(PageHealth.WARN, silent.health)
   }
 
@@ -239,7 +239,7 @@ class EnvoyGatewayModuleTest {
         Triple("BackendTrafficPolicy|web|limits|policy", "main/https: Invalid: said", false),
         Triple("EnvoyPatchPolicy|web|patch|policy", "main/https: ResourceNotFound: no such listener", false),
         Triple("SecurityPolicy|web|second|policy", "main/https: Conflicted: said", false),
-        Triple("SecurityPolicy|web|typo|policy", "No Gateway has answered: check that what it targets exists and is attached to one.", false),
+        Triple("SecurityPolicy|web|typo|policy", "No Gateway has answered: check that what it targets exists and is attached to one", false),
       ),
       items.map { Triple(it.id.key, it.message.en(), it.failing) },
     )
