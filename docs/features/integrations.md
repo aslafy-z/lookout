@@ -313,7 +313,7 @@ TiB): used, total, free.
 - **OSDs**: how many are up, then one row each, the ones that are down
   first. A row names the OSD, its machine and device class, and says why
   it is down as far as Rook's pods tell: its node is not ready, its pod
-  is being deleted, cannot be scheduled (with the scheduler's words),
+  is being deleted, cannot be scheduled (and why no node takes it),
   fails (CrashLoopBackOff), has not started or is not ready, or its
   Deployment is scaled to 0 or has no pod. The metrics add what the pods
   cannot: an OSD Ceph counts down while its pod runs, and one that is

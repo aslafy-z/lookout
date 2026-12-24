@@ -159,8 +159,10 @@ out), Pods
 (containers ready in the headline, its sidecars counted with them as
 Kubernetes counts them, "2 of 2 containers ready", and plain init
 containers left out; under it what is wrong: the reason a
-container fails, or for a pod that does not start or is not ready the
-scheduler's message or its last warning event, "FailedMount: ..."; a pod
+container fails, or for a pod that does not start or is not ready why no
+node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
+`kube/Scheduling.kt`; the scheduler's message is whole in its
+conditions) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line

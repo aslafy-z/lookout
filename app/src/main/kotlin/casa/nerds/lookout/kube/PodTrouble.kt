@@ -12,14 +12,14 @@ object PodTrouble {
   /**
    * The reason a container of [pod] fails. Of a pod that was [stopped], what was said of it: how
    * its containers ended then says nothing. A pod with nothing failing
-   * that does not start or is not ready says why in the scheduler's message or in its last
+   * that does not start or is not ready says why no node takes it ([Scheduling]) or in its last
    * warning among [events], the events about it. A pod asked to go has none: its headline says
    * so ([PodDeletion.said]), as that of one that was replaced does ([ending]).
    */
   fun of(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     if (pod.metadata.deletionTimestamp != null || pod.replaced) return null
     if (stopped(pod) != null) return raw(pod.status.message?.trim()?.ifEmpty { null } ?: pod.status.reason.orEmpty())
-    return (pod.problem ?: pod.status.reason ?: waitingFor(pod, events))?.let(::raw)
+    return (pod.problem ?: pod.status.reason)?.let(::raw) ?: waitingFor(pod, events)
   }
 
   /**
@@ -72,12 +72,12 @@ object PodTrouble {
       else -> txt(R.string.pod_ended)
     }
 
-  private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): String? {
-    if (pod.isUnschedulable) return pod.unschedulableMessage
+  private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
+    if (pod.isUnschedulable) return pod.unschedulableMessage?.let(Scheduling::said)
     if (pod.starting == null && pod.notReadySince == null) return null
     // A warning from before the pod got its node (FailedScheduling) is over once it has one.
     val scheduled = pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val since = if (scheduled == null) events else events.filter { it.lastSeen?.isBefore(scheduled) != true }
-    return EventFold.lastPodWarnings(since)[pod.metadata.namespace.orEmpty() to pod.metadata.name]
+    return EventFold.lastPodWarnings(since)[pod.metadata.namespace.orEmpty() to pod.metadata.name]?.let(::raw)
   }
 }
