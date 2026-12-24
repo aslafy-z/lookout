@@ -21,6 +21,20 @@ data class KubeEvent(
   val isWarning: Boolean
     get() = type == "Warning"
 
+  /**
+   * The message, without the name the kubelet gives there to the pod the event is about ("in pod
+   * web-1_shop(<uid>)", "pod=web-1_shop(<uid>)"): the event names its object already, and the UID fills a line.
+   */
+  val said: String
+    get() {
+      val text = message?.trim().orEmpty()
+      if (involvedObject.kind != "Pod") return text
+      val at = text.indexOf("${involvedObject.name}_${involvedObject.namespace}(")
+      val end = if (at < 0) -1 else text.indexOf(')', at)
+      if (end < 0) return text
+      return text.substring(0, at).removeSuffix(" in pod ").removeSuffix(" pod=") + text.substring(end + 1)
+    }
+
   /** How many times this event object says it happened. */
   val occurrences: Int
     get() = maxOf(series?.count ?: 0, count ?: 0, 1)

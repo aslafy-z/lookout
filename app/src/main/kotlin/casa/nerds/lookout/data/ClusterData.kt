@@ -193,7 +193,15 @@ data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<Str
 /** What [namespace] holds by this index, which is null when it could not be read at all. */
 internal fun MetadataIndex?.heldIn(namespace: String): HeldKinds =
   if (this == null) HeldKinds(unread = null)
-  else HeldKinds(objects.filter { it.namespace == namespace }.groupingBy { it.kind }.eachCount(), countable(true, unread).sorted(), countable(true, refused).sorted())
+  else {
+    val held = objects.filter { it.namespace == namespace }
+    HeldKinds(
+      counts = held.groupingBy { it.kind }.eachCount(),
+      failing = held.filter { it.problem != null }.groupingBy { it.kind }.eachCount(),
+      unread = countable(true, unread).sorted(),
+      refused = countable(true, refused).sorted(),
+    )
+  }
 
 /**
  * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
