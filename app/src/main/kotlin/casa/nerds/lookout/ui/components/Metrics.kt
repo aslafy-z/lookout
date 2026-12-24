@@ -273,16 +273,30 @@ internal fun optionalCard(known: Boolean?, answered: Boolean, empty: Boolean, fa
 fun PodMetrics(namespace: String, pods: List<KubePod>, navigate: ((NavKey) -> Unit)? = null) {
   if (metricsSource() != MetricsSource.STORE) return PodsTop(namespace, pods)
   val matcher = remember(pods) { Prom.podMatcher(pods.map { it.metadata.name }) }
-  val cpu = levels(remember(pods) { PodResources.cpu(pods) }, coresFormat())
+  val cores = remember(pods) { PodResources.cpu(pods) }
+  val cpu = levels(cores, coresFormat())
   val memory = levels(remember(pods) { PodResources.memory(pods) }, ::bytes)
   val claims = remember(pods) { pods.flatMap { pod -> pod.spec.volumes.mapNotNull { it.persistentVolumeClaim?.claimName } }.distinct() }
   MetricsPanel(navigate) { window ->
-    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), ChartUnit.CORES, cpu)
+    UsageChart("pods|cpu", stringResource(R.string.metrics_cpu), Prom.cpu(namespace, matcher), window, coresFormat(), ChartUnit.CORES, cpu) {
+      if (cores.limited) CpuHeldLine(namespace, matcher, window)
+    }
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, ChartUnit.BYTES, memory)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
     NetworkChart(namespace, matcher, window)
     if (claims.isNotEmpty()) VolumeCharts(namespace, claims, window)
   }
+}
+
+/**
+ * That a CPU limit held a container of the pods back over [window]: their use, averaged over minutes, stays under a
+ * limit that stops them many times a second. Nothing while it is not read, and nothing when it fails: the chart above says why.
+ */
+@Composable
+private fun CpuHeldLine(namespace: String, matcher: String, window: MetricWindow) {
+  val query = window.stretch(Prom.cpuHeld(namespace, matcher))
+  val read = rememberMetric("cpu-held|${window.key}|$query") { prom -> prom.range(query, window.duration, timeoutMs = PANEL_TIMEOUT, endAt = window.end) }
+  read.answer?.let(MetricShapes::cpuHeld)?.let { Caution(it.said) }
 }
 
 /** The request as a dashed level and the limit as a solid one, each saying so when there is none; the limit, else the request, is what the peak is told against. */
@@ -423,9 +437,9 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
   }
 }
 
-/** [query] as one line over [window], read against [levels]; its rate covers the step on long windows. */
+/** [query] as one line over [window], read against [levels], with what is said of it [below]; its rate covers the step on long windows. */
 @Composable
-private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList()) {
+private fun UsageChart(key: String, title: String, query: String, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), below: @Composable () -> Unit = {}) {
   MetricRead(
     "$key|${window.key}|$query",
     title,
@@ -434,6 +448,7 @@ private fun UsageChart(key: String, title: String, query: String, window: Metric
     valueAt = { points, at -> points.filter { !it.value.isNaN() }.nearest(at, window.reach())?.let { format(it.value) } },
   ) { points ->
     LineChart(title, listOf(ChartLine(points, LookoutTheme.colors.usage)), window, format, unit, levels)
+    below()
   }
 }
 

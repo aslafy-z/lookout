@@ -260,7 +260,10 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
       "sum(container_memory_working_set_bytes{namespace=\"$namespace\",$podMatcher,container!=\"\",container!=\"POD\"})"
 
     /** The share of the time, 0 to 1, in which each container of the pods was stopped, having used what its CPU limit gives it: no series for one without a limit. */
-    @Suppress("UNUSED_PARAMETER") fun cpuHeld(namespace: String, podMatcher: String) = "vector(0)"
+    fun cpuHeld(namespace: String, podMatcher: String): String {
+      fun periods(series: String) = "sum by (container) (rate(container_cpu_cfs_$series{namespace=\"$namespace\",$podMatcher,container!=\"\",container!=\"POD\"}[5m]))"
+      return "${periods("throttled_periods_total")} / ${periods("periods_total")}"
+    }
 
     /** [cpu] of each container, labelled with its `pod` and `container`. */
     fun cpuByContainer(namespace: String, podMatcher: String) = cpu(namespace, podMatcher).replaceFirst("sum(", "$BY_CONTAINER (")
