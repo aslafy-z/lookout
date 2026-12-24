@@ -75,6 +75,7 @@ import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
+import casa.nerds.lookout.kube.QuotaReads
 import casa.nerds.lookout.kube.QuotaRefusal
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
@@ -1458,7 +1459,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             podsRefused = read?.refused
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
-            quotas = Namespaces.quotas(quotaList.await(), nsPods.orEmpty())
+            quotas = QuotaReads.uses(client, key.name, quotaList.await(), nsPods)
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
             Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
@@ -1546,7 +1547,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == Bindings.GROUP && key.kind in Bindings.ROLES -> ClusterPages.of(type.group, key.kind, raw)?.let { withHolders(client, it) }
           else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
-      if (key.builtIn == "ResourceQuota" && ns != null) quotas = Namespaces.quotas(listOf(raw), WorkloadPods.readOrFailure { client.listPods(ns).items }.pods.orEmpty())
+      if (key.builtIn == "ResourceQuota" && ns != null) quotas = QuotaReads.uses(client, ns, listOf(raw), WorkloadPods.readOrFailure { client.listPods(ns).items }.pods)
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {

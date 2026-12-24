@@ -51,6 +51,17 @@ class QuotaRowTest {
   }
 
   @Test
+  fun aClaimOpensAndTellsHowManyPodsUseItWhenThatIsKnown() {
+    show(listOf(QuotaShare(WorkloadRef("PersistentVolumeClaim", "media", "old"), 0, "40Gi"), QuotaShare(WorkloadRef("PersistentVolumeClaim", "media", "data"), null, "3Gi")))
+    text("limits").performClick()
+    rule.waitForIdle()
+    text("40Gi · 0 pods").assertExists()
+    text("3Gi · PersistentVolumeClaim").assertExists()
+    text("old").performClick()
+    rule.runOnIdle { assertEquals(listOf<NavKey>(ObjectKey("PersistentVolumeClaim", "media", "old")), opened) }
+  }
+
+  @Test
   fun aRowWithNoOneToNameHasNothingToUnfold() {
     show(emptyList())
     rule.onNodeWithContentDescription("Unfold the details", useUnmergedTree = true).assertDoesNotExist()

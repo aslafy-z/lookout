@@ -299,8 +299,11 @@ in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
 workloads whose pods take the most of it, each opening its page
 (`QuotaShares`: counted from the pod specs as the API server counts them,
-pods that ended left out; none for claims and objects, nor for a quota with
-scopes, which counts some of the pods alone), and what it holds by
+pods that ended left out; a cap on storage, of one class or of all, names
+the five claims that ask for the most, each with how many pods use it, and a
+cap on how many claims there are, those that no pod uses; none for the
+counts of other objects, nor for a quota with scopes, which counts some of
+the pods alone), and what it holds by
 kind in the grid of Browse, with how many of a kind have a problem in
 red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
@@ -340,7 +343,7 @@ A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
 ResourceQuota (the bars of its namespace's page, with their workloads from
-one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+one read of the namespace's pods, and of its claims when it caps them, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), an IngressClass (its controller, its parameters, whether
