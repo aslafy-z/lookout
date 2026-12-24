@@ -20,7 +20,7 @@ data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration
  */
 data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null, val image: Txt? = null, val killed: String? = null) {
   companion object {
-    private const val KILLED_FOR_MEMORY = "OOMKilled"
+    internal const val KILLED_FOR_MEMORY = "OOMKilled"
 
     /** The reasons that say no more than an exit code does. */
     private val PLAIN = setOf("Error", "Completed")

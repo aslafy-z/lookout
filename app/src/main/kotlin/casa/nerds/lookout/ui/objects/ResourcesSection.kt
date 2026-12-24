@@ -43,6 +43,7 @@ import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.MemoryFull
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodMetrics
@@ -283,6 +284,14 @@ private fun Share(name: String, lines: List<ResourceLine>, onOpen: (() -> Unit)?
     }
     if (onOpen != null) OpensChevron()
   }
+}
+
+/** The container of [pods] that is not ready with its memory at its limit ([ResourceUse.full]), from the read of [ResourcesSection]; null without a source. */
+@Composable
+internal fun memoryFull(namespace: String, pods: List<KubePod>): MemoryFull? {
+  val running = remember(pods) { ResourceUse.running(pods) }
+  val use = podsUse(namespace, running.map { it.metadata.name })?.value
+  return remember(running, use) { use?.let { ResourceUse.full(running, it) } }
 }
 
 /**

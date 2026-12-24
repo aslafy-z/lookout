@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.MemoryFull
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.PodFailure
@@ -50,12 +51,12 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
  * its conditions, its labels and annotations, its events and its YAML. What only its kind has
  * (tiles, containers, pods, endpoints, a rollout, the designed Overview of an integration's
- * object) is drawn above these by the screen. [log] is the line that says why it crashed, and
- * [owned] the rows of its Resources tab.
+ * object) is drawn above these by the screen. [log] is the line that says why it crashed,
+ * [owned] the rows of its Resources tab, and [full] its container whose memory is at the limit.
  */
-fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null, logins: PullLogins? = null): PageModel {
+fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null, logins: PullLogins? = null, full: MemoryFull? = null): PageModel {
   val kind = page
-  val card = card(log, logins)
+  val card = card(log, logins, full)
   return PageModel(
     title = key.name,
     subtitle = key.subtitle(),
@@ -114,13 +115,13 @@ val ObjectDetail.failingPod: KubePod?
   get() = blamed ?: (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
 
 /**
- * The container that keeps being killed for memory at [now], when this object is where its limit is set: it names the limit
- * itself, and nothing that made the object sets it back.
+ * The container that keeps being killed for memory at [now], else the one whose memory is [full], when this object is where
+ * its limit is set: it names the limit itself, and nothing that made the object sets it back.
  */
-fun ObjectDetail.killedAtLimit(now: Instant = Instant.now()): String? {
+fun ObjectDetail.memoryToRaise(now: Instant = Instant.now(), full: MemoryFull? = null): String? {
   val source = edits?.takeIf { ObjectEdits.Kind.RESOURCES in it.kinds && WorkloadWrites.controller(it.obj) == null } ?: return null
   val failing = failingPod
-  val killed = (if (failing != null) PodFailure.of(failing).killed else RepeatedFailures.killed(pods, now)) ?: return null
+  val killed = (if (failing != null) PodFailure.of(failing).killed else RepeatedFailures.killed(pods, now) ?: full?.container) ?: return null
   return killed.takeIf { ObjectEdits.containers(source.obj).any { it.name == killed && "limits.memory" in it.resources } }
 }
 
@@ -143,10 +144,10 @@ private val ObjectDetail.trouble: Txt?
 /**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
  * and what to read first, the [log] line that says why it crashed or what the kubelet said, with
- * what the pod gave ([logins]) a registry that refuses its image. The
- * state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
+ * what the pod gave ([logins]) a registry that refuses its image. One that is not ready with its memory [full] says that
+ * first. The state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
  */
-fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null): Notice? {
+fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null, full: MemoryFull? = null): Notice? {
   if (designed?.tellsCauses == true && problem == null) return null
   val told = ConditionReadings.of(conditions).filter { it.type in toldConditions && it.verdict <= Verdict.LOOK }
   // Progressing turns False when the deadline of the rollout passes, long after its pods stopped being ready.
@@ -155,7 +156,7 @@ fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null): Notice? 
   if (failing == null) {
     // Without a pod to tell why, the run of a CronJob is told by its Job; only its controller's own words are the cluster's.
     val why = runFailure.takeIf { problem != null && health == PageHealth.FAIL }
-    return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since, found)
+    return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since, joined("\n", full?.said, found))
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log, logins)

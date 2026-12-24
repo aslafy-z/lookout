@@ -260,7 +260,8 @@ own tool does:
     value lives.
   - Requests and limits (same kinds): the CPU or memory request or limit of
     one container, set or removed. The card of a workload whose container is
-    killed for memory opens it on that limit ("Raise memory limit"), when the
+    killed for memory, or not ready with its memory at the limit, opens it on
+    that limit ("Raise memory limit"), when the
     container sets one and no operator owns the workload.
   - Requests and limits of a running pod, where the cluster takes them
     (Kubernetes 1.33 or later, seen from `pods/resize` in its discovery):

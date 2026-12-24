@@ -3139,6 +3139,7 @@
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_starting_for">Starting for %1$s</string>
+    <string name="pod_memory_full">Memory at its limit: %1$s of %2$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
     <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
