@@ -191,7 +191,8 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions), the scheduling gates that hold it before that ("Held before
+conditions) and the node that pods of a lower priority leave for it, the
+scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
@@ -227,7 +228,10 @@ the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
 read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
-these pods; ports. With no ready endpoint it says why: "No pod has
+these pods; ports, with "no container declares it" on one whose number is
+none of those its pods declare, where each declares some; the workloads of
+its pods as chips, two when they share its requests; traffic kept to the
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the

@@ -107,9 +107,9 @@ object ObjectStates {
    */
   fun unscheduled(pods: List<KubePod>, now: Instant): ObjectState? {
     val waiting = pods.filter { it.isUnschedulable }
-    val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
+    val said = waiting.firstNotNullOfOrNull(PodTrouble::noNode) ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
-    return ObjectState(null, Scheduling.said(said), if (long) PageHealth.WARN else PageHealth.PENDING)
+    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING)
   }
 
   /**
