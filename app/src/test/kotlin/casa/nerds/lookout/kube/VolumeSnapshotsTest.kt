@@ -23,6 +23,52 @@ class VolumeSnapshotsTest {
 
   private val refused = """{"readyToUse":false,"error":{"time":"2026-12-24T11:00:00Z","message":"rpc error: the pool is full"}}"""
 
+  private val library = json("""{"spec":{"accessModes":["ReadWriteMany"],"storageClassName":"fast","volumeMode":"Filesystem","volumeName":"pv-1","resources":{"requests":{"storage":"50Gi"}}}}""")
+
+  private fun claimed(name: String, size: String, more: String, modes: String = """["ReadWriteOnce"]"""): JsonObject =
+    json(
+      """{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"$name","namespace":"media"},"spec":{"accessModes":$modes$more,
+        "resources":{"requests":{"storage":"$size"}},"dataSource":{"apiGroup":"snapshot.storage.k8s.io","kind":"VolumeSnapshot","name":"before-upgrade"}}}"""
+    )
+
+  @Test
+  fun aClaimIsMadeFromASnapshotAsTheOneItWasTakenFrom() {
+    val draft = VolumeSnapshots.claim(snapshot(ready), SavedFrom(library))!!
+    assertEquals("New claim from it", draft.label.en())
+    assertEquals(claimed("library-restored", "50Gi", ""","storageClassName":"fast","volumeMode":"Filesystem"""", """["ReadWriteMany"]"""), draft.obj)
+    assertEquals(listOf("No pod uses library-restored until a workload names it."), draft.notes.map { it.en() })
+    // A claim cannot be smaller than what it is filled from.
+    val grown = snapshot(ready.replace("20Gi", "80Gi"))
+    assertEquals("80Gi", VolumeSnapshots.claim(grown, SavedFrom(library))!!.obj.text("spec", "resources", "requests", "storage"))
+  }
+
+  @Test
+  fun aClaimThatIsGoneGivesItsNameBack() {
+    val draft = VolumeSnapshots.claim(snapshot(ready), SavedFrom(null, gone = true))!!
+    assertEquals(claimed("library", "20Gi", ""), draft.obj)
+    assertEquals(
+      listOf("library is gone: this one takes its name, so the pods that wait for it find it.", "The storage class is left to the default one: it must be of the driver that took the snapshot."),
+      draft.notes.map { it.en() },
+    )
+    // Not read is not gone.
+    assertEquals("library-restored", VolumeSnapshots.claim(snapshot(ready), SavedFrom(null))!!.obj.text("metadata", "name"))
+    val given = VolumeSnapshots.claim(snapshot(ready, """{"volumeSnapshotContentName":"snapcontent-1"}"""), SavedFrom(null))!!
+    assertEquals("before-upgrade-restored", given.obj.text("metadata", "name"))
+  }
+
+  @Test
+  fun aSnapshotWithoutASizeAsksForIt() {
+    val draft = VolumeSnapshots.claim(snapshot("""{"readyToUse":true,"restoreSize":"0"}"""), SavedFrom(null, gone = true))!!
+    assertEquals("", draft.obj.text("spec", "resources", "requests", "storage"))
+    assertEquals("Set its size: the snapshot does not tell it.", draft.notes.last().en())
+  }
+
+  @Test
+  fun aSnapshotThatCannotBeUsedMakesNoClaim() {
+    assertNull(VolumeSnapshots.claim(snapshot(refused), SavedFrom(library)))
+    assertNull(VolumeSnapshots.claim(snapshot(null), SavedFrom(library)))
+  }
+
   @Test
   fun aSnapshotThatCanBeUsedSaysItsSizeAndWhenItWasTaken() {
     val read = VolumeSnapshots.snapshot(snapshot(ready), now)

@@ -44,6 +44,9 @@ object VolumeSnapshots {
     )
   }
 
+  /** A new claim filled from [snapshot], once it can be used: as the claim it was taken [from], under its name when that one is gone. */
+  @Suppress("UNUSED_PARAMETER") fun claim(snapshot: JsonObject, from: SavedFrom): Drafted? = null
+
   /** A VolumeSnapshotContent: where the data is, and what becomes of it when its VolumeSnapshot is deleted. */
   fun content(obj: JsonObject): KindPage {
     val name = obj.text("spec", "volumeSnapshotRef", "name")
