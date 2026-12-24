@@ -54,7 +54,7 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
     when (part) {
       NowPart.OfCluster.CLAIMS -> s.copy(claims = emptyList())
       NowPart.OfCluster.WEBHOOKS -> s.copy(webhooks = emptyList())
-      NowPart.OfCluster.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
+      NowPart.OfCluster.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList(), volumesUnmeasured = false)
       NowPart.OfCluster.ALERT_RULES -> s.copy(alertRules = emptyList())
       is NowPart.OfWatch -> s.copy(watches = s.watches - part.watch)
       is NowPart.OfTalos ->

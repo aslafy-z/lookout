@@ -158,6 +158,8 @@ sealed interface NowUiState {
     val kubeconfigAhead: ComingUp.KubeconfigCertificate? = null,
     val certificatesAhead: Map<IntegrationKind, List<ComingUp.Certificate>> = emptyMap(),
     val volumesAhead: List<ComingUp.Volume> = emptyList(),
+    /** Nothing tells how full the volumes are ([VolumeUse.unmeasured][casa.nerds.lookout.kube.VolumeUse.unmeasured]). */
+    val volumesUnmeasured: Boolean = false,
     /**
      * The runs planned within the hour, by the source that found them: [CRON_JOBS] here, and one
      * key per integration that schedules something (its next backups), set with [withRuns].
@@ -427,7 +429,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
-    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use)).read(NowPart.OfCluster.VOLUMES) } } }
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use), volumesUnmeasured = use.unmeasured).read(NowPart.OfCluster.VOLUMES) } } }
     // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
     launch {
       data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -473,10 +475,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       val after = System.currentTimeMillis()
       data.access.stale(Priority.BACKGROUND)
       // While the nodes or the pods fail (offline, say), what the access tells is not taken: the saved headline stays.
-      combine(data.access.state.filter { it.fetchedAt >= after }, data.nodes.state, data.pods.state) { a, n, p -> a.value?.takeIf { NowRefusals.problem(n, p) == null }?.let(NowRefusals::limited) }
+      combine(data.access.state.filter { it.fetchedAt >= after }, data.nodes.state, data.pods.state) { a, n, p -> a.value?.takeIf { NowRefusals.problem(n, p) == null }?.let { NowRefusals.limited(it) to NowRefusals.within(it) } }
         .filterNotNull()
         .distinctUntilChanged()
-        .collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } }
+        .collect { (limited, within) -> update { it.copy(summary = it.summary.copy(limited = limited, within = within)) } }
     }
     launch {
       // The access is looked at again after each read.

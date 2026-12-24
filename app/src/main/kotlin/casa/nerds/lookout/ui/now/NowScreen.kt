@@ -418,7 +418,7 @@ private fun NowContent(
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
           null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
           // Nothing found where the credentials may not read everything is not a quiet cluster.
-          0 -> stringResource(NowRefusals.quiet(s.summary))
+          0 -> NowRefusals.quietLine(s.summary).text()
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
@@ -439,7 +439,7 @@ private fun NowContent(
         SavedAtLine(s.savedAt ?: checking.told, side)
       }
       // What these credentials may read is told on the cluster page, a tap away.
-      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) NoticeView(NowNotices.limited(), Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
+      if (count == 0) NowNotices.quiet(s.summary, s.volumesUnmeasured)?.let { NoticeView(it, Modifier.padding(horizontal = side, vertical = 4.dp), fixes) }
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
       // When the cluster page shows beside the list it says why: the headline is enough here.
       if (failure != null && failure.freshness !is Freshness.Stale && !isSelected(ClusterKey(s.key))) NoticeView(failure, Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
@@ -450,7 +450,8 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
+          // Who reads some namespaces only is not told every day that the nodes are not theirs to see.
+          if (NowTile.NODES !in m.refused || m.within.isEmpty()) Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
           Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.pods) {
             navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
@@ -859,6 +860,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.EvictedAgain ->
+      SimpleRow(health, nested, where, item.workload.name, pluralStringResource(R.plurals.evicted_in_day, item.count, item.count), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.ShortWorkload -> {
       val since = ago(instant(item.since), now)
       // How many pods a Job wants is not told by its list.
@@ -1021,6 +1024,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
+    ReasonClass.EVICTED -> stringResource(R.string.now_group_evicted_again, n)
     ReasonClass.CLAIM ->
       stringResource(
         when (group.trouble) {

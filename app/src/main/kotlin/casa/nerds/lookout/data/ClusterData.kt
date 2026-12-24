@@ -13,6 +13,7 @@ import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Carried
 import casa.nerds.lookout.kube.Carrier
 import casa.nerds.lookout.kube.Carriers
+import casa.nerds.lookout.kube.StoredVolumes
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.navigation.ObjectKey
@@ -741,7 +743,7 @@ class ClusterData(
    * How full the volumes of the bound claims are, from each kubelet's `stats/summary` through
    * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
    * metrics store or without. It costs a call per ready node, so it is read seldom, and no node
-   * is asked while no claim is bound.
+   * is asked while no claim is bound. What no kubelet told is asked of the metrics store in one query.
    */
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
@@ -763,9 +765,20 @@ class ClusterData(
           emptyList()
         }
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
-      if (nodes.isNotEmpty() && ready.isEmpty()) return@Resource VolumeUse(unread = nodes.map { it.metadata.name }.sorted())
-      VolumeStats.read(kube, ready, bound)
+      val told = if (nodes.isNotEmpty() && ready.isEmpty()) VolumeUse(unread = nodes.map { it.metadata.name }.sorted()) else VolumeStats.read(kube, ready, bound)
+      VolumeStats.completed(told, bound) {
+        ownStore(kube)?.let { StoredVolumes(it.kind.title, Prom(kube, it).range(Prom.VOLUMES, java.time.Duration.ofMinutes(5), points = 5)) }
+      }
     }
+
+  /** The metrics store in use when its answers are of this cluster alone, waited for while the clusters it holds are being read. */
+  private suspend fun ownStore(kube: KubeClient): Integration? {
+    val found = integrations.of(key, kube)
+    if (found.metricsStore() == null) return null
+    found.ownStore()?.let { return it }
+    withTimeoutOrNull(STORE_TOLD) { integrations.storeClusters.first { it != null } }
+    return integrations.of(key, kube).ownStore()
+  }
 
   /**
    * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and
@@ -1379,6 +1392,9 @@ class ClusterData(
 
     /** A watch answers with what exists right away; past this it is taken for dead. */
     private const val WATCH_START = 10_000L
+
+    /** How long the read of the volumes waits for the clusters the metrics store holds, while discovery asks it. */
+    private const val STORE_TOLD = 10_000L
 
     /** gRPC PERMISSION_DENIED and UNIMPLEMENTED: asking again changes nothing. */
     private val WATCH_GIVEN_UP = setOf(7, 12)

@@ -4,6 +4,9 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.PersistentVolumes
+import casa.nerds.lookout.kube.VolumeHold
+import casa.nerds.lookout.kube.VolumeHolds
 import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
@@ -283,6 +286,8 @@ data class ObjectDetail(
   val blamed: KubePod? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
+  /** A claim that no volume will come to as it is, and that holds nothing: it may be made again with another class ([casa.nerds.lookout.kube.ClaimWait.remake]). */
+  val remake: Boolean = false,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
   val path: String = "",
   val uid: String = "",
@@ -975,7 +980,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // By the kind and its group: a custom kind named as a built-in one is read as the other custom kinds are.
     val family =
       when (key.builtIn) {
-        "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
+        "Pod" -> ofPod(client, raw, eventRead, policyLists, podNamespace)
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList, setClaims)
         "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
@@ -1054,6 +1059,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       blamed = family.blamed,
       replicas = family.replicas,
       volume = family.volume,
+      remake = family.remake,
       events = told.rows,
       eventsFailure = told.failure,
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
@@ -1114,6 +1120,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
+    var remake = false
     var latestRun: String? = null
     var blamed: KubePod? = null
     var endpoints: List<Endpoint>? = null
@@ -1134,7 +1141,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var servicesAt = 0
   }
 
-  private suspend fun ofPod(raw: JsonObject, eventRead: Deferred<Result<List<KubeEvent>>>, policyLists: List<Deferred<List<Policy>?>>, podNamespace: Deferred<JsonObject?>): Family {
+  private suspend fun ofPod(client: KubeClient, raw: JsonObject, eventRead: Deferred<Result<List<KubeEvent>>>, policyLists: List<Deferred<List<Policy>?>>, podNamespace: Deferred<JsonObject?>): Family {
     val ns = key.namespace
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     return Family(raw(key.kind)).apply {
@@ -1157,12 +1164,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      // The event of a volume that does not attach names no machine: where it is comes right under it.
+      val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
+      if (holds.isNotEmpty()) problem = (listOfNotNull(problem) + holds.flatMap { listOfNotNull(it.said(now), it.way) }).joined("\n")
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
       val w = p.workload
       if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
+      links += holds.flatMap(VolumeHold::links).map(::linkOf)
       links += templateLinks(raw, key.kind, ns)
       podLabels = p.metadata.labels
       servicesAt = links.size
@@ -1271,12 +1282,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = claim
       links += claim.links.map(::linkOf)
       headline = claim.stats.first().value
-      if (raw.path("status", "phase")?.str() != "Bound")
-        ObjectStates.unbound(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now()).let {
+      if (raw.path("status", "phase")?.str() != "Bound") {
+        val unbound = KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw)
+        val wait = ClaimReads.wait(client, unbound, users.takeIf { read != null && read.refused == null }, ClaimGrowth.setBy(raw)?.let { "${it.kind} ${it.name}" })
+        ObjectStates.unbound(unbound, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now(), wait).let {
           problem = it.problem
           health = it.health
+          remake = wait != null && wait.remake && (wait.noClass || it.health == PageHealth.WARN)
         }
-      else if (ns != null) {
+      } else if (ns != null) {
         val growth = ClaimGrowth.of(raw)
         val filling = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
         ObjectStates.bound(growth, users.isNotEmpty().takeIf { read != null && read.refused == null }, filling, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid))?.let {
@@ -1463,6 +1477,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
+          type.group.isEmpty() && key.kind == "PersistentVolume" -> PersistentVolumes.read(client, raw, java.time.Instant.now())
           type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)

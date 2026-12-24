@@ -108,6 +108,7 @@ object ObjectStates {
         is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
         is AttentionItem.ShortWorkload -> raw(worst.cause)
+        is AttentionItem.EvictedAgain -> Evictions.said(pods.filter { it.workload == worst.workload }, now)
         else -> return null
       }
     return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
@@ -137,12 +138,15 @@ object ObjectStates {
   fun containersReady(pod: KubePod): Txt = pod.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
   /**
-   * A [claim] without its volume, with the last warning of [events], those about it: why its
-   * provisioner makes none. Pending, it is as [pending] says; one that lost its volume is broken.
+   * A [claim] without its volume: that no class makes it, else the last warning of [events], those
+   * about it (why its provisioner makes none), else what it waits for ([wait]). Pending, it is as
+   * [pending] says; one that lost its volume is broken.
    */
-  fun unbound(claim: Claim, events: Collection<KubeEvent>, listed: List<AttentionItem>?, now: Instant): ObjectState {
+  fun unbound(claim: Claim, events: Collection<KubeEvent>, listed: List<AttentionItem>?, now: Instant, wait: ClaimWait? = null): ObjectState {
     val silent = if (claim.status.phase == "Lost") R.string.object_claim_lost else R.string.object_claim_not_bound
-    return ObjectState(null, EventFold.lastClaimWarnings(events).values.firstOrNull()?.let(::raw) ?: txt(silent), if (claim.status.phase == "Pending") pending(claim, listed, now) else PageHealth.FAIL)
+    val warned = EventFold.lastClaimWarnings(events).values.firstOrNull()?.let(::raw)
+    val classless = if (wait?.noClass == true) wait.words else null
+    return ObjectState(null, classless ?: warned ?: wait?.words ?: txt(silent), if (claim.status.phase == "Pending") pending(claim, listed, now) else PageHealth.FAIL)
   }
 
   /** A claim still Pending: under way, then a look once Now lists it, from its own reads ([listed], null before) or from what [claim] says alone. */

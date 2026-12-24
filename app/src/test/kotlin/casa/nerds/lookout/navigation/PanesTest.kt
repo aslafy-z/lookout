@@ -302,6 +302,7 @@ class PanesTest {
     val secret = ObjectKey("Secret", "media", "tls")
     assertEquals("a Secret is never read without a tap", deployment, restPick(null, listOf(secret, deployment)))
     assertEquals("nor an Ingress, whose page reads those of its certificates", deployment, restPick(null, listOf(ObjectKey("Ingress", "media", "web"), deployment)))
+    assertEquals("nor a Gateway, for the same reason", deployment, restPick(null, listOf(ObjectKey("Gateway", "edge", "main", "gateway.networking.k8s.io"), deployment)))
     assertEquals("nor a Helm release, whose page reads its Secret", deployment, restPick(null, listOf(HelmReleaseKey("shop", "web"), deployment)))
     val found = ObjectKey(Helm.KIND, "shop", "web", Helm.GROUP)
     assertEquals("nor one found by Search, which opens the same page", deployment, restPick(null, listOf(found, deployment)))

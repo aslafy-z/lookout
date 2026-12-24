@@ -183,7 +183,11 @@ hold it, with the amber glyph once Now lists it as stuck, and no line
 under it; one a ReplicaSet replaced (its node shut down or evicted it, its
 phase is Failed) says why it ended and is no trouble of its workload, of
 Now or of a machine: its row comes last on the workload's page, in gray,
-"Stopped by a node shutdown · Fri 21:00", with no glyph; one its node
+"Stopped by a node shutdown · Fri 21:00", with no glyph (from the third
+pod evicted in a day, the page of the workload and Now say so in amber,
+the page with why the last one was, from the kubelet's sentence: "The
+machine was short of disk space · app used 12Gi and asks for none",
+`kube/Evictions.kt`); one its node
 evicted and that no object owns is failing instead, on Now too ("Evicted,
 nothing brings it back", then what the node was short of), and its page tells
 how to make it again; an init
@@ -210,8 +214,14 @@ each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
 serving"; a legacy Endpoints object opens on the plain page with a chip
 to its Service, whose slices hold the same addresses), PVCs (chips to
-their StorageClass and to their volume; without a volume, why, by the
-last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, and how
+their StorageClass and to their volume; without a volume, why: its
+StorageClass is not found, or it names none and the cluster has no default
+one, else the last warning event about the claim, "ProvisioningFailed: ...",
+else that it waits for its first pod or for that pod to get a node, for a
+class that binds then; "Change class" on one that no volume will come to
+deletes it, never bound so without data, then opens the form to make it
+again (not on the claims of a StatefulSet or an operator, which come back
+with the class set there: the page names it); who mounts them, and how
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
@@ -224,10 +234,12 @@ under its bar, is read every 10 s meanwhile, and its fill anew once it has
 grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
-is the disk's. Without access to `nodes/proxy` one gray line says so; a
-kubelet that did not answer and a volume type without stats are said the
-same way. A metrics store, when there is one, keeps the fill over time on
-the Metrics tab; the backups that cover it, below), ConfigMaps (keys and values, each
+is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
+not answer, the fill is the last one in the metrics store, which the line
+under the bar names; with neither, one gray line says so, as it does of a
+volume type without stats. A metrics store, when there is one, keeps the
+fill over time on the Metrics tab; the backups that cover it, below),
+ConfigMaps (keys and values, each
 copyable; a value longer than 3 lines folds to its size and lines until
 tapped; a compressed value says how it is packed, a gzip one (as the
 Prometheus operator writes its configuration) unpacks to the text it
@@ -363,6 +375,18 @@ or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
+A pod that waits for a volume that does not attach (`FailedAttachVolume`,
+whose event names neither) says under that event which machine holds it and
+for how long that one has not been ready, with chips to the machine and to the
+pods there that still mount it (`VolumeHolds`). For a machine that is not
+ready it adds the way out: Kubernetes detaches the volume 6 min after the pod
+there is deleted, and a force delete is only for a machine that is off, as two
+writers destroy a volume. The VolumeAttachments, the volume, that node and the
+pods of the claim's namespace are read only in that case. A volume several
+machines may mount at once, or one attached where the pod runs, says nothing:
+it waits for something else. The page of a PersistentVolume of a storage
+driver says the same of each machine it is attached to.
+
 A CSINode (`CsiNodes`) lists the storage drivers of its node, each with how
 many volumes it holds there of how many it can attach, from one list of the
 VolumeAttachments; one at its limit needs a look, as a pod with a volume more
@@ -407,8 +431,10 @@ backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
 `pods/proxy` and is left out without it) and Backups; Gateways
-(listeners with their state, and the routes of every kind that attach,
-each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
+(listeners with their state, the certificate of each host as an Ingress
+tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
+with its names where the listener takes any host, and the routes of every
+kind that attach, each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
 gateway said, accepted and backends resolved in plain words, the reason
 of a refusal once, in the card under the headline, each rule to
