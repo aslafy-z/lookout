@@ -2338,6 +2338,7 @@
     <string name="shell_key_esc">Esc</string>
     <string name="shell_key_tab">Tab</string>
     <string name="shell_key_backtab">⇧</string>
+    <string name="shell_key_backtab_name">Shift+Tab</string>
     <string name="shell_key_ctrl">Ctrl</string>
     <string name="shell_key_paste">Paste</string>
     <string name="shell_key_left">Left</string>
