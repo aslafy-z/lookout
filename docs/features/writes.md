@@ -36,7 +36,9 @@ own tool does:
   PodDisruptionBudget allows no disruption for names that budget. When no
   other node can take the pods to evict (every one cordoned, not Ready, or
   with a NoSchedule or NoExecute taint none of them tolerates), an amber
-  sentence says they will stay Pending; the drain stays possible. Pods
+  sentence says they will stay Pending; the drain stays possible. So it does,
+  with an amber sentence, on a node whose kubelet does not answer: its pods stay
+  Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
   that has finished is evicted like the others. The cordon and every
@@ -812,7 +814,8 @@ the node with `nodeName`, in the node's process, network and IPC namespaces
 mounts the node's root at `/host` and runs `sleep 3600`. It tolerates every
 taint (one toleration with `operator: Exists`), is never restarted, ends after
 an hour whether or not it started (`activeDeadlineSeconds: 3600`) and carries
-the label `lookout.nerds.casa/node-shell`. The sheet shows that Pod as it is
+the label `lookout.nerds.casa/node-shell`. On a node whose kubelet does not
+answer, an amber sentence says the pod starts only once it is back. The sheet shows that Pod as it is
 sent. The namespace (`default`) and the image (`busybox:stable`) can be
 changed there and are remembered per cluster. This is full root on the
 machine: every process and every file of the node, those of the other pods

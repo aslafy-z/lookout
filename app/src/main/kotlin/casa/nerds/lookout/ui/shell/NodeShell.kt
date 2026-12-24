@@ -61,18 +61,19 @@ import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
  * Offers a shell on [node]: names the node, says what a privileged pod there can reach, shows
  * the exact Pod it creates, checks it with a server-side dry run, then asks for the screen lock,
  * creates the pod and waits for it to run. A node shell pod already running on the node is used
- * again instead. [onOpen] gets the shell to open; [onDelete] a pod that was created but does
+ * again instead. On a [silent] node, whose kubelet does not answer, it says that the pod will not start yet. [onOpen] gets the shell to open; [onDelete] a pod that was created but does
  * not start, for the page to offer its deletion; [onCancel] closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShellPod) -> Unit, onCancel: () -> Unit) {
+fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, onDelete: (NodeShellPod) -> Unit, onCancel: () -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -137,6 +138,7 @@ fun NodeShellSheet(node: String, onOpen: (ShellKey) -> Unit, onDelete: (NodeShel
           }
         }
         Text(stringResource(R.string.node_shell_risk), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (silent) Text(stringResource(R.string.node_shell_silent), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
         if (reuse != null) {
           Text(stringResource(R.string.node_shell_running, reuse.namespace, reuse.name), style = MaterialTheme.typography.bodyMedium)
         } else {
