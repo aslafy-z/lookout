@@ -78,7 +78,7 @@ interface ModuleWrite : WriteAction {
   val fetch: Fetch?
     get() = null
 
-  /** How its end is told, for a change its controller takes time to carry out; null when the page has nothing to wait for. */
+  /** How its end is told, for a change its controller takes time to carry out, read on the object it [made], or on that of the page when it makes none; null when there is nothing to wait for. */
   val follow: WriteFollow?
     get() = null
 
@@ -95,8 +95,8 @@ interface ModuleWrite : WriteAction {
 data class Made(val key: ObjectKey, @StringRes val said: Int, @StringRes val open: Int)
 
 /**
- * How a change went, read on the object of its page as it changes: [going] is said meanwhile, and
- * [late] when its controller has not [taken] it [WITHIN] after it was sent.
+ * How a change went, read on an object as it changes: [going] is said meanwhile, then what [on]
+ * finds there, and [late] when its controller has not [taken] it [WITHIN] after it was sent.
  */
 interface WriteFollow {
   val going: Txt
@@ -106,6 +106,9 @@ interface WriteFollow {
   /** Whether [obj] shows that its controller works on it. */
   fun taken(obj: JsonObject): Boolean
 
+  /** How far it is, as [obj] tells; null to leave what is said. */
+  fun on(obj: JsonObject): Txt? = null
+
   /** What came of it, once [obj] tells. */
   fun ended(obj: JsonObject): WriteEnd?
 
@@ -114,7 +117,7 @@ interface WriteFollow {
   }
 }
 
-/** What came of a change: [text], and whether it is [trouble], or only waits for something else ([waits]). */
+/** What came of a change: [text], and whether it is [trouble], or asks for a look only: it waits for something else, or left something out ([waits]). */
 data class WriteEnd(val text: Txt, val trouble: Boolean = false, val waits: Boolean = false)
 
 /** Something to read, shown on [screen]: one read lately is shown without a new request. A read-only cluster is asked nothing, the page gives [command] there. */

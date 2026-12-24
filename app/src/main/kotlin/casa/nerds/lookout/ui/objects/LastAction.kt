@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
@@ -55,14 +56,14 @@ class LastAction {
   suspend fun sent(name: String, done: String, rolls: suspend () -> Boolean) =
     until(ActionNotices.info(txt(R.string.write_sent, name))) { if (rolls()) null else ActionNotices.done(raw(done)) }
 
-  /** Tells [said] of what was accepted and still runs, then how it ended, as [end] gives it. A newer answer stays. */
-  suspend fun until(said: Notice, end: suspend () -> Notice?) {
-    told(said)
+  /** Tells [said] of what was accepted and still runs, which created [made], then how far it is, as [end] says on its way, and how it ended, as [end] gives it. A newer answer stays. */
+  suspend fun until(said: Notice, made: Made? = null, end: suspend (on: (Txt) -> Unit) -> Notice?) {
+    told(said, made)
     awaited = true
     val mine = answers
-    val ended = end()
+    val ended = end { if (answers == mine) notice = ActionNotices.info(it) }
     if (answers != mine) return
-    told(ended)
+    told(ended, made)
     if (away) forget()
   }
 
