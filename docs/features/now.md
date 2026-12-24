@@ -128,6 +128,9 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
+It lists a namespace still there 10 minutes after its deletion was asked,
+in amber, the longest first, with how long it has lasted and what holds it
+in the words of its conditions, as on its own page.
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission

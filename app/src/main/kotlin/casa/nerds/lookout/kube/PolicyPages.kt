@@ -316,10 +316,6 @@ object Namespaces {
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val holding =
-      (ns.at("status", "conditions") as? JsonArray).orEmpty()
-        .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
-        .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val gaps = gaps(held)
     val stats =
       pods?.let {
@@ -345,10 +341,18 @@ object Namespaces {
       txt(R.string.list_holds),
       entries,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
+      problem = if (terminating) holding(ns)?.let(::raw) else null,
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
+
+  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
+  fun holding(ns: JsonObject): String? =
+    ns.list("status", "conditions")
+      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
+      .mapNotNull { it.text("message")?.ifEmpty { null } }
+      .takeIf { it.isNotEmpty() }
+      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
