@@ -8,6 +8,7 @@ import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
@@ -474,16 +475,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   fun changed(done: String) {
     val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
     val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
+    val before = specGeneration()
     if (!workload) last.told(ActionNotices.done(raw(done)))
     refresh()
     if (workload)
       viewModelScope.launch {
         last.sent(key.name, done) {
           state.first { it is ObjectUiState.Ready && it.problem == null && it.since?.isBefore(sentAt) == false }
-          rolling.value
+          // A change of its labels leaves the generation as it is: the rollout beside it is not of that change.
+          rolling.value && (before == null || specGeneration() != before)
         }
       }
   }
+
+  /** The generation of the object as last read, which a change of its spec moves; null where the page cannot tell. */
+  private fun specGeneration(): JsonElement? = (_state.value as? ObjectUiState.Ready)?.detail?.edits?.obj.at("metadata", "generation")
 
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
