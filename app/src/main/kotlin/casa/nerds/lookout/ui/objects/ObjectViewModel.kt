@@ -491,7 +491,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
   }
 
-<<<<<<< HEAD
   /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
   fun sent(op: TalosOp, said: Notice) {
     val data = data ?: return last.told(said)
@@ -501,10 +500,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       refresh()
     }
   }
-=======
+
   /** The generation of the object as last read, which a change of its spec moves; null where the page cannot tell. */
   private fun specGeneration(): JsonElement? = (_state.value as? ObjectUiState.Ready)?.detail?.edits?.obj.at("metadata", "generation")
->>>>>>> fix/sent-not-done
 
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
