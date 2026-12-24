@@ -144,11 +144,11 @@ class JobsTest {
           {"action":"FailJob","onExitCodes":{"containerName":"app","operator":"In","values":[42,43]}},
           {"action":"FailIndex","onExitCodes":{"operator":"NotIn","values":[0,1]}},
           {"action":"Ignore","onPodConditions":[{"type":"DisruptionTarget","status":"True"}]},
-          {"action":"Count","onPodConditions":[{"type":"ConfigIssue","status":"True"}]}
+          {"action":"Count","onPodConditions":[{"type":"ConfigIssue"},{"type":"Ready","status":"False"}]}
         ]},"successPolicy":{"rules":[{"succeededIndexes":"0"},{"succeededIndexes":"1-4","succeededCount":2},{"succeededCount":5}]}}}"""
       )
     assertEquals(
-      listOf("Fails at once: exit code 42, 43 of app", "Fails its index at once: any exit code but 0, 1", "Not counted: a pod put out by its cluster", "Counted: ConfigIssue"),
+      listOf("Fails at once: exit code 42, 43 of app", "Fails its index at once: any exit code but 0, 1", "Not counted: a pod put out by its cluster", "Counted: ConfigIssue, Ready=False"),
       JobRules.onFailure(job)?.en()?.lines(),
     )
     assertEquals(listOf("Indexes 0", "2 of indexes 1-4", "5 of the indexes"), JobRules.enough(job)?.en()?.lines())

@@ -48,7 +48,7 @@ internal object JobRules {
     listed.split(',').filter { it.isNotBlank() }.ifEmpty { null }?.let { runs -> runs.take(RUNS).joinToString(", ") { it.trim() } + if (runs.size > RUNS) ", …" else "" }
 
   private fun said(rule: JsonElement): Txt {
-    val on = rule.at("onExitCodes")?.let(::codes) ?: rule.list("onPodConditions").mapNotNull { c -> c.text("type")?.let { if (it == DISRUPTED) txt(R.string.job_rule_disruption) else raw(it) } }.joined(", ")
+    val on = rule.at("onExitCodes")?.let(::codes) ?: rule.list("onPodConditions").mapNotNull(::condition).joined(", ")
     return when (val action = rule.text("action")) {
       "FailJob" -> txt(R.string.job_rule_fail, on)
       "FailIndex" -> txt(R.string.job_rule_fail_index, on)
@@ -56,6 +56,13 @@ internal object JobRules {
       "Count" -> txt(R.string.job_rule_count, on)
       else -> raw("$action: ") + on
     }
+  }
+
+  /** A condition is met when it is True, unless the rule asks for another status. */
+  private fun condition(on: JsonElement): Txt? {
+    val type = on.text("type") ?: return null
+    val status = on.text("status") ?: "True"
+    return if (status != "True") raw("$type=$status") else if (type == DISRUPTED) txt(R.string.job_rule_disruption) else raw(type)
   }
 
   private fun codes(on: JsonElement): Txt {
