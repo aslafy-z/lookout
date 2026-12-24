@@ -52,7 +52,7 @@ enum class PinState {
         Severity.FAIL -> FAIL
         Severity.WARN -> LOOK
         Severity.UNDER_WAY -> if (look) LOOK else if (gone) GONE else CALM
-        null -> if (look) LOOK else if (gone) GONE else if (pin.watched(read) && access?.let(pin::refused) != true) CALM else UNKNOWN
+        null -> if (look) LOOK else if (gone) GONE else if (pin.watched(read) && (access == null || !pin.refused(access))) CALM else UNKNOWN
       }
     }
 
