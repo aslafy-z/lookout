@@ -306,7 +306,7 @@ class ClusterData(
       node,
       readPlan = {
         call(Priority.USER) { kube ->
-          val unschedulable = ((kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))["spec"] as? JsonObject)?.get("unschedulable") as? JsonPrimitive)?.contentOrNull == "true"
+          val read = kube.raw(ResourceTypes.forKind("Node")!!.path(null, node))
           val pods = items(kube.raw(podsOn(node)))
           val budgets =
             try {
@@ -315,7 +315,7 @@ class ClusterData(
               emptyList()
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
-          withContext(Dispatchers.Default) { Drain.plan(node, unschedulable, pods, Drain.budgets(budgets), nodes) }
+          withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },

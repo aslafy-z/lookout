@@ -55,6 +55,8 @@ data class DrainPlan(
   val pods: List<DrainPod>,
   /** Other nodes that can take what is evicted (Ready, not cordoned, no taint it does not tolerate); null when they could not be read. */
   val otherNodes: Int? = null,
+  /** The kubelet of the node does not answer: what is evicted stays Terminating until it does. */
+  val silent: Boolean = false,
 ) {
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
@@ -128,7 +130,14 @@ object Drain {
         if (key.isEmpty()) exists else key == taint.text("key") && (exists || t.text("value").orEmpty() == taint.text("value").orEmpty())
     }
 
-  /** The plan for [node], cordoned or not as [cordoned] says, from the pod objects [pods] bound to it and the cluster's [nodes]. */
+  /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
+  private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
+
+  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it and the cluster's [nodes]. */
+  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan =
+    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes).copy(silent = silent(node))
+
+  /** The same for a node that answers, cordoned or not as [cordoned] says. */
   fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan {
     val planned =
       pods
