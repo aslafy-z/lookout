@@ -190,19 +190,24 @@ enum class ActionsOff {
 
   /** The API server does not answer. */
   UNREACHABLE,
+
+  /** The credentials may only read in the namespace. */
+  CREDENTIALS,
 }
 
 /**
  * The one rule that turns the actions of a page off, before a tap could start one that fails:
- * a phone offline, an API server that does not answer, or a cluster set read-only, told in that
- * order: what turning read-only off cannot fix comes first, so a read-only cluster offline says
- * it is offline. A [talos] action goes through the Talos API, which may answer while the API
- * server does not: only offline and read-only turn it off.
+ * a phone offline, an API server that does not answer, credentials that may only read there
+ * (not [mayWrite]), or a cluster set read-only, told in that order: what turning read-only off
+ * cannot fix comes first, so a read-only cluster offline says it is offline. A [talos] action goes
+ * through the Talos API, which may answer while the API server does not and has roles of its own:
+ * only offline and read-only turn it off.
  */
-fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false): ActionsOff? =
+fun actionsOff(readOnly: Boolean, reach: ReachState, talos: Boolean = false, mayWrite: Boolean = true): ActionsOff? =
   when {
     reach is ReachState.DeviceOffline -> ActionsOff.OFFLINE
     reach is ReachState.Unreachable && !talos -> ActionsOff.UNREACHABLE
+    !mayWrite && !talos -> ActionsOff.CREDENTIALS
     readOnly -> ActionsOff.READ_ONLY
     else -> null
   }

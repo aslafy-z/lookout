@@ -91,6 +91,39 @@ class AccessTest {
     assertTrue(NamespaceRules.parse("{}").rules.isEmpty())
   }
 
+  private fun rules(vararg rules: String, incomplete: Boolean = false) = NamespaceRules.parse("""{"status":{"incomplete":$incomplete,"resourceRules":[${rules.joinToString(",")}]}}""")
+
+  private val reads = """{"verbs":["get","list","watch"],"apiGroups":["","apps"],"resources":["pods","deployments"]}"""
+
+  /** What every account may do: ask about itself. */
+  private val reviewsItself = """{"verbs":["create"],"apiGroups":["authorization.k8s.io"],"resources":["selfsubjectaccessreviews","selfsubjectrulesreviews"]},
+    {"verbs":["create"],"apiGroups":["authentication.k8s.io"],"resources":["selfsubjectreviews"]}"""
+
+  @Test
+  fun rulesThatOnlyReadLetNothingBeChanged() {
+    assertFalse(rules(reads, reviewsItself).mayWrite)
+    assertFalse(rules().mayWrite)
+  }
+
+  @Test
+  fun oneRuleThatWritesLetsSomethingBeChanged() {
+    assertTrue(rules(reads, """{"verbs":["create"],"apiGroups":[""],"resources":["pods/exec"]}""").mayWrite)
+    assertTrue(rules(reads, """{"verbs":["patch"],"apiGroups":["apps"],"resources":["deployments"],"resourceNames":["web"]}""").mayWrite)
+    assertTrue(rules("""{"verbs":["*"],"apiGroups":["*"],"resources":["*"]}""").mayWrite)
+    assertTrue("rules not all told may hide one that writes", rules(reads, incomplete = true).mayWrite)
+  }
+
+  @Test
+  fun whatANamespaceLetsBeChangedIsAskedOnceAndLeftOpenWhenTheReviewFails() = runTest {
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[$reads]}}""") { null }
+    val kube = client("shop")
+    assertFalse(kube.access.mayWrite("shop"))
+    assertFalse(kube.access.mayWrite("shop"))
+    assertEquals(listOf("selfsubjectrulesreviews"), reviews.toList())
+    serve(reviewsWork = false) { null }
+    assertTrue(client("shop").access.mayWrite("shop"))
+  }
+
   @Test
   fun aListAllowedAcrossTheClusterIsReadOnceAndNoNamespaceIsAsked() = runTest {
     serve(allowedEverywhere = true) { target -> if (target.startsWith("/api/v1/pods?")) MockResponse(body = podTable("media-a", "shop-b")) else null }

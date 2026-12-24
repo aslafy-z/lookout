@@ -54,6 +54,10 @@ data class NamespaceRules(
   /** Whether [what] may be listed in the namespace; what the rules leave open is tried. */
   fun mayList(what: Listed): Boolean = incomplete || rules.any { it.lists(what) }
 
+  /** Whether anything may be changed in the namespace, be it one kind or one object; true when the rules are not all told. */
+  val mayWrite: Boolean
+    get() = incomplete || rules.any { it.writes }
+
   companion object {
     /** Nothing known: every list is tried. */
     val UNKNOWN = NamespaceRules(incomplete = true, rules = emptyList())
@@ -76,7 +80,16 @@ data class ResourceRule(
   /** A rule held to named objects does not allow a list of them all. */
   fun lists(what: Listed): Boolean =
     resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && (what.group in apiGroups || "*" in apiGroups) && (what.resource in resources || "*" in resources)
+
+  /** Whether it allows more than reading, on whatever it names. */
+  val writes: Boolean
+    get() = verbs.any { it !in READS } && apiGroups.any { it !in REVIEWS }
 }
+
+/** The groups every account may post to, to ask about itself: that changes nothing. */
+private val REVIEWS = setOf("authorization.k8s.io", "authentication.k8s.io")
+
+private val READS = setOf("get", "list", "watch")
 
 @Serializable private data class RulesReview(val status: RulesStatus = RulesStatus())
 
@@ -189,6 +202,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (!learned) throw AccessUnknownException()
     return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet())
   }
+
+  /** Whether the credentials may change anything in [namespace] ([NamespaceRules.mayWrite]); true while its rules are not known. */
+  suspend fun mayWrite(namespace: String): Boolean = rulesOf(namespace).mayWrite
 
   /**
    * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is
