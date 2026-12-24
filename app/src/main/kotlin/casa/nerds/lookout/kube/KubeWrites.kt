@@ -285,7 +285,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     override suspend fun create(path: String, body: String): Sent = send("POST", path, body, JSON, dryRun)
 
-    override suspend fun until(path: String, atMost: Duration, ready: (JsonObject) -> Boolean): JsonObject? =
+    override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? =
       if (dryRun) null
       else
         withTimeoutOrNull(atMost.toMillis()) {
@@ -295,7 +295,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
             obj = get(path)
           }
           obj
-        }
+        } ?: throw TxtException(late)
   }
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */

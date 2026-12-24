@@ -481,7 +481,9 @@ kubectl --kubeconfig lookout.yaml auth can-i list secrets -A  # no
 ```
 
 The token ends after the duration asked, and the API server may shorten it
-(managed clusters often do). Reads then fail, the API server answering 401:
+(managed clusters often do). Lookout reads its end from the file, shows it on
+the page of the cluster, and lists it on Now for the last quarter of its life
+(a week for this one). Once it is over, reads fail, the API server answering 401:
 run `create token` again and import the new file, which replaces the old
 one. Deleting the ServiceAccount revokes every token made for it at once.
 
