@@ -16,8 +16,11 @@ data class NodeRoom(val capacity: Map<String, Double>, val allocatable: Map<Stri
   fun broken(resource: String): Double = ((capacity[resource] ?: 0.0) - given(resource)).coerceAtLeast(0.0)
 }
 
-/** What the pods bound to a node ask for of each resource, added up, and the pods that ask for one that is counted (a GPU). */
-data class NodeAsks(val total: Map<String, Double>, val holders: Map<String, List<String>>)
+/** What one pod asks the scheduler for [of] each resource, and its [priority] over the others. */
+data class PodRequests(val of: Map<String, Double>, val priority: Int = 0)
+
+/** What the pods bound to a node ask for of each resource, added up, the pods that ask for one that is counted (a GPU), and what each asks for, by `namespace/name`. */
+data class NodeAsks(val total: Map<String, Double>, val holders: Map<String, List<String>>, val byPod: Map<String, PodRequests> = emptyMap())
 
 /** The Resources section of a machine: what it uses, what its pods ask for and what it has. */
 object NodeResources {
