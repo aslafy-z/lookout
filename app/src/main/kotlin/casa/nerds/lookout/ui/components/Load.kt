@@ -90,8 +90,8 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
  * Pull to refresh over [content]: the pull calls [onRefresh], for what the page reads by itself,
  * then reads again every read the page shows ([PageReads.pulled]). It lets go at once, the line
  * of the page ([LoadLine]) saying the rest. Without [wholePage], [onRefresh] alone says what is
- * read: Now leaves out what asks every machine of the cluster. [refreshing] keeps its spinner for what is not a read
- * of the page (a reveal waiting for the unlock).
+ * read: Now leaves out what asks every machine of the cluster. [refreshing] keeps its spinner for
+ * what is not a read of the page (a reveal waiting for the unlock).
  *
  * Only a finger pulls. A scroll the system asks for (a scrolling screenshot, a screen reader)
  * comes to a page as a drag does: at the top of the page the pull would take it and answer that
@@ -102,7 +102,7 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
 fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, wholePage: Boolean = true, content: @Composable BoxScope.() -> Unit) {
   val state = rememberPullToRefreshState()
   val page = LocalPageReads.current
-  val pull = {
+  val pull: () -> Unit = {
     onRefresh()
     if (wholePage) page?.pulled()
   }
