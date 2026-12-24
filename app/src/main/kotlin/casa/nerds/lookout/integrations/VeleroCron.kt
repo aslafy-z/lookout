@@ -7,7 +7,6 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 /**
@@ -33,33 +32,10 @@ class VeleroCron private constructor(private val cron: CronSchedule?, val every:
     return longest
   }
 
-  /**
-   * The schedule in words for its common shapes ("Every day at 02:00 UTC", "Every 6 h"), or
-   * null for the others, which are shown as written.
-   */
+  /** The schedule in words ("Every day at 02:00 UTC", "Every 6 h") when it has a common shape ([CronSchedule.words]). */
   fun words(): Txt? {
     every?.let { return txt(R.string.cron_every, ObjectFacts.age(it)) }
-    val zone = cron?.zone ?: return null
-    val body = text.trim().let { t -> if (t.startsWith("CRON_TZ=") || t.startsWith("TZ=")) t.substringAfter(' ').trim() else t }
-    val fields = (CronSchedule.MACROS[body.lowercase()] ?: body).split(Regex("\\s+"))
-    if (fields.size != 5) return null
-    val (minute, hour, day, month, weekday) = fields
-    val m = minute.toIntOrNull()
-    val h = hour.toIntOrNull()
-    val at = if (m != null && h != null) "%02d:%02d".format(h, m) else null
-    val where = if (zone == ZoneOffset.UTC) "UTC" else zone.id
-    val weekdayOnly = weekday.toIntOrNull()?.let { it % 7 } ?: DAYS.indexOf(weekday.lowercase()).takeIf { it >= 0 }
-    return when {
-      month != "*" -> null
-      hour == "*" && day == "*" && weekday == "*" && minute.startsWith("*/") -> txt(R.string.cron_every, "${minute.removePrefix("*/")} min")
-      hour == "*" && day == "*" && weekday == "*" && m != null -> txt(R.string.cron_hourly, "%02d".format(m))
-      hour.startsWith("*/") && day == "*" && weekday == "*" && m != null -> txt(R.string.cron_every_hours, hour.removePrefix("*/"), "%02d".format(m))
-      at == null -> null
-      day == "*" && weekday == "*" -> txt(R.string.cron_daily, at, where)
-      day == "*" && weekdayOnly != null -> txt(R.string.cron_weekly, txt(WEEKDAYS[weekdayOnly]), at, where)
-      weekday == "*" && day.toIntOrNull() != null -> txt(R.string.cron_monthly, day.toInt(), at, where)
-      else -> null
-    }
+    return CronSchedule.words(text)
   }
 
   companion object {
@@ -68,9 +44,6 @@ class VeleroCron private constructor(private val cron: CronSchedule?, val every:
 
     /** The runs [period] looks over: enough to meet a weekend in a schedule of weekdays. */
     private const val RUNS = 8
-
-    private val DAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
-    private val WEEKDAYS = listOf(R.string.cron_sunday, R.string.cron_monday, R.string.cron_tuesday, R.string.cron_wednesday, R.string.cron_thursday, R.string.cron_friday, R.string.cron_saturday)
 
     /** [text] read as Velero reads it; null when Velero would refuse it. */
     fun parse(text: String): VeleroCron? {

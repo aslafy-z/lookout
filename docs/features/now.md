@@ -288,7 +288,9 @@ that work under way stays out:
   machine; three machines stuck in the same stage, or with a clock out of
   sync, show as one entry;
 - the client certificate of the kubeconfig in its last 14 days (amber),
-  or once it has ended (red: the API server answers 401 to it), read from
+  or once it has ended (red: the API server answers 401 to it), or its
+  token when it is a JWT that tells its end, in the last quarter of its
+  life (14 days at most), read from
   the stored kubeconfig and not from the cluster, so it shows whatever the
   reads answer. It opens the cluster page.
 When the nodes or the pods cannot be read and nothing was read before,
@@ -361,7 +363,7 @@ sections of at most five lines, six for both, each line opening the page of what
 names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and
 are not an item, with when cert-manager plans to renew them; the
 kubeconfig's client certificate from 30 days before its end, until it is
-an item at 14; claims whose volume is 70 % full or more, until they are
+an item at 14, and its token for twice as long as it is one; claims whose volume is 70 % full or more, until they are
 an item at 85 %; the CronJobs that run within the hour, suspended ones
 aside, with in how long and at what time, from their schedule (five
 fields or a macro such as `@hourly`) and their time zone, UTC when they

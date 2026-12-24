@@ -343,17 +343,21 @@ object KindPages {
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val suspended = obj.at("spec", "suspend")?.text() == "true"
     val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
+    val schedule = obj.at("spec", "schedule")?.text().orEmpty()
+    val zone = obj.at("spec", "timeZone")?.text()
+    val words = CronSchedule.words(schedule, zone)
     val stats =
       listOfNotNull(
-        stat(obj.at("spec", "schedule")?.text().orEmpty(), if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
+        stat(schedule, if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
         stat("$running", R.string.stat_running),
         // While a run is under way, the last success is older than the last schedule as it should be.
         last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, running == 0 && (ok == null || ok.isBefore(it))) },
       )
     val rows =
       listOfNotNull(
+        // The words name the time zone.
+        if (words != null) row(R.string.label_schedule, words) else zone?.let { row(R.string.label_time_zone, it) },
         ok?.let { row(R.string.label_last_success, ObjectFacts.ago(it, now) + " · $it") },
-        obj.at("spec", "timeZone")?.text()?.let { row(R.string.label_time_zone, it) },
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
