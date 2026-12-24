@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import java.net.InetAddress
+import java.time.Duration
 import org.bouncycastle.asn1.ASN1OctetString
 import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.asn1.x500.style.IETFUtils
@@ -12,10 +13,8 @@ import org.bouncycastle.cert.X509CertificateHolder
 /** What the certificate a server shows says of itself, read from the public half of a TLS Secret: the [names] it holds for, and its [end]. */
 data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
   companion object {
-    private const val DAY_MS = 24 * 3600 * 1000L
-
-    /** The most days before its end that a certificate is flagged from. */
-    private const val SOON_DAYS = 14
+    /** The longest before its end that a certificate is flagged. */
+    private val SOON: Duration = Duration.ofDays(14)
 
     /**
      * The first certificate of [pem], the server's own before its chain; null when none reads. A
@@ -24,8 +23,8 @@ data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
      */
     fun of(pem: String): ServedCertificate? {
       val holder = CertificateEnd.holder(pem) ?: return null
-      val life = (holder.notAfter.time - holder.notBefore.time) / DAY_MS
-      return ServedCertificate(names(holder), CertificateEnd(holder.notAfter.time / 1000, minOf(SOON_DAYS, (life / 4).toInt())))
+      val end = holder.notAfter.time / 1000
+      return ServedCertificate(names(holder), CertificateEnd(end, CertificateEnd.quarter(holder.notBefore.time / 1000, end, SOON)))
     }
 
     /** The DNS names and addresses of [holder]; its common name when it has none, as older clients read it. */

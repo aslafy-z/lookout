@@ -416,6 +416,7 @@
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_token_title">Kubeconfig token</string>
     <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
     <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
     <plurals name="now_kubeconfig_certificate_soon">
@@ -685,6 +686,7 @@
     <string name="way_part_identity">who it acts as</string>
     <string name="cluster_proxy">Proxy</string>
     <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_token">Token</string>
     <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_color">Color</string>

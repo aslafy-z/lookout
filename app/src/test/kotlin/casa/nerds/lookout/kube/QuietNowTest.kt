@@ -58,7 +58,7 @@ class QuietNowTest {
 
   @Test
   fun theKubeconfigCertificateIsToldBetweenThirtyDaysAndItsLastDays() {
-    fun told(days: Long) = QuietNow.kubeconfigCertificate(CertificateEnd(inDays(days).epochSecond, CertificateEnd.KUBECONFIG_SOON_DAYS), now)
+    fun told(days: Long) = QuietNow.kubeconfigCertificate(CertificateEnd(inDays(days).epochSecond, CertificateEnd.KUBECONFIG_SOON), now)
     assertNull(told(31))
     assertEquals(ComingUp.KubeconfigCertificate(inDays(30)), told(30))
     assertEquals(ComingUp.KubeconfigCertificate(inDays(15)), told(15))
