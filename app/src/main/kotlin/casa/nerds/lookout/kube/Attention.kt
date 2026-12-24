@@ -318,7 +318,8 @@ object Attention {
         .map { (workload, group) ->
           AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group))
         }
-        .sortedByDescending { it.restarts }
+        // The newest trouble first: it is the one told in full, and an old loop has the most restarts.
+        .sortedWith(compareByDescending<AttentionItem.FailingWorkload> { item -> item.pods.mapNotNull { it.failingSince }.minOrNull() ?: Instant.MIN }.thenByDescending { it.restarts })
     val told = (runs + others).mapTo(HashSet()) { it.key }
     val (runsAlone, jobsAlone) = failedJobs.filter { WorkloadRef("Job", it.namespace, it.name) !in told }.partition { it.cronJob != null }
     val failedJobItems = jobsAlone.sortedWith(compareBy({ it.namespace }, { it.name })).map { AttentionItem.FailedJob(it.namespace, it.name, it.created?.toString()) }

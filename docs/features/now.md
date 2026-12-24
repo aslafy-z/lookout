@@ -58,7 +58,7 @@ What needs a person in the selected cluster, polled every 30 s
 (the pods every minute from 2000 of them and every 2 min from 5000, the
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
-failing workloads (the first one told in full: what is wrong, when the
+failing workloads (the one that broke last comes first, told in full: what is wrong, when the
 kubelet tries again, the last log line or, for a container that cannot
 start, what the kubelet says, how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
