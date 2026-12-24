@@ -136,14 +136,12 @@ object NowRefresh {
     // A sign-in needs the person: nothing is sent until they sign in, in the app.
     if (session?.status?.value?.needsSignIn() == true) return FailureKind.SIGN_IN
     return try {
-      withTimeout(READ_TIMEOUT) {
-        val data = app.data(cluster)
-        val epoch = app.nowSnapshots.epoch(cluster.key)
-        val previous = app.nowSnapshots.read(cluster.key)
-        val reads = reads(data, app.integrations.knownFor(cluster.key))
-        // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
-        val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
-      }
+      val data = app.data(cluster)
+      val epoch = app.nowSnapshots.epoch(cluster.key)
+      val previous = app.nowSnapshots.read(cluster.key)
+      val reads = reads(data, app.integrations.knownFor(cluster.key))
+      // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
+      val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
       null
     } catch (e: TimeoutCancellationException) {
       FailureKind.NO_ANSWER
@@ -155,7 +153,10 @@ object NowRefresh {
     }
   }
 
-  private suspend fun reads(data: ClusterData, known: Pair<List<Integration>?, Set<String>>): NowReads = coroutineScope {
+  /** The lists of [data] the widget tells of, with the integrations [known] of it, all of them within [wait]. */
+  internal suspend fun reads(data: ClusterData, known: Pair<List<Integration>?, Set<String>>, wait: Long = READ_TIMEOUT): NowReads = withTimeout(wait) { gathered(data, known) }
+
+  private suspend fun gathered(data: ClusterData, known: Pair<List<Integration>?, Set<String>>): NowReads = coroutineScope {
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()

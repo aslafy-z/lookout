@@ -4,7 +4,7 @@ import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.store.HelmSnapshot
-import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.Kept
 
 /**
  * What the revisions of the Helm releases of [cluster] store beyond their labels. Every read of
@@ -14,7 +14,7 @@ import casa.nerds.lookout.store.Snapshots
 class HelmPayloads(
   cluster: String,
   queue: FetchQueue,
-  snapshots: Snapshots<HelmSnapshot>,
+  snapshots: Kept<HelmSnapshot>,
   private val connect: suspend () -> KubeClient,
   private val read: (key: String, fetch: suspend () -> HelmPayload) -> Resource<HelmPayload>,
 ) {
@@ -23,7 +23,7 @@ class HelmPayloads(
    * release are read once, behind every other read, and only their chart is kept, in memory and
    * in the cluster's Helm snapshot.
    */
-  val history = HelmHistory(queue, load = { snapshots.read(cluster)?.charts }, save = { snapshots.write(cluster, HelmSnapshot(it)) }, read = { HelmReads.payload(connect(), it) })
+  val history = HelmHistory(queue, load = { snapshots.read(cluster)?.charts }, save = { snapshots.keep(cluster, HelmSnapshot(it)) }, read = { HelmReads.payload(connect(), it) })
 
   /** What [revision] of a release stores (chart, notes, objects, values), read when a page asks for it. Its chart goes to [history]. */
   fun of(revision: HelmRevision): Resource<HelmPayload> =
