@@ -73,6 +73,14 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
     return !at.isBefore(start) && !at.isAfter(endAt(now))
   }
 
+  /**
+   * When the data of a chart stopped: its [newest] point when it was read, at [readAt], long after
+   * that point (over 5 min and two [step]s, more than a scrape or a store takes); null while it
+   * goes on, and for a window with an end.
+   */
+  fun stopped(newest: Instant?, readAt: Instant?): Instant? =
+    newest?.takeIf { end == null && readAt != null && Duration.between(it, readAt) > maxOf(Duration.ofSeconds(2 * step()), LATE) }
+
   /** How far from an instant a point of a chart may stand and still be read as its value: one and a half [step]s. */
   fun reach(): Duration = Duration.ofSeconds(step()).multipliedBy(3).dividedBy(2)
 
@@ -121,6 +129,9 @@ data class MetricWindow(val duration: Duration, val end: Instant? = null) {
 
     /** How long after an instant a store may still be taking in the scrapes up to it. */
     private val SETTLED: Duration = Duration.ofMinutes(2)
+
+    /** How long after its last point a series may still go on: a scrape, its way to the store, and what the store holds back. */
+    private val LATE: Duration = Duration.ofMinutes(5)
 
     /** The shortest window: a zoom or a pick narrower than it widens to it, around its middle. */
     val SHORTEST: Duration = Duration.ofMinutes(5)

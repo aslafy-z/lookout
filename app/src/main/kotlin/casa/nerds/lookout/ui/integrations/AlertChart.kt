@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +21,7 @@ import casa.nerds.lookout.ui.components.ChartLine
 import casa.nerds.lookout.ui.components.ChartMark
 import casa.nerds.lookout.ui.components.ChartUnit
 import casa.nerds.lookout.ui.components.LineChart
+import casa.nerds.lookout.ui.components.LocalChartReadAt
 import casa.nerds.lookout.ui.components.LoneChart
 import casa.nerds.lookout.ui.components.MetricRead
 import casa.nerds.lookout.ui.components.PANEL_TIMEOUT
@@ -121,27 +123,30 @@ fun AlertChart(alert: AmAlert, expr: AlertExpr, started: Instant) {
       "alert|${alert.fingerprint}|${window.key}|$expr",
       title,
       fetch = { AlertLines.read(it, expr, alert.labels, started, window, PANEL_TIMEOUT) },
-      value = { lines -> lines.measured.lastOrNull()?.let { measure.say(it.value) } ?: "–" },
+      value = { lines, _ -> lines.measured.lastOrNull()?.let { measure.say(it.value) } ?: "–" },
       valueAt = { lines, at -> lines.measured.nearest(at, window.reach())?.let { measure.say(it.value) } },
     ) { lines ->
       val level = expr.level
       val values = lines.measured.map { it.value }
       val low = expr.op.startsWith("<")
-      LineChart(
-        title,
-        if (level != null) listOf(ChartLine(lines.measured, LookoutTheme.colors.usage))
-        else listOf(
-          ChartLine(lines.measured, LookoutTheme.colors.usage, stringResource(R.string.alert_chart_measured)),
-          ChartLine(lines.bar, LookoutTheme.colors.usageSoft, stringResource(R.string.alert_chart_fires, expr.op)),
-        ),
-        window,
-        measure.say,
-        measure.unit,
-        levels = listOfNotNull(level?.let { ChartLevel(stringResource(R.string.alert_chart_fires, "${expr.op} ${measure.say(it)}"), it, dashed = false) }),
-        // What a rule on too little fell to says more than its peak.
-        summary = if (low && values.isNotEmpty()) stringResource(R.string.metrics_min, measure.say(values.min()), window.label) else null,
-        mark = ChartMark(started, stringResource(R.string.alert_chart_started, clockOf(started, Instant.now()).text())),
-      )
+      // What a rule measures may have gaps while all is well: a latency without a request, a metric scraped every 15 min.
+      CompositionLocalProvider(LocalChartReadAt provides null) {
+        LineChart(
+          title,
+          if (level != null) listOf(ChartLine(lines.measured, LookoutTheme.colors.usage))
+          else listOf(
+            ChartLine(lines.measured, LookoutTheme.colors.usage, stringResource(R.string.alert_chart_measured)),
+            ChartLine(lines.bar, LookoutTheme.colors.usageSoft, stringResource(R.string.alert_chart_fires, expr.op)),
+          ),
+          window,
+          measure.say,
+          measure.unit,
+          levels = listOfNotNull(level?.let { ChartLevel(stringResource(R.string.alert_chart_fires, "${expr.op} ${measure.say(it)}"), it, dashed = false) }),
+          // What a rule on too little fell to says more than its peak.
+          summary = if (low && values.isNotEmpty()) stringResource(R.string.metrics_min, measure.say(values.min()), window.label) else null,
+          mark = ChartMark(started, stringResource(R.string.alert_chart_started, clockOf(started, Instant.now()).text())),
+        )
+      }
     }
   }
 }

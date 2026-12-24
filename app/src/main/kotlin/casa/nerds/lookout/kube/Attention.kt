@@ -290,6 +290,16 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /**
+   * A workload with a container that fails again and again and runs in between ([RepeatedFailures]):
+   * its [pods], how many [restarts] in all, when the [last] one was and [why].
+   */
+  @Serializable
+  data class RestartsAgain(val workload: WorkloadRef, val pods: List<String>, val restarts: Int, val last: String, val why: Txt) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** A Service that asks for a load balancer and has no address, with what [said] why. */
   @Serializable
   data class NoAddress(val namespace: String, val name: String, val said: String? = null) : AttentionItem {
@@ -506,7 +516,7 @@ object Attention {
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + cordoned + Evictions.again(pods, now)
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
   }
 
   /**
@@ -749,6 +759,7 @@ object Attention {
         is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
         is AttentionItem.EvictedAgain -> subjects(workload, emptyList())
+        is AttentionItem.RestartsAgain -> subjects(workload, pods)
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
@@ -790,14 +801,17 @@ object Attention {
    * ones (container names, the scheduler's message), then the running ones not ready, whose
    * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
    * places are theirs whatever fails; and one pod of each workload goes before a second of any.
-   * Last those that failed without a word of why on their line, which may be [KubePod.lost].
+   * Last those that failed without a word of why on their line, which may be [KubePod.lost], then
+   * those that may fail now and then ([RepeatedFailures.suspected]).
    */
   fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
     val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
     val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
     val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
     val told = first + notReady.take(DETAILED - first.size)
-    return told + lines.filter { it.problem == null && it.status.phase == "Failed" && it.metadata.ownerReferences.isEmpty() }.take(DETAILED - told.size)
+    val all = told + lines.filter { it.problem == null && it.status.phase == "Failed" && it.metadata.ownerReferences.isEmpty() }.take(DETAILED - told.size)
+    val read = all.toSet()
+    return all + eachWorkloadFirst(lines.filter { RepeatedFailures.suspected(it) && it !in read }).take(DETAILED - all.size)
   }
 
   /** Whether [pod] is one of a Job of [jobsOver] ([JobHistory.over]): that it failed is no trouble any more. */
@@ -816,13 +830,16 @@ object Attention {
   /**
    * [lines] with, for each running pod still not ready, since when it was not when it was [read]
    * whole before: the line does not say, and its workload would leave Now until it is read again.
-   * So does a pod that was [KubePod.lost], which stays so.
+   * So does a pod that was [KubePod.lost], which stays so, and one that fails now and then
+   * ([RepeatedFailures.spaced] at [now]) until its line counts one more restart, or says that it is not ready or asked to go.
    */
-  fun withTimesOf(lines: List<KubePod>, read: List<KubePod>): List<KubePod> {
+  fun withTimesOf(lines: List<KubePod>, read: List<KubePod>, now: Instant = Instant.now()): List<KubePod> {
     val lost = read.filter { it.metadata.uid.isNotEmpty() && it.lost }.associate { it.metadata.uid to it.status }
     val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
-    if (since.isEmpty() && lost.isEmpty()) return lines
+    val again = read.filter { it.metadata.uid.isNotEmpty() && RepeatedFailures.spaced(it, now) }.associateBy { it.metadata.uid }
+    if (since.isEmpty() && lost.isEmpty() && again.isEmpty()) return lines
     return lines.map { line ->
+      again[line.metadata.uid]?.takeIf { it.restarts == line.restarts && line.metadata.deletionTimestamp == null && line.status.phase == "Running" && line.status.containerStatuses.all { c -> c.ready } }?.let { return@map it }
       lost[line.metadata.uid]?.let { return@map line.copy(status = it) }
       val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
       line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
@@ -833,10 +850,11 @@ object Attention {
    * [lines] with each pod read whole in [whole] (by name and namespace) in the place of its
    * line. A line that tells a failure stands when the whole pod tells none: a crash loop read
    * while its container runs for a moment is still a crash loop, as its line worked out.
-   * Unless it was replaced since: then it is no trouble.
+   * Unless it was replaced since: then it is no trouble. Or unless it ran for long before that
+   * restart: at [now] it fails now and then, which is another item ([RepeatedFailures]).
    */
-  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>): List<KubePod> =
-    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced } ?: line }
+  fun withDetails(lines: List<KubePod>, whole: Map<Pair<String, String?>, KubePod>, now: Instant = Instant.now()): List<KubePod> =
+    lines.map { line -> whole[line.metadata.name to line.metadata.namespace]?.takeIf { it.problem != null || line.problem == null || it.replaced || RepeatedFailures.spaced(it, now) } ?: line }
 
   /** When a failing pod last stopped, or when it started where the pod does not say. */
   private fun failedAt(pod: KubePod): Instant? =

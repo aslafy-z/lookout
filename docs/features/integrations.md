@@ -145,6 +145,11 @@ and in that sheet: the commit where the address of one is known, the
 repository on any other forge; a Helm chart and an OCI source have none.
 That is GitHub, GitLab, Codeberg and Bitbucket, and a forge of one's own
 whose host starts with `gitlab.`, `github.`, `gitea.` or `forgejo.`.
+Under a commit in that sheet, "Changes since #11" opens what came in since
+the sync before of the same source, as the forge compares the two commits
+(Bitbucket aside): an app follows a branch, so the last commit alone is
+often not the one that changed it. Not for a commit an earlier sync of the
+history deployed already, as after a roll back.
 Messages and revisions copy, and so do the rows the Resources tab shows,
 as tab-separated lines. The app's page links its project by name, and
 says in a sentence when the project's sync windows keep it from syncing
@@ -240,6 +245,14 @@ Helm is found when a metadata-only list with that label returns an object.
   Secrets the chart renders, so it is masked like the values until Show,
   and its copy is marked sensitive. A release is no Kubernetes object: no
   Events tab.
+- **What a release changed**: for a day, and while the release is failed or
+  stopped half way, the page has a "Changed" row with what the latest
+  revision changed of the last one deployed before it: the chart with both
+  versions, then the values given that differ by their path ("chart 1.4.0 →
+  1.5.0 · image.tag · ingress"), as `--set` takes it. Names and never a
+  value, nor the keys of a map of users, tokens, keys or secrets, which is
+  named whole. That earlier revision is read once, behind the page's own reads,
+  and the row is left out when it cannot be read or nothing differs.
 - **An API the cluster dropped**: `helm upgrade` first builds the manifest
   it stored, and fails when the cluster no longer serves an API in it, as
   after an upgrade of Kubernetes, however right the new chart is. The page

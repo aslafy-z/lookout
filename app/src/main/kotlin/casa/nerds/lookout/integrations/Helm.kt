@@ -74,7 +74,7 @@ data class HelmObject(val apiVersion: String, val kind: String, val namespace: S
 /**
  * What one revision stores beyond its labels. [values] are the values given at install or
  * upgrade, as YAML, empty when none were: they may hold credentials, so they are shown only on
- * request and never written to disk. [manifest] is what the chart rendered, as Helm applied it:
+ * request and never written to disk; [given] are the same, to compare. [manifest] is what the chart rendered, as Helm applied it:
  * it holds the Secrets the chart makes, so it is shown only on request too. [flux] is the
  * namespace and name of the Flux HelmRelease the objects are labelled with.
  */
@@ -94,6 +94,7 @@ data class HelmPayload(
   val objects: List<HelmObject>,
   val flux: Pair<String, String>?,
   val manifest: String = "",
+  val given: JsonObject = JsonObject(emptyMap()),
 ) {
   val summary: HelmSummary
     get() = HelmSummary(chart, chartVersion, appVersion, status)
@@ -182,6 +183,8 @@ object Helm {
       "storage.k8s.io",
     )
 
+  private val KEYED = Regex("(?i)passw|token|secret|credential|users?$|keys$")
+
   private const val FLUX_NAME = "helm.toolkit.fluxcd.io/name"
   private const val FLUX_NAMESPACE = "helm.toolkit.fluxcd.io/namespace"
 
@@ -252,6 +255,33 @@ object Helm {
 
   /** The newest revision of [release] under its latest that was deployed, the one to go back to; null when none is kept. */
   fun lastDeployed(release: HelmRelease): HelmRevision? = release.history.firstOrNull { ran(release, it) }
+
+  /**
+   * What [now] runs that [before], an earlier revision, did not: its chart with both versions, then
+   * the values given that differ, each by its path as `--set` takes it. Never a value, which may be
+   * a credential. Empty when the chart and the values are the same.
+   */
+  fun changed(before: HelmPayload, now: HelmPayload): List<String> {
+    fun chart(p: HelmPayload) = listOfNotNull(p.chart.takeIf { before.chart != now.chart }, p.chartVersion).joinToString(" ")
+    val (was, runs) = chart(before) to chart(now)
+    return listOfNotNull("chart $was → $runs".takeIf { was != runs }) + paths(before.given, now.given)
+  }
+
+  /**
+   * The paths, from [under], of what differs between [a] and [b]. Named whole: a list, a part only
+   * one of them has, and what is under a key of credentials ([KEYED]), whose own keys may be tokens
+   * or the names of people.
+   */
+  private fun paths(a: JsonObject, b: JsonObject, under: String = ""): List<String> =
+    (a.keys + b.keys).flatMap { key ->
+      val (x, y) = a[key] to b[key]
+      val path = under + key.replace(".", "\\.")
+      when {
+        x == y -> emptyList()
+        x is JsonObject && y is JsonObject && !KEYED.containsMatchIn(key) -> paths(x, y, "$path.")
+        else -> listOf(path)
+      }
+    }
 
   /** The command that takes [release] back to [revision], for a computer; null for its latest and for one that never was deployed. */
   fun rollback(release: HelmRelease, revision: HelmRevision): String? =
@@ -359,6 +389,7 @@ object Helm {
       objects = objects.map { it.first },
       flux = objects.firstNotNullOfOrNull { (o, labels) -> labels[FLUX_NAME]?.let { (labels[FLUX_NAMESPACE] ?: o.namespace ?: release.namespace) to it } },
       manifest = release.manifest.trim('\n'),
+      given = release.config ?: JsonObject(emptyMap()),
     )
   }
 

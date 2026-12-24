@@ -28,11 +28,11 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
     /** "back-off 5m0s restarting failed container=app pod=...": how long the kubelet waits from the end of a run to the next one. */
     private val BACK_OFF = Regex("""^back-off (\S+) restarting""")
 
-    /** [logins], once read, tells what the pod gave a registry that refuses its image. */
-    fun of(pod: KubePod, logins: PullLogins? = null): PodFailure {
+    /** [logins], once read, tells what the pod gave a registry that refuses its image. With a [container], it tells of that one. */
+    fun of(pod: KubePod, logins: PullLogins? = null, container: String? = null): PodFailure {
       // The node put it out: its containers say nothing of why, and their logs went with them. Of a shutdown its message says no more than its reason.
       if (pod.lost) return PodFailure(null, null, pod.status.message?.trim()?.ifEmpty { null }?.takeIf { pod.status.reason != KubePod.SHUTDOWN }, hasLog = false)
-      val name = PodLogs.target(pod, preferPrevious = true).container
+      val name = container ?: PodLogs.target(pod, preferPrevious = true).container
       val status = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name }
       // A line of the pod table names no container: only a container that never started is known to have no log.
       if (name == null || status == null) return PodFailure(null, null, null, hasLog = pod.restarts > 0 || pod.problem?.let(Reason::ofFailure) == Reason.CRASH)

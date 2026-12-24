@@ -748,7 +748,9 @@ with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
 rows with a hairline between two: the name in mono, a health glyph where
 the list tells health, the line under it, and a tap that opens what the
 row names, behind a chevron pointing right; a container's chevron points
-down and unfolds it. Every kind also shows age, owner, conditions (one read for
+down and unfolds it. The line of a pod ends with its machine after its state
+("CrashLoopBackOff · worker-2"), so that failing pods that share one show it.
+Every kind also shows age, owner, conditions (one read for
 every kind, Argo CD apps too: a row for each that asks for a look, worst
 first, with what it means in plain words, for how long, its type and
 reason as `kubectl` takes them and its message; one line names the

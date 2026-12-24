@@ -26,6 +26,7 @@ object ReasonClass {
   const val STUCK_DELETION = "stuck-deletion"
   const val STUCK_STARTING = "stuck-starting"
   const val EVICTED = "evicted"
+  const val RESTARTS = "restarts"
   const val PODS_NOT_READY = "pods-not-ready"
   const val SHORT = "short"
   const val CLAIM = "claim"
@@ -119,6 +120,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
       is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.EvictedAgain -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.EVICTED)
+      is AttentionItem.RestartsAgain -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.RESTARTS)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeLeft -> ItemId("PersistentVolume", "", name, ReasonClass.VOLUME)
@@ -166,6 +168,7 @@ val AttentionItem.trouble: String
       // None available and some missing are told apart by the severity, which a snooze watches too.
       is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.EvictedAgain -> ReasonClass.EVICTED
+      is AttentionItem.RestartsAgain -> ReasonClass.RESTARTS
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
       is AttentionItem.LostClaim -> Reason.LOST
       is AttentionItem.LeavingClaim -> Reason.LEAVING

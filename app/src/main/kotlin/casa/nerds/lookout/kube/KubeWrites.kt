@@ -203,12 +203,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
           val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
           val now = get(path)
           send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
-            if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, replicaSet), rolloutRoom(action.namespace, now, replicaSet.at("spec", "template", "spec")))) else it
+            if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, replicaSet), rolledBack(action.namespace, now, replicaSet))) else it
           }
         } else {
           val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = lacking(action.namespace, now, revision["data"] as? JsonObject)) else it }
+          send("PATCH", path, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, revision["data"] as? JsonObject), bounds(action.namespace, revision.at("data", "spec", "template", "spec")))) else it }
         }
       }
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
@@ -268,7 +268,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     val after = withContext(Dispatchers.Default) { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }
     val lines = withContext(Dispatchers.Default) { diff(before, after) }
-    return Sent("PATCH", path, patch.shown, lines, caution = if (dryRun) editRoom(before, after) else null)
+    return Sent("PATCH", path, patch.shown, lines, caution = if (dryRun) editBounds(before, after) ?: editRoom(before, after) else null)
   }
 
   /**
@@ -303,10 +303,13 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     return if (gone.isEmpty()) null else plural(R.plurals.write_rollback_lacks, gone.size, gone.joinToString { "${it.kind} ${it.name}" })
   }
 
-  /** The ResourceQuotas of [namespace]; none when they cannot be read, as they only add to what a dry run tells. */
-  private suspend fun quotas(namespace: String): List<JsonObject> =
+  /** The ResourceQuotas of [namespace]. */
+  private suspend fun quotas(namespace: String): List<JsonObject> = listed(namespace, "resourcequotas")
+
+  /** The [kinds] of [namespace]; none when they cannot be read, as they only add to what a dry run tells. */
+  private suspend fun listed(namespace: String, kinds: String): List<JsonObject> =
     try {
-      get("/api/v1/namespaces/$namespace/resourcequotas").list("items").mapNotNull { it as? JsonObject }
+      get("/api/v1/namespaces/$namespace/$kinds").list("items").mapNotNull { it as? JsonObject }
     } catch (_: IOException) {
       emptyList()
     }
@@ -330,7 +333,25 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
   private suspend fun rolloutRoom(namespace: String, deployment: JsonObject, podSpec: JsonElement?): Txt? =
     if (QuotaRoom.startsFirst(deployment)) QuotaRoom.rollout(quotas(namespace), podSpec) else null
 
-  /** The same for a workload edited from [before] to [after]: for the pods the edit adds, else for the rollout its new pod template starts. */
+  /** Why a LimitRange of [namespace] refuses the pods of [podSpec]; null when none does. */
+  private suspend fun bounds(namespace: String, podSpec: JsonElement?): Txt? = LimitBounds.refusal(listed(namespace, "limitranges"), podSpec)
+
+  /** What stops the Deployment [now] rolled back to the pods of [then]: a LimitRange that refuses them, else a quota that has no room for one. */
+  private suspend fun rolledBack(namespace: String, now: JsonObject, then: JsonObject): Txt? {
+    val spec = then.at("spec", "template", "spec")
+    return bounds(namespace, spec) ?: rolloutRoom(namespace, now, spec)
+  }
+
+  /** Why a LimitRange refuses the pods of a workload edited from [before] to [after]; null when the edit leaves its pods as they are. */
+  private suspend fun editBounds(before: JsonObject, after: JsonObject): Txt? {
+    val kind = after.text("kind")
+    val namespace = after.text("metadata", "namespace")
+    if (kind == null || kind !in TEMPLATED || namespace == null) return null
+    val spec = TemplateRefs.podSpec(after, kind)
+    return if (spec == TemplateRefs.podSpec(before, kind)) null else bounds(namespace, spec)
+  }
+
+  /** The room there is for a workload edited from [before] to [after]: for the pods the edit adds, else for the rollout its new pod template starts. */
   private suspend fun editRoom(before: JsonObject, after: JsonObject): Txt? {
     val kind = after.text("kind")
     val namespace = after.text("metadata", "namespace")
@@ -426,6 +447,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     /** The kinds with a replica count of their own; a ReplicaSet only when no Deployment owns it. */
     val SCALABLE = setOf("Deployment", "StatefulSet", "ReplicaSet")
+
+    /** The kinds whose pod template can be edited. */
+    private val TEMPLATED = RESTARTABLE + setOf("ReplicaSet", "CronJob")
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
     private const val MERGE = "application/merge-patch+json"
     private const val JSON_PATCH = "application/json-patch+json"

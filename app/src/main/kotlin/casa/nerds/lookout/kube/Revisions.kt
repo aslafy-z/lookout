@@ -1,5 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -56,6 +62,13 @@ object Revisions {
     val before = owned.filter { it.first < number }.maxByOrNull { it.first }?.second ?: return null
     return changes(template(kind, before), template(kind, now), ::moved)
   }
+
+  /** For how long a page says what its latest revision changed, when that one went well. */
+  val NEW_FOR: Duration = Duration.ofDays(1)
+
+  /** The first of the names in [changes], as [brought] gives them, and how many more there are. */
+  fun told(changes: List<String>): Txt =
+    (changes.take(TOLD).map(::raw) + listOfNotNull((changes.size - TOLD).takeIf { it > 0 }?.let { txt(R.string.events_more, it) })).joined(" · ")
 
   /** The pod template that [holder], an object that keeps a revision of a workload of [kind], has. */
   fun template(kind: String, holder: JsonObject): JsonElement? = if (kind == DEPLOYMENT) holder.at("spec", "template") else holder.at("data", "spec", "template")
@@ -144,6 +157,8 @@ object Revisions {
     }
 
   private fun time(at: String?): Instant? = at?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  private const val TOLD = 4
 
   /** The annotation a change was given its cause in, which the holder of its revision keeps. */
   const val CAUSE = "kubernetes.io/change-cause"
