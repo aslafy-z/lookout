@@ -46,9 +46,9 @@ time.sleep(2)
 tap("Widgets")
 tap("Search")
 adb("shell", "input", "text", LABEL)
-time.sleep(3)
-adb("shell", "input", "keyevent", "KEYCODE_ESCAPE")
-time.sleep(1)
+# The keyboard stays: the key that hides it closes the picker when none is up.
+find("Lookout Dev")
+time.sleep(2)
 # What the search finds is folded or not; a tap on the picture of a widget offers to add it.
 if not any("Now widget," in text for text, _ in texts(None)):
     tap("Lookout Dev")

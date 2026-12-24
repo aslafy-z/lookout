@@ -95,6 +95,8 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb shell locksettings set-pin "$LOOKOUT_PIN"
           touch before
+          # Kept with the stills: the log of a job cannot be read while the others run.
+          exec > >(tee script.log) 2>&1
           if ! { ${{ matrix.widget && 'dev/screenshots/widget.py --apk apk/app-debug.apk &&' || '' }} dev/screenshots/${{ matrix.script }} --apk apk/app-debug.apk; }; then
             adb exec-out screencap -p > screen.png
             adb shell uiautomator dump /sdcard/screen.xml && adb exec-out cat /sdcard/screen.xml > screen.xml
@@ -122,6 +124,7 @@ jobs:
             build/loop
             build/journey/*.png
             emulator.log
+            script.log
             screen.png
             screen.xml
             logcat.txt
