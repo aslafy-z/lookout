@@ -55,6 +55,10 @@ object Readers {
     return EntryList("readers", txt(R.string.list_read_by), entries, txt(R.string.reader_nobody))
   }
 
+  /** [list], which holds no pod, with the workloads that name the object ([found]) in place, or the word that none does. */
+  fun unread(list: EntryList, found: NamedBy.Found): EntryList =
+    if (found.workloads.isNotEmpty()) list.copy(title = txt(R.string.list_named_by), entries = found.workloads) else if (found.nobody) list.copy(empty = txt(R.string.reader_nobody_named)) else list
+
   private fun entry(workload: WorkloadRef, readers: List<Reader>): Entry {
     val behind = readers.count { it.behind }
     val how = By.entries.filter { by -> readers.any { by in it.by } }.map { txt(it.word) }.joined(", ")

@@ -211,7 +211,9 @@ own tool does:
   `reclaimPolicy`, under what the policy does with it (with Delete, a red
   line says that the data is lost), and "Holds it until gone", the pods
   that still mount it; credentials that may not list the pods of its
-  namespace get the volume all the same, and a gray notice saying so. For
+  namespace get the volume all the same, and a gray notice saying so. A
+  claim no pod mounts says under "Still named by" which workloads would (one
+  scaled to 0, a CronJob between two runs): they start no pod without it. For
   an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it

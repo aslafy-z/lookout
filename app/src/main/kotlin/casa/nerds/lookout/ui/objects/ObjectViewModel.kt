@@ -76,6 +76,7 @@ import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
 import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.Namespaces
 import casa.nerds.lookout.kube.QuotaReads
 import casa.nerds.lookout.kube.QuotaRefusal
@@ -1050,8 +1051,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Service" -> ofService(raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
-        "ConfigMap" -> ofRead(raw, modulePage.await() ?: KindPages.configMap(raw), readerPods)
-        "Secret" -> ofRead(raw, KindPages.secret(raw), readerPods)
+        "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods)
+        "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods)
         "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
@@ -1367,7 +1368,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               }
             }
             .getOrNull()
-      val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
+      val named = if (read != null && read.refused == null && users.isEmpty()) NamedBy.read(client, Ref("PersistentVolumeClaim", ns, key.name)) else null
+      val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null }, named)
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim
       links += claim.links.map(::linkOf)
@@ -1514,9 +1516,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** The [page] of a ConfigMap or a Secret, with who reads it. */
-  private suspend fun ofRead(raw: JsonObject, page: KindPage, readerPods: Deferred<Readers.Pods?>): Family {
+  private suspend fun ofRead(client: KubeClient, raw: JsonObject, page: KindPage, readerPods: Deferred<Readers.Pods?>): Family {
     val pods = readerPods.await()
-    val readers = pods?.items?.let { Readers.list(raw, key.kind, it) }
+    val readers = pods?.items?.let { Readers.list(raw, key.kind, it) }?.let { if (it.entries.isEmpty()) Readers.unread(it, NamedBy.read(client, Ref(key.kind, key.namespace, key.name))) else it }
     return ofPage(page.copy(lists = page.lists + listOfNotNull(readers))).apply { podsRefused = pods?.refused }
   }
 
