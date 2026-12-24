@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -85,9 +86,16 @@ object PodTrouble {
   /** What holds [pod] before the scheduler looks for a node; null when nothing does. */
   fun gated(pod: KubePod): Txt? = pod.gates.takeIf { it.isNotEmpty() }?.let { txt(R.string.pod_gated, it.joinToString()) }
 
+  /** Why no node takes [pod], and the one that pods of a lower priority leave for it, when Kubernetes does that; null when nodes are not what it lacks. */
+  fun noNode(pod: KubePod): Txt? {
+    if (!pod.isUnschedulable) return null
+    val room = pod.status.nominatedNodeName?.ifEmpty { null }?.let { txt(R.string.pod_room_made, it) }
+    return listOfNotNull(pod.unschedulableMessage?.let(Scheduling::said), room).takeIf { it.isNotEmpty() }?.joined("\n")
+  }
+
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     gated(pod)?.let { return it }
-    if (pod.isUnschedulable) return pod.unschedulableMessage?.let(Scheduling::said)
+    if (pod.isUnschedulable) return noNode(pod)
     if (pod.starting == null && pod.notReadySince == null) return null
     // A warning from before the pod got its node (FailedScheduling) is over once it has one.
     val scheduled = pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
