@@ -22,6 +22,9 @@ data class KubeImport(
   val known: Set<String>
     get() = taken.values.flatten().toSet()
 
+  /** Whether [cluster] takes the credentials of this kubeconfig. */
+  fun takes(cluster: StoredCluster): Boolean = cluster.context in taken[cluster.fileId].orEmpty()
+
   companion object {
     /** The plan for a kubeconfig whose contexts are [incoming], each name with its server, given what is [stored]. */
     fun plan(stored: List<StoredCluster>, incoming: Map<String, String?>): KubeImport {
