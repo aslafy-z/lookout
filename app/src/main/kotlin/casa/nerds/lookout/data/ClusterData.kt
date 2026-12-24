@@ -384,6 +384,9 @@ class ClusterData(
    */
   val talosWrites = TalosWrites(gate, talosTarget, { talos().send(it) }) { talosFollows.after(it) }
 
+  /** How the machine of [op], which it just took, ends up: once it has settled, or is followed no longer. */
+  suspend fun talosEnd(op: TalosOp): Followed? = talosFollows.end(op.node)
+
   /**
    * What may tell something else once [op] is done: the reads of its machine, etcd's when it
    * touches etcd, and for a reboot the fleet's links and the Kubernetes lists of its node.

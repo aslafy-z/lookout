@@ -181,7 +181,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var removing by remember { mutableStateOf<WriteAction.Delete?>(null) }
   // What the last action answered, or a fact of the phone that kept it aside (no browser for a published host).
   val last = viewModel.last
-  DisposableEffect(last) { onDispose { last.left() } }
+  DisposableEffect(last) {
+    last.shown()
+    onDispose { last.left() }
+  }
   val done = { text: String -> last.told(ActionNotices.done(raw(text))) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }

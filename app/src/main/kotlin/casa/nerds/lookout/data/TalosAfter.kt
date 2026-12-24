@@ -1,12 +1,16 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
+import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * What a change to a Talos machine makes stale among the reads kept by key, and when the
@@ -77,6 +81,33 @@ object TalosAfter {
 
   /** How often the machine is read while it is followed. */
   const val STEP = 3_000L
+
+  /** Whether [op] is over only once its machine has settled: a leadership is handed over when the machine answers. */
+  fun lasts(op: TalosOp): Boolean = op !is TalosOp.ForfeitLeadership
+
+  /** How [op], sent to the machine named [machine], ended, for the action bar of its page. */
+  fun told(op: TalosOp, machine: String, followed: Followed): Notice {
+    val what = if (op is TalosOp.ServiceRestart) op.service else machine
+    val after = ObjectFacts.age(followed.after)
+    return when (followed.end) {
+      Followed.End.SETTLED -> ActionNotices.done(txt(if (op is TalosOp.ServiceRestart) R.string.talos_op_runs_again else R.string.talos_op_back, what, after))
+      Followed.End.LATE -> ActionNotices.unsettled(txt(R.string.talos_op_late, what, after))
+      Followed.End.UNMOVED -> ActionNotices.unsettled(txt(R.string.talos_op_unmoved, what, after))
+    }
+  }
+}
+
+/** How a machine followed after a change was at the [end], and how long [after] the change that was. */
+data class Followed(val end: End, val after: Duration) {
+  enum class End {
+    SETTLED,
+
+    /** It does not answer, or what runs on it has not settled. */
+    LATE,
+
+    /** It was to reboot, and answered all along. */
+    UNMOVED,
+  }
 }
 
 /**
@@ -93,30 +124,38 @@ class TalosFollows(
   private val clock: () -> Long = System::currentTimeMillis,
   private val step: Long = TalosAfter.STEP,
 ) {
-  private val following = ConcurrentHashMap<String, Job>()
+  /** The follow of the last change of each machine, kept once over for [end]. */
+  private val following = ConcurrentHashMap<String, Deferred<Followed>>()
 
   /** Follows the machine of [op], which was just sent. */
   fun after(op: TalosOp) {
-    val key = op.node.toString()
-    val job = scope.launch { follow(op) }
-    following.put(key, job)?.cancel()
-    job.invokeOnCompletion { following.remove(key, job) }
+    following.put(op.node.toString(), scope.async { follow(op) })?.cancel()
   }
 
-  private suspend fun follow(op: TalosOp) {
+  /** How the follow of the last change of the machine at [node] ends, once it does; null when a newer change ended it. */
+  suspend fun end(node: String?): Followed? {
+    val follow = following[node.toString()] ?: return null
+    follow.join()
+    return if (follow.isCancelled) null else follow.await()
+  }
+
+  private suspend fun follow(op: TalosOp): Followed {
     reads(op).forEach { it.stale(Priority.USER, Wait.WRITE) }
     val read = machine(op.node)
     val start = clock()
     var moved = false
+    var settled = false
     while (clock() - start < TalosAfter.limit(op)) {
       delay(step)
       read.refresh(Priority.VISIBLE).await()
       val last = read.last.value
-      val settled = TalosAfter.settled(op, last.value.takeIf { last.error == null })
+      settled = TalosAfter.settled(op, last.value.takeIf { last.error == null })
       if (!settled) moved = true
       reads(op).filter { it.shown && it !== read }.forEach { it.stale() }
       if (settled && (moved || clock() - start >= TalosAfter.grace(op))) break
     }
     reads(op).forEach { it.stale() }
+    val end = if (!settled) Followed.End.LATE else if (op is TalosOp.Reboot && !moved) Followed.End.UNMOVED else Followed.End.SETTLED
+    return Followed(end, Duration.ofMillis(clock() - start))
   }
 }

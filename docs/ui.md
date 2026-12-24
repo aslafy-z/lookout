@@ -2119,7 +2119,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   Open the budget or Open Job, then Back, finds it still there; one that asks
   for nothing leaves with the page. A green note when it worked, a gray one while
   what it started still runs (a change of a workload is "Sent" until the page
-  read it again; a rollout then has its block and the note leaves), an amber inline notice when it did only part
+  read it again; a rollout then has its block and the note leaves; a reboot or
+  a service restart on Talos until the machine has settled, then "cp-3 is back
+  after 2 min"), an amber inline notice when it did only part
   of what was asked (a drain with pods left, some refused), a red one when
   it failed. A drain whose pods left on the node are all held by a
   PodDisruptionBudget was turned down, not failed: an amber "Drain held by a
