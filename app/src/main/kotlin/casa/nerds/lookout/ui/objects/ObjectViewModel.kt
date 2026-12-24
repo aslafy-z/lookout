@@ -75,6 +75,7 @@ import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
+import casa.nerds.lookout.kube.QuotaRefusal
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.KnownVersions
@@ -1012,7 +1013,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(client, raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList, setClaims)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(client, type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList, setClaims)
         "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
@@ -1222,6 +1223,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   private suspend fun ofWorkload(
+    client: KubeClient,
     type: ResourceType,
     raw: JsonObject,
     workloadPods: Deferred<WorkloadPods?>,
@@ -1260,6 +1262,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         (lasting ?: ObjectStates.unscheduled(pods, now))?.let {
           problem = it.problem
           health = it.health
+        }
+        // The quota that refuses its pods, with what fills it: what there is to change.
+        val refusal = (lasting?.problem as? Txt.Raw)?.let { QuotaRefusal.of(it.value) }
+        if (refusal != null && ns != null) {
+          links += Link(txt(R.string.link_quota), refusal.quota, ObjectKey("ResourceQuota", ns, refusal.quota))
+          quotas = QuotaRefusal.uses(client, ns, refusal)
         }
       }
       underWay = ready < want
