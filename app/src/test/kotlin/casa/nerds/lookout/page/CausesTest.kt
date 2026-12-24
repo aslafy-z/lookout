@@ -1,0 +1,51 @@
+package casa.nerds.lookout.page
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CausesTest {
+  private val order =
+    "The certificate request has failed to complete and will be retried: Failed to wait for order resource \"mqtt-3-1041887230\" to become ready: order is in \"errored\" state: "
+  private val upjet =
+    "create failed: async create failed: failed to create the resource: [{0 error sending POST request to https://sso.example.com/admin/realms/lab/clients: 409 Conflict. Response body: {\"errorMessage\":\"Client grafana already exists\"}  []}]"
+
+  @Test
+  fun aCertificateSaysWhatStoppedItsOrder() = assertEquals("DNS record for \"mqtt.example.com\" not yet propagated", Causes.of(order + "DNS record for \"mqtt.example.com\" not yet propagated"))
+
+  @Test
+  fun aCrossplaneResourceSaysWhatItsProviderWasTold() {
+    val cause = "409 Conflict. Response body: {\"errorMessage\":\"Client grafana already exists\"}"
+    assertEquals(cause, Causes.of(upjet))
+    assertEquals(cause, Causes.of("ReconcileError: $upjet"))
+    assertEquals("cannot get credentials", Causes.of("ReconcileError: connect failed: cannot get credentials"))
+  }
+
+  @Test
+  fun anOrderThatSaysNoMoreKeepsItsState() = assertEquals("order is in \"invalid\" state:", Causes.of(order.replace("errored", "invalid")))
+
+  @Test
+  fun aMessageNothingKnownWrapsStaysWhole() {
+    for (said in listOf("CrashLoopBackOff", "failed to provision volume: no space left []}]", " spaces kept ", "")) assertEquals(said, Causes.of(said))
+  }
+
+  @Test
+  fun lookoutsWordsStayBeforeTheCause() {
+    val said = txt(R.string.intg_expires_not_renewed, "2 d")
+    assertEquals(said.en() + ": no address", Causes.of(said + (": " + order + "no address")).en())
+    assertEquals(said, Causes.of(said))
+  }
+
+  @Test
+  fun aCardStartsAtTheCauseAndKeepsTheWholeMessage() {
+    val card = PageProblem.card(raw("Not ready"), raw(upjet), PageHealth.FAIL)!!
+    assertTrue(card.body!!.en().startsWith("409 Conflict"))
+    assertEquals(upjet, card.detail!!.en())
+    assertEquals("a card with no details keeps every word", "ReconcileError: no key", PageProblem.card(raw("Not synced"), raw("ReconcileError: no key"), PageHealth.FAIL)!!.body!!.en())
+  }
+}

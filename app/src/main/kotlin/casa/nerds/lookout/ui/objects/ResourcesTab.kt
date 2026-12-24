@@ -42,6 +42,7 @@ import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedKind
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.RowHealth
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.components.CopyButton
@@ -185,12 +186,12 @@ private fun KindChip(kinds: List<Pair<ManagedKind, Int>>, kind: ManagedKind?, on
 
 /**
  * One managed resource: its glyph, its kind, its name, and under it its namespace when it is not
- * the page's, the states that are not as expected and the message that says why, in the failing
- * color when it fails. A healthy row says nothing but where it is.
+ * the page's, the states that are not as expected and what its message says went wrong ([Causes]), in
+ * the failing color when it fails. A healthy row says nothing but where it is.
  */
 @Composable
 fun ManagedRowView(r: ManagedRow, owner: String?, onClick: () -> Unit) {
-  val line = listOfNotNull(r.namespace?.takeIf { it != owner }) + r.states.map { it.text() } + listOfNotNull(r.message?.text())
+  val line = listOfNotNull(r.namespace?.takeIf { it != owner }) + r.states.map { it.text() } + listOfNotNull(r.message?.let { Causes.of(it).text() })
   ListRow(
     onClick = onClick,
     enabled = r.target != null,

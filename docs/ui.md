@@ -456,7 +456,7 @@ From top to bottom, each part only when the page has it:
      the last line of the log of what crashed, or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
-     the card starts them and holds the whole under Technical details. It
+     the card starts them at the cause and holds the whole under Technical details. It
      never repeats its title, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the
@@ -1310,8 +1310,10 @@ body.
 
 **The anatomy**, in this order, each slot only when there is something to
 put in it: the icon; the title, with the age beside it for stale content;
-the reason, cut to three lines when it is the start of a failure the
-technical details hold whole (`Notice.excerpt`); the parts of a partial
+the reason, cut to three lines when it is a failure the technical details
+hold whole (`Notice.excerpt`), from its cause on where the steps a
+controller writes before it are known (`page/Causes.kt`, for cert-manager
+and Crossplane; also the rows of Now and of the Resources tab); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
 Mono, selectable, with Copy, and on the same row, at its end, up to two
 fixes, text buttons in the one accent, so a failed read's Cluster settings

@@ -159,6 +159,7 @@ import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Shown
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Sheen
@@ -878,7 +879,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
-      val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
+      val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
       val holds = item.holds.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_objects_wait, it, it) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, holds, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
