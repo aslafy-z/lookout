@@ -13,6 +13,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,9 +54,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,15 +258,16 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
   var open by rememberSaveable { mutableStateOf(frame != Frame.STRIP) }
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   var whole by rememberSaveable { mutableStateOf(false) }
-  // Known once the words are laid out.
-  var cut by remember(n.body, n.detail) { mutableStateOf(true) }
-  val details = n.hasMore(cut)
-  val places = fixPlaces(shown, details)
-  val first = places.folded.firstOrNull()
-  val besides = frame == Frame.STRIP && !open && !stacked && first != null
-  val footer = details || shown.isNotEmpty() || n.parts.isNotEmpty()
+  // What is wrong with an object is read first on its page, and copied from there.
+  val state = n.scope == Scope.STATE
+  val words = if (state) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
   val inset = if (boxed) 12.dp else 0.dp
-  val content: @Composable () -> Unit = {
+  val content: @Composable (Boolean) -> Unit = { cut ->
+    val details = n.hasMore(cut)
+    val places = fixPlaces(shown, details)
+    val first = places.folded.firstOrNull()
+    val besides = frame == Frame.STRIP && !open && !stacked && first != null
+    val footer = details || shown.isNotEmpty() || n.parts.isNotEmpty()
     Column {
       val toggle = if (frame == Frame.STRIP) Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open } else Modifier
       Row(
@@ -273,21 +279,11 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
         LeadingIcon(n.glyph, tone, ink.icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Headline(n, now, ink, folded = !open)
-          // What is wrong with an object is read first on its page, and copied from there.
-          val state = n.scope == Scope.STATE
           if (!open) FoldedReason(n, now, ink.body)
           else if (!(n.excerpt && details && whole))
             n.reason()?.let {
-              Selectable(enabled = state) {
-                Text(
-                  it,
-                  style = if (state) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                  color = ink.body,
-                  maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE,
-                  overflow = TextOverflow.Ellipsis,
-                  onTextLayout = { laid -> cut = laid.hasVisualOverflow },
-                )
-              }
+              // Without details, which have Copy, the cluster's words are copied from here.
+              Selectable(enabled = state || n.excerpt && !details) { Text(it, style = words, color = ink.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
             }
         }
         // What unfolds is there to see: the chevron says the strip opens.
@@ -306,8 +302,24 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
       }
     }
   }
-  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(n), content = content)
-  else Box(modifier.fillMaxWidth().announced(n)) { content() }
+  // Whether an excerpt is cut is known before it is drawn, so its card has its height from the first frame.
+  val sized: @Composable () -> Unit = {
+    if (n.excerpt) BoxWithConstraints { content(isCut(n.reason().orEmpty(), words, maxWidth - inset * 2 - WORDS - if (frame == Frame.STRIP) WORDS else 0.dp)) } else content(false)
+  }
+  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(n), content = sized)
+  else Box(modifier.fillMaxWidth().announced(n)) { sized() }
+}
+
+/** Whether [text] takes more than [EXCERPT_LINES] of [width], a dp less so that it is never cut unknown. */
+@Composable
+private fun isCut(text: String, style: TextStyle, width: Dp): Boolean {
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val drawn = LocalTextStyle.current.merge(style)
+  return remember(text, drawn, width, density) {
+    val room = with(density) { (width - 1.dp).roundToPx() }.coerceAtLeast(1)
+    measurer.measure(text, drawn, overflow = TextOverflow.Ellipsis, maxLines = EXCERPT_LINES, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+  }
 }
 
 /** The icon of the cause, on the title's first line. */

@@ -79,6 +79,10 @@ class PageProblemTest {
     assertFalse("all of it is on the card", card.hasMore(cut = false))
     val wrapped = PageProblem.card(null, raw("ReconcileError: $hpa"), PageHealth.FAIL)!!
     assertTrue("the card starts at the cause", wrapped.hasMore(cut = false))
+    val crashed = PageProblem.card(raw("Keeps crashing"), listOf(raw(hpa), raw("0 of 1 containers ready")).joined("\n"), PageHealth.FAIL, said = raw(hpa))!!
+    assertFalse("the card has it, and more", crashed.hasMore(cut = false))
+    val stated = PageProblem.card(raw("Creating"), raw("Creating: $hpa"), PageHealth.WARN)!!
+    assertFalse("the title has the rest", stated.hasMore(cut = false))
     assertTrue("Lookout's words on the card, the cluster's under them", PageProblem.card(null, raw(hpa), PageHealth.FAIL, found = raw("Attached to n1"))!!.hasMore(cut = false))
     assertFalse(PageProblem.card(null, raw("Not attached"), PageHealth.FAIL)!!.hasMore(cut = true))
   }

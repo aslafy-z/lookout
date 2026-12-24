@@ -167,8 +167,8 @@ data class Notice(
   val loudest: Tone
     get() = (parts.map { it.tone } + tone).max()
 
-  /** Whether the [detail] says more than what already shows: an [excerpt] that starts it at its first word and is not [cut] is all of it. */
-  fun hasMore(cut: Boolean): Boolean = detail != null && (!excerpt || cut || body != detail)
+  /** Whether the [detail] says more than what already shows: an [excerpt] that holds it and is not [cut] is all of it. */
+  fun hasMore(cut: Boolean): Boolean = detail != null && (!excerpt || cut || body != detail && (body as? Txt.Join)?.parts?.contains(detail) != true)
 
   val glyph: Glyph
     get() =

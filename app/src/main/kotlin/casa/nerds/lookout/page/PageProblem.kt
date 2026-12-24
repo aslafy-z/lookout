@@ -40,7 +40,7 @@ object PageProblem {
         PageHealth.FAIL -> Tone.CRITICAL
         null -> if (problem == null) return null else Tone.CRITICAL
       }
-    val whole = said?.takeIf(::long)
+    val whole = said?.let { withoutState(it, headline) }?.takeIf(::long)
     val body = withoutAge(problem, since)?.let { withoutState(it, headline) }
     return Notice(
       Cause.FAILED,
