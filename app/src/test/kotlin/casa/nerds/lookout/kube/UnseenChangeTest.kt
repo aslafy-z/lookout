@@ -12,16 +12,21 @@ import org.junit.Test
 class UnseenChangeTest {
   private val now = Instant.parse("2026-12-24T10:00:00Z")
   private val ready = ObjectState(raw("Ready"), null, null)
+  private val broken = ObjectState(raw("Not ready"), raw("NoSecret"), PageHealth.FAIL)
 
-  /** A Grafana changed at [changed], its status of generation [observed] written through the subresource when [own]. */
-  private fun grafana(observed: String?, changed: String = "2026-12-24T09:30:00Z", spec: String = "{}", own: Boolean = true, more: String = ""): JsonObject {
+  /**
+   * A Grafana changed at [changed], its status of generation [observed] written at [reported],
+   * through the subresource when [own], with a condition of generation [condition].
+   */
+  private fun grafana(observed: String?, changed: String = "2026-12-24T09:30:00Z", reported: String = "2026-12-20T08:00:00Z", condition: Int? = null, spec: String = "{}", own: Boolean = true, more: String = ""): JsonObject {
     val status = if (own) ""","subresource":"status"""" else ""
+    val conditions = condition?.let { """"conditions":[{"type":"Ready","status":"False","observedGeneration":$it}]""" }
     return KubeClient.json.decodeFromString(
       JsonObject.serializer(),
       """{"metadata":{"name":"main","generation":4$more,"managedFields":[
       {"manager":"kubectl-edit","operation":"Update","time":"$changed","fieldsV1":{"f:spec":{"f:version":{}}}},
-      {"manager":"operator","operation":"Update","time":"2026-12-20T08:00:00Z","fieldsV1":{"f:status":{"f:observedGeneration":{}}}$status}]},
-      "spec":$spec,"status":{${observed?.let { """"observedGeneration":$it""" }.orEmpty()}}}""",
+      {"manager":"operator","operation":"Update","time":"$reported","fieldsV1":{"f:status":{"f:observedGeneration":{}}}$status}]},
+      "spec":$spec,"status":{${listOfNotNull(observed?.let { """"observedGeneration":$it""" }, conditions).joinToString(",")}}}""",
     )
   }
 
@@ -37,9 +42,17 @@ class UnseenChangeTest {
 
   @Test
   fun aBrokenObjectStaysBrokenAndKeepsItsWords() {
-    val told = told(grafana("3"), ObjectState(raw("Not ready"), raw("NoSecret"), PageHealth.FAIL))
+    val told = told(grafana("3", condition = 3), broken)
     assertEquals("NoSecret\nIts controller has not reported on the change made 30 min ago: this state is from before it", told.problem?.en())
     assertEquals(PageHealth.FAIL, told.health)
+  }
+
+  /** A controller may write the generation of the status only when it succeeds, as Flux does. */
+  @Test
+  fun aControllerThatFailedOnTheChangeHasReportedOnIt() {
+    assertEquals("its condition is of the change", broken, told(grafana("3", condition = 4), broken))
+    assertEquals("its status was written since", broken, told(grafana("3", reported = "2026-12-24T09:31:00Z", condition = 3), broken))
+    assertEquals("nothing dates its failure", broken, told(grafana("3"), broken))
   }
 
   @Test

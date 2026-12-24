@@ -18,21 +18,27 @@ object UnseenChange {
 
   /** [state], read from the status of [obj], with that it is from before the last change when it is at [now]. */
   fun told(state: ObjectState, obj: JsonObject, now: Instant): ObjectState {
-    val changed = changed(obj)?.takeIf { it.isBefore(now.minus(GRACE)) } ?: return state
+    val changed = changed(obj, failing = state.health == PageHealth.FAIL)?.takeIf { it.isBefore(now.minus(GRACE)) } ?: return state
     val said = txt(R.string.object_unseen_change, ObjectFacts.ago(changed, now))
     return state.copy(problem = joined("\n", state.problem, said), health = if (state.health == PageHealth.FAIL) PageHealth.FAIL else PageHealth.WARN)
   }
 
   /**
-   * When the spec of [obj] was last written, if its status tells an earlier generation; null
-   * when it does not. A kind whose status is no subresource gets a new generation with every
-   * status too, so nothing is told of one.
+   * When the spec of [obj] was last written, if its status tells an earlier generation and was not
+   * written since; null when it does not. A kind whose status is no subresource gets a new
+   * generation with every status too, so nothing is told of one.
    */
-  private fun changed(obj: JsonObject): Instant? {
+  private fun changed(obj: JsonObject, failing: Boolean): Instant? {
     val generation = obj.text("metadata", "generation")?.toLongOrNull() ?: return null
     val observed = obj.text("status", "observedGeneration")?.toLongOrNull() ?: return null
     if (observed >= generation || obj.text("metadata", "deletionTimestamp") != null || STOPS.any { obj.text("spec", it) == "true" }) return null
     if (obj.list("metadata", "managedFields").none { it.text("subresource") == "status" }) return null
-    return ManagedFields.last(obj.at("metadata", "managedFields"), "spec")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    // Flux and others write the generation of the status only once they succeed: that of a failure is on its conditions, if anywhere.
+    val conditions = obj.list("status", "conditions").mapNotNull { it.text("observedGeneration")?.toLongOrNull() }
+    if (conditions.any { it >= generation } || (failing && conditions.isEmpty())) return null
+    val changed = written(obj, "spec") ?: return null
+    return changed.takeIf { written(obj, "status")?.isBefore(it) != false }
   }
+
+  private fun written(obj: JsonObject, part: String): Instant? = ManagedFields.last(obj.at("metadata", "managedFields"), part)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 }
