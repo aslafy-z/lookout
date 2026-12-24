@@ -62,13 +62,17 @@ object Links {
   private const val SHOWN_LENGTH = 120
   private const val NOT_IN_A_NAME = "/%?#\\"
 
+  /** The parameters that only tell more of an alert: one that does not read is left out. */
+  private val TOLD = setOf("name", "object")
+
   /** The link [text] holds, or null when it is not one Lookout reads. */
   fun parse(text: String): DeepLink? {
     val trimmed = text.trim()
     if (trimmed.length > MAX_LENGTH) return null
+    // A template writes the name of an alert as it is, spaces and all: what follows the page is read apart.
     val uri =
       try {
-        URI(trimmed)
+        URI(trimmed.substringBefore('?'))
       } catch (_: URISyntaxException) {
         return null
       }
@@ -76,7 +80,10 @@ object Links {
     val page = uri.rawAuthority?.lowercase() ?: return null
     val path = uri.rawPath.orEmpty().removePrefix("/").removeSuffix("/")
     val names = if (path.isEmpty()) emptyList() else path.split('/').map { name(it) ?: return null }
-    val query = query(uri.rawQuery)
+    val asked = query(trimmed.substringAfter('?', ""))
+    val query = asked.mapNotNull { (key, value) -> decode(value)?.let { key to it } }.toMap()
+    // Without the cluster it names, a link would open in the one in use.
+    if (asked.keys.any { it !in query && it !in TOLD }) return null
     val target =
       when (page) {
         "now" -> if (names.isEmpty()) LinkTarget.Now else null
@@ -195,9 +202,12 @@ object Links {
     return if (builtIn != null) builtIn.kind to null else kind to wanted
   }
 
-  /** The parameters of a query, the first of a name when it comes twice; one that does not decode is left out. */
-  private fun query(raw: String?): Map<String, String> =
-    raw.orEmpty().split('&').filter { it.isNotEmpty() }.reversed().mapNotNull { pair -> decode(pair.substringAfter('=', ""))?.let { pair.substringBefore('=').lowercase() to it } }.toMap()
+  /** The parameters of [raw] as written, the first of each name; the `+` a template encodes a space of `name` as is one. */
+  private fun query(raw: String): Map<String, String> =
+    raw.split('&').filter { it.isNotEmpty() }.reversed().associate { pair ->
+      val key = pair.substringBefore('=').lowercase()
+      key to pair.substringAfter('=', "").let { if (key == "name") it.replace('+', ' ') else it }
+    }
 
   /**
    * One name of a link's path, or null when it cannot be a name: empty, with a control character,

@@ -63,17 +63,23 @@ object Silences {
   private val PASSING = setOf("uid", "container_id", "pod_ip")
   private const val EXPORTED = "exported_"
 
+  /** An `instance` that is where a scrape reached a pod: an IP and a port. */
+  private val SCRAPED = Regex("""(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:.]+\]):\d+""")
+
   /** The workloads whose pods are replaced under another name. */
   private val RENAMING = setOf("Deployment", "ReplicaSet", "DaemonSet", "Job", "CronJob")
 
   /**
    * The labels of [alert] a silence holds on to: those that stay when its pod is replaced under
-   * the same name, or the exporter that measured it is. An address (`instance`) stays when it is
-   * what the alert is about.
+   * the same name, or the exporter that measured it is. An `instance` stays when it is what the
+   * alert is about, and when it names something else than the pod or the node scraped: the site
+   * an exporter probes.
    */
   fun lasting(alert: AmAlert): Map<String, String> {
     val label = alert.targetLabel
-    val aboutAddress = label == null || label == "instance" || alert.machine != null
+    val instance = alert.labels["instance"].orEmpty()
+    val scraped = SCRAPED.matches(instance) || instance.substringBeforeLast(':') == alert.labels["node"]
+    val aboutAddress = label == null || label == "instance" || alert.machine != null || !scraped
     val exporters = "exported_pod" in alert.labels || alert.measured && (label != "pod" || alert.machine != null)
     return alert.labels.filterKeys { name ->
       when (val plain = name.removePrefix(EXPORTED)) {
@@ -89,17 +95,22 @@ object Silences {
   /** What a silence of all of [alerts] starts from: the [lasting] labels they share. */
   fun start(alerts: List<AmAlert>): List<AmMatcher> = matchersOf(commonLabels(alerts.map { it.copy(labels = lasting(it)) }))
 
-  /** The choice between the pod [alert] is about and every pod of its workload, as [pods] tell it; null when it is about no pod, or about one without a workload. */
+  /**
+   * The choice between the pod [alert] is about and every pod of its workload, as [pods] tell it;
+   * null when it is about no pod, about one without a workload, or when no expression tells the
+   * pods of the workload from the others of the namespace.
+   */
   fun podScope(alert: AmAlert, pods: List<KubePod>): PodScope? {
     if (alert.targetLabel != "pod" || alert.machine != null) return null
     val name = alert.subject("pod") ?: return null
     val namespace = alert.targetNamespace ?: return null
     val held = pods.firstOrNull { it.metadata.namespace == namespace && it.metadata.name == name }
-    val workload = (if (held != null) held.workload else GoneWays.workload(namespace, name, pods))?.takeIf { it.kind != "Pod" } ?: return null
+    val workload = (if (held != null) held.workload else GoneWays.workload(namespace, name, pods))?.takeIf { LogQueries.namesPods(it.kind) } ?: return null
     val label = if ("exported_pod" in alert.labels) "exported_pod" else "pod"
     val every = AmMatcher(label, LogQueries.podPattern(workload.kind, workload.name), isRegex = true)
-    // The pods of a Node (its static ones) are not named after it.
     if (matches(every, alert.labels) != true) return null
+    // `web-db-x2x9z` of a DaemonSet `web-db` reads like a pod of a Deployment `web`.
+    if (pods.any { it.metadata.namespace == namespace && it.workload != workload && matches(every, mapOf(label to it.metadata.name)) != false }) return null
     return PodScope(AmMatcher(label, name), every, workload.name, renamed = workload.kind in RENAMING)
   }
 

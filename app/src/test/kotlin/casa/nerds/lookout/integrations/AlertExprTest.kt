@@ -39,6 +39,14 @@ class AlertExprTest {
   }
 
   @Test
+  fun aCommentOfARuleComparesNothing() {
+    assertEquals(Triple("disk", ">", "0.9"), of("disk > 0.9 # fires when > 90%"))
+    assertEquals(Triple("a", "<", "3"), of("# Room < 10%, or none\na\n  # as \"b\" says\n  < 3"))
+    assertEquals("a string holds no comment", Triple("""x{a="#1", b='#'}""", ">", "2"), of("""x{a="#1", b='#'} > 2"""))
+    assertNull(of("# up == 0"))
+  }
+
+  @Test
   fun aRuleThatComparesNothingHasNoChart() {
     for (expr in listOf("vector(1)", """absent(up{job="a"} == 1)""", "a > 1 or b > 2", "1 > 2", "", "a >")) assertNull(expr, of(expr))
   }
@@ -130,11 +138,11 @@ class AlertExprTest {
   fun theWindowStartsBeforeTheAlert() {
     val now = Instant.parse("2026-12-24T03:00:00Z")
     fun hours(ago: Duration) = AlertLines.window(now.minus(ago), now).duration.toHours()
-    assertEquals(2L, hours(Duration.ofMinutes(20)))
-    assertEquals(3L, hours(Duration.ofHours(2)))
+    assertEquals("what a rule that waits an hour first saw", 3L, hours(Duration.ofMinutes(20)))
+    assertEquals(4L, hours(Duration.ofHours(2)))
     assertEquals(10L, hours(Duration.ofHours(8)))
     assertEquals("whole days", 13L * 24, hours(Duration.ofDays(10)))
-    assertEquals("a clock ahead of this one", 1L, hours(Duration.ofMinutes(-2)))
+    assertEquals("a clock ahead of this one", 2L, hours(Duration.ofMinutes(-2)))
     assertTrue(AlertLines.window(now, now).last)
   }
 

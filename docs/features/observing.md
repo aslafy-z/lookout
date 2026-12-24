@@ -329,8 +329,9 @@ Expire, on a silence, are described under Actions.
 ### The chart of an alert
 
 With a metrics store in use, the page of an alert charts the left side of
-the comparison that makes it fire, from an hour before it started (or a
-quarter of the time since, when that is more) until now, with a line where
+the comparison that makes it fire, from two hours before it started (or a
+quarter of the time since, when that is more) until now: a rule that waits
+an hour (`for: 1h`) was crossed that long before, with a line where
 it started. What it is compared with is a level across the chart when it is
 a number, "fires when > 0.9", else a second line ("fires when != 3" for the
 replicas of a workload). The left side alone has a history: the whole

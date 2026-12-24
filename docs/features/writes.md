@@ -703,13 +703,18 @@ own tool does:
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share), without the labels that change
   when a pod is made again: its `uid`, its address, the pod of the exporter.
+  An `instance` that is no address of a scrape stays: the site a blackbox or
+  SNMP exporter probes.
   For an alert about a pod of a workload, "This pod" or "Any pod of cart"
   (a regular expression of the names its controller gives, so those that
-  replace it are covered too). A matcher can be removed or turned
+  replace it are covered too). The choice is not there when that expression
+  would take a pod of another workload of the namespace, nor for a workload
+  whose pods have names it cannot tell apart (a CloudNativePG cluster). A matcher can be removed or turned
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
   `3d`), starts with a comment that names the alert, and is created by
-  `alice (lookout)`, the user the API server takes the credentials for
+  `alice (lookout)`, the user the API server takes the credentials for, not
+  the one they act as
   (`lookout` alone before Kubernetes 1.28, which does not say). On a silence
   of an alert's page or in the bar of a silence's own page, Longer moves its
   end 1 h, 4 h or 24 h further (the same silence, sent with its id) and
