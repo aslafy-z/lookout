@@ -461,7 +461,7 @@ internal fun effectOf(a: WriteAction) =
   when (a) {
     is ModuleWrite -> a.effect
     is WriteAction.Restart -> R.string.write_restart_effect
-    is WriteAction.Scale -> if (a.autoscaler != null) R.string.write_scale_effect_autoscaled else R.string.write_scale_effect
+    is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
     is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_effect

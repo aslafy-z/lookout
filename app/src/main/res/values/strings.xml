@@ -4190,7 +4190,6 @@
     </plurals>
     <string name="write_scale_autoscaled">An autoscaler sets the replicas: a count set here is undone at its next sync.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
-    <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>
     <string name="write_range">Edit range</string>
     <string name="write_range_title">Change the autoscaler\'s range?</string>
     <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
