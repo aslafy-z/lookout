@@ -106,6 +106,7 @@
     <string name="now_failing_crashed">Crashed</string>
     <string name="now_failing_image">Cannot pull its image</string>
     <string name="now_failing_config">Cannot start a container</string>
+    <string name="now_failing_evicted">Evicted, nothing brings it back</string>
     <!-- When the kubelet starts a crashed container again, in whole minutes rounded up: "next try within 4 min". -->
     <string name="now_failing_retry">next try within %1$d min</string>
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
@@ -212,6 +213,7 @@
     <string name="now_group_crash">%1$d workloads keep crashing</string>
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
+    <string name="now_group_evicted">%1$d pods evicted, nothing brings them back</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
     <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
     <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
@@ -3871,6 +3873,7 @@
     </plurals>
     <string name="pod_ended_shutdown">Stopped by a node shutdown</string>
     <string name="pod_ended_evicted">Evicted by its node</string>
+    <string name="pod_lost_next">Once it is deleted, Create again makes it on a node that takes it.</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
     <string name="pod_ended">Ended, replaced by another</string>

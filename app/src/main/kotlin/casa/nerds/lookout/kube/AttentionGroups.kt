@@ -47,6 +47,7 @@ object Reason {
   const val JOB = "job"
   const val IMAGE = "image"
   const val CONFIG = "config"
+  const val EVICTED = "evicted"
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val ISSUER = "issuer"
@@ -83,6 +84,7 @@ object Reason {
     when (problem) {
       in IMAGE_REASONS -> IMAGE
       in CONFIG_REASONS -> CONFIG
+      KubePod.EVICTED -> EVICTED
       else -> CRASH
     }
 }

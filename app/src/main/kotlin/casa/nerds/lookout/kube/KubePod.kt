@@ -21,11 +21,12 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
    * The most telling reason a container of this pod is not running, if any: a regular one's,
    * else that of an init container or a sidecar. A pod asked to go
    * has none: its containers stop because of the deletion, which Now tells when it lasts. Nor
-   * has one that was [replaced].
+   * has one that was [replaced]. One that is [lost] says so, however its containers ended.
    */
   val problem: String?
     get() {
       if (metadata.deletionTimestamp != null || replaced) return null
+      if (lost) return EVICTED
       failure(status.containerStatuses)?.let { return it }
       // Once every regular container has ended, the kubelet stops the sidecars: how they end says nothing.
       val ended = status.containerStatuses.isNotEmpty() && status.containerStatuses.all { it.state.terminated != null }
@@ -43,6 +44,10 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
    */
   val replaced: Boolean
     get() = status.phase == "Failed" && metadata.ownedByReplicaSet
+
+  /** Evicted by its node and owned by nothing that would run another: what it did stops until someone makes it again. */
+  val lost: Boolean
+    get() = status.phase == "Failed" && status.reason == EVICTED && metadata.ownerReferences.isEmpty()
 
   /** When its last container ended, else when it stopped being ready; null while it says neither. */
   val endedAt: Instant?
@@ -130,6 +135,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     }
 
   companion object {
+    /** Why a pod its node put out ended, as its status and its line of the pod table say it. */
+    const val EVICTED = "Evicted"
+
     val FAILING_WAIT_REASONS =
       setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS
 
