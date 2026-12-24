@@ -432,7 +432,9 @@ storage and snapshot locations, snapshots, plugin operations and hooks,
 the schedule that made it, why Velero refused or failed it, and its
 volumes: the PodVolumeBackups and DataUploads of the backup, failed first,
 each with its progress), a Restore (from which backup, progress, the
-namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
+namespaces it put things in as links once it ended, that what exists is
+kept when it has warnings; one asked from a Backup is followed there,
+"Restoring, 40 of 120", then how it ended; the namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
 (its cron and, for the common shapes, in words with its time zone; the
 next run, worked out with the device's clock as Velero works it out;
 paused or not, the last backup and how it went, how long backups are
@@ -458,7 +460,8 @@ own words, why it waits, its deletion policy, and the log tail Kopiur
 keeps in its status; links to its schedule, policy, repository, claim and
 its mover Job while that Job is there, whose page has its logs), a
 Restore (from which snapshot or policy, into which claim, bytes and files
-restored, why it failed, retries, log tail; once it completed, what uses the
+restored, why it failed, retries, log tail; one asked from a Snapshot is
+followed there, "Restoring, 1Gi written", then how it ended; once it completed, what uses the
 claim it wrote, or "No pod yet: Deployment photos still uses photos-data"
 with a link to that workload), a Repository or
 ClusterRepository (Ready, Degraded or Failed with Kopiur's message;

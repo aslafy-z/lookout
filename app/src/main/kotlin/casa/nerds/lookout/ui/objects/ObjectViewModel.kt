@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
@@ -520,10 +521,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /**
    * A change of the object was accepted, as [done] says: the page is read again, and tells of a
-   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then as it ended.
+   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then
+   * as it ended, on the object it [made] if any.
    */
-  fun changed(done: String, follow: WriteFollow? = null) {
-    if (follow != null) return followed(done, follow)
+  fun changed(done: String, follow: WriteFollow? = null, made: Made? = null) {
+    if (follow != null) return followed(done, follow, made)
     val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
     val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
     val before = specGeneration()
@@ -539,12 +541,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
   }
 
-  private fun followed(done: String, follow: WriteFollow) {
-    val watch = watched()
+  private fun followed(done: String, follow: WriteFollow, made: Made?) {
+    val page = watched()
     refresh()
     viewModelScope.launch {
-      last.until(ActionNotices.info(follow.going)) {
-        val went = watch?.let { changes -> howItWent(follow, { changes }) { if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() } }
+      last.until(ActionNotices.info(follow.going), made) { say ->
+        val watch = if (made == null) page else watched(made.key)
+        val went =
+          watch?.let { changes ->
+            howItWent(follow, { changes }) { on ->
+              on?.let(say)
+              if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll()
+            }
+          }
         refresh()
         went ?: ActionNotices.done(raw(done))
       }
@@ -580,6 +589,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private fun watched(): Flow<WorkloadLive>? {
     val data = data ?: return null
     return data.workloadWatch(servedType ?: return null, key.namespace ?: return null, key.name)
+  }
+
+  /** The object [made] from the page as it changes; null when its kind cannot be told. */
+  private suspend fun watched(made: ObjectKey): Flow<WorkloadLive>? {
+    val data = data ?: return null
+    val type =
+      try {
+        data.kindOf(made.kind, made.group)?.type
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    return data.workloadWatch(type ?: return null, made.namespace ?: return null, made.name)
   }
 
   /** What its integration gives the page, and follows on it: a change asked here, an operation that runs. */

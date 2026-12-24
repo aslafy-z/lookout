@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -63,6 +64,9 @@ object VeleroPages {
 
   /** The phases of a backup or a restore that has ended. */
   private val ENDED = setOf("Completed", "PartiallyFailed", "Failed", "FailedValidation")
+
+  /** The namespaces a page links to. */
+  private const val NAMESPACES = 5
 
   /** The objects of Velero a page lists, read beside the object: see [related]. */
   data class Related(val volumes: List<JsonObject> = emptyList(), val backups: List<JsonObject> = emptyList())
@@ -242,6 +246,7 @@ object VeleroPages {
       listOfNotNull(
         status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_validation, it.joinToString("\n")) },
         status.text("failureReason")?.let { row(R.string.label_velero_failure, it) },
+        if (warnings > 0 && spec.text("existingResourcePolicy") != "update") row(R.string.events_warnings, txt(R.string.velero_restore_kept)) else null,
         backup?.let { row(R.string.label_velero_backup, it) },
         schedule?.let { row(R.string.label_velero_from_schedule, it) },
         started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
@@ -264,7 +269,7 @@ object VeleroPages {
       headline = restorePhase(phase),
       problem =
         when {
-          failed -> status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_restore_failed)
+          failed -> restoreFailure(status)
           phase?.contains("PartiallyFailed") == true -> plural(R.plurals.velero_restore_partial, errors, errors)
           else -> restoreTrouble(obj, now)?.message
         },
@@ -272,9 +277,37 @@ object VeleroPages {
         listOfNotNull(
           backup?.let { txt(R.string.link_velero_backup) to Ref("Backup", ns, it, GROUP) },
           schedule?.let { txt(R.string.link_velero_schedule) to Ref("Schedule", ns, it, GROUP) },
-        ),
+        ) + if (phase in ENDED && !failed) restoredInto(spec).map { raw("namespace") to Ref("Namespace", null, it) } else emptyList(),
       health = PageHealth.WARN.takeIf { phase?.contains("PartiallyFailed") == true },
     )
+  }
+
+  /** The first namespaces the restore of [spec] put things in, by the names it gave them there; none when it took them all. */
+  private fun restoredInto(spec: JsonElement?): List<String> =
+    spec.list("includedNamespaces").mapNotNull { it.text() }.filter { it != "*" }.map { spec?.at("namespaceMapping").text(it) ?: it }.distinct().take(NAMESPACES)
+
+  private fun restoreFailure(status: JsonElement?): Txt =
+    status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_restore_failed)
+
+  /** How far the Restore [obj] is. */
+  fun restoreWay(obj: JsonObject): Txt {
+    val phase = restorePhase(obj.text("status", "phase"))
+    val total = obj.at("status", "progress").int("totalItems") ?: return phase
+    return txt(R.string.velero_restore_way, phase, obj.at("status", "progress").int("itemsRestored") ?: 0, total)
+  }
+
+  /** How the Restore [obj] ended; null while it runs. One with warnings may have put back nothing: Velero keeps what exists. */
+  fun restoreEnd(obj: JsonObject): WriteEnd? {
+    val status = obj.at("status")
+    val warnings = status.int("warnings") ?: 0
+    val errors = status.int("errors") ?: 0
+    return when (status.text("phase")) {
+      "Completed" -> if (warnings > 0) WriteEnd(plural(R.plurals.velero_restored_kept, warnings, warnings), waits = true) else WriteEnd(txt(R.string.velero_restored))
+      "PartiallyFailed" -> WriteEnd(plural(R.plurals.velero_restored_partly, errors, errors), trouble = true)
+      "Failed",
+      "FailedValidation" -> WriteEnd(restoreFailure(status), trouble = true)
+      else -> null
+    }
   }
 
   /** The phase of a restore in words. */

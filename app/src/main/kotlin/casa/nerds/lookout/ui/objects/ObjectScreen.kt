@@ -555,10 +555,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 if (viewModel.integrationPage.sent(action)) {
                   last.told(null, created)
                   viewModel.refresh()
-                } else if (created != null) {
-                  last.told(ActionNotices.done(raw(app.getString(created.said, created.key.name))), created)
-                  viewModel.refresh()
-                } else viewModel.changed(message, (action as? ModuleWrite)?.follow)
+                } else {
+                  val follow = (action as? ModuleWrite)?.follow
+                  val said = if (created != null) app.getString(created.said, created.key.name) else message
+                  if (created != null && follow == null) {
+                    last.told(ActionNotices.done(raw(said)), created)
+                    viewModel.refresh()
+                  } else viewModel.changed(said, follow, created)
+                }
               }
             }
           }

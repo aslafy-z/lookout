@@ -4737,6 +4737,20 @@
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
     </plurals>
     <string name="velero_restore_failed">The restore failed.</string>
+    <string name="velero_restore_kept">What exists already is kept as it is. Errors and warnings names each.</string>
+    <string name="velero_restore_way">%1$s, %2$d of %3$d</string>
+    <string name="velero_restored">Restore completed</string>
+    <plurals name="velero_restored_kept">
+        <item quantity="one">Restore completed with %1$d warning: what exists already is kept as it is</item>
+        <item quantity="other">Restore completed with %1$d warnings: what exists already is kept as it is</item>
+    </plurals>
+    <plurals name="velero_restored_partly">
+        <item quantity="one">Restored in part: %1$d error</item>
+        <item quantity="other">Restored in part: %1$d errors</item>
+    </plurals>
+    <string name="kopiur_restore_way">%1$s, %2$s written</string>
+    <string name="kopiur_restored">Restore completed: the data is in claim %1$s</string>
+    <string name="write_restore_late">%1$s has not started this restore: look at its controller</string>
     <plurals name="velero_restore_partial">
         <item quantity="one">%1$d error: Errors and warnings or the log tell which</item>
         <item quantity="other">%1$d errors: Errors and warnings or the log tell which</item>
