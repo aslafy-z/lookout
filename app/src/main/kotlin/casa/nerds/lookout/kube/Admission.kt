@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import java.time.Duration
 import java.time.Instant
+import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -126,10 +127,10 @@ enum class AdmissionState {
   /** Its Service has a ready endpoint, or it is a policy the API server runs itself. */
   ANSWERS,
 
-  /** Its Service has no ready endpoint and it fails closed: the writes it catches are turned down. */
+  /** Its Service has no ready endpoint, or its CA has ended, and it fails closed: the writes it catches are turned down. */
   BLOCKS,
 
-  /** Its Service has no ready endpoint and it fails open: the writes go through without it. */
+  /** Its Service has no ready endpoint, or its CA has ended, and it fails open: the writes go through without it. */
   SKIPPED,
 
   /** Not known: called by URL, or its endpoints could not be read. */
@@ -199,9 +200,11 @@ object Admission {
     )
 
   /** The webhooks of a MutatingWebhookConfiguration or ValidatingWebhookConfiguration, as they stand at [now]. */
-  @Suppress("UNUSED_PARAMETER") fun webhooks(config: JsonObject, now: Instant = Instant.now()): List<AdmissionCheck> {
+  fun webhooks(config: JsonObject, now: Instant = Instant.now()): List<AdmissionCheck> {
     val kind = if (config.str("kind") == "MutatingWebhookConfiguration") AdmissionKind.MUTATING_WEBHOOK else AdmissionKind.VALIDATING_WEBHOOK
     val configName = config.at("metadata", "name").str().orEmpty()
+    // The webhooks of a configuration mostly share one bundle.
+    val ends = mutableMapOf<String, Instant?>()
     return config.arr("webhooks").mapNotNull { w ->
       val o = w as? JsonObject ?: return@mapNotNull null
       val client = o.at("clientConfig") as? JsonObject
@@ -217,9 +220,14 @@ object Admission {
         url = client?.str("url"),
         sideEffects = o.str("sideEffects"),
         timeout = o.str("timeoutSeconds")?.toIntOrNull(),
+        caEnded = client?.str("caBundle")?.let { ends.getOrPut(it) { caEnd(it) } }?.takeIf { it <= now },
       )
     }
   }
+
+  /** When the last certificate of [bundle], PEM in base64, ends; null when it holds none that reads. */
+  private fun caEnd(bundle: String): Instant? =
+    runCatching { KubeTls.parseCertificates(String(Base64.getDecoder().decode(bundle))).maxOf { it.notAfter.toInstant() } }.getOrNull()
 
   /**
    * The checks of ValidatingAdmissionPolicies or MutatingAdmissionPolicies: one for each binding
@@ -311,13 +319,14 @@ object Admission {
   /** How [check] answers, from [backends] keyed by the Service it calls (null: endpoints not read). */
   fun state(check: AdmissionCheck, backends: Map<AdmissionService, AdmissionBackend>?): AdmissionState {
     if (!check.kind.webhook) return AdmissionState.ANSWERS
+    val down = if (check.failClosed) AdmissionState.BLOCKS else AdmissionState.SKIPPED
+    if (check.caEnded != null) return down
     val service = check.service ?: return AdmissionState.UNKNOWN
     val backend = backends?.get(service.copy(port = null, path = null)) ?: return AdmissionState.UNKNOWN
     return when {
       backend.external -> AdmissionState.EXTERNAL
       backend.ready > 0 -> AdmissionState.ANSWERS
-      check.failClosed -> AdmissionState.BLOCKS
-      else -> AdmissionState.SKIPPED
+      else -> down
     }
   }
 
@@ -336,9 +345,9 @@ object Admission {
 
   /**
    * The items of Now for [read]: each webhook configuration with webhooks whose Service has no
-   * ready endpoint, by name. One that fails closed turns away every write it catches, whatever
-   * object it is: a page shows it on the objects it checks, Now on the cluster. A webhook called
-   * by URL or through an ExternalName is not known to be down and is left out.
+   * ready endpoint or whose CA has ended, by name. One that fails closed turns away every write it
+   * catches, whatever object it is: a page shows it on the objects it checks, Now on the cluster.
+   * A webhook called by URL or through an ExternalName is known to be down by its CA alone.
    */
   fun attention(read: AdmissionRead): List<AttentionItem.Webhook> =
     read.checks
@@ -348,7 +357,9 @@ object Admission {
       .groupBy { (c, _) -> c.kind.configKind to c.config }
       .toSortedMap(compareBy({ it.second }, { it.first }))
       .map { (key, down) ->
-        fun services(state: AdmissionState?) = down.filter { (_, s) -> state == null || s == state }.mapNotNull { (c, _) -> c.service?.let { "${it.namespace}/${it.name}" } }.distinct()
+        // One called by URL has no Service: its own name tells it.
+        fun services(state: AdmissionState?, ended: Boolean = false) =
+          down.filter { (c, s) -> (state == null || s == state) && (!ended || c.caEnded != null) }.map { (c, _) -> c.service?.let { "${it.namespace}/${it.name}" } ?: c.name }.distinct()
         val closed = services(AdmissionState.BLOCKS)
         AttentionItem.Webhook(
           kind = key.first,
@@ -357,6 +368,7 @@ object Admission {
           services = closed.ifEmpty { services(null) },
           failClosed = closed.isNotEmpty(),
           skipped = if (closed.isEmpty()) emptyList() else services(AdmissionState.SKIPPED) - closed.toSet(),
+          expired = services(if (closed.isEmpty()) null else AdmissionState.BLOCKS, ended = true),
         )
       }
 

@@ -5632,6 +5632,8 @@
     <string name="adm_kind_validating_policy">Validating policy</string>
     <string name="adm_blocks">No ready endpoint: the writes it catches fail</string>
     <string name="adm_skipped">No ready endpoint: writes go through unchecked</string>
+    <string name="adm_ca_blocks">Its CA certificate has expired: the writes it catches fail</string>
+    <string name="adm_ca_skipped">Its CA certificate has expired: writes go through unchecked</string>
     <string name="adm_fails_closed">Writes fail while it is down</string>
     <string name="adm_fails_open">Skipped while it is down</string>
     <string name="adm_by_url">Called at a URL: not checked</string>
@@ -5651,6 +5653,8 @@
     <string name="write_adm_pods">Its new pods are turned away while these are down: none is created.</string>
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_ca_closed">Writes it catches fail: the CA certificate it trusts for %1$s has expired</string>
+    <string name="now_webhook_ca_open">Writes go through unchecked: the CA certificate it trusts for %1$s has expired</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
     <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s</string>
@@ -5685,6 +5689,14 @@
     <plurals name="adm_page_blocking">
         <item quantity="one">%1$d webhook has no ready endpoint and fails closed: the writes it catches fail</item>
         <item quantity="other">%1$d webhooks have no ready endpoint and fail closed: the writes they catch fail</item>
+    </plurals>
+    <plurals name="adm_page_ca_blocking">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired and fails closed: the writes it catches fail</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired and fail closed: the writes they catch fail</item>
+    </plurals>
+    <plurals name="adm_page_ca_skipped">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired: the writes it catches go through unchecked</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired: the writes they catch go through unchecked</item>
     </plurals>
     <plurals name="adm_page_skipped">
         <item quantity="one">%1$d webhook has no ready endpoint: the writes it catches go through unchecked</item>

@@ -206,7 +206,9 @@ under the name of the machine when its kubelet asks (without that
 certificate it gives neither logs nor metrics).
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
-webhook restarting is not listed), from the same read as the Admission
+webhook restarting is not listed), or whose `caBundle` holds only CA
+certificates that have expired (the API server then refuses what the
+webhook serves, and its Service looks healthy), from the same read as the Admission
 tab, every 2 min: one item per configuration saying what becomes of the
 writes and naming the Services down, then its kind, failing when one of
 them fails closed (every write it catches fails, whatever object it is;
