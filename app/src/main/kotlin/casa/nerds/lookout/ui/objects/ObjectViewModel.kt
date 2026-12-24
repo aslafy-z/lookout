@@ -532,9 +532,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
+  private val _rebooted = MutableStateFlow(false)
+
+  /** Whether the machine of the page was rebooted from it: [last] tells how that ends. */
+  val rebooted: StateFlow<Boolean> = _rebooted.asStateFlow()
+
   /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
   fun sent(op: TalosOp, said: Notice) {
     val data = data ?: return last.told(said)
+    if (op is TalosOp.Reboot) _rebooted.value = true
     refresh()
     viewModelScope.launch {
       last.until(said) { data.talosEnd(op)?.let { TalosAfter.told(op, key.name, it) } ?: said }

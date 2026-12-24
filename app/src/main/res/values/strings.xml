@@ -187,6 +187,8 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
+    <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
+    <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
@@ -2426,7 +2428,9 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
-    <string name="drains_channel">Node drains</string>
+    <string name="drains_channel">Node drains and reboots</string>
+    <string name="reboot_notify_title">Rebooting %1$s</string>
+    <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
     <string name="drain_notify_text">%1$d of %2$d pods gone</string>
     <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
@@ -2713,6 +2717,7 @@
         <item quantity="other">Critical alerts: %1$s</item>
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_rebooting">%1$d rebooting</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>

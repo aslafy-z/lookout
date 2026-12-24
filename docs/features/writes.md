@@ -836,7 +836,11 @@ Ready (10 min at most, the node and pod lists read once more at the end). The ac
 machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
 its node is still cordoned, with Uncordon in the bar beside it, when
 the machine or the service has not settled in that time, or when a machine told
-to reboot answered all along. The end of a debug
+to reboot answered all along. A reboot is followed after the person leaves
+the page or the app too, by the service that holds a drain: its notification
+says "Rebooting cp-3" until the machine is back, and one more says how it
+ended, in the words of the page, unless that page is on screen. A tap on that
+one opens the page of the machine. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

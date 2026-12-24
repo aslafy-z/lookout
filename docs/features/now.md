@@ -392,7 +392,11 @@ its own while Now or the list of apps shows (eight at most), the rest of
 the list read every 30 s. A sync that ends leaves the list; one that fails
 or lasts past 30 min becomes an item. The list of Argo CD apps tells the
 same on each row, under the name, and its "In progress" chip keeps the
-apps with an operation under way or Progressing. While nothing needs a person ("Nothing needs you"), the room under
+apps with an operation under way or Progressing. A machine rebooted from
+the app is told the same way for as long as it is followed (10 min at
+most): "Rebooting for 1 min 05 s, asked here" stands for its NotReady node,
+its Talos services, its clock and its stage, with the critical alerts about
+it; past that, what is wrong with it is an item again. While nothing needs a person ("Nothing needs you"), the room under
 the tiles tells what comes next, from the lists Now reads, in two
 sections of at most five lines, six for both, each line opening the page of what it
 names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and

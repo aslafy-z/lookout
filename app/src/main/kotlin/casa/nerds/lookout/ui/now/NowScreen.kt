@@ -576,11 +576,11 @@ private fun NowContent(
     underWay.forEachIndexed { at, entry ->
       val below = at > 0 || entries.isNotEmpty() || snoozed > 0
       when (entry) {
-        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, open = false, logsOff, navigate) {} }
+        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, s.alertsOn[entry.item.id.key].orEmpty(), null, now, nested = false, divider = below, open = false, logsOff, navigate) {} }
         is AttentionEntry.Group -> {
           val open = entry.key in expanded
           item(key = "group|${entry.key}") { GroupRow(entry, groupTitle(entry), open, divider = below, onSnooze = null) { expanded = if (open) expanded - entry.key else expanded + entry.key } }
-          if (open) items(entry.items, key = { it.id.key }) { item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = true, open = false, logsOff, navigate) {} }
+          if (open) items(entry.items, key = { it.id.key }) { item -> ItemRow(item, null, s.alertsOn[item.id.key].orEmpty(), null, now, nested = true, divider = true, open = false, logsOff, navigate) {} }
         }
       }
     }
@@ -887,11 +887,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
-    is TalosItem -> {
+    is TalosItem -> if (item.severity == Severity.UNDER_WAY) UnderWayRow(item, note, nested, open) { lasted -> item.message(lasted?.let(::raw)).text() } else {
       val lasted = instant(item.since)?.let { raw(ago(it, now)) }
       SimpleRow(health, nested, where, itemName(item), item.message(lasted).text(), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
+    is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, note, nested, open) { lasted -> listOfNotNull(item.message.text(), lasted).joinToString(" · ") } else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
@@ -959,17 +959,18 @@ private fun healthOf(severity: Severity): Health =
   }
 
 /**
- * An object with something under way: its name, what it does and for how long, the time moving
- * each second. Gray, with no snooze: it asks nothing yet. A tap opens its page, which tells it
- * in full.
+ * An object with something under way: its name, [what] it does and for how long, the time moving
+ * each second, and the critical alerts about it ([note]). Gray, with no snooze: it asks nothing
+ * yet. A tap opens its page, which tells it in full.
  */
 @Composable
-private fun UnderWayRow(item: AttentionItem.OfModule, nested: Boolean, open: () -> Unit) {
+private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, open: () -> Unit, what: @Composable (String?) -> String) {
   val now = argoClock(running = true)
-  val line = listOfNotNull(item.message.text(), instant(item.event?.at)?.let { ArgoProgress.elapsed(Duration.between(it, now)) }).joinToString(" · ")
+  val since = if (item is AttentionItem.OfModule) item.event?.at else (item as? TalosItem)?.since
+  val line = what(instant(since)?.let { ArgoProgress.elapsed(Duration.between(it, now)) })
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
-    CompactRow(Health.PENDING, nested, item.name, line, open)
+    CompactRow(Health.PENDING, nested, itemName(item), line, open)
     return
   }
   Row(
@@ -977,9 +978,10 @@ private fun UnderWayRow(item: AttentionItem.OfModule, nested: Boolean, open: () 
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     RowLines(Health.PENDING) {
-      CheckedText(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(breakable(itemName(item)), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       whereOf(item)?.let { WhereLine(it.text()) }
       CheckedText(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }

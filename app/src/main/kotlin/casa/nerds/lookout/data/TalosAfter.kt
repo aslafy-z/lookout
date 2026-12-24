@@ -9,10 +9,15 @@ import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * What a change to a Talos machine makes stale among the reads kept by key, and when the
@@ -142,9 +147,21 @@ class TalosFollows(
   /** The follow of the last change of each machine, kept once over for [end]. */
   private val following = ConcurrentHashMap<String, Deferred<Followed>>()
 
+  private val _rebooting = MutableStateFlow(emptyMap<String, Long>())
+
+  /** The machines on their way back from a reboot sent from here, by their Talos address, each with when it was sent (epoch milliseconds), for as long as they are followed. */
+  val rebooting: StateFlow<Map<String, Long>> = _rebooting.asStateFlow()
+
   /** Follows the machine of [op], which was just sent. */
   fun after(op: TalosOp) {
-    following.put(op.node.toString(), scope.async { follow(op) })?.cancel()
+    val key = op.node.toString()
+    val sent = clock()
+    val follow = scope.async(start = CoroutineStart.LAZY) { follow(op) }
+    following.put(key, follow)?.cancel()
+    _rebooting.update { if (op is TalosOp.Reboot) it + (key to sent) else it - key }
+    // The end of a follow that a newer one replaced says nothing of the machine.
+    follow.invokeOnCompletion { if (following[key] === follow) _rebooting.update { it - key } }
+    follow.start()
   }
 
   /** How the follow of the last change of the machine at [node] ends, once it does; null when a newer change ended it. */

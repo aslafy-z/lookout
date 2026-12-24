@@ -2447,7 +2447,7 @@ A status next to a link is a second copy of what the screen behind it says.
 
 What moves and is as expected is told on Now while it lasts, so a person
 who started it sees it go, without it reading as trouble. Today that is
-Argo CD (`Attention.argoUnderWay`, `kube/Attention.kt`): an app whose sync
+a machine rebooted from the app, and Argo CD (`Attention.argoUnderWay`, `kube/Attention.kt`): an app whose sync
 is asked, runs or terminates, and an app Progressing once its sync is done.
 
 - **After every item, in no count.** The rows follow the items and "N
@@ -2458,6 +2458,11 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
   4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
   amber, no fill, no snooze. A tap opens the app, whose page tells the sync
   in full.
+- **A reboot asked here.** "Rebooting for 1 min 05 s, asked here" replaces
+  what is wrong with that machine (`TalosItems.rebooting`), in Machines too,
+  with the blue ring, for as long as the reboot is followed
+  (`TalosFollows.rebooting`). A reboot asked elsewhere is not known: its
+  machine is told as it is.
 - **Grouped like items.** Three apps or more under way the same way make
   one row ("3 Argo CD apps syncing", "3 Argo CD apps Progressing"), opened
   in place.

@@ -162,6 +162,12 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val talosReads = rememberTalosReadOff() == null
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   PollWhileShown(viewModel)
+  // The end of a reboot asked here is told in the bar while the page is on screen, by a notification otherwise.
+  val rebooted by viewModel.rebooted.collectAsStateWithLifecycle()
+  DisposableEffect(rebooted, selected?.key) {
+    val close = selected?.key?.takeIf { rebooted }?.let { app.drains.sheet(it, key.name) }
+    onDispose { close?.invoke() }
+  }
   val detail = (state as? ObjectUiState.Ready)?.detail
   // Only a machine with a Node is found again from Search, by that Node.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
