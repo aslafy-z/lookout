@@ -620,7 +620,9 @@ own tool does:
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky; its sheet says how far the chosen replica is behind once it is more
   than the traffic of the moment, or that it does not stream or cannot be
-  read. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  read. Lift fence, on one with fenced instances, removes the annotation that
+  stops PostgreSQL on them, as `kubectl cnpg fencing off` does for all of
+  them; it is refused when others are fenced than the page showed. Back up now creates a Backup as `kubectl cnpg backup` does, with the
   method, the plugin and the target of the ScheduledBackup that ran last; of a
   cluster without one, with the plugin that archives its WAL, its volume
   snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room

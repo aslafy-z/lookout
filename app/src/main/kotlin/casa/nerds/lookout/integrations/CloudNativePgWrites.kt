@@ -28,6 +28,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -216,10 +217,12 @@ object CloudNativePgWrites {
     val healthy = (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     // Only a healthy replica can take over, and only while no other change of primary is under way.
     val candidates = if (settled) healthy - primary else emptyList()
+    val fenced = CloudNativePgPages.fenced(obj)
     val sizes = Volume.entries.mapNotNull { v -> obj.text("spec", v.field, "size")?.takeIf { larger(it).isNotEmpty() }?.let { v to it } }.toMap()
     return listOfNotNull(
       Restart(path, namespace, name),
       candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
+      if (fenced.isEmpty()) null else LiftFence(path, namespace, name, fenced),
       // A schedule may back it up by a way its own fields do not tell: one that succeeded shows there is one.
       if (CloudNativePgBackups.way(obj) == null && obj.condition("LastBackupSucceeded")?.isTrue() != true) null else BackupNow(namespace, name, backup = ""),
       if (sizes.isEmpty()) null else Grow(path, namespace, name, sizes),
@@ -317,7 +320,15 @@ object CloudNativePgWrites {
   }
 
   /** What `kubectl cnpg fencing off` sends of [current], the Cluster as it is now; refused when others than [fenced] are. */
-  @Suppress("UNUSED_PARAMETER") fun liftFence(current: JsonObject, fenced: List<String>): String = "{}"
+  fun liftFence(current: JsonObject, fenced: List<String>): String {
+    checkTxt(CloudNativePgPages.fenced(current) == fenced) { txt(R.string.write_lift_fence_changed) }
+    return buildJsonObject {
+      putJsonObject("metadata") {
+        current.text("metadata", "resourceVersion")?.let { put("resourceVersion", it) }
+        putJsonObject("annotations") { put(CloudNativePgPages.FENCED, JsonNull) }
+      }
+    }.toString()
+  }
 
   /** The time format CloudNativePG writes its timestamps in. */
   private val MICROS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'").withZone(ZoneOffset.UTC)
