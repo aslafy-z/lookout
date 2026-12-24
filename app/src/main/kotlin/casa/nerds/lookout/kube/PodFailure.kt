@@ -38,12 +38,14 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
       val finished = instant(ended?.finishedAt)
       val backOff = waiting?.message?.let { BACK_OFF.find(it) }?.let { kotlin.time.Duration.parseOrNull(it.groupValues[1]) }?.toJavaDuration()
       val cannotStart = waiting?.reason?.let(Reason::ofFailure).let { it == Reason.IMAGE || it == Reason.CONFIG }
+      val said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null }
       return PodFailure(
         run = ended?.let { EndedRun(it.exitCode, it.reason?.takeIf { r -> r !in PLAIN }, lasted(instant(it.startedAt), finished)) },
         retryAt = if (finished != null && backOff != null) finished.plus(backOff) else null,
-        said = (if (cannotStart) waiting?.message else ended?.message)?.trim()?.ifEmpty { null },
+        said = said,
         hasLog = PodLogs.hasLog(status),
         memory = if (ended?.reason == KILLED_FOR_MEMORY) killedForMemory(pod.spec, name) else null,
+        image = said?.takeIf { waiting?.reason?.let(Reason::ofFailure) == Reason.IMAGE }?.let { ImagePull.said(it, (pod.spec.initContainers + pod.spec.containers).firstOrNull { c -> c.name == name }?.image) },
       )
     }
 

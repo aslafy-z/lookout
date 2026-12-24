@@ -74,7 +74,8 @@ object Reason {
   const val SKIPPED = "skipped"
   const val GENERATOR = "generator"
 
-  private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
+  /** Every way the kubelet says that a container has no image to start from. */
+  val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName", "ErrImageNeverPull", "ImageInspectError", "RegistryUnavailable", "SignatureValidationFailed")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
 
   /** A crash loop reads CrashLoopBackOff, Error or OOMKilled from one poll to the next: one reason. */

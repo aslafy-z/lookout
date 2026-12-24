@@ -113,6 +113,15 @@
     <string name="now_failing_after">%1$s after %2$s</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
+    <string name="pull_missing">%1$s is not in its registry</string>
+    <string name="pull_missing_or_private">%1$s does not exist, or its registry wants credentials</string>
+    <string name="pull_refused">The registry of %1$s refuses the pull: its credentials are missing, wrong or without the right</string>
+    <string name="pull_limited">The registry of %1$s limits how often it is pulled, and the limit is reached</string>
+    <string name="pull_silent">The registry of %1$s does not answer the machine</string>
+    <string name="pull_untrusted">The machine does not trust the certificate of the registry of %1$s</string>
+    <string name="pull_platform">%1$s has no build for the processor of the machine</string>
+    <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
+    <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
