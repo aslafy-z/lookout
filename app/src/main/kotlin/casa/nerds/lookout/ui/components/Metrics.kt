@@ -293,7 +293,7 @@ private fun levels(of: ResourceLevels, format: (Double) -> String): List<ChartLe
     ChartLevel(
       when {
         of.limit != null -> stringResource(R.string.metrics_limit, format(of.limit))
-        of.unbounded < of.containers -> stringResource(R.string.metrics_no_limit_some, of.unbounded, of.containers)
+        of.limited -> stringResource(R.string.metrics_no_limit_some, of.unbounded, of.containers)
         else -> stringResource(R.string.metrics_no_limit)
       },
       of.limit,

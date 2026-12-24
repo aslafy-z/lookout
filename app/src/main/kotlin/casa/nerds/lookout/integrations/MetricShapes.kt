@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -28,8 +30,20 @@ data class VolumeFill(val claim: String, val percent: List<Point>, val used: Dou
   }
 }
 
+/** A container its CPU limit stopped for a [share] of a window, from 0 to 1. [alone] says no other of its pods has a limit, so it needs no name. */
+data class CpuHeld(val container: String, val share: Double, val alone: Boolean) {
+  val said: Txt
+    get() = raw("")
+}
+
 /** Series from the metrics backend shaped into what the charts draw. */
 object MetricShapes {
+
+  /** The container of [series] ([Prom.cpuHeld]) that was held back the most over their window, when that is [HELD] of the time or more. */
+  @Suppress("UNUSED_PARAMETER") fun cpuHeld(series: List<Series>): CpuHeld? = null
+
+  /** What Kubernetes' own alert on it takes (CPUThrottlingHigh): under it, a limit does what it is for. */
+  const val HELD = 0.25
 
   /**
    * One fill per claim of [claims], in that order, from the per-claim series of
