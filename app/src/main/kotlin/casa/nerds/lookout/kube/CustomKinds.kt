@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -96,8 +97,8 @@ object CustomKinds {
 
   /**
    * One object of a list: its health from its Ready condition, else from a condition named after
-   * a problem or one that says it is available, else from its phase; an object being deleted is
-   * under way. What is as expected says nothing.
+   * a problem or one that says it is available, else from its phase, else as a snapshot tells
+   * it ([VolumeSnapshots.state]); an object being deleted is under way. What is as expected says nothing.
    */
   fun instance(obj: JsonObject): Instance {
     val namespace = obj.text("metadata", "namespace")
@@ -128,7 +129,17 @@ object CustomKinds {
         else -> Instance(namespace, name, null, raw(health))
       }
     }
-    val phase = obj.text("status", "phase")?.takeIf { it.isNotEmpty() } ?: return Instance(namespace, name, null, null)
+    val phase =
+      obj.text("status", "phase")?.takeIf { it.isNotEmpty() }
+        ?: return when (val snapshot = VolumeSnapshots.state(obj)) {
+          null -> Instance(namespace, name, null, null)
+          else ->
+            when (snapshot.health) {
+              null -> Instance(namespace, name, InstanceHealth.OK, null)
+              PageHealth.PENDING -> Instance(namespace, name, InstanceHealth.PENDING, snapshot.headline)
+              else -> Instance(namespace, name, InstanceHealth.FAIL, snapshot.problem)
+            }
+        }
     return when (phase.lowercase()) {
       in OK_PHASES -> Instance(namespace, name, InstanceHealth.OK, null)
       in PENDING_PHASES -> Instance(namespace, name, InstanceHealth.PENDING, raw(phase))

@@ -22,6 +22,9 @@ object ClusterPages {
       STORAGE to "StorageClass" -> storageClass(obj)
       RBAC to "ClusterRole", RBAC to "Role" -> role(obj)
       RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)
+      VolumeSnapshots.GROUP to "VolumeSnapshot" -> VolumeSnapshots.snapshot(obj)
+      VolumeSnapshots.GROUP to "VolumeSnapshotContent" -> VolumeSnapshots.content(obj)
+      SigningRequests.GROUP to "CertificateSigningRequest" -> SigningRequests.page(obj)
       else -> null
     }
 

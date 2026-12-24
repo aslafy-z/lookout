@@ -56,6 +56,7 @@ class ObjectStatesTest {
   @Test
   fun aPhaseHeadsAnObjectWithoutConditionsAndNothingAnEmptyOne() {
     assertEquals(Triple("Failed", null, PageHealth.FAIL), custom("""{"phase":"Failed"}"""))
+    assertEquals("a snapshot", Triple("Not ready", "the pool is full", PageHealth.FAIL), custom("""{"readyToUse":false,"error":{"message":"the pool is full"}}"""))
     assertEquals(Triple("Running", null, null), custom("""{"phase":"Running"}"""))
     assertEquals(Triple(null, null, null), custom("{}"))
   }
