@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The emulator of the workflows (Android 14, no window), on a runner of GitHub.
+# The emulator of the workflows (Android 14 on a Pixel 6 unless EMULATOR_IMAGE and EMULATOR_DEVICE say another, no window), on a runner of GitHub.
 #   dev/ci-emulator.sh start   installs its image and starts it in the background (emulator.log)
 #   dev/ci-emulator.sh wait    waits until it has booted, then clears what could stand over the app
 set -euo pipefail
@@ -8,7 +8,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 # avdmanager and the emulator look for the device here; without it the runner's own settings part them.
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 # Not the smaller image for tests (atd): it draws nothing, and the lock is checked on the screen's pixels.
-IMAGE="system-images;android-34;google_apis;x86_64"
+IMAGE="${EMULATOR_IMAGE:-system-images;android-34;google_apis;x86_64}"
 
 case "${1:-}" in
   start)
@@ -16,7 +16,7 @@ case "${1:-}" in
     sudo chmod 666 /dev/kvm
     mkdir -p "$ANDROID_AVD_HOME"
     yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
-    echo no | avdmanager create avd --name test --package "$IMAGE" --device pixel_6
+    echo no | avdmanager create avd --name test --package "$IMAGE" --device "${EMULATOR_DEVICE:-pixel_6}"
     nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
     ;;
   wait)
