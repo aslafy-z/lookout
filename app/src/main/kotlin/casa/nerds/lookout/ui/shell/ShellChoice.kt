@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.shell
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeDebug
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 
@@ -13,6 +14,9 @@ object ShellChoice {
 
   /** What runs for [shell]: the shell itself in a terminal, where it reads what is typed, and `shell -c` in line mode, where each line is its last argument. */
   fun command(shell: String, terminal: Boolean): List<String> = if (terminal) listOf(shell) else listOf(shell, "-c")
+
+  /** Plain `sh`, what a debug container runs and what is left to try in an image without the shell asked for. */
+  val PLAIN = SHELLS.first()
 
   /** What is told of the mode picked, where a terminal is [available] on this device or not. */
   fun hint(terminal: Boolean, available: Boolean): Txt = txt(if (terminal) R.string.shell_mode_terminal_hint else if (available) R.string.shell_hint else R.string.shell_mode_terminal_missing)
@@ -35,10 +39,18 @@ object ShellChoice {
     return pod.spec.ephemeralContainers.map { it.name }.filter { it.startsWith(KubeDebug.NAME_PREFIX) && it in running }
   }
 
-  /** [wanted] when [pod] has it (a running debug container counts), else its first running container, else its first. */
+  /**
+   * [wanted] when [pod] has it (a running debug container counts), else the one the pod names for it
+   * ([PodLogs.DEFAULT_CONTAINER]), else the first of its spec, as `kubectl exec` does. One that does not run is passed
+   * over for the next that does. The statuses give no order: the kubelet sorts them by name.
+   */
   fun container(pod: KubePod, wanted: String?): String? {
-    val names = containers(pod) + debugContainers(pod)
-    return wanted?.takeIf { it in names } ?: pod.runningContainers.firstOrNull() ?: names.firstOrNull()
+    val own = containers(pod)
+    val names = own + debugContainers(pod)
+    wanted?.takeIf { it in names }?.let { return it }
+    val order = listOfNotNull(PodLogs.named(listOf(pod))?.takeIf { it in own }) + names
+    val running = pod.runningContainers.toSet()
+    return order.firstOrNull { it in running } ?: order.firstOrNull()
   }
 
   /** A typed shell command as arguments, split on spaces. */

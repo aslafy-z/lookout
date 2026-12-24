@@ -765,10 +765,14 @@ the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container or
 sidecar, from the Shell button or a container's row, over the API server's exec
-WebSocket. The connect sheet names the target, shows the exact argv, and
+WebSocket. The button starts on the container the pod names in
+`kubectl.kubernetes.io/default-container`, else on the first of its spec, as
+`kubectl exec` does, passing over one that does not run. The connect sheet
+names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
-and the container's state. There is no dry run, and Argo CD neither sees nor
-reverts what a command does.
+and the container's state. There is no dry run, and no manifest knows what a
+command changes. The sheet says so, and that more than a minute away from
+Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
 with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
@@ -789,8 +793,10 @@ Line by line is the other mode: every line typed runs as a command of its own
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
-When the image has no shell (the runtime answers "executable file not found",
-or the command ends at once with 126 or 127), the screen says so and offers a
+When the image lacks the shell or the command asked for (the runtime answers
+"executable file not found", or the command ends at once with 126 or 127),
+the screen says so and offers plain `sh`, unless that is what was missing.
+Then, and as the second choice before, it offers a
 debug container: an ephemeral container added to the pod through
 `pods/ephemeralcontainers`, next to the container and sharing its processes.
 It runs `busybox:stable` (the image can be changed on the sheet and is

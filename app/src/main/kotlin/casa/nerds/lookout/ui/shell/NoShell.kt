@@ -16,5 +16,5 @@ object NoShell {
   fun terminal(exit: Int?, problem: String?, typed: Boolean): Boolean = missing(problem) || (!typed && exit in NOT_RUN)
 
   /** Whether plain `sh` is still to be tried once [shell] could not run: an image without `bash`, or without the program asked for, often has it. */
-  @Suppress("UNUSED_PARAMETER") fun trySh(shell: List<String>): Boolean = false
+  fun trySh(shell: List<String>): Boolean = shell.firstOrNull()?.substringAfterLast('/') != "sh"
 }
