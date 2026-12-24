@@ -136,14 +136,13 @@ object CloudNativePgPages {
         Entry(
           name,
           listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(R.string.intg_fenced_word) else state?.let(::raw), behind?.first).joined(" · "),
-          look = behind?.second == true,
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
             else -> null
           },
           target = Ref("Pod", ns, name),
-          look = stopped,
+          look = stopped || behind?.second == true,
         )
       }
     return KindPage(
