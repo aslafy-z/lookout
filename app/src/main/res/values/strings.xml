@@ -4240,6 +4240,14 @@
     <string name="label_applies_to">Applies to</string>
     <string name="label_provisioner">Provisioner</string>
     <string name="label_reclaim_policy">Reclaim policy</string>
+    <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
+    <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
+    <string name="label_claim">Claim</string>
+    <string name="volume_claim_deleted">%1$s, deleted</string>
+    <string name="volume_kept_for">kept for %1$s</string>
+    <string name="label_driver">Driver</string>
+    <string name="label_volume_handle">Volume handle</string>
+    <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
