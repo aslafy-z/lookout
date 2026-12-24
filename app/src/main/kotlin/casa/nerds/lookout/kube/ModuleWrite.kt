@@ -14,13 +14,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * A change of an integration, written beside its module. It brings its own words, what its sheet
+ * A change of an integration, written beside its module, or one of a built-in kind that is made
+ * the same way. It brings its own words, what its sheet
  * lets the person choose ([parts]) and the request it makes ([send]): the shared code draws it,
  * checks it, asks for the unlock and sends it, and names none.
  */
 interface ModuleWrite : WriteAction {
-  /** Whose change it is: what Now holds of that integration is read again after it. */
-  val module: IntegrationKind
+  /** Whose change it is: what Now holds of that integration is read again after it. Null for a built-in kind. */
+  val module: IntegrationKind?
 
   /** The word on the button that starts it. */
   @get:StringRes val label: Int

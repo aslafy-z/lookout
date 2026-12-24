@@ -41,6 +41,7 @@ object WorkloadWrites {
     val namespace = obj.text("metadata", "namespace")
     return when {
       group == "" && kind == "Node" -> listOf(WriteAction.Cordon(name, cordon = obj.text("spec", "unschedulable") != "true"))
+      group == "storage.k8s.io" && kind == "StorageClass" -> listOfNotNull(StorageClassWrites.letGrow(obj))
       namespace == null -> emptyList()
       group == "batch" && kind == "CronJob" ->
         listOf(

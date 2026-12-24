@@ -30,7 +30,7 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
-import casa.nerds.lookout.integrations.RulesReply
+import casa.nerds.lookout.integrations.AlertRules
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
@@ -784,16 +784,16 @@ class ClusterData(
 
   /** What [engine] says of its alerting rules, null when all evaluate. */
   private suspend fun rulesOf(kube: KubeClient, engine: Integration): AttentionItem.AlertRules? {
-    val reply =
+    val groups =
       try {
-        kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
+        AlertRules.groups(kube, engine)
       } catch (e: KubeApiException) {
         // A Mimir reached at its query frontend has no ruler behind that Service.
         if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return null
         // The proxy answers 502 to 504 when nothing behind the service takes the call.
         if (e.code in 502..504) return AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
       }
-    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
+    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, groups) }
   }
 
   /** The silences of the alerts, and their writes. */

@@ -58,6 +58,6 @@ class AttentionRulesTest {
     val body =
       """{"status":"success","data":{"groups":[{"name":"g","file":"f","interval":30,"rules":[{"state":"inactive","name":"A","query":"up == 0","health":"err","lastError":"boom","type":"alerting","alerts":[]}]}]}}"""
     val reply = json.decodeFromString(RulesReply.serializer(), body)
-    assertEquals(listOf(RuleState("A", "alerting", "err", "boom")), reply.data.groups.single().rules)
+    assertEquals(listOf(RuleState("A", "alerting", "err", "boom", query = "up == 0")), reply.data.groups.single().rules)
   }
 }
