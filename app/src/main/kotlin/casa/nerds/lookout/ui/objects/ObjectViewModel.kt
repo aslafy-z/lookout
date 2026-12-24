@@ -290,6 +290,8 @@ data class ObjectDetail(
   val latestRun: String? = null,
   /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
+  /** Why the last run of a CronJob failed, as its Job tells it. */
+  val runFailure: Txt? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** A claim that no volume will come to as it is, and that holds nothing: it may be made again with another class ([casa.nerds.lookout.kube.ClaimWait.remake]). */
@@ -1086,6 +1088,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
+      runFailure = family.runFailure,
       replicas = family.replicas,
       volume = family.volume,
       remake = family.remake,
@@ -1154,6 +1157,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var remake = false
     var latestRun: String? = null
     var blamed: KubePod? = null
+    var runFailure: Txt? = null
     var endpoints: List<Endpoint>? = null
     var endpointsUnread: ReadFailure? = null
     var urls: Map<Txt, String> = emptyMap()
@@ -1269,7 +1273,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           Jobs.COMPLETE -> problem = null
           Jobs.FAILED -> {
             health = PageHealth.FAIL
-            problem = problem ?: ended.path("message")?.str()?.let(::raw)
+            problem = problem ?: Jobs.why(raw)
           }
         }
       }
@@ -1357,6 +1361,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = KindPages.cronJob(raw, jobs)
       val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
       blamed = ObjectStates.cronJobBlames(jobs, runs)?.let { line -> whole(client, line) ?: line }
+      runFailure = ObjectStates.cronJobWhy(jobs)
       ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), runs).let { state ->
         headline = state.headline ?: headline
         problem = state.problem

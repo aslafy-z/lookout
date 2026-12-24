@@ -59,7 +59,7 @@ object ObjectStates {
     return ObjectState(headline, page.problem, page.health ?: own.health.takeIf { it == PageHealth.PENDING })
   }
 
-  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], and in need of a look when it missed a run, as Now lists it. */
+  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], and in need of a look when it missed a run or its runs do not end, as Now lists it. */
   fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant, pods: List<KubePod> = emptyList()): ObjectState {
     val next = obj.text("spec", "schedule")?.let { CronSchedule.parse(it, obj.text("spec", "timeZone")) }?.next(now, RUN_WITHIN)
     val headline =
@@ -71,9 +71,12 @@ object ObjectStates {
       }
     val problem = if (failingNow(jobs, pods) != null) txt(R.string.object_cron_failing) else txt(R.string.object_cron_failed).takeIf { lastFailed(jobs) != null }
     if (problem != null) return ObjectState(headline, problem, PageHealth.FAIL)
-    val missed = MissedRuns.of(obj, now)?.let { MissedRuns.words(it, now) }
-    return ObjectState(headline, missed, PageHealth.WARN.takeIf { missed != null })
+    val look = MissedRuns.of(obj, now)?.let { MissedRuns.words(it, now) } ?: EndlessRuns.of(obj, now)?.let { EndlessRuns.words(it, now) }
+    return ObjectState(headline, look, PageHealth.WARN.takeIf { look != null })
   }
+
+  /** Why the last of [jobs] that ended failed, when it did: all there is to tell once no pod of it is left ([cronJobBlames]). */
+  fun cronJobWhy(jobs: List<JsonObject>): Txt? = lastFailed(jobs)?.let(Jobs::why)
 
   /**
    * The pod of [pods] that tells why a CronJob is broken as [cronJob] says it: the failing one of its run under way,
