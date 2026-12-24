@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.rememberOpens
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
@@ -281,6 +282,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val mayPatch = changes.may(Right.on(d.path))
         val mayDelete = changes.may(Right.on(d.path, "delete"))
         val mayShell = changes.may(Right.SHELL)
+        val opens = rememberOpens(changes)
         // A copy may go to another namespace, where they may do more.
         val copyOff = rememberActionsOff()
         val readOnly = off != null || gone != null
@@ -466,7 +468,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate, opens)
           },
           ways = ways,
           state =
@@ -628,11 +630,11 @@ private fun ObjectDetail.listed(): Set<NavKey> =
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
-/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. */
+/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. One whose target does not open ([opens]) is a name to copy. */
 @Composable
-fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
+fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit, opens: (NavKey) -> Boolean = { true }) {
   if (links.isEmpty()) return
-  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> LinkChip(link) { navigate(link.target) } } }
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> if (opens(link.target)) LinkChip(link) { navigate(link.target) } else NamedOnly(link) } }
 }
 
 /**
@@ -672,10 +674,19 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
     color = MaterialTheme.colorScheme.surface,
     modifier = Modifier.heightIn(min = 40.dp),
   ) {
-    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
-    }
+    LinkName(link, Modifier.padding(12.dp))
+  }
+}
+
+/** The name of a [link] whose object the credentials may not read, in the place of its chip. */
+@Composable
+private fun NamedOnly(link: Link) = Selectable { LinkName(link, Modifier.padding(horizontal = 4.dp, vertical = 12.dp)) }
+
+@Composable
+private fun LinkName(link: Link, modifier: Modifier) {
+  Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(link.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(link.name, fontFamily = Mono, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.widthIn(max = 240.dp))
   }
 }
 
