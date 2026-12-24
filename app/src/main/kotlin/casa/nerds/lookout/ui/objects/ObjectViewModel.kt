@@ -120,6 +120,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.WriteFollow
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.SetClaims
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.NodeResources
@@ -942,6 +943,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val storageClass = if (name.isNullOrEmpty()) null else runCatching { client.raw("/apis/storage.k8s.io/v1/storageclasses/" + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull()
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
+    val setClaims =
+      async {
+        if (key.builtIn != "StatefulSet" || ns == null || SetClaims.templates(objectRead.await()).isEmpty()) null
+        else runCatching { items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims")) }.getOrNull()
+      }
     val namespacePods = async { if (key.builtIn in LISTS_USERS && ns != null) WorkloadPods.readOrFailure { client.listPods(ns).items } else null }
     val readerPods = async { if (key.builtIn in READ_BY_PODS && ns != null) Readers.pods { items(client.raw("/api/v1/namespaces/$ns/pods")) } else null }
     val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
@@ -970,7 +976,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList, setClaims)
         "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
@@ -1012,7 +1018,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val actions =
+      WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) +
+        listOfNotNull(family.ofSet.takeIf { key.builtIn == "StatefulSet" }) +
+        if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {
@@ -1080,7 +1089,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       about = moduleLists.await(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
         },
       madeOf = ModuleResources.of(type.group, key.kind, raw),
     )
@@ -1116,6 +1125,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var picksPods: List<KubePod> = emptyList()
     var quotas: List<QuotaUse> = emptyList()
     var designedObject: DesignedObject? = null
+
+    /** More room for the claims a StatefulSet made: on its own page, and on that of one of them. */
+    var ofSet: SetClaims.Grow? = null
 
     /** The labels the Services in front of the pods are found by, and where among [links] those go. */
     var podLabels: Map<String, String>? = null
@@ -1172,6 +1184,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     autoscalerList: Deferred<List<JsonObject>>,
     moduleGuards: Deferred<List<WorkloadGuard>>,
     budgetList: Deferred<List<JsonObject>>,
+    setClaims: Deferred<List<JsonObject>?>,
   ): Family {
     val ns = key.namespace
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
@@ -1226,6 +1239,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
       }
+      setClaims.await()?.let { claims ->
+        page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
+        ofSet = SetClaims.grow(raw, claims)
+      }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
@@ -1245,6 +1262,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       podsRefused = read?.refused
       val users = read?.pods.orEmpty().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
       users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+      // A claim one replica of a StatefulSet mounts has others like it, which fill the same way.
+      val mounts = users.firstOrNull { it.workload.kind == "StatefulSet" }
+      if (mounts != null && ns != null)
+        ofSet = runCatching { items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims")) }.getOrNull()?.let { SetClaims.beside(key.name, mounts.metadata.name, mounts.workload.name, ns, it) }
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim

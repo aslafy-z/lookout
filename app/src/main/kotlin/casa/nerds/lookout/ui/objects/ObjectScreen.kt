@@ -296,8 +296,15 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               sizing = true
               editing = true
             }
+            val refusing = edits.expansion?.takeIf { it.allowed == false }?.storageClass?.takeIf { setBy == null }
             when {
-              setBy == null -> Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, size.takeIf { !readOnly })
+              // The class can be let grow its volumes, on its own page.
+              refusing != null -> Grow("StorageClass $refusing", ObjectEdits.sizeBlocked(edits.expansion)) { navigate(ObjectKey("StorageClass", null, refusing, "storage.k8s.io")) }
+              setBy == null -> {
+                // The claims of a StatefulSet fill together: more room is offered to them all, a size to take back to the one that asked.
+                val open = edits.ofSet?.takeIf { !growing }?.let { all -> { pending = all } } ?: size
+                Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, open.takeIf { !readOnly })
+              }
               growing -> null
               else -> Grow("${setBy.kind} ${setBy.name}", null) { navigate(ObjectKey(setBy.kind, key.namespace, setBy.name, setBy.group)) }
             }

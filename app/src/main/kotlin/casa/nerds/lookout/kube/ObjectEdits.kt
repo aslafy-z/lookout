@@ -93,6 +93,8 @@ object ObjectEdits {
     val taken: Set<String> = emptySet(),
     /** For a PersistentVolumeClaim, whether its StorageClass lets it grow. */
     val expansion: Expansion? = null,
+    /** For a claim that a StatefulSet made with others, more room for them all. */
+    val ofSet: SetClaims.Grow? = null,
   )
 
   /**
