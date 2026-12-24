@@ -955,6 +955,17 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         }
       SimpleRow(health, nested, where, stringResource(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.ServerCertificate -> {
+      val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
+      val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
+      val detail =
+        when {
+          item.ended -> stringResource(R.string.now_server_certificate_ended, day)
+          left == 0 -> stringResource(R.string.now_server_certificate_today)
+          else -> pluralStringResource(R.plurals.now_server_certificate_soon, left, left)
+        }
+      SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.AlertRules -> {
       val detail =
         if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)

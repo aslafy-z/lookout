@@ -46,6 +46,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.NoControl -> ObjectKey(Leases.KIND, ControlPlane.NAMESPACE, part, Leases.GROUP)
     is AttentionItem.NoDns -> ObjectKey("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
+    is AttentionItem.ServerCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey
     is AttentionItem.Unschedulable -> ObjectKey(workload.kind, workload.namespace, workload.name)
   }

@@ -556,10 +556,11 @@ internal fun LogsUiState.toHold(): LogsUiState? =
 
 /**
  * This log, which could not be opened ([failure]): with no line of its own, on the lines its
- * cluster [held] of it, dated by when they were left; else as it is, with the failure.
+ * cluster [held] of it, dated by when they were left, its history over the window it was opened
+ * on; else as it is, with the failure.
  */
 internal fun LogsUiState.failedOpening(failure: ReadFailure, held: Held.Value<Any>?): LogsUiState {
-  val shown = held?.takeIf { lines.isEmpty() }?.let { h -> (h.value as? LogsUiState)?.copy(heldSince = Instant.ofEpochMilli(h.readAt)) } ?: this
+  val shown = held?.takeIf { lines.isEmpty() }?.let { h -> (h.value as? LogsUiState)?.copy(heldSince = Instant.ofEpochMilli(h.readAt), window = window) } ?: this
   return shown.copy(loading = false, error = failure)
 }
 

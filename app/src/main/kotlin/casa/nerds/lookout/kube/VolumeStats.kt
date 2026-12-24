@@ -27,7 +27,11 @@ data class PodStats(
   val memory: StatsMemory? = null,
   val cpu: StatsCpu? = null,
   @SerialName("ephemeral-storage") val ephemeral: StatsDisk? = null,
+  val containers: List<StatsContainer> = emptyList(),
 )
+
+/** One container of a pod: [rootfs] is the layer it writes over its image. */
+@Serializable data class StatsContainer(val rootfs: StatsDisk? = null)
 
 @Serializable data class StatsMemory(val workingSetBytes: Long? = null)
 

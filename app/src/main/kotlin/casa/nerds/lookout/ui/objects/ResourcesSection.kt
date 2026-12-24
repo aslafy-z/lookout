@@ -258,7 +258,7 @@ private fun UseBar(line: ResourceLine, fill: Float, modifier: Modifier = Modifie
       }
       .padding(vertical = 4.dp)
   ) {
-    ProgressBar({ fill }, warnFrom = USAGE_WARN.takeIf { line.runsOut })
+    ProgressBar({ fill }, warnFrom = (line.warnFrom?.toFloat() ?: USAGE_WARN).takeIf { line.runsOut })
   }
 }
 

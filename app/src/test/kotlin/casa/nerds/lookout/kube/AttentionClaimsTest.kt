@@ -99,6 +99,24 @@ class AttentionClaimsTest {
   }
 
   @Test
+  fun manyClaimsBeingDeletedAllSayWhatBecomesOfTheirData() = runTest {
+    val server = FakeServer()
+    val names = (1..7).map { "data-$it" }
+    val claims = names.joinToString(",") { """{"metadata":{"name":"$it","namespace":"media","creationTimestamp":"$old","deletionTimestamp":"2026-12-04T13:05:00Z","finalizers":["kubernetes.io/pvc-protection"]},"spec":{"volumeName":"pv-$it"},"status":{"phase":"Bound"}}""" }
+    val volumes = names.joinToString(",") { """{"metadata":{"name":"pv-$it"},"spec":{"persistentVolumeReclaimPolicy":"${if (it == "data-7") "Retain" else "Delete"}"}}""" }
+    server.dispatcher = { r ->
+      when (val path = r.url.encodedPath) {
+        "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" -> MockResponse(body = """{"status":{"allowed":true}}""")
+        "/api/v1/persistentvolumeclaims" -> MockResponse(body = """{"items":[$claims]}""")
+        "/api/v1/persistentvolumes" -> MockResponse(body = """{"items":[$volumes]}""")
+        else -> throw AssertionError("unexpected $path")
+      }
+    }
+    val items = ClaimReads.trouble(KubeClient(server.url("").toString().trimEnd('/'), server.client)) { now }.map { it as AttentionItem.LeavingClaim }
+    assertEquals(names.associateWith { if (it == "data-7") "Retain" else "Delete" }, items.associate { it.name to it.policy })
+  }
+
+  @Test
   fun aPendingClaimBeingDeletedWaitsForNothing() {
     val gone = claim("data").let { it.copy(metadata = it.metadata.copy(deletionTimestamp = "2026-12-04T14:00:00Z")) }
     assertEquals(emptyList<AttentionItem>(), Attention.claims(listOf(gone), classes, now))

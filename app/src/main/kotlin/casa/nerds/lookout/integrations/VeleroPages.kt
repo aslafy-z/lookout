@@ -443,6 +443,7 @@ object VeleroPages {
           location?.let { txt(R.string.link_velero_location) to Ref("BackupStorageLocation", ns, it, GROUP) },
         ),
       health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
+      stopped = txt(R.string.velero_schedule_paused).takeIf { paused },
     )
   }
 

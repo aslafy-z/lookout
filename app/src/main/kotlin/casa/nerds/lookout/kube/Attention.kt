@@ -240,6 +240,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * The certificate the server of the kubeconfig shows, in its last days, or [ended] while a
+   * connection made before still answers: whatever checks it no longer connects after [expires].
+   */
+  @Serializable
+  data class ServerCertificate(val expires: Long, val ended: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = if (ended) Severity.FAIL else Severity.WARN
+  }
+
+  /**
    * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
    * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
@@ -640,7 +650,7 @@ object Attention {
       .sortedBy { it.key }
       .map { (node, disks) ->
         val disk = disks.fullest
-        AttentionItem.NodePressure(node, emptyList(), disk = DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === disks.images, back = disks.spaceIsBack))
+        AttentionItem.NodePressure(node, emptyList(), disk = DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === disks.images, back = disks.spaceIsBack, nearlyFull = disk.nearlyFull))
       }
 
   /** [items] with the disk of a machine ([disks]) on the item of its pressure; one whose pressure is over stays only while the disk is nearly full. */

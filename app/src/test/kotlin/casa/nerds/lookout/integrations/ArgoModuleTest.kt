@@ -52,11 +52,11 @@ class ArgoModuleTest {
     assertEquals("Application|argocd|dns|gitops", items.single().id.key)
   }
 
-  /** An app whose `enabled: false` was written by [manager] at [at]. */
-  private fun held(name: String, manager: String, at: String, sync: String = "Synced") =
+  /** An app whose `enabled: false` was written by [manager], which last changed it at [at]; Lookout wrote down that it did at [noted]. */
+  private fun held(name: String, manager: String, at: String, sync: String = "Synced", noted: String? = null) =
     json.decodeFromString(
       ArgoApp.serializer(),
-      """{"metadata":{"name":"$name","namespace":"argocd","managedFields":[
+      """{"metadata":{"name":"$name","namespace":"argocd",${noted?.let { "\"annotations\":{\"lookout.nerds.casa/auto-sync-off-at\":\"$it\"}," }.orEmpty()}"managedFields":[
         {"manager":"argocd-application-controller","time":"2026-12-06T11:59:00Z","fieldsV1":{"f:status":{"f:sync":{".":{},"f:status":{}}}}},
         {"manager":"$manager","operation":"Update","time":"$at","fieldsV1":{"f:spec":{"f:syncPolicy":{".":{},"f:automated":{".":{},"f:enabled":{}}}}}}]},
         "spec":{"syncPolicy":{"automated":{"enabled":false,"prune":true}}},"status":{"sync":{"status":"$sync"},"health":{"status":"Healthy"}}}""",
@@ -65,22 +65,30 @@ class ArgoModuleTest {
   @Test
   fun autoSyncLeftOffByAPersonIsListedAfterADay() {
     val items = problems(listOf(held("web", "lookout", "2026-12-04T12:00:00Z"), held("fresh", "lookout", "2026-12-06T09:00:00Z"), held("api", "argocd-server", "2026-12-03T12:00:00Z"), held("git", "argocd-controller", "2026-11-01T12:00:00Z")), now)
-    assertEquals(listOf("api" to "Auto-sync off for 3 d", "web" to "Auto-sync off for 2 d"), items.map { it.name to it.message.en() })
+    assertEquals(listOf("api" to "Auto-sync off for at least 3 d", "web" to "Auto-sync off for at least 2 d"), items.map { it.name to it.message.en() })
     assertEquals(setOf(Severity.WARN to Reason.SUSPENDED), items.map { it.severity to it.trouble }.toSet())
+  }
+
+  @Test
+  fun aSyncAskedForLaterDoesNotMakeItOffForLess() {
+    val synced = held("web", "lookout", "2026-12-06T09:00:00Z", noted = "2026-11-26T12:00:00Z")
+    assertEquals("Auto-sync off for 10 d", problems(listOf(synced), now).single().message.en())
+    // Turned on, then off again in the Argo CD UI: the note is of another time.
+    assertEquals(emptyList<AttentionItem>(), problems(listOf(held("web", "argocd-server", "2026-12-06T09:00:00Z", noted = "2026-11-26T12:00:00Z")), now))
   }
 
   @Test
   fun anAppOutOfSyncSaysThatItsAutoSyncIsOff() {
     val item = problems(listOf(held("web", "lookout", "2026-12-06T09:00:00Z", sync = "OutOfSync")), now).single()
-    assertEquals("OutOfSync\nAuto-sync off for 3 h", item.message.en())
+    assertEquals("OutOfSync\nAuto-sync off for at least 3 h", item.message.en())
     assertEquals("OutOfSync", item.trouble)
   }
 
   @Test
-  fun whenAutoSyncWasTurnedOffIsKeptWithTheApp() {
+  fun whoTurnedAutoSyncOffIsKeptWithTheApp() {
     val app = held("web", "lookout", "2026-12-04T12:00:00Z")
     assertEquals(app, json.decodeFromString(ArgoApp.serializer(), json.encodeToString(ArgoApp.serializer(), app)))
-    assertEquals("2026-12-04T12:00:00Z", app.metadata.autoSyncOffAt)
+    assertEquals(ArgoOff("lookout", "2026-12-04T12:00:00Z"), app.metadata.autoSyncOffBy)
   }
 
   @Test

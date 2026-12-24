@@ -21,6 +21,8 @@ import casa.nerds.lookout.navigation.LiveEdit
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.navigation.LocalPane
+import casa.nerds.lookout.navigation.openedByTap
+import casa.nerds.lookout.navigation.LocalReopened
 import casa.nerds.lookout.ui.components.PageSkeleton
 import casa.nerds.lookout.ui.components.PullToRead
 import casa.nerds.lookout.ui.components.LocalPageReads
@@ -115,6 +117,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
+import casa.nerds.lookout.navigation.SilencedAlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.ui.logs.podLogs
@@ -652,7 +655,7 @@ fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit, opens: (NavKey) -> B
 
 /**
  * The [alerts] about a page's object, under its state: the critical ones a row each, the others counted on a chip that
- * opens Alerts, and those a silence holds back on a chip that says until when.
+ * opens Alerts, and those a silence holds back on a chip that says until when and opens Alerts on them.
  */
 @Composable
 fun AlertsAbout(alerts: List<AmAlert>, navigate: (NavKey) -> Unit) {
@@ -674,7 +677,7 @@ private fun SilencedChip(quiet: List<AmAlert>, navigate: (NavKey) -> Unit) {
   val label =
     if (one != null) until?.let { txt(R.string.link_silenced_until, it) } ?: txt(R.string.alert_state_silenced)
     else until?.let { txt(R.string.link_alerts_silenced_until, it) } ?: txt(R.string.link_alerts_silenced)
-  val target = if (one != null) AlertKey(one.fingerprint) else AlertsKey
+  val target = if (one != null) AlertKey(one.fingerprint) else SilencedAlertsKey
   LinkChip(Link(label, one?.name ?: "${quiet.size}", target)) { navigate(target) }
 }
 
@@ -716,11 +719,14 @@ private fun rememberCrashLine(pod: KubePod?): String? {
   return last[0]
 }
 
-/** The logins [pod] gives the registry that refuses its image; null for one that fails otherwise, and until its pull Secrets are read. */
+/**
+ * The logins [pod] gives the registry that refuses its image; null for one that fails otherwise,
+ * and until its pull Secrets are read. They are not on a page nobody tapped ([openedByTap]).
+ */
 @Composable
 private fun rememberPullLogins(pod: KubePod?): PullLogins? {
   val asked = remember(pod) { pod?.let(PullLogins::asked) } ?: return null
-  if (asked.secrets.isEmpty()) return asked
+  if (asked.secrets.isEmpty() || !openedByTap(LocalPane.current, LocalReopened.current)) return asked
   val namespace = pod?.metadata?.namespace.orEmpty()
   val held = rememberRead("pull-logins|$namespace|${asked.secrets.joinToString()}", ClusterData.SLOW_POLL) { PullLogins.read(kube(), namespace, asked.secrets) }?.collectOnPage()?.value?.value
   return remember(asked, held) { held?.let { asked.copy(held = it) } }

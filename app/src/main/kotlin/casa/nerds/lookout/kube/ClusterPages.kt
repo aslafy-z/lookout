@@ -46,6 +46,9 @@ object ClusterPages {
   /** Whether the claims that name no class get the StorageClass [obj]. */
   fun isDefaultClass(obj: JsonObject): Boolean = DEFAULT_CLASS.any { obj.at("metadata", "annotations").text(it) == "true" }
 
+  /** The same of a [storageClass] read with the claims. */
+  fun isDefault(storageClass: StorageClass): Boolean = DEFAULT_CLASS.any { storageClass.metadata.annotations[it] == "true" }
+
   /** What becomes of the volumes of a StorageClass; a field it leaves out reads as the API server takes it. */
   private fun storageClass(obj: JsonObject): KindPage {
     return KindPage(

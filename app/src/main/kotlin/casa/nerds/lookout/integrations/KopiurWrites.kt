@@ -130,7 +130,7 @@ object KopiurWrites {
   /**
    * Restores the Snapshot [name], which holds [bytes], taken from the claim [claim], into the new
    * claim [target], as the Restore [restore]; both named when the person asks. When that claim is
-   * gone it is made again under its own name, as [lost] says.
+   * gone it is made again under its own name, as [lost] says: nothing tells what it was any more.
    */
   data class Restore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String, val bytes: Long? = null, val lost: Lost? = null) : ModuleWrite {
     override val module
@@ -154,10 +154,14 @@ object KopiurWrites {
           WritePart.Names(txt(R.string.write_kopiur_restore_names, restore, if (lost == null) target else claim)),
           lost?.let { l ->
             val held = bytes?.let { txt(R.string.write_kopiur_size_held, KindPages.bytes(it.toString())) } ?: txt(R.string.write_kopiur_size)
-            WritePart.Pick(held, sizes(bytes), l.size) { copy(lost = l.copy(size = it)) }
+            WritePart.Pick(held, sizes(bytes), l.size.orEmpty()) { copy(lost = l.copy(size = it)) }
           },
+          lost?.let { l -> WritePart.Pick(txt(R.string.write_kopiur_mode), MODES, l.mode) { copy(lost = l.copy(mode = it)) } },
           lost?.let { l -> l.storageClass?.takeIf { l.classes.size > 1 }?.let { picked -> WritePart.Pick(txt(R.string.write_kopiur_class), l.classes, picked) { copy(lost = l.copy(storageClass = it)) } } },
         )
+
+    override val asks
+      get() = if (lost != null && lost.size == null) txt(R.string.write_kopiur_size_asks) else null
 
     override val made
       get() = Made(ObjectKey("Restore", namespace, restore, KopiurPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
@@ -168,6 +172,7 @@ object KopiurWrites {
     override fun askedAt(now: Instant) = copy(restore = restoreName(name, now), target = restoredClaim(claim, now))
 
     override suspend fun send(api: WriteApi): Sent {
+      asks?.let { throw TxtException(it) }
       val source =
         try {
           api.get(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(namespace, claim))
@@ -176,12 +181,12 @@ object KopiurWrites {
           null
         }
       if ((source == null) != (lost != null)) throw ClaimMoved(claim, if (source == null) classes(api) else null)
-      val made = if (source != null) like(source, target) else NewClaim(claim, lost!!.size, listOf("ReadWriteOnce"), lost.storageClass)
+      val made = if (source != null) like(source, target) else NewClaim(claim, lost!!.size.orEmpty(), listOf(lost.mode), lost.storageClass)
       val version = api.version(KopiurPages.GROUP, "Restore")
       return api.create(collection(version, "restores", namespace), KopiurWrites.restore(namespace, name, restore, made, version))
     }
 
-    override fun instead(e: Throwable): ModuleWrite? = if (e is ClaimMoved) copy(lost = e.classes?.let { Lost(it, sizes(bytes).first(), it.firstOrNull()) }) else null
+    override fun instead(e: Throwable): ModuleWrite? = if (e is ClaimMoved) copy(lost = e.classes?.let { Lost(it, bytes?.let(::sizes)?.first(), it.firstOrNull()) }) else null
 
     /** The StorageClasses a claim can be made of, the default one first; none when these credentials cannot list them. */
     private suspend fun classes(api: WriteApi): List<String> =
@@ -192,14 +197,21 @@ object KopiurWrites {
       }
   }
 
-  /** What a claim that is gone is made again with: a [size], and one of the [classes] ([storageClass]), null for the one the cluster gives. */
-  data class Lost(val classes: List<String>, val size: String, val storageClass: String?)
+  /**
+   * What a claim that is gone is made again with: a [size], null until one is picked, the access
+   * [mode], and one of the [classes] ([storageClass]), null for the one the cluster gives.
+   */
+  data class Lost(val classes: List<String>, val size: String?, val storageClass: String?, val mode: String = MODES.first())
+
+  /** The access modes a claim that is written into can have. */
+  private val MODES = listOf("ReadWriteOnce", "ReadWriteMany", "ReadWriteOncePod")
 
   /** The claim [claim] is gone, of which one of [classes] can be made, or it is there again ([classes] null). */
   private class ClaimMoved(claim: String, val classes: List<String>?) : TxtException(txt(if (classes != null) R.string.write_kopiur_claim_gone else R.string.write_kopiur_claim_back, claim))
 
-  /** The sizes offered to a claim for a snapshot that holds [bytes]: those with half as much again, as what it holds may be told compressed. */
-  fun sizes(bytes: Long?): List<String> = SIZES.filter { (ContainerResources.quantity(it) ?: 0.0) >= (bytes ?: 0L) * 1.5 }.take(5).ifEmpty { listOf(SIZES.last()) }
+  /** The sizes offered to a claim for a snapshot that holds [bytes]: those with half as much again, as what it holds may be told compressed. Up to 1Ti when that is not told. */
+  fun sizes(bytes: Long?): List<String> =
+    if (bytes == null) SIZES.takeWhile { it != "2Ti" } else SIZES.filter { (ContainerResources.quantity(it) ?: 0.0) >= bytes * 1.5 }.take(5).ifEmpty { listOf(SIZES.last()) }
 
   private val SIZES = listOf("1Gi", "2Gi", "5Gi", "10Gi", "20Gi", "50Gi", "100Gi", "200Gi", "500Gi", "1Ti", "2Ti", "5Ti", "10Ti", "20Ti", "50Ti")
 

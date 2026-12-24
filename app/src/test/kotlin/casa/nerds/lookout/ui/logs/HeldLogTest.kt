@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Held
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.text.raw
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -44,6 +45,13 @@ class HeldLogTest {
     assertEquals(left, shown.heldSince)
     assertEquals(offline, shown.error)
     assertFalse(shown.loading)
+  }
+
+  @Test
+  fun aLogOpenedOnTheHourOfAnAlertKeepsThatHour() {
+    val hour = MetricWindow(MetricWindow.HOUR.duration, Instant.parse("2026-12-12T03:05:00Z"))
+    val shown = LogsUiState(window = hour).failedOpening(offline, Held.Value(LogsUiState(lines = lines(3)).toHold()!!, 0L))
+    assertEquals(hour, shown.window)
   }
 
   @Test

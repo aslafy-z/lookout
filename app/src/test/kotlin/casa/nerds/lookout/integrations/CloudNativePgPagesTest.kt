@@ -6,6 +6,9 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -168,5 +171,51 @@ class CloudNativePgPagesTest {
     assertEquals("exit status 4", page.problem)
     assertEquals(listOf(Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
     assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "pod" to Ref("Pod", "media", "pg-main-2")), page.links)
+  }
+
+  @Test
+  fun aDatabaseSaysWhetherItWasApplied() {
+    fun page(status: String, generation: Int = 2) =
+      CloudNativePgPages.declared(json("""{"metadata":{"name":"shop","namespace":"media","generation":$generation},"spec":{"cluster":{"name":"pg-main"},"name":"shop","owner":"app"}$status}"""))
+    val applied = page(""","status":{"applied":true,"observedGeneration":2}""")
+    assertEquals("Applied", applied.headline?.en())
+    assertNull(applied.health)
+    assertNull(applied.problem)
+    assertEquals(listOf(Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io")), applied.links.map { it.second })
+    assertTrue(applied.values.any { it.key == "owner" && it.value == "app" })
+    val refused = page(""","status":{"applied":false,"observedGeneration":2,"message":"role \"app\" does not exist","extensions":[{"name":"postgis","applied":false,"message":"extension is not available"},{"name":"pg_trgm","applied":true}]}""")
+    assertEquals("Not applied", refused.headline?.en())
+    assertEquals(PageHealth.FAIL, refused.health)
+    assertEquals("role \"app\" does not exist\nextension postgis: extension is not available", refused.problem?.en())
+    // The operator writes no generation beside a refusal.
+    val failed = page(""","status":{"applied":false,"message":"while reconciling the database: permission denied"}""")
+    assertEquals("Not applied", failed.headline?.en())
+    assertEquals(PageHealth.FAIL, failed.health)
+    // Nobody answered yet, or what was applied is the object as it was before the last change.
+    for (waiting in listOf(page(""), page(""","status":{"applied":true,"observedGeneration":1}"""))) {
+      assertEquals("Not applied yet", waiting.headline?.en())
+      assertEquals(PageHealth.PENDING, waiting.health)
+    }
+  }
+
+  @Test
+  fun whatTheOperatorCouldNotApplyIsListedAfterTheClusters() {
+    fun declared(name: String, status: String, created: String = "2026-12-01T00:00:00Z") = json("""{"metadata":{"name":"$name","namespace":"media","creationTimestamp":"$created"},"spec":{"cluster":{"name":"pg-main"}}$status}""")
+    val refused = ""","status":{"applied":false,"message":"role app does not exist"}"""
+    val read =
+      Databases(
+        listOf(database("""{"readyInstances":0}""")),
+        declared =
+          mapOf(
+            "Database" to listOf(declared("shop", refused), declared("fine", ""","status":{"applied":true}"""), declared("waits", ""), declared("new", refused, created = "2026-12-05T11:58:00Z")),
+            "Subscription" to listOf(declared("orders", ""","status":{"applied":false}""")),
+          ),
+      )
+    val items = CloudNativePgModule.problems(read, now)
+    assertEquals(listOf("Cluster pg-main", "Database shop", "Subscription orders"), items.map { "${it.kind} ${it.name}" })
+    assertEquals(listOf("Not applied: role app does not exist", "Not applied"), items.drop(1).map { it.message.en() })
+    assertTrue(items.all { it.failing })
+    assertEquals("PostgreSQL Database", CloudNativePgModule.named("Database").en())
+    assertEquals("2 PostgreSQL objects not applied", txt(CloudNativePgModule.groupTitle(items.last().trouble), 2).en())
   }
 }

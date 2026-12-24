@@ -54,33 +54,29 @@ object EnvoyPolicies {
   /** The namespaces that may hold a policy for [route]: its own, then those of its Gateways. */
   fun namespaces(route: JsonObject): List<String> = (listOf(route.namespace()) + parents(route).map { it.namespace }).filterNotNull().distinct()
 
-  /** The [policies] that apply to [route], of [kind]: its own, as its Gateways answered them, then those of its Gateways, of which one that gives way to a closer one says so. */
+  /** The [policies] that apply to [route], of [kind]: its own, as its Gateways answered them, then those of each of its Gateways, of which one that gives way to a closer one says so. */
   fun ofRoute(kind: String, route: JsonObject, policies: List<Obj>): List<Entry> {
     val name = route.text("metadata", "name").orEmpty()
     val gateways = parents(route).groupBy({ it.namespace to it.name }, { it.listener })
     val mine = policies.filter { it.json.namespace() == route.namespace() }.mapNotNull { p -> parts(p.json, kind, name, labels(route))?.let { p to it } }
     val own = mine.map { (p, rules) -> entry(p, answers(p.json).filter { (it.namespace to it.gateway) in gateways }, part = rules.joinToString().ifEmpty { null }) }
     val above =
-      policies.mapNotNull { p ->
-        val reached =
-          gateways.firstNotNullOfOrNull { (at, listeners) ->
-            val covers = if (p.json.namespace() == at.first) parts(p.json, GATEWAY, at.second, null) else null
-            covers?.let { through(listeners, it) }?.let { only -> at to only }
-          }
-        val (gateway, only) = reached ?: return@mapNotNull null
+      policies.flatMap { p ->
         val same = mine.filter { (o, _) -> o.kind == p.kind }
         // A policy for some rules leaves the others to that of the Gateway, though the Gateway names the whole route.
         val replaced = if (same.isEmpty()) "${route.namespace()}/$name" in named(p.json, OVERRIDDEN).routes else same.any { (o, rules) -> rules.isEmpty() && !merges(o.json) }
-        val attached = gateways.getValue(gateway)
-        val there = closer(p, gateway.second, policies).filter { null in attached || it in attached }
-        entry(
-          p,
-          answers(p.json).filter { it.namespace == gateway.first && it.gateway == gateway.second },
-          on = gateway.second,
-          part = only.joinToString().ifEmpty { null },
-          note = if (replaced) txt(R.string.envoy_replaced_here) else there.takeIf { it.isNotEmpty() }?.let { txt(R.string.envoy_replaced_there, it.joinToString()) },
-          applies = !replaced && !attached.all { it in there },
-        )
+        gateways.filterKeys { it.first == p.json.namespace() }.mapNotNull { (gateway, attached) ->
+          val only = parts(p.json, GATEWAY, gateway.second, null)?.let { through(attached, it) } ?: return@mapNotNull null
+          val there = closer(p, gateway.second, policies).filter { null in attached || it in attached }
+          entry(
+            p,
+            answers(p.json).filter { it.namespace == gateway.first && it.gateway == gateway.second },
+            on = gateway.second,
+            part = only.joinToString().ifEmpty { null },
+            note = if (replaced) txt(R.string.envoy_replaced_here) else there.takeIf { it.isNotEmpty() }?.let { txt(R.string.envoy_replaced_there, it.joinToString()) },
+            applies = !replaced && !attached.all { it in there },
+          )
+        }
       }
     return own + above
   }

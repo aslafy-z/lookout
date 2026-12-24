@@ -44,6 +44,7 @@ data class PodsUse(val byPod: Map<String, Map<String, NodeUsage>>) {
  * [request] and the [limit], null where there is none. [each] is what one pod asks for, told
  * when the line adds up several. [unbounded] of [containers] have no limit. [measured] of [pods]
  * are in what is used, told when some are not. [look] marks one that cannot all be given.
+ * [warnFrom] is the share of the limit from which it is short, where it has a mark of its own.
  */
 data class ResourceLine(
   val resource: String,
@@ -56,6 +57,7 @@ data class ResourceLine(
   val measured: Int = 0,
   val pods: Int = 0,
   val look: Boolean = false,
+  val warnFrom: Double? = null,
 ) {
   /** Where the bar ends: the limit, or without one the request, or the use once it is past it. */
   private val end: Double?
