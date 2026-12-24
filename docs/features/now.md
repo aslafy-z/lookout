@@ -154,6 +154,11 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
+It lists the DNS of the cluster, before anything else, once the Service
+`kube-dns` of `kube-system` has had no endpoint that answers for 2 minutes:
+workloads that ask for a name fail after it, and the newest trouble comes
+first, so they would stand above their cause. It opens that Service. A
+cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
