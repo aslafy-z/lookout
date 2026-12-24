@@ -58,9 +58,22 @@ enum class ActionRole {
  * one. An action that cannot run now is not [enabled]: it stays in its place, dimmed. A [menu]
  * action is seldom needed: it keeps a button while the row has room, and is the first to go in the
  * menu when the row is short. A [folded] one is always in the menu, whatever the room. A [busy]
- * action runs: dimmed, its button turns while it does.
+ * action runs: dimmed, its button turns while it does. A [refused] one, dimmed too, is not allowed
+ * to the credentials.
  */
-class PageAction(val label: String, val role: ActionRole, val primary: Boolean = false, val enabled: Boolean = true, val menu: Boolean = false, val folded: Boolean = false, val busy: Boolean = false, val onClick: () -> Unit)
+class PageAction(
+  val label: String,
+  val role: ActionRole,
+  val primary: Boolean = false,
+  enabled: Boolean = true,
+  val menu: Boolean = false,
+  val folded: Boolean = false,
+  val busy: Boolean = false,
+  val refused: Boolean = false,
+  val onClick: () -> Unit,
+) {
+  val enabled = enabled && !refused
+}
 
 /**
  * The actions of a page, in one row at its bottom, above the navigation bar: where the thumb

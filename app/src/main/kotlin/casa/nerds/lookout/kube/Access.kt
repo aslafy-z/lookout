@@ -54,6 +54,9 @@ data class NamespaceRules(
   /** Whether [what] may be listed in the namespace; what the rules leave open is tried. */
   fun mayList(what: Listed): Boolean = incomplete || rules.any { it.lists(what) }
 
+  /** Whether [right] is given, or may be: true when the rules are not all told. */
+  fun allows(right: Right): Boolean = incomplete || rules.any { it.allows(right) }
+
   /** Whether anything may be changed in the namespace, be it one kind or one object; true when the rules are not all told. */
   val mayWrite: Boolean
     get() = incomplete || rules.any { it.writes }
@@ -80,6 +83,13 @@ data class ResourceRule(
   /** A rule held to named objects does not allow a list of them all. */
   fun lists(what: Listed): Boolean =
     resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && (what.group in apiGroups || "*" in apiGroups) && (what.resource in resources || "*" in resources)
+
+  /** Whether it gives [right]; one held to named objects does when the object is not picked yet. `*` holds the subresources too. */
+  fun allows(right: Right): Boolean =
+    (right.verb in verbs || "*" in verbs) &&
+      (right.group in apiGroups || "*" in apiGroups) &&
+      (right.resource in resources || "*" in resources || (right.resource.contains('/') && "*/" + right.resource.substringAfter('/') in resources)) &&
+      (resourceNames.isEmpty() || right.name == null || right.name in resourceNames)
 
   /** Whether it allows more than reading, on whatever it names. */
   val writes: Boolean
@@ -206,8 +216,12 @@ class Access(private val server: String, private val http: OkHttpClient, private
     return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet())
   }
 
-  /** Whether the credentials may change anything in [namespace] ([NamespaceRules.mayWrite]); true while its rules are not known. */
-  suspend fun mayWrite(namespace: String): Boolean = rulesOf(namespace).mayWrite
+  /**
+   * What the credentials may do in [namespace]; [NamespaceRules.UNKNOWN] when the API server does
+   * not say. Null for the objects without a namespace: the rules of any namespace hold those given
+   * across the cluster too, so those of the first one read are used.
+   */
+  suspend fun rules(namespace: String?): NamespaceRules = rulesOf(namespace ?: namespaces().firstOrNull() ?: "default")
 
   /**
    * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is

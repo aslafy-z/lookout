@@ -191,7 +191,7 @@ enum class ActionsOff {
   /** The API server does not answer. */
   UNREACHABLE,
 
-  /** The credentials may only read in the namespace. */
+  /** The credentials may only read here. */
   CREDENTIALS,
 }
 

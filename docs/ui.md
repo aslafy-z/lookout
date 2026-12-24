@@ -2185,13 +2185,17 @@ it a list of `PageAction` and never lays out action buttons itself.
   reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
-  On an object's page, credentials that may only read in its namespace turn
-  the changes off too (`rememberChangesOff`, "These credentials may only read
-  in this namespace: ..."), told before read-only. That comes from the
+  On an object's page, credentials that may only read there turn the changes
+  off too (`rememberChanges`, "These credentials may only read here: ..."),
+  told before read-only. With some rights, each change asks for its own
+  (`Right`: `patch` on `deployments/scale` for Scale, `delete` on the kind,
+  `create` on `pods/exec` for a shell), and those refused are dimmed under
+  "These credentials may not do what is dimmed". That comes from the
   SelfSubjectRulesReview of the namespace, asked every 5 min while a page of
-  it shows, and holds only when no rule allows more than reading: one right
-  to change leaves every action on, and its sheet tells what the API server
-  refuses. A copy (Duplicate, Create again) stays on, as it may go to another
+  it shows; for a kind without a namespace, from that of the first namespace
+  read, which holds the rights given across the cluster. When the API server
+  cannot tell every rule, and for a change of an integration, the action
+  stays on and its sheet tells what is refused. A copy (Duplicate, Create again) stays on, as it may go to another
   namespace.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
