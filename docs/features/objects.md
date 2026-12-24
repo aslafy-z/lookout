@@ -206,7 +206,8 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one with a `tls.crt` says the names
 that certificate holds for and when it ends, amber in its last 14 days, or
 the last quarter of a shorter life, and red once over), Ingresses (each
-route to its Service, a chip to the Secret of each certificate) and
+route to its Service, the default backend last, a chip to the Secret of each
+certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
@@ -297,7 +298,13 @@ backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants
 (what each lets in, "HTTPRoutes of apps may point at Services here", and
-the routes and Gateways that point into its namespace through it). The
+the routes and Gateways that point into its namespace through it). Each line of an Ingress or a route says what the page of its Service says
+("0 of 2 endpoints ready", "Service not found", "the Service has no port
+8080"), green or red, amber when only some ports of the Service answer, and
+the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
+Service behind it answers and amber when others do; what a gateway refuses
+comes first, and a backend of weight 0 is no trouble (`Backends`: each Service
+read once with its slices, left out when it cannot be read). The
 Gateway API pages know the versions of its experimental channel v1.7.0:
 v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
 v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and

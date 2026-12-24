@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -30,16 +31,17 @@ object GatewayPages {
    * into, null for a namespace whose grants could not be read; a namespace missing was not read.
    * [routes] are, for a Gateway, the routes of every kind; for a ReferenceGrant, the routes and
    * Gateways of the namespaces it lets in; null when none could be read. [unread] are the parents
-   * of a route that could not be read (namespace/name), with why.
+   * of a route that could not be read (namespace/name), with why. [behind] is what answers behind
+   * the Services of a route.
    */
-  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null, val unread: List<Pair<String, Throwable>> = emptyList())
+  data class Related(val gateways: List<JsonObject> = emptyList(), val grants: Map<String, List<JsonObject>?> = emptyMap(), val routes: List<Obj>? = null, val unread: List<Pair<String, Throwable>> = emptyList(), val behind: Map<Ref, Backend> = emptyMap())
 
   /** The page of [kind], or null when it has none. */
   fun of(kind: String, obj: JsonObject, related: Related = Related()): KindPage? =
     when (kind) {
       "Gateway" -> gateway(obj, related.routes, related.grants)
       "GatewayClass" -> gatewayClass(obj)
-      in ROUTE_KINDS -> route(kind, obj, related.gateways, related.grants)
+      in ROUTE_KINDS -> route(kind, obj, related.gateways, related.grants, related.behind)
       "ReferenceGrant" -> referenceGrant(obj, related.routes)
       else -> null
     }
@@ -230,9 +232,10 @@ object GatewayPages {
    * attaches to, read from [gateways], the Gateways it names as parents that could be read. A
    * rule without backends is a row too, with what it does instead. A parent that never answered
    * is named, next to the ones that did. The reason of a refusal is told once, in the problem; a
-   * gateway that refuses for another reason says it on its row.
+   * gateway that refuses for another reason says it on its row. [behind] is what answers behind
+   * the Services that could be read: each row says it, and the worst one leads the page of a route
+   * its gateways took. A backend of weight 0 gets no traffic and is no trouble.
    */
-  @Suppress("UNUSED_PARAMETER")
   fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap(), behind: Map<Ref, Backend> = emptyMap()): KindPage {
     val ns = obj.namespace()
     val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
@@ -242,6 +245,7 @@ object GatewayPages {
     val silent = if (parents.isEmpty()) emptyList() else answers.filter { it.second == null }.map { parentName(it.first) }
     val saidRefused = obj.list("status", "parents").any { p -> p.list("conditions").any { it.at("type")?.text() == "ResolvedRefs" && !it.isTrue() && it.at("reason")?.text() == REF_NOT_PERMITTED } }
     val crossing = crossRefs(kind, obj)
+    val lines = mutableListOf<Pair<String, ObjectState?>>()
     val entries =
       obj.list("spec", "rules").flatMap { rule ->
         val match = match(kind, rule)
@@ -256,14 +260,20 @@ object GatewayPages {
           val refused = cross != null && refused(cross, grants, saidRefused)
           // The API server gives every backend a weight of 1: it says something beside another backend, or when it is 0 (no traffic).
           val weight = b.at("weight")?.text()?.takeIf { backends.size > 1 || it == "0" }
-          val facts = listOfNotNull(if (match != null) raw("→ $shown") else null, weight?.let { txt(R.string.intg_weight, it) })
+          val target = Ref(b.at("kind")?.text() ?: "Service", namespace, name, b.at("group")?.text()?.ifEmpty { null })
+          val backend = behind[target].takeIf { !refused }
+          val fares = backend?.let { Backends.state(it, b.at("port")?.text()) }
+          val idle = weight == "0"
+          if (!idle) lines += name to fares
+          val facts = listOfNotNull(if (match != null) raw("→ $shown") else null, weight?.let { txt(R.string.intg_weight, it) }, fares?.headline)
           val detail = listOfNotNull(facts.takeIf { it.isNotEmpty() }?.joined(" · "), cross?.takeIf { refused }?.let { refusal(it, saidRefused) }).takeIf { it.isNotEmpty() }?.joined("\n")
-          Entry(match ?: shown, detail, target = Ref(b.at("kind")?.text() ?: "Service", namespace, name, b.at("group")?.text()?.ifEmpty { null }), look = refused)
+          Entry(match ?: shown, detail, ok = Backends.ok(backend, fares).takeIf { it == true || !idle }, target = target, look = refused || (fares?.health == PageHealth.WARN && !idle))
         }
       }
     val backends = entries.count { it.target != null }
     val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
     val refusedParent = parents.firstOrNull { !it.ok }
+    val lead = Backends.lead(lines).takeIf { refusedParent == null && parents.isNotEmpty() && silent.isEmpty() }
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
       listOfNotNull(
@@ -275,7 +285,7 @@ object GatewayPages {
       txt(R.string.list_rules),
       entries,
       headline =
-        txt(
+        lead?.headline ?: txt(
           when {
             refusedParent != null -> if (refusedParent.accepted) R.string.state_backends_not_resolved else R.string.state_not_accepted
             parents.isEmpty() -> R.string.state_no_gateway
@@ -288,8 +298,9 @@ object GatewayPages {
           refusedParent != null -> raw("${refusedParent.name}: ") + refusedParent.full
           parents.isEmpty() && asked.isNotEmpty() -> txt(R.string.intg_route_no_gateway)
           silent.isNotEmpty() -> txt(R.string.intg_parent_no_answer, silent.joinToString())
-          else -> null
+          else -> lead?.problem
         },
+      health = lead?.health,
       links =
         asked.mapNotNull { r ->
           val name = r.at("name")?.text() ?: return@mapNotNull null
