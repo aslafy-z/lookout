@@ -203,6 +203,10 @@
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
+    <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
+    <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
+    <string name="cron_never_ran">Never ran, the first run was due %1$s</string>
+    <string name="cron_held">%1$s has run for %2$s and lets no other run start</string>
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>

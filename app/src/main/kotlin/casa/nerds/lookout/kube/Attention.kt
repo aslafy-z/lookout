@@ -44,6 +44,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A CronJob that started no run when one was [due]. Its last run started at [since], null when
+   * it never had one; [holding] is that run when it has not ended and lets no other start.
+   */
+  @Serializable
+  data class MissedRuns(val namespace: String, val name: String, val since: String?, val due: String, val holding: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
    * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
@@ -594,6 +604,7 @@ object Attention {
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))

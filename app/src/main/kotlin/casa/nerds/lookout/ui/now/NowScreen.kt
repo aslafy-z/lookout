@@ -131,6 +131,7 @@ import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.MissedRuns
 import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
@@ -825,6 +826,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeNotReady ->
     {
       val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
@@ -995,7 +997,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }
-    ReasonClass.FAILED_RUNS -> stringResource(R.string.now_group_cronjobs, n)
+    ReasonClass.FAILED_RUNS -> stringResource(if (group.trouble == Reason.MISSED) R.string.now_group_missed_runs else R.string.now_group_cronjobs, n)
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
     ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
