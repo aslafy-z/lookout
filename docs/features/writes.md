@@ -113,7 +113,11 @@ own tool does:
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
   picked, a tap picks another, and the dry run and the request follow the
   pick. An older revision taken again by a roll back has a new number and the
-  date of its first time: its age is left out. A Deployment's
+  date of its first time: its age is left out. The check also asks for the
+  ConfigMaps, Secrets and claims that the picked revision needs and the
+  running one does not (their metadata only), as a ConfigMap named by its
+  content is often pruned since: one that is gone is told in amber, "the pods
+  of this revision do not start without it". A Deployment's
   revisions are the ReplicaSets it owns, by
   `deployment.kubernetes.io/revision`; the request is a JSON patch that
   replaces its pod template with that ReplicaSet's, less the

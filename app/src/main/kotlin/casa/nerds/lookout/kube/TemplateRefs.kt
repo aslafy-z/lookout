@@ -34,33 +34,39 @@ object TemplateRefs {
       else -> obj.at("spec", "replicas") != JsonPrimitive(0)
     }
 
-  fun of(spec: JsonObject?, namespace: String): List<Ref> {
+  fun of(spec: JsonObject?, namespace: String): List<Ref> = refs(spec, namespace, needed = false)
+
+  /** Those of [of] without which a pod of [spec] does not start: not one marked optional, nor a pull secret, as the image may be on the node or public. */
+  fun needed(spec: JsonObject?, namespace: String): List<Ref> = refs(spec, namespace, needed = true)
+
+  private fun refs(spec: JsonObject?, namespace: String, needed: Boolean): List<Ref> {
     if (spec == null) return emptyList()
     val refs = mutableListOf<Ref>()
-    fun add(kind: String, name: String?) {
-      if (name.isNullOrEmpty() || (kind == "ConfigMap" && name == ROOT_CA)) return
+    fun add(kind: String, source: JsonElement?, field: String = "name") {
+      val name = source?.at(field).text()
+      if (name.isNullOrEmpty() || (kind == "ConfigMap" && name == ROOT_CA) || (needed && source?.at("optional") == JsonPrimitive(true))) return
       Ref(kind, namespace, name).let { if (it !in refs) refs += it }
     }
     spec.list("volumes").forEach { v ->
-      add("ConfigMap", v.at("configMap", "name").text())
-      add("Secret", v.at("secret", "secretName").text())
-      add("PersistentVolumeClaim", v.at("persistentVolumeClaim", "claimName").text())
+      add("ConfigMap", v.at("configMap"))
+      add("Secret", v.at("secret"), "secretName")
+      add("PersistentVolumeClaim", v.at("persistentVolumeClaim"), "claimName")
       (v.at("projected", "sources") as? JsonArray).orEmpty().forEach { s ->
-        add("ConfigMap", s.at("configMap", "name").text())
-        add("Secret", s.at("secret", "name").text())
+        add("ConfigMap", s.at("configMap"))
+        add("Secret", s.at("secret"))
       }
     }
     (spec.list("initContainers") + spec.list("containers")).forEach { c ->
       c.list("envFrom").forEach { from ->
-        add("ConfigMap", from.at("configMapRef", "name").text())
-        add("Secret", from.at("secretRef", "name").text())
+        add("ConfigMap", from.at("configMapRef"))
+        add("Secret", from.at("secretRef"))
       }
       c.list("env").forEach { e ->
-        add("ConfigMap", e.at("valueFrom", "configMapKeyRef", "name").text())
-        add("Secret", e.at("valueFrom", "secretKeyRef", "name").text())
+        add("ConfigMap", e.at("valueFrom", "configMapKeyRef"))
+        add("Secret", e.at("valueFrom", "secretKeyRef"))
       }
     }
-    spec.list("imagePullSecrets").forEach { add("Secret", it.at("name").text()) }
+    if (!needed) spec.list("imagePullSecrets").forEach { add("Secret", it) }
     return refs
   }
 
