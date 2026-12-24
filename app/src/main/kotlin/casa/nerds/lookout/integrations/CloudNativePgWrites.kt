@@ -2,6 +2,8 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
@@ -10,8 +12,11 @@ import casa.nerds.lookout.kube.annotationsPatch
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -77,6 +82,58 @@ object CloudNativePgWrites {
     override suspend fun send(api: WriteApi): Sent = api.patch("$path/status", promote(api.get(path), instance, Instant.now()))
   }
 
+  /** A volume each instance has: the [field] of the Cluster's spec that sizes it, and what the name of its claim adds to the instance's ([claim]). */
+  enum class Volume(val field: String, val claim: String) {
+    DATA("storage", ""),
+    WAL("walStorage", "-wal"),
+  }
+
+  /**
+   * More room, [to], for the [volume] of every instance of the Cluster at [path], [sizes] being
+   * what it asks for now. The operator sizes each claim after its Cluster: a claim grown alone
+   * leaves the others, and those of the instances to come, as they are.
+   */
+  data class Grow(
+    val path: String,
+    override val namespace: String,
+    override val name: String,
+    val sizes: Map<Volume, String>,
+    val volume: Volume = sizes.keys.first(),
+    val to: String = larger(sizes.getValue(volume)).first(),
+  ) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
+    override val label
+      get() = R.string.write_cnpg_grow
+
+    override val title
+      get() = R.string.write_cnpg_grow_title
+
+    override val effect
+      get() = R.string.write_cnpg_grow_effect
+
+    override val heldInGit
+      get() = true
+
+    override val parts
+      get() =
+        listOfNotNull(
+          if (sizes.size > 1) WritePart.Pick(txt(R.string.write_cnpg_grow_volume), sizes.keys.map { it.field }, volume.field) { field -> Grow(path, namespace, name, sizes, sizes.keys.first { it.field == field }) } else null,
+          WritePart.Pick(txt(R.string.write_cnpg_grow_size, sizes.getValue(volume)), larger(sizes.getValue(volume)), to) { copy(to = it) },
+        )
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent {
+      val current = api.get(path)
+      val body = grow(current, volume, to)
+      val caution = growable(api, current, volume)
+      return api.patch(path, body).copy(caution = caution)
+    }
+  }
+
   /** What a person can do to the Cluster [obj] served at [path], given its state. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
@@ -87,7 +144,53 @@ object CloudNativePgWrites {
     val healthy = (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     // Only a healthy replica can take over, and only while no other change of primary is under way.
     val candidates = if (settled) healthy - primary else emptyList()
-    return listOfNotNull(Restart(path, namespace, name), candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) })
+    val sizes = Volume.entries.mapNotNull { v -> obj.text("spec", v.field, "size")?.takeIf { larger(it).isNotEmpty() }?.let { v to it } }.toMap()
+    return listOfNotNull(
+      Restart(path, namespace, name),
+      candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
+      if (sizes.isEmpty()) null else Grow(path, namespace, name, sizes),
+    )
+  }
+
+  /** The sizes offered over [size], in its unit: half as much again, twice, three and five times. None for a size that does not read. */
+  fun larger(size: String): List<String> {
+    val (number, unit) = SIZE.matchEntire(size)?.destructured ?: return emptyList()
+    val now = number.toBigDecimal()
+    if (now.signum() == 0) return emptyList()
+    return STEPS.map { step -> (now * step).setScale(if (now < BigDecimal.TEN) 1 else 0, RoundingMode.CEILING).stripTrailingZeros().toPlainString() + unit }
+  }
+
+  private val SIZE = Regex("""(\d+(?:\.\d+)?)([A-Za-z]*)""")
+
+  private val STEPS = listOf("1.5", "2", "3", "5").map(::BigDecimal)
+
+  /** Asks for [to] as the size of the [volume]s of [current], the Cluster as it is now; refused as its operator refuses or ignores it. */
+  fun grow(current: JsonObject, volume: Volume, to: String): String {
+    val size = current.text("spec", volume.field, "size").orEmpty()
+    checkTxt((ContainerResources.quantity(to) ?: 0.0) > (ContainerResources.quantity(size) ?: 0.0)) { txt(R.string.write_cnpg_grow_has, size) }
+    checkTxt(current.text("spec", volume.field, "resizeInUseVolumes") != "false") { txt(R.string.write_cnpg_grow_kept) }
+    return buildJsonObject {
+      lock(current)
+      putJsonObject("spec") { putJsonObject(volume.field) { put("size", to) } }
+    }.toString()
+  }
+
+  /**
+   * Refuses more room for the [volume]s of [cluster] when their StorageClass gives none: the
+   * operator would ask in vain. Gives what to say when these credentials cannot read it.
+   */
+  private suspend fun growable(api: WriteApi, cluster: JsonObject, volume: Volume): Txt? {
+    val unknown = txt(R.string.write_cnpg_grow_unknown)
+    val primary = cluster.text("status", "currentPrimary") ?: return unknown
+    val storageClass =
+      try {
+        val claim = api.get("/api/v1/namespaces/${cluster.text("metadata", "namespace")}/persistentvolumeclaims/$primary${volume.claim}")
+        api.get("/apis/storage.k8s.io/v1/storageclasses/${claim.text("spec", "storageClassName") ?: return unknown}")
+      } catch (_: KubeApiException) {
+        return unknown
+      }
+    checkTxt(storageClass.text("allowVolumeExpansion") == "true") { txt(R.string.edit_size_not_allowed, storageClass.text("metadata", "name").orEmpty()) }
+    return null
   }
 
   /** What `kubectl cnpg restart` sends: the operator restarts the instances one by one, the primary last. */

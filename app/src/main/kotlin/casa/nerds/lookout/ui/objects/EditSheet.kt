@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -58,10 +59,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SecretText
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.ui.components.SheetTitle
@@ -255,6 +258,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
           when (form) {
             ObjectEdits.Kind.SIZE -> {
               Field(R.string.edit_field_size, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
+              ClaimGrowth.setBy(source.obj)?.let { Caution(txt(R.string.edit_size_set_by, it.kind, it.name)) }
               Text(stringResource(R.string.edit_size_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ObjectEdits.Kind.IMAGE -> Field(R.string.edit_field_image, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
