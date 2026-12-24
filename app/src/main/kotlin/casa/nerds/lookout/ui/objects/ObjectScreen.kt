@@ -22,6 +22,7 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -741,16 +743,36 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** The big numbers of a kind, as tiles, four a row at most; the tiles of a row take the height of the tallest. */
+/** The big numbers of a kind, as tiles ([statsARow]); the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    stats.chunked(STATS_A_ROW).forEach { row -> StatRow(row) }
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = statsARow(stats.size, maxWidth.value, LocalDensity.current.fontScale)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      stats.chunked(columns).forEach { row -> StatRow(row) }
+    }
   }
+}
+
+/**
+ * How many of [count] tiles share a row of [width] dp: four at most, fewer where a word of their
+ * labels would be cut at [fontScale], and one fewer where the last row would hold a tile alone.
+ */
+internal fun statsARow(count: Int, width: Float, fontScale: Float): Int {
+  val least = STAT_PADDING + STAT_WORD * fontScale
+  val fit = ((width + STAT_GAP) / (least + STAT_GAP)).toInt().coerceIn(1, STATS_A_ROW)
+  return if (fit > 2 && count > fit && count % fit == 1) fit - 1 else fit
 }
 
 /** Tiles a row at most: four share a phone's width. */
 private const val STATS_A_ROW = 4
+private const val STAT_GAP = 8
+
+/** Both sides of a tile, in dp. */
+private const val STAT_PADDING = 24
+
+/** The width of the longest word of a tile's label ("revision") at font 1.0, in dp. */
+private const val STAT_WORD = 50
 
 @Composable
 private fun StatRow(stats: List<Stat>) {

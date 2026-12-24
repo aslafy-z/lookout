@@ -171,6 +171,7 @@ import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
+import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.settings.ClusterSwitch
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Corners
@@ -1274,7 +1275,7 @@ private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: St
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     RowLines(health) {
-      CheckedText(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(breakable(breakableKind(title)), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       where?.let { WhereLine(it) }
       CheckedText(detail, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
