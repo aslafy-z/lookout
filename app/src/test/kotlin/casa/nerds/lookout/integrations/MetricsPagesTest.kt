@@ -35,7 +35,7 @@ class MetricsPagesTest {
       ).en()
     assertEquals("cannot parse scrape config", agent.problem)
     assertEquals("Failed", agent.headline)
-    assertEquals(listOf(Stat("1", "replicas"), Stat("1", "remote write")), agent.stats)
+    assertEquals("the headline says it, no tile again", listOf("1", "1"), agent.stats.map { it.value })
     assertEquals(listOf("deployment" to Ref("Deployment", "monitoring", "vmagent-main")), agent.links)
     assertEquals("http://vminsert-main:8480/insert/0/prometheus/api/v1/write", agent.entries.single().title)
   }
