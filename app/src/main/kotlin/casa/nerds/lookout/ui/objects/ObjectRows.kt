@@ -205,7 +205,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
   }
 }
 
-/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase; for one that was replaced, why it ended and when, in gray. A tap opens it. */
+/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase, with its machine; for one that was replaced, why it ended and when, in gray. A tap opens it. */
 @Composable
 internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
   val health = ObjectLists.health(p)

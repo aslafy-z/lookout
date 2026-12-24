@@ -731,7 +731,9 @@ and the other pods that share it, a tap opening the claim. A workload has
 those of its pods. The page of a ResourceClaim says whether it is
 allocated, what it asks for, the devices it got, their node and the pods
 that use it; that of a ResourceSlice, the devices it offers. Then its pods under
-their own title, the failing ones first, then those not ready. A list of
+their own title, the failing ones first, then those not ready, each with its
+machine after its state ("CrashLoopBackOff · worker-2"), so that failing pods
+that share one show it. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
 or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
