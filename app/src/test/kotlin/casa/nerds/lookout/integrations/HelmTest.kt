@@ -62,6 +62,36 @@ class HelmTest {
     assertEquals("flux:\n  name: shop\n  namespace: helm-demo\ngreeting: bonjour\npassword: s3cr3t-fixture\nreplicas: 2\n", values)
   }
 
+  private fun given(version: String, values: String) =
+    Helm.decode(secret, HelmStorage.SECRET).copy(chartVersion = version, given = KubeClient.json.parseToJsonElement(values).jsonObject)
+
+  @Test
+  fun aRevisionNamesTheChartAndTheValuesItChangedAndNoValue() {
+    val before = given("1.0.0", """{"replicas":2,"image":{"tag":"1.4","pullPolicy":"Always"},"password":"old-secret","args":["a"],"debug":true}""")
+    val now = given("1.1.0", """{"replicas":2,"image":{"tag":"1.5","pullPolicy":"Always"},"password":"new-secret","args":["a","b"],"ingress":{"host":"shop.example.com"},"nodeSelector":{"kubernetes.io/os":"linux"}}""")
+    assertEquals(listOf("chart 1.0.0 → 1.1.0", "image.tag", "password", "args", "debug", "ingress", "nodeSelector"), Helm.changed(before, now))
+    assertEquals("a key with a dot, as --set takes it", listOf("nodeSelector.kubernetes\\.io/os"), Helm.changed(now, given("1.1.0", now.given.toString().replace("linux", "windows"))))
+    assertEquals("a value of the chart taken away with null", listOf("debug"), Helm.changed(given("1.0.0", "{}"), given("1.0.0", """{"debug":null}""")))
+    assertEquals(emptyList<String>(), Helm.changed(now, now))
+  }
+
+  @Test
+  fun theKeysOfAMapOfCredentialsAreNotNamed() {
+    fun values(level: Int) = """{"auth":{"users":{"alice":$level},"tokens":{"8f3a1c":$level}},"extraSecrets":{"db":{"dsn":$level}},"apiKeys":{"8f3a1c":$level}}"""
+    assertEquals(listOf("auth.users", "auth.tokens", "extraSecrets", "apiKeys"), Helm.changed(given("1.0.0", values(1)), given("1.0.0", values(2))))
+  }
+
+  @Test
+  fun aChangeToAnotherChartNamesBoth() {
+    val before = given("1.0.0", "{}")
+    assertEquals(listOf("chart demo 1.0.0 → shop 0.1.0"), Helm.changed(before, before.copy(chart = "shop", chartVersion = "0.1.0")))
+  }
+
+  @Test
+  fun theValuesAreReadAsGiven() {
+    assertEquals(setOf("flux", "greeting", "password", "replicas"), Helm.decode(secret, HelmStorage.SECRET).given.keys)
+  }
+
   @Test
   fun namesTheObjectsOfTheManifestInItsOrder() {
     val objects = Helm.decode(secret, HelmStorage.SECRET).objects
