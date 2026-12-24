@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.Unlocked
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ScaleMovedException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -29,8 +30,13 @@ internal fun unmoved(action: WriteAction): Boolean =
   }
 
 /**
- * [action] again from the live count when [e] says the cluster has another one than the page
- * read: a scale starts again at that count, so the person picks the new one from what runs.
+ * [action] again from what the cluster has when [e] says it is not what the page read: a scale
+ * starts again at the live count, so the person picks the new one from what runs, and the change
+ * of an integration gives the one to ask for [instead][ModuleWrite.instead].
  */
 internal fun rebased(action: WriteAction, e: Throwable): WriteAction? =
-  if (action is WriteAction.Scale && e is ScaleMovedException) action.copy(from = e.live, to = e.live) else null
+  when {
+    action is WriteAction.Scale && e is ScaleMovedException -> action.copy(from = e.live, to = e.live)
+    action is ModuleWrite -> action.instead(e)
+    else -> null
+  }
