@@ -643,7 +643,7 @@ private fun LazyListScope.kindOverview(
     if (d.quotas.isNotEmpty()) {
       item(key = "quotas") { SectionTitle(stringResource(R.string.object_quotas)) }
       val named = d.quotas.distinctBy { it.quota }.size > 1
-      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named) }
+      rowList("quota-rows", d.quotas) { q -> QuotaRow(q, named, navigate = navigate) }
     }
     if (d.failing.isNotEmpty()) {
       item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }

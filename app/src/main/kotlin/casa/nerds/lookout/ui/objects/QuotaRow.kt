@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.ui.components.Health
@@ -36,7 +37,7 @@ import casa.nerds.lookout.ui.theme.Mono
  * say what a full one refuses.
  */
 @Composable
-internal fun QuotaRow(q: QuotaUse, named: Boolean, @StringRes fullWords: Int = R.string.quota_full) {
+internal fun QuotaRow(q: QuotaUse, named: Boolean, @StringRes fullWords: Int = R.string.quota_full, navigate: (NavKey) -> Unit = {}) {
   Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     CopiesWithoutBreaks {
       Selectable {

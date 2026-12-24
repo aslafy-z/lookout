@@ -280,8 +280,8 @@ object Budgets {
   }
 }
 
-/** What is used of one resource a ResourceQuota caps: [used] of [hard], in the unit of the cap, and as a [fraction] (0 to 1, null when the two cannot be compared). */
-data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?) {
+/** What is used of one resource a ResourceQuota caps: [used] of [hard], in the unit of the cap, and as a [fraction] (0 to 1, null when the two cannot be compared). [shares] are the workloads that take the most of it, when that is known. */
+data class QuotaUse(val quota: String, val resource: String, val used: String, val hard: String, val fraction: Float?, val shares: List<QuotaShare> = emptyList()) {
   /** So near its cap that the API server is about to refuse what asks for more. */
   val full: Boolean
     get() = (fraction ?: 0f) >= FULL
@@ -359,14 +359,15 @@ object Namespaces {
       ?.joined(" · ")
   }
 
-  /** What is used of each resource [quotas] cap, the fullest first within each quota. */
-  fun quotas(quotas: List<JsonObject>): List<QuotaUse> =
+  /** What is used of each resource [quotas] cap, the fullest first within each quota, and which workloads of [pods], those of the namespace, take the most of it. */
+  fun quotas(quotas: List<JsonObject>, pods: List<KubePod> = emptyList()): List<QuotaUse> =
     quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
       val name = q.at("metadata", "name")?.text().orEmpty()
       val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
       val used = (q.at("status", "used") as? JsonObject).orEmpty()
       hard.mapNotNull { (resource, cap) ->
-        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", cap.text() ?: return@mapNotNull null)
+        val most = cap.text() ?: return@mapNotNull null
+        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, pods))
       }.sortedByDescending { it.fraction ?: 0f }
     }
 
