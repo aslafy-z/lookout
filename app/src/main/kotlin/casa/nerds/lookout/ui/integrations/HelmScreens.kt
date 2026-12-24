@@ -84,6 +84,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.machines.Note
 import casa.nerds.lookout.ui.machines.StateLine
@@ -263,7 +264,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
     }
   // Flux takes the release it manages back by itself, from its HelmRelease: known once the payload is read.
   val byHand = payload != null && payload.flux == null
-  val back = if (byHand && Helm.troubled(release, now)) Helm.lastDeployed(release) else null
+  val way = if (byHand) Helm.wayOut(release, now) else null
   var command by remember(release.namespace, release.name) { mutableStateOf<String?>(null) }
   command?.let { c -> CommandSheet(Command(R.string.helm_back_title, R.string.helm_back_line, c)) { command = null } }
   val resourcesFilter = rememberResourcesFilter()
@@ -287,11 +288,11 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       LinksRow(withNamespace(release.namespace, listOfNotNull(flux, stored)), navigate)
     },
     top = {
-      back?.let { good ->
+      way?.let { out ->
         item(key = "back") {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Note(stringResource(R.string.helm_back_to, good.revision), Modifier.padding(horizontal = 4.dp))
-            Helm.rollback(release, good)?.let { CommandLine(it) }
+            Note(out.said.text(), Modifier.padding(horizontal = 4.dp))
+            out.command?.let { CommandLine(it) }
           }
         }
       }
