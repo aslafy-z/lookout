@@ -101,6 +101,10 @@ class ObjectStatesTest {
     val last = job("backup-2", "2026-12-21T11:00:00Z", "Failed")
     val pods = listOf(pod("backup-1", "CrashLoopBackOff"), pod("backup-2", "CrashLoopBackOff"))
     assertEquals("backup-2-x", ObjectStates.cronJobBlames(listOf(old, last), pods)?.metadata?.name)
+    // A run that tried twice is told by its last try.
+    fun tried(name: String, created: String) = pod("backup-2", "CrashLoopBackOff").let { it.copy(metadata = it.metadata.copy(name = name, creationTimestamp = created)) }
+    val tries = listOf(tried("backup-2-b", "2026-12-21T11:05:00Z"), tried("backup-2-c", "2026-12-21T11:09:00Z"), tried("backup-2-a", "2026-12-21T11:00:00Z"))
+    assertEquals("backup-2-c", ObjectStates.cronJobBlames(listOf(old, last), tries)?.metadata?.name)
     // Its pod is gone, or the last run went well: no pod to blame.
     assertNull(ObjectStates.cronJobBlames(listOf(old, last), pods.take(1)))
     assertNull(ObjectStates.cronJobBlames(listOf(old, job("backup-2", "2026-12-21T11:00:00Z", "Complete")), pods))

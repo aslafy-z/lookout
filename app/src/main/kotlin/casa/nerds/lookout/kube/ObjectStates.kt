@@ -55,14 +55,21 @@ object ObjectStates {
     return ObjectState(headline, problem, PageHealth.FAIL.takeIf { problem != null })
   }
 
-  /** The pod of [pods] that tells why a CronJob is broken as [cronJob] says it: the failing one of its run under way, else that of the last run, which failed. Null once it is gone. */
+  /**
+   * The pod of [pods] that tells why a CronJob is broken as [cronJob] says it: the failing one of its run under way,
+   * else that of the last run, which failed. A run leaves a pod for each try: the last one tells. Null once it is gone.
+   */
   fun cronJobBlames(jobs: List<JsonObject>, pods: List<KubePod>): KubePod? =
-    failingNow(jobs, pods) ?: lastFailed(jobs)?.let(::refOf)?.let { run -> pods.firstOrNull { it.problem != null && it.workload == run } }
+    failingNow(jobs, pods) ?: lastFailed(jobs)?.let(::refOf)?.let { run -> lastFailing(pods) { it == run } }
 
   private fun failingNow(jobs: List<JsonObject>, pods: List<KubePod>): KubePod? {
     val underWay = jobs.filter { Jobs.ended(it) == null }.mapTo(HashSet(), ::refOf)
-    return pods.firstOrNull { it.problem != null && it.workload in underWay }
+    return lastFailing(pods) { it in underWay }
   }
+
+  /** The newest of [pods] that fails, among those of a run that is [asked]. */
+  private fun lastFailing(pods: List<KubePod>, asked: (WorkloadRef) -> Boolean): KubePod? =
+    pods.filter { it.problem != null && asked(it.workload) }.maxByOrNull { it.metadata.creationTimestamp.orEmpty() }
 
   /** The last of [jobs] that ended, when it failed. */
   private fun lastFailed(jobs: List<JsonObject>): JsonObject? =
