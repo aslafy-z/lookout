@@ -68,11 +68,8 @@ jobs:
             script: gallery.py --mode phone --part 6/6
           - name: large-1
             script: gallery.py --mode large --part 1/6
-          - name: large-2
-            script: gallery.py --mode large --part 2/6
-          - name: tablet-1
-            script: gallery.py --mode tablet --part 1/6
-            device: pixel_tablet
+          - name: flows
+            script: gallery.py --mode phone --part flows
     env:
       ANDROID_SERIAL: emulator-5554
       # The screen lock of an emulator that lives as long as the job.

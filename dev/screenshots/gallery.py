@@ -25,7 +25,10 @@ args = parser.parse_args()
 OUT = ROOT / "build/shots" / args.mode
 OUT.mkdir(parents=True, exist_ok=True)
 
+import base64
 import json
+import os
+import shlex
 DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 CAPTURED = DATA["capturedAt"]
 problems = []
@@ -274,6 +277,94 @@ def tour():
         sheet("cluster-page", "lookout-demo")
 
 
+def share(text):
+    """Hands a config to Lookout, as another app does. In quotes for the shell of the device."""
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/plain", "-n", f"{PACKAGE}/casa.nerds.lookout.ImportActivity", "--es", "android.intent.extra.TEXT", shlex.quote(text))
+    time.sleep(2)
+
+
+# The clock of the emulator is the demo's.
+NOW = film.millis(CAPTURED) // 1000
+
+
+def token(ends):
+    """A made-up ServiceAccount token that ends in that many seconds."""
+    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+    return ".".join((part({"alg": "RS256"}), part({"iat": NOW - 86400, "exp": NOW + ends, "sub": "system:serviceaccount:default:viewer"}), "c2lnbmF0dXJl"))
+
+
+def kubeconfig(*contexts):
+    """Contexts as (name, server, user): nothing answers on these ports of the runner."""
+    return json.dumps({
+        "apiVersion": "v1", "kind": "Config", "current-context": contexts[0][0],
+        "contexts": [{"name": n, "context": {"cluster": n, "user": n}} for n, _, _ in contexts],
+        "clusters": [{"name": n, "cluster": {"server": s, "insecure-skip-tls-verify": True}} for n, s, _ in contexts],
+        "users": [{"name": n, "user": u} for n, _, u in contexts],
+    })
+
+
+SEVERAL = [
+    ("homelab", "https://10.0.2.2:6443", {"token": token(40 * 86400)}), ("staging", "https://10.0.2.2:6444", {"token": token(5 * 3600)}),
+    ("client-prod", "https://10.0.2.2:6445", {"token": token(-3600)}),
+    ("cloud", "https://10.0.2.2:6446", {"exec": {"apiVersion": "client.authentication.k8s.io/v1beta1", "command": "aws", "args": ["eks", "get-token", "--cluster-name", "cloud", "--region", "eu-west-3"]}}),
+]
+
+
+def again(*extras):
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity", "--es", "demo_now", CAPTURED, *extras)
+    time.sleep(5)
+
+
+def flows():
+    """What a person goes through around the pages: configs that come in, clusters that do not answer, the demo's other days."""
+    for name, extras in (("quiet", ("--ez", "demo_quiet", "true")), ("down", ("--ez", "demo_down", "true"))):
+        again(*extras)
+        pages(f"now-{name}", 4)
+        for tab in ("Machines", "Events"):
+            link("now")
+            if tap(tab, near_bottom=True):
+                time.sleep(2)
+                pages(f"{name}-{tab.lower()}", 2)
+        if name == "down":
+            page("machine/worker-1", "down-machine", 4)
+            page("machine/cp-1", "down-cp", 3)
+            page("object/deployment/media/immich-server", "down-deployment", 2)
+    again("--ez", "demo_down", "false", "--ez", "demo_quiet", "false")
+    share("not a config")
+    pages("import-nothing", 1)
+    back()
+    film.set_clock(CAPTURED)
+    share(kubeconfig(*SEVERAL))
+    pages("import-several", 3)
+    for text in ("Add", "Add all"):
+        if any(t == text for t in said(settle())):
+            tap(text)
+            break
+    time.sleep(4)
+    if PACKAGE not in film.front():
+        film.unlock(os.environ["LOOKOUT_PIN"])
+        time.sleep(3)
+    pages("import-after", 3)
+    for n in range(3):
+        back()
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity")
+    time.sleep(2)
+    pages("import-then", 3)
+    if tap("Settings", near_bottom=True):
+        time.sleep(2)
+        pages("settings-several", 5)
+        for cluster in ("homelab", "staging", "client-prod", "cloud"):
+            if tap(cluster):
+                time.sleep(6)
+                pages(f"cluster-{cluster}", 4)
+                back()
+                time.sleep(1)
+    share(kubeconfig(*SEVERAL[:2]))
+    pages("import-again", 3)
+    back()
+
+
 def start():
     adb("install", "-r", args.apk)
     for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale", "auto_time", "auto_time_zone"):
@@ -292,9 +383,11 @@ def start():
 W, H = map(int, adb("shell", "wm", "size").split()[-1].split("x"))
 if args.mode == "tablet" and W < H:
     W, H = H, W
-part, of = map(int, args.part.split("/"))
+part, of = (0, 0) if args.part == "flows" else map(int, args.part.split("/"))
 start()
-if part == 1:
+if of == 0:
+    flows()
+elif part == 1:
     tour()
 else:
     mine = [o for i, o in enumerate(OBJECTS) if i % (of - 1) == part - 2]
