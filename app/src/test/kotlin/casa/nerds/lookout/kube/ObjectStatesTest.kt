@@ -134,6 +134,20 @@ class ObjectStatesTest {
     assertNull(ObjectStates.unscheduled(listOf(KubePod(status = PodStatus(phase = "Running"))), now))
   }
 
+  @Test
+  fun aPodHeldByASchedulingGateSaysByWhich() {
+    val conditions = listOf(PodCondition("PodScheduled", "False", "SchedulingGated", "Scheduling is blocked due to non-empty scheduling gates"))
+    val gated =
+      KubePod(PodMeta(name = "train-0", creationTimestamp = "2026-12-21T07:00:00Z"), PodSpec(schedulingGates = listOf(NamedRef("example.com/queue"), NamedRef("example.com/quota"))), PodStatus(phase = "Pending", conditions = conditions))
+    val said = "Held before scheduling by example.com/queue, example.com/quota"
+    assertEquals(said, PodTrouble.of(gated, emptyList())?.en())
+    val state = ObjectStates.pod(gated, emptyList(), now)
+    assertEquals(said to PageHealth.PENDING, state.headline?.en() to state.health)
+    val workload = ObjectStates.unscheduled(listOf(gated), now)!!
+    assertEquals(said to PageHealth.PENDING, workload.problem?.en() to workload.health)
+    assertNull("let in, it may look for a node", PodTrouble.of(gated.copy(spec = PodSpec()), emptyList()))
+  }
+
   private fun web(phase: String, vararg conditions: PodCondition) =
     KubePod(PodMeta(name = "web-1", namespace = "shop", creationTimestamp = "2026-12-22T06:00:00Z"), PodSpec(nodeName = "worker-1"), PodStatus(phase = phase, startTime = "2026-12-22T06:00:00Z", conditions = conditions.toList()))
 
