@@ -53,7 +53,9 @@ own tool does:
   Priority and Fairness: "the API server is busy, try again", in amber,
   never told as a budget), or failed. While the run goes on, a pod held or
   turned away is asked again every 6 s, as `kubectl drain` does; the run
-  ends once no pod has moved for 10 minutes. A held, turned away or failed pod has
+  ends once no pod has moved for 10 minutes. A try that gets no answer (the
+  phone changes network, a 5xx) leaves the pod held for the next one, and a
+  look at the node that fails is made again, up to 30 in a row. A held, turned away or failed pod has
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
