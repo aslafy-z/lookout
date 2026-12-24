@@ -858,7 +858,11 @@ type the kubelet does not read or has a login for other registries, or the
 registry refuses that login (of the Secrets read for it, only the names of
 the registries are kept, and none is read on a page shown at rest beside a
 list or reopened after an update), a long message of the cluster kept whole under
-Technical details); then the critical alerts
+Technical details). A pod that is ready again after its readiness probe
+failed says so for an hour, in amber, on its page and on that of its workload
+("web-1 was not ready until 4 min ago", with what the probe got): it left its
+Services and came back with no restart (`ReadyAgain`); one that turned ready
+within 10 min of its start was starting. Then come the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
 others name it, and a chip for those a silence holds back ("silenced until

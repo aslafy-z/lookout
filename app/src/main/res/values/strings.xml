@@ -154,6 +154,14 @@
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
+    <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
+    <string name="pod_was_not_ready">Was not ready until %1$s</string>
+    <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>
+    <!-- After the pod that came back last: how many others did. -->
+    <plurals name="pods_were_not_ready_more">
+        <item quantity="one">%1$d more in the last hour</item>
+        <item quantity="other">%1$d more in the last hour</item>
+    </plurals>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>

@@ -139,6 +139,7 @@ import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ProbeStops
+import casa.nerds.lookout.kube.ReadyAgain
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
@@ -243,7 +244,7 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
-  /** What Lookout found out of [problem] beyond what the cluster says of it: where what it waits for is, and the way out. */
+  /** What Lookout found out of [problem] beyond what the cluster says of it: where what it waits for is, and the way out; with no problem, what it just came back from ([ReadyAgain]). */
   val found: Txt? = null,
   /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
@@ -1102,11 +1103,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       else -> Unit
     }
     val told = eventsTab.await()
+    val back = if (problem == null && health == null && !underWay) ReadyAgain.of(pods + listOfNotNull(family.pod), told.about, named = family.pod == null, java.time.Instant.now()) else null
+    if (back != null) health = PageHealth.WARN
     val detail = ObjectDetail(
       key = key,
       headline = headline,
       problem = problem,
-      found = family.found,
+      found = family.found ?: back,
       health = PageHealth.of(health, problem, underWay),
       owner = owner,
       links = links,

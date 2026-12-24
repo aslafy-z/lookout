@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
@@ -271,6 +272,16 @@ class ObjectPageModelTest {
     assertEquals(Instant.parse(since), page.failure.since)
     assertNull("the card says it", page.problem)
     assertEquals("before the log is read", "0 of 1 containers ready", detail.model(null).failure!!.body!!.en())
+  }
+
+  @Test
+  fun aPodThatCameBackSaysSoInAmberUnderTheStateItHasNow() {
+    val pod = pod("web-1", """{"name":"web","ready":true,"state":{"running":{}}}""")
+    val back = raw("Was not ready until 4 min ago\nReadiness probe failed: connection refused")
+    val card = detail(ObjectKey("Pod", "shop", "web-1"), "{}").copy(pod = pod, headline = raw("1 of 1 containers ready"), found = back, health = PageHealth.WARN).model(null).failure!!
+    assertEquals("1 of 1 containers ready", card.title.en())
+    assertEquals(back, card.body)
+    assertEquals(Tone.CAUTION, card.tone)
   }
 
   @Test
