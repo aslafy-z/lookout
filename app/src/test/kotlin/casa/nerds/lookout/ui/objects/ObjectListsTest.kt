@@ -14,6 +14,8 @@ import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -70,6 +72,17 @@ class ObjectListsTest {
     assertEquals(listOf("web-1-a"), Search.search(index, parsed).map { it.obj.name })
     assertEquals("kind:pod of:ds/node-exporter ns:monitoring ", ObjectLists.podsQuery(ObjectKey("DaemonSet", "monitoring", "node-exporter")))
     assertEquals("kind:pod of:job/backup-1 ns:media ", ObjectLists.podsQuery(ObjectKey("Job", "media", "backup-1")))
+  }
+
+  @Test
+  fun seeAllOfAServiceListsInSearchThePodsOfItsLabels() {
+    val service = Json.parseToJsonElement("""{"spec":{"selector":{"app.kubernetes.io/name":"web","tier":"front"}}}""").jsonObject
+    val q = ObjectLists.pickedQuery(ObjectKey("Service", "media", "web"), service)
+    assertEquals("kind:pod ns:media app.kubernetes.io/name=web tier=front ", q)
+    val labels = mapOf("app.kubernetes.io/name" to "web", "tier" to "front")
+    assertEquals(labels, Search.parse(q).labels)
+    val index = listOf(IndexedObject("Pod", "media", "web-1", labels, uid = "p"), IndexedObject("Pod", "media", "api-1", labels - "tier", uid = "q"), IndexedObject("Pod", "other", "web-2", labels, uid = "r"))
+    assertEquals(listOf("web-1"), Search.search(index, Search.parse(q)).map { it.obj.name })
   }
 
   @Test

@@ -1305,12 +1305,14 @@ A failed read becomes a notice in one place, `FailureKind.toNotice()` and
 that does not resolve, refused, no answer, a 5xx, a failure of no known
 kind) is **amber** and passes by itself, with Retry, and Cluster settings
 too when nothing answers at the address or the name does not resolve (the
-address may be wrong); credentials, a client or server certificate, a
-sign-in or a handshake refused are **red** until a person imports a new
-config or signs in, with Cluster settings, Sign in or Talos settings and
-no Retry; a role that may not read something is **gray**, a fact of the
-credentials rather than a fault, with See access. A page that timed out is
-amber. The title is short and natural ("Connection timed out", "Access
+address may be wrong), and VPN settings beside Retry when Lookout goes
+through no VPN and the server may need one (a private address, a name that
+does not resolve; `ReadFailure.vpnOff`), which its sentence says;
+credentials, a client or server certificate, a sign-in or a handshake
+refused are **red** until a person imports a new config or signs in, with
+Cluster settings, Sign in or Talos settings and no Retry; a role that may
+not read something is **gray**, a fact of the credentials rather than a
+fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the
@@ -2391,7 +2393,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What a Karpenter NodePool uses of its limits | Its page: a bar per limit, amber from 85 %, red from 95 % with "At its limit" | Now: a tile counts the pools that can launch, amber while a pool or a NodeClaim has an item; an item only while pods wait for a node, with how many; its row in Search says "At its limits" or "Not ready" |
 | Cluster Autoscaler's health, its node groups, its nodes of their maximums, scale-up and scale-down | The page of its status ConfigMap | Now: a tile (its node groups healthy and not in backoff, of all), amber while it has an item; an item when it is unhealthy or silent, one per node group in backoff; its integration row on the cluster page |
 | What a node autoscaler said of a pod that waits for a node | The pod's page: a node coming in its facts, none coming (and why) under its headline | Now: a line on the item of the pods the scheduler cannot place |
-| The state of an object in a word (a claim's "Bound", a Flux object's "Ready", when a CronJob runs next) | The headline of its page, none when all it could say is its kind (a ConfigMap, a Secret); the glyph beside its name is the severity Now and the list of its kind give it | No tile repeats it; the other tiles carry other numbers |
+| The state of an object in a word (a claim's "Bound", a Flux object's "Ready", when a CronJob runs next) | The headline of its page, none when all it could say is its kind (a ConfigMap, a Secret); the glyph beside its name is the severity Now and the list of its kind give it | No tile and no row repeats it, nor what a chip of the page names; the other tiles carry other numbers |
 | The state of a pod | Its page: how many containers are ready in the headline, or for a pod being deleted for how long it has been terminating and, past its grace period, the finalizers that hold it, amber once Now lists it as stuck (`PodDeletion`, the one rule for both); what is wrong under it (a failing container's reason; for a pod that does not start or is not ready, the scheduler's message or its last warning event), each container's state on its row, init containers and sidecars first | Details leaves the phase out once the rows tell a state, as on any page whose headline is its phase; a row leaves out the reason the page gives under its headline, and offers no shell it cannot open: the action bar says why |
 | An object other than a pod being deleted | The headline of its page: for how long it has been deleted, and the finalizers that hold it | Its Delete is dimmed; the line above the bar says it is being deleted already |
 | Port-forwards that run, of every cluster: address, connections, last failure, Open in browser, Stop | The Port forwards sheet (`ui/forward/PortForwardsSheet.kt`) | A row on Now, shown while one runs, gives their number and addresses and opens it; each forward's notification names it, opens it on a tap and has Open in browser, Copy and Stop |
