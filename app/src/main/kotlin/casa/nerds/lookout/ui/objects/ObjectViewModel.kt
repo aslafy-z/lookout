@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
+import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
@@ -934,7 +935,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
-        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
+        "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(raw, endpointSlices, workloadPods)
@@ -1199,7 +1200,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
+  private suspend fun ofClaim(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
     val ns = key.namespace
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     return Family(raw(key.kind)).apply {
@@ -1226,6 +1227,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           health = it.health
         }
         if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
+      }
+      // While it is being deleted, the loss of its data comes first: until it goes, the data can be saved.
+      if (raw.path("metadata", "deletionTimestamp") != null) {
+        val policy = ClaimReads.policy(client, raw.path("spec", "volumeName")?.str())
+        problem = if (policy == "Delete") ObjectStates.fate(policy) else problem ?: ObjectStates.fate(policy)
       }
     }
   }

@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
@@ -879,6 +881,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.LostClaim -> {
       SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.LeavingClaim -> {
+      val said = listOfNotNull(ObjectFacts.deleting(item.since, item.finalizers, now), ObjectStates.fate(item.policy)).map { it.text() }
+      SimpleRow(health, nested, where, item.name, said.joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.VolumeFilling -> {
       val fill = stringResource(R.string.now_volume_detail, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
       val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
@@ -1017,6 +1023,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         when (group.trouble) {
           Reason.NO_CLASS -> R.string.now_group_claims_no_class
           Reason.LOST -> R.string.now_group_claims_lost
+          Reason.LEAVING -> R.string.now_group_claims_leaving
           else -> R.string.now_group_claims
         },
         n,

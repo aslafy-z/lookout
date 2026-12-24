@@ -157,6 +157,7 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_claim_lost">The volume it was bound to no longer exists</string>
     <string name="now_group_claims_lost">%1$d claims lost their volume</string>
+    <string name="now_group_claims_leaving">%1$d claims being deleted, still mounted</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -1905,6 +1906,8 @@
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
+    <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
@@ -1912,6 +1915,10 @@
     <string name="delete_gone">Deleted</string>
     <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
     <string name="object_deleting">Being deleted for %1$s</string>
+    <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
+    <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="claim_data_goes">Its data is deleted with it</string>
+    <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>

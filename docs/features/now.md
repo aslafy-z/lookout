@@ -225,6 +225,10 @@ that work under way stays out:
   item, the oldest;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
+- PersistentVolumeClaims being deleted for over 1 h, in amber: a claim
+  deleted while a pod mounts it goes with its last pod, and until then its
+  data can still be saved. The item says what it waits for and, from the
+  reclaim policy of its volume, whether its data is deleted with it;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that
