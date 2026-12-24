@@ -2641,6 +2641,8 @@
     <string name="write_flux_reconcile_effect">Flux applies what its source holds now, without waiting for its interval.</string>
     <string name="write_flux_reconcile_effect_release">Flux upgrades the release if anything changed, without waiting for its interval. Force upgrades it even when nothing did.</string>
     <string name="write_flux_reconcile_effect_source">Flux fetches it now, without waiting for its interval.</string>
+    <string name="write_flux_reconcile_effect_tags">Flux lists its tags now, without waiting for its interval. A newer one may then be deployed.</string>
+    <string name="write_flux_reconcile_effect_images">Flux commits now the images its policies picked, without waiting for its interval.</string>
     <string name="write_flux_retry">Retry</string>
     <string name="write_flux_retry_title">Try this release again?</string>
     <string name="write_flux_retry_effect">Flux gave up after its last retry. This clears the failures it counted, then it tries again.</string>
@@ -2655,9 +2657,13 @@
     <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
     <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>
+    <string name="write_flux_suspend_effect_tags">Flux stops looking for new tags until it is resumed. Its policies keep the image they picked.</string>
+    <string name="write_flux_suspend_effect_images">Flux commits no new image to Git until it is resumed.</string>
     <string name="write_flux_resume_effect">Flux applies what its source holds again, starting now. What was changed by hand meanwhile goes back to it.</string>
     <string name="write_flux_resume_effect_release">Flux acts on the release again, starting now. An upgrade or a roll back made by hand meanwhile is undone.</string>
     <string name="write_flux_resume_effect_source">Flux fetches it again, starting now. What it feeds takes the revision it finds.</string>
+    <string name="write_flux_resume_effect_tags">Flux looks for new tags again, starting now. A newer one may then be deployed.</string>
+    <string name="write_flux_resume_effect_images">Flux commits the images its policies picked again, starting now.</string>
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
     <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>
