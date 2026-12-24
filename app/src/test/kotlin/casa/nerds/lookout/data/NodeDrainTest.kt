@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.en
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -35,6 +36,9 @@ class NodeDrainTest {
 
   /** The pods whose eviction a busy API server turns away: a 429 that names no budget. */
   private val busy = mutableSetOf<String>()
+
+  /** The pods whose eviction gets no answer. */
+  private val offline = mutableSetOf<String>()
   private var cordonRefused = false
 
   /** The pods still on the node at each re-read. */
@@ -55,6 +59,7 @@ class NodeDrainTest {
         gate.write(dryRun, proof) {
           sent += action to dryRun
           if (action is WriteAction.Cordon && cordonRefused) throw KubeApiException(403, "nodes \"n1\" is forbidden")
+          if (action is WriteAction.Evict && action.uid in offline) throw IOException("no network")
           if (action is WriteAction.Evict && action.uid in busy) throw KubeApiException(429, "HTTP 429: Too many requests, please try again later.")
           if (action is WriteAction.Evict) refuse[action.uid]?.let { throw KubeApiException(it, if (it == 429) "Cannot evict pod as it would violate the pod's disruption budget." else "refused", budget = it == 429) }
           Sent("X", "/x", null)
@@ -277,6 +282,58 @@ class NodeDrainTest {
     // Once at first, then every HELD_EVERY looks at the node, and never while it waits in between.
     assertEquals(3, evictions(real = true).count { it == api.name })
     assertEquals(List(2 * NodeDrain.HELD_EVERY) { DrainStep.BLOCKED }, shown.take(2 * NodeDrain.HELD_EVERY))
+  }
+
+  @Test
+  fun aTryThatGotNoAnswerLeavesAHeldPodToTheNext() = runTest {
+    refuse["u-api"] = 429
+    busy += "u-web"
+    val seen = mutableListOf<PodDrain?>()
+    var pauses = 0
+    lateinit var d: NodeDrain
+    d =
+      drain(patience = 30) {
+        when (++pauses) {
+          // The first try after the one that was held meets a server that cannot answer, the second no network.
+          1 -> {
+            busy.clear()
+            refuse["u-web"] = 503
+            offline += "u-api"
+          }
+          NodeDrain.HELD_EVERY + 1 -> seen += listOf(d.state.value.pods["u-web"], d.state.value.pods["u-api"])
+          2 * NodeDrain.HELD_EVERY -> {
+            refuse.clear()
+            offline.clear()
+          }
+        }
+      }
+    d.plan()
+    d.run(withBare = false, freshProof())
+    assertEquals(listOf(DrainStep.BUSY, DrainStep.BLOCKED), seen.map { it?.step })
+    assertTrue(d.state.value.complete(withBare = false))
+  }
+
+  @Test
+  fun aLookThatFailsIsTriedAgainForAWhile() = runTest {
+    var looks = 0
+    fun failing(most: Int, code: Int? = null) =
+      NodeDrain("n1", { plan }, { if (++looks <= most) throw (code?.let { KubeApiException(it, "refused") } ?: IOException("no network")) else emptySet() }, { _, _, _ -> Sent("X", "/x", null) }, { proof, operation -> gate.confirmed(proof) { operation(it) } }, pause = {})
+    val passed = failing(NodeDrain.UNREAD_MOST - 1).also { it.plan() }
+    passed.run(withBare = false, freshProof())
+    assertTrue(passed.state.value.complete(withBare = false))
+    looks = 0
+    val busy = failing(2, 429).also { it.plan() }
+    busy.run(withBare = false, freshProof())
+    assertTrue(busy.state.value.complete(withBare = false))
+    looks = 0
+    val lost = failing(Int.MAX_VALUE).also { it.plan() }
+    assertEquals("no network", runCatching { lost.run(withBare = false, freshProof()) }.exceptionOrNull()?.message)
+    assertEquals(NodeDrain.UNREAD_MOST, looks)
+    // A refusal says the same at every look.
+    looks = 0
+    val refused = failing(Int.MAX_VALUE, 403).also { it.plan() }
+    assertEquals("refused", runCatching { refused.run(withBare = false, freshProof()) }.exceptionOrNull()?.message)
+    assertEquals(1, looks)
   }
 
   @Test
