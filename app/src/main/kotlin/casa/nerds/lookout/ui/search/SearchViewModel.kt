@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.search
 
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.Carried
+import casa.nerds.lookout.kube.Carrier
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
@@ -167,6 +169,9 @@ internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, 
 
 /** The pods (`namespace/name`) that read what `uses:` names once read, or why they could not be. */
 internal class UsesRead(val users: Set<String>?, val error: Txt?)
+
+/** What carries the hosts or the images a query asks for, null for the ones still read, and why one could not be. */
+internal class CarriedRead(val lists: Map<Carried, List<Carrier>?>, val error: Txt?)
 
 /**
  * Searches the selected cluster's object names as the user types. The index is built from the
@@ -430,6 +435,7 @@ internal fun searchUiState(
   stale: Notice? = null,
   used: Uses = Uses.NONE,
   cursor: Int? = null,
+  @Suppress("UNUSED_PARAMETER") carried: CarriedRead? = null,
 ): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
