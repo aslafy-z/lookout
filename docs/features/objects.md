@@ -212,7 +212,8 @@ first, one row each with its state, restarts and how its last run ended
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
 a minute of the deletion),
-a tap unfolding the full image, its ports and its probes, Logs on any
+a tap unfolding the full image, its ports, its user, its privileges, its
+mounts and its probes, Logs on any
 container that ran (the run that ended when it waits to start again),
 init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
@@ -735,7 +736,11 @@ configurations with webhooks down, and a write sheet the checks its write
 goes through. A workload, a Job or a CronJob lists its containers, init containers and
 sidecars first, one row each with the image as people write it
 (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-unfolds the full image, the ports and the probes: what is asked, how often,
+unfolds the full image, the ports, what the spec sets of its user ("user 1000
+· group 2000", the pod's when the container sets none), its privileges
+("adds NET_ADMIN", "no capabilities", "privileged"), its mounts, each with
+what it holds ("/data: pvc/data-db-0", eight at most and without the token
+every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
 the headers of a request. Over the containers, as on the page of
 a pod, **Resources** says what the pods that run use now, together, of
