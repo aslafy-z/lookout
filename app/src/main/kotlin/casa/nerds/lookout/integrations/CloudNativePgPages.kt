@@ -77,9 +77,10 @@ object CloudNativePgPages {
     val want = spec.int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
     val schedules = beside?.schedules
+    val backups = beside?.backups
     val trouble = databaseTrouble(obj, now, schedules.orEmpty())
     val asleep = hibernated(obj)
-    val backup = listOfNotNull(time(status?.at("lastSuccessfulBackup")), beside?.backups?.let(CloudNativePgBackups::succeeded)).maxOrNull()
+    val backup = listOfNotNull(time(status?.at("lastSuccessfulBackup")), backups?.let(CloudNativePgBackups::succeeded)).maxOrNull()
     val failedBackup = time(status?.at("lastFailedBackup"))
     val archiving = obj.condition("ContinuousArchiving")
     val archivingFails = archiving?.takeIf { !it.isTrue() }?.let { notArchiving(it) }
@@ -90,7 +91,7 @@ object CloudNativePgPages {
         when {
           backup != null -> stat(ObjectFacts.ago(backup, now), R.string.stat_last_backup, failedBackup != null && failedBackup.isAfter(backup))
           // The status only tells about backups to an object store set in the cluster itself, the Backups about the others.
-          spec?.at("backup", "barmanObjectStore") != null || (!schedules.isNullOrEmpty() && beside?.backups != null) -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
+          spec?.at("backup", "barmanObjectStore") != null || (!schedules.isNullOrEmpty() && backups != null) -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
           else -> null
         },
       )
