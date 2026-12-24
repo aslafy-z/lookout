@@ -176,7 +176,8 @@ its objects are applied, before they work: the line goes on with the
 health it leaves, "Synced to 1a2b3c4", then "· Progressing", then
 "· Healthy" in green or "· Degraded" in red. That health is told once
 Argo CD has compared the app after the sync (the app is watched up to
-30 s for it): until then it is the one of before.
+30 s for it): until then it is the one of before, and the line stays gray
+at "Synced to 1a2b3c4". It turns only while the page follows the app.
 
 - **An AppProject** has its page, for argoproj.io/v1alpha1: its
   description, source repositories and the namespaces its apps may live

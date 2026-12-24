@@ -155,7 +155,7 @@ object ArgoProgress {
     if (sync == null && refresh == null) return null
     val succeeded = sync?.stage == ArgoOpStage.SUCCEEDED
     val health = if (succeeded) healthAfter(app) else null
-    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, health, settling = succeeded && (following || health == null || health == PROGRESSING))
+    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, health, settling = succeeded && following && (health == null || health == PROGRESSING))
   }
 
   /** Whether the last operation of [app] is the one that began at [start], and it succeeded. */

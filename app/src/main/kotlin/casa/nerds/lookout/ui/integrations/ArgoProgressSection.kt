@@ -293,7 +293,7 @@ fun argoNotice(told: ArgoTold?): ProgressLine? {
             "Degraded", "Missing" -> ActionNotices.trouble(text)
             else -> ActionNotices.info(text)
           }
-        ProgressLine(notice, inFlight = health == null || health == PROGRESSING)
+        ProgressLine(notice, inFlight = told.settling)
       }
       ArgoOpStage.FAILED,
       ArgoOpStage.ERROR -> bar(sync.message?.let { stringResource(R.string.argo_bar_failed, it) } ?: stringResource(R.string.argo_progress_failed), working = false, failed = true, inFlight = false)

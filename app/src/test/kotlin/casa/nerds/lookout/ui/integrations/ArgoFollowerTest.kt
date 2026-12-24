@@ -151,7 +151,10 @@ class ArgoFollowerTest {
   fun aSyncNothingIsComparedAfterIsNotFollowedForEver() = runTest {
     val page = Page(this, t0) { s -> if (s < 5) app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z") else app("OutOfSync", "2026-12-22T09:00:00Z", started = "2026-12-22T10:00:00Z", phase = "Succeeded", finished = "2026-12-22T10:00:05Z") }
     runCurrent()
-    advanceTimeBy(60_000)
+    advanceTimeBy(20_000)
+    assertTrue("the page waits for the comparison", page.follower.following.value)
+    advanceTimeBy(40_000)
+    assertFalse("the page tells that it no longer waits", page.follower.following.value)
     val reads = page.reads
     advanceTimeBy(60_000)
     assertEquals(reads, page.reads)

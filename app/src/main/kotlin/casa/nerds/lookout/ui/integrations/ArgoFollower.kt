@@ -55,6 +55,9 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
 
   private val watching = MutableStateFlow(false)
 
+  /** Whether something of the app is in flight and followed; false once the page is back to its normal poll. */
+  val following: StateFlow<Boolean> = watching.asStateFlow()
+
   /** The app as last read or watched. */
   @Volatile private var latest: ArgoApp? = null
 
