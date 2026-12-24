@@ -152,6 +152,53 @@ for kind, namespace, name in [
 ]:
     link(f"object/{kind}/{namespace}/{name}", name)
     down(name)
+# One page of each kind the demo has.
+for target in [
+    "statefulset/home/home-assistant",
+    "daemonset/logging/vlagent",
+    "pod/home/home-assistant-0",
+    "service/home/home-assistant",
+    "service/gateway/cloudflared",
+    "HTTPRoute.gateway.networking.k8s.io/media/jellyfin",
+    "Gateway.gateway.networking.k8s.io/gateway/main",
+    "TCPRoute.gateway.networking.k8s.io/home/mqtt",
+    "PersistentVolumeClaim/databases/pg-main-1",
+    "PersistentVolumeClaim/media/immich-library",
+    "StorageClass.storage.k8s.io/ceph-block",
+    "Certificate.cert-manager.io/home/mqtt",
+    "Certificate.cert-manager.io/gateway/lab-wildcard",
+    "Order.acme.cert-manager.io/home/mqtt-3-1041887230",
+    "Challenge.acme.cert-manager.io/home/mqtt-3-1041887230-2210944817",
+    "ClusterIssuer.cert-manager.io/letsencrypt",
+    "Cluster.postgresql.cnpg.io/databases/pg-main",
+    "Backup.postgresql.cnpg.io/databases/pg-main-daily-1",
+    "CephCluster.ceph.rook.io/rook-ceph/rook-ceph",
+    "CephBlockPool.ceph.rook.io/rook-ceph/replicapool",
+    "Schedule.velero.io/velero/nightly",
+    "Backup.velero.io/velero/nightly-20261207020001",
+    "HorizontalPodAutoscaler.autoscaling/media/immich-server",
+    "VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server",
+    "PodDisruptionBudget.policy/media/immich-server",
+    "NetworkPolicy.networking.k8s.io/media/immich-internal",
+    "ResourceQuota/media/media",
+    "LimitRange/media/media",
+    "Namespace/media",
+    "Secret/gateway/lab-wildcard-tls",
+    "ConfigMap/home/frigate-config",
+    "ServiceAccount/argocd/argocd-server",
+    "PublishedApp.platform.example.com/media/radarr",
+    "Provider.pkg.crossplane.io/provider-kubernetes",
+    "AppProject.argoproj.io/argocd/homelab",
+    "ApplicationSet.argoproj.io/argocd/homelab",
+    "ResourceClaim.resource.k8s.io/media/jellyfin-57d65cfcc4-twcjx-gpu-8h4wz",
+    "job/media/recyclarr-29944351",
+    "cronjob/home/home-assistant-backup",
+    "replicaset/argocd/argocd-server-5c68c47bbf",
+]:
+    name = target.split("/")[-1]
+    link(f"object/{target}", name)
+    time.sleep(2)
+    down(target, 2)
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")
