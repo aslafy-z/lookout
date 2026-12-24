@@ -3624,6 +3624,11 @@
         <item quantity="one">%1$d runs a pod it stays away from</item>
         <item quantity="other">%1$d run a pod it stays away from</item>
     </plurals>
+    <!-- The pod already there has the rule, not the one that waits. -->
+    <plurals name="unfit_kept_away">
+        <item quantity="one">%1$d runs a pod that keeps it away</item>
+        <item quantity="other">%1$d run a pod that keeps it away</item>
+    </plurals>
     <plurals name="unfit_affinity">
         <item quantity="one">%1$d lacks the pod it stays by</item>
         <item quantity="other">%1$d lack the pod it stays by</item>
@@ -3631,6 +3636,10 @@
     <plurals name="unfit_spread">
         <item quantity="one">%1$d would break its spread</item>
         <item quantity="other">%1$d would break its spread</item>
+    </plurals>
+    <plurals name="unfit_spread_label">
+        <item quantity="one">%1$d lacks the label it spreads by</item>
+        <item quantity="other">%1$d lack the label it spreads by</item>
     </plurals>
     <plurals name="unfit_volume">
         <item quantity="one">%1$d cannot reach its volume</item>
