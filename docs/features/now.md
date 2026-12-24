@@ -103,7 +103,9 @@ failed (as the condition `LastBackupSucceeded` tells it of every method, and
 the dates of the status without it), or whose backups stopped: every
 ScheduledBackup of the cluster is suspended or has missed two runs, for over
 a day. A cluster nothing plans a backup for is no item, nor is a failure in
-the past of one set for no backup: its page says so.
+the past of one set for no backup: its page says so. A Database, a
+Publication or a Subscription the operator could not apply for over 5 min
+after it was created is an item too, with the reason of its status.
 With the Vertical Pod Autoscaler found, a workload with a container
 OOMKilled in the last hour whose memory limit, or else request, is below
 the target of the VPA that sizes it: one item per workload, naming the

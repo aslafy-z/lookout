@@ -286,6 +286,7 @@
     <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
+    <string name="now_group_databases_not_applied">%1$d PostgreSQL objects not applied</string>
     <string name="now_group_other">%1$d · %2$s</string>
     <string name="now_group_in">in %1$s</string>
     <string name="now_group_open">Expanded</string>
