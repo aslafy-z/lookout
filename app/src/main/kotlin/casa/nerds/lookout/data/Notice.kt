@@ -115,6 +115,9 @@ enum class Fix {
   /** Android's VPN settings, for a server that a VPN reaches and none is on. */
   VPN_SETTINGS,
 
+  /** Android's date and time settings, for a clock that is wrong. */
+  DATE_SETTINGS,
+
   /** The cluster page's Access section: what these credentials may read. */
   SEE_ACCESS,
 
@@ -260,6 +263,9 @@ fun FailureKind.toNotice(): Notice {
       // Nothing at the address, or a name that does not resolve: the address may be wrong as much as the way.
       this == FailureKind.REFUSED || this == FailureKind.NO_NAME -> listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS)
       recovery == Recovery.AUTOMATIC -> listOf(Fix.RETRY)
+      this == FailureKind.CLOCK_LATE -> listOf(Fix.DATE_SETTINGS, Fix.RETRY)
+      // Mended on the cluster or on the way to it: here there is only to ask again.
+      this == FailureKind.SERVER_EXPIRED || this == FailureKind.TLS -> listOf(Fix.RETRY)
       this == FailureKind.SIGN_IN -> listOf(Fix.SIGN_IN)
       this == FailureKind.TALOS_CREDENTIALS -> listOf(Fix.TALOS_SETTINGS)
       this == FailureKind.FORBIDDEN -> listOf(Fix.SEE_ACCESS)

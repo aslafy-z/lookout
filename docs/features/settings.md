@@ -346,8 +346,10 @@ in Settings.
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its
-  Kubernetes version and nodes, or why it does not answer. Another can be
-  picked to open first, and one that signs in has its **Sign in** button.
+  Kubernetes version and nodes, or why it does not answer, with Retry and
+  the setting of the device that may help (VPN, date), and **Add a
+  kubeconfig** goes back to the ways in. Another can be picked to open
+  first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
   or could not be read, the app lock and, on a build that follows a
   release channel, automatic updates.
