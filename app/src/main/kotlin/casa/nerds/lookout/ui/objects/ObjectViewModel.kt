@@ -25,6 +25,7 @@ import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.DaemonNodes
 import casa.nerds.lookout.kube.PodSpread
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.ImageBuilds
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RolloutPods
@@ -1367,7 +1368,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Job" -> KindPages.job(raw)
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
-      }
+      }.let { it.copy(entries = ImageBuilds.told(it.entries, pods, data?.nodes?.last?.value?.value.orEmpty())) }
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
