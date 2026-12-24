@@ -13,8 +13,8 @@ import kotlinx.serialization.json.contentOrNull
 data class YamlDoc(val line: Int, val text: String)
 
 /**
- * An object a document asks to create: its [document] (counted from 1) and the [line] that
- * document starts on, where the kind is served ([type], in the version the document names),
+ * An object a document asks to create: its [document] (counted from 1, each object of a `kind:
+ * List` as a document of its own) and the [line] that document starts on, where the kind is served ([type], in the version the document names),
  * the collection it is sent to ([path]) and the body ([obj]). [name] is the `generateName` when
  * the document has no name ([generated]); [namespace] is null for a kind of the whole cluster.
  */
@@ -85,44 +85,56 @@ object YamlCreate {
    * Every object [text] asks to create. A kind is looked up by its group among Lookout's own
    * kinds, then in [catalog]; a namespaced object without a namespace goes to [namespace], and
    * its body says so. A kind of the whole cluster loses a namespace written on it, as kubectl
-   * drops it.
+   * drops it. A `kind: List`, what kubectl prints for several objects, gives each of its items.
    */
   fun read(text: String, catalog: ApiCatalog?, namespace: String): CreateRead {
     val made = mutableListOf<NewObject>()
     val seen = mutableMapOf<List<String?>, Int>()
-    for ((i, doc) in split(text).withIndex()) {
-      val document = i + 1
+    for (doc in split(text)) {
       val at = doc.line - 1
       val problem: CreateRead.Bad? =
-        YamlEdit.parse(doc.text, { CreateRead.Bad(it.line?.plus(at), document, CreateProblem.Yaml(it.problem)) }) { obj, line ->
-          val metadata = obj["metadata"] as? JsonObject
-          // Told before what is missing: the API server takes text only there, and a namespace left aside would send the object to another one.
-          val notText = listOf("apiVersion", "kind").filter { obj.notText(it) } + listOf("name", "generateName", "namespace").filter { metadata?.notText(it) == true }.map { "metadata.$it" }
-          notText.firstOrNull()?.let { return@parse CreateRead.Bad(line(it) + at, document, CreateProblem.NotText(it)) }
-          val apiVersion = obj.text("apiVersion") ?: return@parse CreateRead.Bad(line("apiVersion") + at, document, CreateProblem.Missing("apiVersion"))
-          val kind = obj.text("kind") ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.Missing("kind"))
-          val name = metadata?.text("name")
-          val generateName = metadata?.text("generateName")
-          if (name == null && generateName == null) return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Missing("metadata.name"))
-          val group = apiVersion.substringBeforeLast('/', "")
-          val version = apiVersion.substringAfterLast('/')
-          val served =
-            ResourceTypes.forKind(kind)?.takeIf { it.group == group } ?: catalog?.find(kind, group)?.type
-              ?: return@parse CreateRead.Bad(line("kind") + at, document, CreateProblem.UnknownKind(apiVersion, kind))
-          val type = served.copy(version = version)
-          val ns = if (type.namespaced) metadata.text("namespace") ?: namespace else null
-          if (name != null) {
-            val key = listOf(group, kind, ns, name)
-            seen[key]?.let { first -> return@parse CreateRead.Bad(line("metadata.name") + at, document, CreateProblem.Twice(first)) }
-            seen[key] = document
+        YamlEdit.parse(doc.text, { CreateRead.Bad(it.line?.plus(at), made.size + 1, CreateProblem.Yaml(it.problem)) }) { obj, line ->
+          val items = listed(obj) ?: return@parse one(obj, doc.line, { line(it) + at }, catalog, namespace, made, seen)
+          items.withIndex().firstNotNullOfOrNull { (i, item) ->
+            val from = line("items.$i") + at
+            if (item !is JsonObject) CreateRead.Bad(from, made.size + 1, CreateProblem.Yaml(YamlProblem.NotAnObject))
+            else one(YamlEdit.clean(item), from, { line("items.$i.$it") + at }, catalog, namespace, made, seen)
           }
-          val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
-          made += NewObject(document, doc.line, type, ns, name ?: generateName!!, name == null, collection(type, ns), YamlView.withoutHiddenApplied(JsonObject(obj + ("metadata" to meta))))
-          null
         }
       if (problem != null) return problem
     }
     return CreateRead.Ok(made)
+  }
+
+  /** The objects of [obj] when it is a `kind: List`, else null. */
+  private fun listed(obj: JsonObject): List<JsonElement>? = if (obj.text("kind") == "List" && obj.text("apiVersion") == "v1") (obj["items"] as? JsonArray).orEmpty() else null
+
+  /** Adds the object [obj] asks for to [made], or tells why it is none; it starts on line [start], and [line] gives the one of a field. */
+  private fun one(obj: JsonObject, start: Int, line: (String) -> Int, catalog: ApiCatalog?, namespace: String, made: MutableList<NewObject>, seen: MutableMap<List<String?>, Int>): CreateRead.Bad? {
+    val document = made.size + 1
+    fun bad(field: String, problem: CreateProblem) = CreateRead.Bad(line(field), document, problem)
+    val metadata = obj["metadata"] as? JsonObject
+    // Told before what is missing: the API server takes text only there, and a namespace left aside would send the object to another one.
+    val notText = listOf("apiVersion", "kind").filter { obj.notText(it) } + listOf("name", "generateName", "namespace").filter { metadata?.notText(it) == true }.map { "metadata.$it" }
+    notText.firstOrNull()?.let { return bad(it, CreateProblem.NotText(it)) }
+    val apiVersion = obj.text("apiVersion") ?: return bad("apiVersion", CreateProblem.Missing("apiVersion"))
+    val kind = obj.text("kind") ?: return bad("kind", CreateProblem.Missing("kind"))
+    val name = metadata?.text("name")
+    val generateName = metadata?.text("generateName")
+    if (name == null && generateName == null) return bad("metadata.name", CreateProblem.Missing("metadata.name"))
+    val group = apiVersion.substringBeforeLast('/', "")
+    val version = apiVersion.substringAfterLast('/')
+    val served = ResourceTypes.forKind(kind)?.takeIf { it.group == group } ?: catalog?.find(kind, group)?.type ?: return bad("kind", CreateProblem.UnknownKind(apiVersion, kind))
+    val type = served.copy(version = version)
+    val ns = if (type.namespaced) metadata.text("namespace") ?: namespace else null
+    if (name != null) {
+      val key = listOf(group, kind, ns, name)
+      seen[key]?.let { first -> return bad("metadata.name", CreateProblem.Twice(first)) }
+      seen[key] = document
+    }
+    val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
+    made += NewObject(document, start, type, ns, name ?: generateName!!, name == null, collection(type, ns), YamlView.withoutHiddenApplied(JsonObject(obj + ("metadata" to meta))))
+    return null
   }
 
   /** Where objects of [type] are created: its collection, in [namespace] for a namespaced kind. */
