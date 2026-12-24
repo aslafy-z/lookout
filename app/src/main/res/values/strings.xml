@@ -238,6 +238,10 @@
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
+    <string name="now_group_gateways">%1$d Gateways not programmed</string>
+    <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
+    <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
+    <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
@@ -1439,6 +1443,10 @@
     <string name="alert_runbook">Runbook</string>
     <string name="alert_source">Generator</string>
     <string name="alert_labels">Labels</string>
+    <string name="alert_chart">What the rule measures</string>
+    <string name="alert_chart_measured">measured</string>
+    <string name="alert_chart_fires">fires when %1$s</string>
+    <string name="alert_chart_started">started %1$s</string>
     <string name="alert_annotations">Annotations</string>
     <string name="alert_source_title">Source</string>
     <string name="alert_generator">generatorURL</string>
@@ -1946,6 +1954,7 @@
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
     <string name="edit_size_growing">Has %1$s, asks for %2$s. Until it has grown, any size over %1$s can still be asked.</string>
     <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
+    <string name="edit_size_of_set">StatefulSet %1$s made others like this claim: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
     <string name="edit_refused_size_unbound">Only a bound claim can grow.</string>
@@ -2791,6 +2800,7 @@
     <string name="shell_debug_chip">debug %1$s</string>
     <string name="metrics_no_data">No data over %1$s</string>
     <string name="metrics_max">max %1$s · %2$s</string>
+    <string name="metrics_min">min %1$s · %2$s</string>
     <string name="metrics_peak_of">peak %1$s, %2$s of %3$s · %4$s</string>
     <string name="metrics_capacity">capacity %1$s</string>
     <string name="metrics_off_scale">%1$s, off scale</string>
@@ -3626,14 +3636,23 @@
     <string name="write_argo_no_operation">No operation is in progress on this application</string>
     <string name="write_cnpg_backup_now_effect">The operator makes a backup now, the way the schedule of this cluster does. The schedule stays as it is.</string>
     <string name="write_cnpg_backup_no_way">Nothing says how to back this cluster up: it has no schedule, no backup plugin and no volume snapshots set</string>
-    <string name="write_cnpg_grow">Grow volumes</string>
-    <string name="write_cnpg_grow_title">Give its volumes more room?</string>
+    <string name="write_grow">Grow volumes</string>
+    <string name="write_grow_title">Give its volumes more room?</string>
+    <string name="set_claims">Volumes</string>
+    <string name="set_claims_next">a new replica starts with %1$s</string>
+    <string name="set_claims_unused">no replica uses it</string>
+    <string name="write_class_grow">Let its volumes grow</string>
+    <string name="write_class_grow_title">Let the volumes of this class grow?</string>
+    <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
+    <string name="write_set_grow_effect">Asks the StorageClass to grow the volume of each replica. It cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
+    <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. To give new replicas this size too, change it in the manifest, delete the StatefulSet alone (kubectl delete statefulset --cascade=orphan leaves its pods and volumes) and apply it again.</string>
+    <string name="write_set_grow_partly">%1$s did not take it: %2$s. Taken by: %3$s.</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
-    <string name="write_cnpg_grow_volume">The volumes sized by:</string>
-    <string name="write_cnpg_grow_size">Size now: %1$s. New size:</string>
+    <string name="write_grow_volume">The volumes sized by:</string>
+    <string name="write_grow_size">Size now: %1$s. New size:</string>
     <string name="write_cnpg_grow_has">Its volumes have %1$s already</string>
     <string name="write_cnpg_grow_kept">This cluster does not resize the volumes in use (resizeInUseVolumes is false): only a new instance would get the size</string>
-    <string name="write_cnpg_grow_unknown">The StorageClass of its volumes cannot be read. When it does not allow expansion, the volumes stay as they are.</string>
+    <string name="write_grow_unknown">The StorageClass of its volumes cannot be read. When it does not allow expansion, the volumes stay as they are.</string>
     <string name="write_cnpg_already_primary">%1$s is already the primary</string>
     <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
     <string name="write_job_no_name">The Job to create has no name</string>

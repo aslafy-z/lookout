@@ -83,7 +83,8 @@ class PinStateTest {
   @Test
   fun whatNowDoesNotWatchOrHasNotReadSaysNothing() {
     assertEquals(PinState.UNKNOWN, pin("Secret", "media", "token"))
-    assertEquals(PinState.UNKNOWN, pin("HTTPRoute", "media", "immich", "gateway.networking.k8s.io"))
+    assertEquals(PinState.UNKNOWN, pin("TCPRoute", "media", "mqtt", "gateway.networking.k8s.io"))
+    assertEquals("its routes over HTTP are read", PinState.CALM, pin("HTTPRoute", "media", "immich", "gateway.networking.k8s.io"))
     assertEquals(PinState.UNKNOWN, pin("Namespace", null, "media", list = null))
   }
 

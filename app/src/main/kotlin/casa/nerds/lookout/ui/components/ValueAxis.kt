@@ -27,6 +27,9 @@ enum class ChartUnit(val sizes: List<AxisSize>, val whole: Boolean = false) {
   /** A load average: a count that takes fractions. */
   LOAD(listOf(AxisSize(BigDecimal.ONE) { raw(it.plain()) })),
   CELSIUS(listOf(AxisSize(BigDecimal.ONE) { raw("${it.plain()} °C") })),
+  /** What a rule of the cluster measures, in no unit Lookout knows. */
+  NUMBER(listOf("", " k", " M", " G").mapIndexed { i, name -> AxisSize(BigDecimal(1000).pow(i)) { raw("${it.plain()}$name") } }),
+  SECONDS(listOf(1 to "s", 60 to "min", 3600 to "h", 86_400 to "d").map { (size, name) -> AxisSize(BigDecimal(size)) { raw("${it.plain()} $name") } }),
 }
 
 /** A gridline of a value axis: where it sits, in the unit of the data, and what its label says. */
