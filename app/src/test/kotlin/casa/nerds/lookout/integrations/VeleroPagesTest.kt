@@ -79,7 +79,7 @@ class VeleroPagesTest {
     val page = VeleroPages.backup(named("backups", "daily-20261208051508"), now = now).en()
     assertEquals("Partially failed", page.headline)
     assertEquals("1 error: Errors and warnings or the log tell which", page.problem)
-    assertEquals(Stat("1", "errors", failed = true), page.stats[1])
+    assertEquals(Stat("1", "error", failed = true), page.stats[1])
     assertEquals("media, home", page.rows.first { it.first == "Namespaces" }.second)
     assertEquals("1 run, 1 failed", page.rows.first { it.first == "Hooks" }.second)
     assertEquals("schedule" to Ref("Schedule", "velero", "daily", "velero.io"), page.links.first())

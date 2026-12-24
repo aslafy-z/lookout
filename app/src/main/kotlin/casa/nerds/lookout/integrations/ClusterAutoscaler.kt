@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.YamlTree
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -240,7 +241,7 @@ object ClusterAutoscaler {
     val stats =
       listOfNotNull(
         stat("${c.ready}/${c.registered}", R.string.stat_nodes_ready, c.ready < c.registered),
-        stat("${status.groups.size}", R.string.stat_node_groups),
+        countStat(status.groups.size, R.plurals.stat_node_groups),
         wide.scaleUp?.let { stat(it, R.string.stat_scale_up, it != "NoActivity" && it != "InProgress") },
         stat("${wide.candidates}", R.string.stat_scale_down_candidates),
       )

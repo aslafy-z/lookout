@@ -21,7 +21,15 @@ enum class FirstRunStep {
   WELCOME,
   SOURCE,
   FOUND,
-  ADDED,
+  ADDED;
+
+  /** The page one back, null where there is none. Once clusters are [added], another kubeconfig goes back to them. */
+  fun back(added: Boolean): FirstRunStep? =
+    when (this) {
+      FOUND -> SOURCE
+      SOURCE -> if (added) ADDED else WELCOME
+      WELCOME, ADDED -> null
+    }
 }
 
 /**
@@ -98,12 +106,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
 
   /** One page back; a kubeconfig that was not added is forgotten. */
   fun back() {
-    step =
-      when (step) {
-        FirstRunStep.FOUND -> FirstRunStep.SOURCE
-        FirstRunStep.SOURCE -> FirstRunStep.WELCOME
-        else -> return
-      }
+    step = step.back(added.isNotEmpty()) ?: return
     text = null
     found = emptyList()
   }
@@ -125,7 +128,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
         val stored = app.clusters.clusters.value.filter { it.context in names && !it.demo }
         val fresh = stored.filter { it.key !in before }.ifEmpty { stored }
         // The next page has a Sign in button per cluster: no sheet asks over it.
-        app.cloudToAsk.value -= fresh.map { it.key }.toSet()
+        app.cloudToAsk.value = null
         fresh.forEach { cluster ->
           val chosen = ticked.firstOrNull { it.line.name == cluster.context } ?: return@forEach
           app.clusters.setName(cluster.key, chosen.name)
@@ -134,7 +137,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
         }
         val inUse = app.clusters.selected.value
         if (inUse == null || inUse !in fresh || inUse.signsIn) (fresh.firstOrNull { !it.signsIn } ?: fresh.firstOrNull())?.let(app.clusters::select)
-        added = fresh.map { it.key }
+        added = (added + fresh.map { it.key }).distinct()
         text = null
         found = emptyList()
         step = FirstRunStep.ADDED

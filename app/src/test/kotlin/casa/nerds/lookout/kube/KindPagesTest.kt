@@ -191,6 +191,14 @@ class KindPagesTest {
   }
 
   @Test
+  fun aCronJobSaysItsScheduleInWords() {
+    fun rows(spec: String) = KindPages.cronJob(json("""{"metadata":{"namespace":"mb"},"spec":{$spec}}"""), emptyList()).en().rows
+    assertEquals(listOf("Schedule" to "Every day at 03:00 Europe/Paris"), rows(""""schedule":"0 3 * * *","timeZone":"Europe/Paris""""))
+    // Written as it is when the words would not say it all, with its zone.
+    assertEquals(listOf("Time zone" to "Europe/Paris"), rows(""""schedule":"0 3,15 * * *","timeZone":"Europe/Paris""""))
+  }
+
+  @Test
   fun quantitiesReadAsBytes() {
     assertEquals("15.6 GiB", KindPages.bytes("16323848Ki"))
     assertEquals("2 KiB", KindPages.bytes("2048"))

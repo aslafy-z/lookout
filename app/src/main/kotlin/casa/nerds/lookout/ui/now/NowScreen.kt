@@ -56,7 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
-import casa.nerds.lookout.ui.components.openVpnSettings
+import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
@@ -235,7 +235,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
             }
             Text(stringResource(R.string.now_no_cluster), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(onClick = imports.pickKubeconfig) { Text(stringResource(R.string.settings_add_file)) }
+              Button(onClick = { imports.pick(null) }) { Text(stringResource(R.string.settings_add_file)) }
               OutlinedButton(onClick = { imports.paste(null) }) { Text(stringResource(R.string.fleet_paste)) }
             }
             notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -428,7 +428,7 @@ private fun NowContent(
       val context = LocalContext.current
       val fixes = remember(s.key, onRetry, navigate, context) {
         val page = { navigate(ClusterKey(s.key)) }
-        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }, Fix.VPN_SETTINGS to { openVpnSettings(context) })
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }) + deviceFixes(context)
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {
@@ -608,7 +608,7 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
         }
         is ComingUp.KubeconfigCertificate -> {
           val days = Duration.between(now, line.ends).toDays().toInt()
-          QuietRow(stringResource(R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
+          QuietRow(stringResource(if (line.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
         }
         is ComingUp.Run ->
           QuietRow(line.name, stringResource(R.string.now_ahead_run, line.kind, line.namespace, timeLeft(Duration.between(now, line.at).seconds), timeOfDay(line.at))) {
@@ -911,7 +911,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           left == 0 -> stringResource(R.string.now_kubeconfig_certificate_today)
           else -> pluralStringResource(R.plurals.now_kubeconfig_certificate_soon, left, left)
         }
-      SimpleRow(health, nested, where, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, stringResource(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.AlertRules -> {
       val detail =
