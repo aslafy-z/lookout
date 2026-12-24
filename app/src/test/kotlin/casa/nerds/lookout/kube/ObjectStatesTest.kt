@@ -184,6 +184,30 @@ class ObjectStatesTest {
     assertEquals("Lost: the volume this claim was bound to no longer exists." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost"))))
   }
 
+  @Test
+  fun aPendingClaimSaysWhatItWaitsFor() {
+    val claim = Claim(ClaimMeta("data-db-0", "shop", "2026-12-22T07:58:00Z"), ClaimSpec("fast"), ClaimStatus("Pending"))
+    val classes = listOf(StorageClass(ClaimMeta("fast"), "WaitForFirstConsumer"), StorageClass(ClaimMeta("now"), "Immediate"))
+    fun pod(owner: String?) = KubePod(PodMeta(name = "db-0", namespace = "shop", ownerReferences = listOfNotNull(owner?.let { OwnerReference(it, "db", controller = true) })))
+    fun told(claim: Claim, users: List<KubePod>? = emptyList(), maker: String? = null, read: List<StorageClass>? = classes) =
+      ClaimWaits.of(claim, read, users, maker)!!.let { Triple(it.words?.en(), it.noClass, it.remake) }
+    fun of(name: String?) = claim.copy(spec = ClaimSpec(name))
+    assertEquals(Triple("Waits for its first pod: StorageClass fast makes the volume then", false, true), told(claim))
+    assertEquals("Waits for pod db-0 to get a node: its volume is made there", told(claim, listOf(pod(null))).first)
+    assertEquals("its provisioner is at work", Triple(null, false, true), told(of("now")))
+    assertEquals(Triple("StorageClass slow not found", true, true), told(of("slow")))
+    assertEquals("it comes back as it was", Triple("StorageClass slow not found, set by StatefulSet db", true, false), told(of("slow"), listOf(pod("StatefulSet"))))
+    assertEquals("StorageClass slow not found, set by Cluster pg", told(of("slow"), maker = "Cluster pg").first)
+    assertEquals(Triple("It names no StorageClass, and the cluster has no default one", true, true), told(of(null)))
+    val default = classes + StorageClass(ClaimMeta("std", annotations = mapOf("storageclass.kubernetes.io/is-default-class" to "true")))
+    assertEquals("it gets the default one", Triple(null, false, true), told(of(null), read = default))
+    assertEquals("It asks for no StorageClass, so it waits for a volume made by hand", told(of(""), read = null).first)
+    assertEquals("the classes were not read", Triple(null, false, true), told(of("slow"), read = null))
+    assertNull(ClaimWaits.of(claim.copy(status = ClaimStatus("Bound")), classes, null, null))
+    val waits = ObjectStates.unbound(claim, emptyList(), null, now, ClaimWaits.of(claim, classes, emptyList(), null))
+    assertEquals("Waits for its first pod: StorageClass fast makes the volume then" to PageHealth.PENDING, waits.problem?.en() to waits.health)
+  }
+
   private fun grows(asked: String, has: String = "20Gi", status: String = "", phase: String = "Bound") =
     ClaimGrowth.of(json("""{"spec":{"resources":{"requests":{"storage":"$asked"}}},"status":{"phase":"$phase","capacity":{"storage":"$has"}$status}}"""))
 

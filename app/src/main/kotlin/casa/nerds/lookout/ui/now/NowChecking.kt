@@ -73,6 +73,7 @@ data class NowChecking(
         is AttentionItem.StuckStarting,
         is AttentionItem.NotReadyWorkload,
         is AttentionItem.ShortWorkload,
+        is AttentionItem.EvictedAgain,
         is AttentionItem.KubeconfigCertificate -> null
         is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS

@@ -183,7 +183,11 @@ hold it, with the amber glyph once Now lists it as stuck, and no line
 under it; one a ReplicaSet replaced (its node shut down or evicted it, its
 phase is Failed) says why it ended and is no trouble of its workload, of
 Now or of a machine: its row comes last on the workload's page, in gray,
-"Stopped by a node shutdown · Fri 21:00", with no glyph; one its node
+"Stopped by a node shutdown · Fri 21:00", with no glyph (from the third
+pod evicted in a day, the page of the workload and Now say so in amber,
+the page with why the last one was, from the kubelet's sentence: "The
+machine was short of disk space · app used 12Gi and asks for none",
+`kube/Evictions.kt`); one its node
 evicted and that no object owns is failing instead, on Now too ("Evicted,
 nothing brings it back", then what the node was short of), and its page tells
 how to make it again; an init
@@ -210,8 +214,14 @@ each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
 serving"; a legacy Endpoints object opens on the plain page with a chip
 to its Service, whose slices hold the same addresses), PVCs (chips to
-their StorageClass and to their volume; without a volume, why, by the
-last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, and how
+their StorageClass and to their volume; without a volume, why: its
+StorageClass is not found, or it names none and the cluster has no default
+one, else the last warning event about the claim, "ProvisioningFailed: ...",
+else that it waits for its first pod or for that pod to get a node, for a
+class that binds then; "Change class" on one that no volume will come to
+deletes it, never bound so without data, then opens the form to make it
+again (not on the claims of a StatefulSet or an operator, which come back
+with the class set there: the page names it); who mounts them, and how
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
