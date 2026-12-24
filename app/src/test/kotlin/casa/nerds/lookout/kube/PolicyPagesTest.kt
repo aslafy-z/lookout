@@ -256,6 +256,22 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun aQuotaTellsItsUseInTheUnitOfItsCap() {
+    fun used(resource: String, used: String, hard: String): String {
+      val quota = Json.parseToJsonElement("""{"metadata":{"name":"q"},"status":{"hard":{"$resource":"$hard"},"used":{"$resource":"$used"}}}""").jsonObject
+      return Namespaces.quotas(listOf(quota)).single().also { assertEquals("the cap as written", hard, it.hard) }.used
+    }
+    assertEquals("13.5Gi", used("requests.memory", "13824Mi", "14Gi"))
+    assertEquals("2.8", used("limits.cpu", "2800m", "4"))
+    assertEquals("1000m", used("limits.cpu", "1", "1500m"))
+    assertEquals("in the same unit already", "768Mi", used("requests.memory", "768Mi", "2048Mi"))
+    assertEquals("not at its cap before it is", "13.99Gi", used("requests.memory", "14335Mi", "14Gi"))
+    assertEquals("too small for that unit", "5Mi", used("requests.memory", "5Mi", "14Gi"))
+    assertEquals("a count", "337", used("pods", "337", "1k"))
+    assertEquals("0", used("requests.memory", "0", "14Gi"))
+  }
+
+  @Test
   fun aSelectorMatchesLabelsAsTheApiServerDoes() {
     val selector = Json.parseToJsonElement("""{"matchLabels":{"app":"api"},"matchExpressions":[{"key":"tier","operator":"In","values":["backend"]},{"key":"canary","operator":"DoesNotExist"}]}""")
     assertTrue(LabelSelectors.matches(selector, mapOf("app" to "api", "tier" to "backend")))
