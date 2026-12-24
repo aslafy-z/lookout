@@ -111,7 +111,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
-import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.Kept
 import casa.nerds.lookout.store.HeldLists
 import casa.nerds.lookout.store.savedFor
 import casa.nerds.lookout.talos.CosiResource
@@ -238,8 +238,8 @@ class ClusterData(
   private val queue: FetchQueue,
   /** The key of the cluster these reads are of (`StoredCluster.key`). */
   val key: String,
-  eventSnapshots: Snapshots<EventsSnapshot>,
-  helmSnapshots: Snapshots<HelmSnapshot>,
+  eventSnapshots: Kept<EventsSnapshot>,
+  helmSnapshots: Kept<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,

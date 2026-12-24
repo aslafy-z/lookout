@@ -532,7 +532,9 @@ longest wait, as only the person can end them, in the app. Once the app
 read the cluster itself, that failure is over: the widget says no more of
 it, and the next run asks as usual. A list that fails (events, claims,
 Jobs, the workloads short of pods, an integration) does not fail the
-read: it keeps what the last one said.
+read: it keeps what the last one said. So does one that is late: a read
+ends after 60 s with the lists that answered, and only the nodes and the
+pods must be among them.
 Without a network, or with a low battery, no read runs and none fails:
 content older than 6 h then says so with the same icon in amber ("As of
 Mon 14:02 · not read since"), unless the background reads are off. Android
@@ -540,7 +542,7 @@ draws the widget again every 3 h from what is stored, whatever the network.
 A widget whose chosen clusters were all removed says "Cluster removed",
 and how to choose another.
 Each cluster is drawn as soon as its own read ends; one that is slow to
-answer (a read gives up after 60 s), when the widget is drawn meanwhile
+answer (up to 60 s), when the widget is drawn meanwhile
 for another, is told as Now tells a read under way: "As of Mon 14:02 ·
 refreshing…", "prod 3, refreshing…" on the line of several, or
 "Checking…" for one never read. A run stopped on the

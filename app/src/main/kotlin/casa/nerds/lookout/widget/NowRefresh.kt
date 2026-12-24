@@ -30,6 +30,8 @@ import casa.nerds.lookout.ui.oidc.needsSignIn
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -48,6 +50,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The background read of the clusters the widgets report on, for them alone: the lists Now
@@ -59,7 +62,7 @@ import kotlinx.coroutines.withTimeout
  * read to the next as Now's do; so is each [ClusterWatch].
  */
 object NowRefresh {
-  /** A cluster that has not answered all of its reads by then counts as unreachable. */
+  /** A cluster whose nodes and pods have not answered by then counts as unreachable; the other lists still on their way are left out. */
   private const val READ_TIMEOUT = 60_000L
 
   /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, drawing the widgets as each read ends. */
@@ -136,14 +139,12 @@ object NowRefresh {
     // A sign-in needs the person: nothing is sent until they sign in, in the app.
     if (session?.status?.value?.needsSignIn() == true) return FailureKind.SIGN_IN
     return try {
-      withTimeout(READ_TIMEOUT) {
-        val data = app.data(cluster)
-        val epoch = app.nowSnapshots.epoch(cluster.key)
-        val previous = app.nowSnapshots.read(cluster.key)
-        val reads = reads(data, app.integrations.knownFor(cluster.key))
-        // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
-        val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
-      }
+      val data = app.data(cluster)
+      val epoch = app.nowSnapshots.epoch(cluster.key)
+      val previous = app.nowSnapshots.read(cluster.key)
+      val reads = reads(data, app.integrations.knownFor(cluster.key))
+      // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
+      val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
       null
     } catch (e: TimeoutCancellationException) {
       FailureKind.NO_ANSWER
@@ -155,11 +156,25 @@ object NowRefresh {
     }
   }
 
-  private suspend fun reads(data: ClusterData, known: Pair<List<Integration>?, Set<String>>): NowReads = coroutineScope {
+  /**
+   * The lists of [data] the widget tells of, with the integrations [known] of it, as they are
+   * after [wait] ms at most. Fails with a [TimeoutCancellationException] without the nodes and
+   * the pods; any other list that is late counts as one that failed.
+   */
+  internal suspend fun reads(data: ClusterData, known: Pair<List<Integration>?, Set<String>>, wait: Long = READ_TIMEOUT): NowReads = coroutineScope {
+    val end = TimeSource.Monotonic.markNow() + wait.milliseconds
+    suspend fun <T> inTime(read: suspend () -> T): T? = withTimeoutOrNull(-end.elapsedNow()) { read() }
+    suspend fun renew(resource: Resource<*>) {
+      val _ = inTime { data.refresh(resource, priority = Priority.BACKGROUND) }
+    }
     val (found, disabled) = known
     fun on(kind: IntegrationKind) = found.orEmpty().firstOrNull { it.kind == kind && it.id !in disabled && !it.unread }
     val start = System.currentTimeMillis()
-    data.refresh(data.nodes, data.pods, data.jobRuns, data.pendingClaims, data.shortWorkloads, priority = Priority.BACKGROUND)
+    // Asked at once, the nodes and the pods first in the queue: nothing is told of a cluster without them.
+    val first = listOf(data.nodes, data.pods).map { it.refresh(Priority.BACKGROUND) }
+    val jobRuns = data.jobRuns.refresh(Priority.BACKGROUND)
+    val others = listOf(data.pendingClaims, data.shortWorkloads).map { it.refresh(Priority.BACKGROUND) }
+    val _ = withTimeout(wait) { first.awaitAll() }
     // Nodes or pods the credentials may not list leave the other lists to look at; their tile says so. The read just made
     // tells: a list read before and refused now (a role taken away) is refused, not the failure of the whole widget read.
     val nodesRefused = refusedNow(data.nodes.state.value)
@@ -170,7 +185,7 @@ object NowRefresh {
     val warnings =
       async {
         try {
-          Warnings(data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } })
+          inTime { data.call(Priority.BACKGROUND) { kube -> kube.access.list(Listed.EVENTS) { ns -> kube.warningEvents(ns) } } }?.let { Warnings(it) } ?: Warnings(failed = true)
         } catch (_: ListRefusedException) {
           Warnings(refused = true)
         } catch (e: CancellationException) {
@@ -179,9 +194,10 @@ object NowRefresh {
           Warnings(failed = true)
         }
       }
+    val _ = inTime { jobRuns.await() }
     val jobs = data.jobRuns.last.value.value ?: JobHistory()
     val whole =
-      Attention.troubled(lines, jobs.over).map { t -> async { runCatching { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } }.getOrNull() } }
+      Attention.troubled(lines, jobs.over).map { t -> async { runCatching { inTime { data.call(Priority.BACKGROUND) { it.getPod(t.metadata.namespace.orEmpty(), t.metadata.name) } } }.getOrNull() } }
     val failed: MutableSet<IntegrationKind> = ConcurrentHashMap.newKeySet()
     val refused = Collections.synchronizedSet(mutableSetOf<NowTile>())
     suspend fun <T> part(kind: IntegrationKind, read: suspend () -> T): T? =
@@ -199,7 +215,7 @@ object NowRefresh {
     suspend fun <T> listed(kind: IntegrationKind, resource: Resource<T>): T? =
       part(kind) {
         val at = System.currentTimeMillis()
-        data.refresh(resource, priority = Priority.BACKGROUND)
+        renew(resource)
         resource.fresh(at)
       }
     // A module of several integrations is read once, under the first one found.
@@ -208,14 +224,14 @@ object NowRefresh {
     val admission =
       async {
         val at = System.currentTimeMillis()
-        data.refresh(data.admission, priority = Priority.BACKGROUND)
+        renew(data.admission)
         runCatching { data.admission.fresh(at) }.getOrNull()
       }
     val watches =
       data.watches.map { (watch, resource) ->
         async {
           val at = System.currentTimeMillis()
-          data.refresh(resource, priority = Priority.BACKGROUND)
+          renew(resource)
           runCatching { resource.fresh(at) }.getOrNull()?.let { watch to it }
         }
       }
@@ -223,7 +239,8 @@ object NowRefresh {
     val warned = warnings.await()
     // Read last: the lists refused across the cluster are known once every read above was made.
     val told = modules.awaitAll().filterNotNull().toMap()
-    val access = runCatching { data.call(Priority.BACKGROUND) { it.access.view() } }.getOrNull()
+    val access = runCatching { inTime { data.call(Priority.BACKGROUND) { it.access.view() } } }.getOrNull()
+    val _ = inTime { others.awaitAll() }
     val inUse = IntegrationKind.entries.filter { on(it) != null }.toSet()
     NowReads(
       nodes = nodes,
@@ -256,13 +273,13 @@ object NowRefresh {
   /** The warning events, or why there are none: the credentials may not read them in any namespace, or the read failed. */
   private class Warnings(val events: List<KubeEvent> = emptyList(), val refused: Boolean = false, val failed: Boolean = false)
 
-  /** Whether nothing is known of a list because its read failed; one refused is empty for good. */
-  private fun neverRead(resource: Resource<*>): Boolean = resource.last.value.let { it.value == null && it.error != null && it.error.kind != FailureKind.FORBIDDEN }
+  /** Whether nothing is known of a list because its read failed or is late; one refused is empty for good. */
+  private fun neverRead(resource: Resource<*>): Boolean = resource.last.value.let { it.value == null && it.error?.kind != FailureKind.FORBIDDEN }
 
   /** Whether the latest read of a list was refused, whatever an earlier one read. */
   private fun refusedNow(loaded: Loaded<*>): Boolean = loaded.error?.kind == FailureKind.FORBIDDEN
 
-  /** The value read at [start] or after, or the failure of that read. */
+  /** The value read at [start] or after, or the failure of that read, which may still be on its way. */
   private fun <T> Resource<T>.fresh(start: Long): T {
     val loaded = state.value
     return loaded.value?.takeIf { loaded.fetchedAt >= start } ?: throw loaded.error?.let(::ReadFailedException) ?: IllegalStateException("not read")
