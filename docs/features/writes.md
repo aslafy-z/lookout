@@ -208,9 +208,15 @@ own tool does:
   with it: it counts them, tells the same of what each deployed by that
   app's own finalizer, and asks for the name of the set to be typed when
   one has the finalizer or when they could not be read.
+  A Flux Kustomization is told the same way, from its inventory: what it
+  applied goes when it prunes or when its `deletionPolicy` says so, and stays
+  when it is suspended, with why; one that applied other Kustomizations or
+  HelmReleases says that what these deployed goes too. A HelmRelease takes
+  its Helm release with it unless it is suspended; what the release installed
+  is counted when helm-controller keeps an inventory of it.
   A Namespace or a CRD asks for its name to be typed too
-  before the button wakes, and so does an Argo CD app until its read says
-  it has no such finalizer. The request is `DELETE` on the object with
+  before the button wakes, and so does an Argo CD app, a Kustomization or a
+  HelmRelease until its read says that nothing it deployed goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

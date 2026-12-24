@@ -2004,6 +2004,15 @@
     <string name="delete_gap_index">not indexed</string>
     <string name="delete_argo_cascade">Argo CD also deletes what this app deployed.</string>
     <string name="delete_argo_set_cascade">Its apps go with it, and Argo CD also deletes what they deployed.</string>
+    <string name="delete_flux_cascade">Flux also deletes what it applied.</string>
+    <string name="delete_flux_cascade_others">Flux also deletes what it applied, then what the Kustomizations and HelmReleases among it deployed.</string>
+    <string name="delete_flux_except">Those annotated kustomize.toolkit.fluxcd.io/prune: disabled stay.</string>
+    <string name="delete_flux_keeps_prune">Flux leaves what it applied: prune is off.</string>
+    <string name="delete_flux_keeps_policy">Flux leaves what it applied: its deletionPolicy is %1$s.</string>
+    <string name="delete_flux_keeps_suspended">Flux leaves what it applied: it is suspended.</string>
+    <string name="delete_flux_release_cascade">Flux also uninstalls the Helm release, with what it installed.</string>
+    <string name="delete_flux_release_except">Those annotated helm.sh/resource-policy: keep stay.</string>
+    <string name="delete_flux_release_keeps">Flux leaves the Helm release: it is suspended.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
