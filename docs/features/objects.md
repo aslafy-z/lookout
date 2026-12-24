@@ -178,7 +178,9 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) or its last warning event, "FailedMount: ..."; a pod
+conditions), the scheduling gates that hold it before that ("Held before
+scheduling by example.com/queue", under way however long, as a queue may
+take its time) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line
@@ -437,7 +439,10 @@ Certificate; CloudNativePG Clusters
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
-`pods/proxy` and is left out without it) and Backups; Gateways
+`pods/proxy` and is left out without it), Backups, and what is declared
+inside a database (Database, Publication, Subscription: applied or not as it
+is written now, the operator's reason, the extensions, schemas and foreign
+servers it refused, then its fields); Gateways
 (listeners with their state, the certificate of each host as an Ingress
 tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
 with its names where the listener takes any host, and the routes of every
@@ -781,9 +786,12 @@ red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
-no pull secret, the one it names is not there or has a login for other
-registries, or the registry refuses that login (of the Secrets read for it,
-only the names of the registries are kept), a long message of the cluster kept whole under
+no pull secret (nor has its machine a login with the right to it, for a
+registry of ECR, Google or Azure), the one it names is not there, is of a
+type the kubelet does not read or has a login for other registries, or the
+registry refuses that login (of the Secrets read for it, only the names of
+the registries are kept, and none is read on a page shown at rest beside a
+list or reopened after an update), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
@@ -801,15 +809,22 @@ most 2,000 per list read (past that a line says how many were left out,
 or that the cluster did not say, and the tab counts "2000+"), at the
 version discovery prefers, else the stored version when it is served,
 and per namespace under credentials that may not list the whole cluster.
-Each row is the object's name, opening its page, with a glyph from its
+Each row is the object's name, opening its page, with the glyph and the
+line that page has where Lookout designed one (an HTTPRoute its Gateway
+refused, a Velero backup that left volumes out), amber for one that asks for
+a look. The list reads the objects alone, so a page with nothing wrong to
+tell gives its word and no health (a route "Accepted", whatever its Services
+have), never clears a failure the status tells, and one stopped on purpose
+says so ("Suspended", "Paused", "Hibernated") in place of its last health.
+For any other kind the glyph comes from its
 Ready condition (not ready while Issuing, Reconciling or Progressing is
 under way, not failing), else a condition named after a problem
 (Degraded, Stalled) or Available, else an Argo CD app's health, else its
 phase, the blue ring for one that tells
 nothing when others do, and under it why it is not as expected in the
-cluster's words. Failing ones come first, then those under way, then by
-namespace and name. The line over the list says where they are ("All in
-shop", "In 4 namespaces") and how many fail or are under way; the
+cluster's words. Failing ones come first, then those to look at, then those
+under way, then by namespace and name. The line over the list says where they are ("All in
+shop", "In 4 namespaces") and how many fail, ask for a look or are under way; the
 namespace is on each row only when they are in several. A kind served at
 no version, or whose definition is not established (names refused), says
 so in place of the list; a list that fails on a kind with a conversion

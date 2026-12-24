@@ -153,7 +153,8 @@ own tool does:
   template until it is resumed; its page says Paused in the rollout block.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
-  which). It names the claims that ask for less and leaves the others. Each
+  which). It names the claims that ask for less and leaves the others, those
+  a scale down left behind too, unless the set is scaled to none. Each
   is read, checked and sent on its own, at the version read, as the size
   form sends one; when one is refused the sheet says which, and which took
   it. A StorageClass that does not allow expansion refuses them all. The API
@@ -207,7 +208,7 @@ own tool does:
   for how long and which finalizers hold it; its Delete is dimmed. The two
   finalizers Kubernetes takes off on its own are told by what they wait
   for, not named: a claim goes once no pod mounts it, a volume once its
-  claim is gone. The page of such a claim says whether its data is deleted
+  claim is gone. Any other that holds it past that is named after. The page of such a claim says whether its data is deleted
   with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
@@ -583,7 +584,9 @@ own tool does:
   while no operation runs (it would go on). Its settings are kept: where the
   cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry
   run), the block stays and says `enabled: false`; else it moves to the
-  `lookout.nerds.casa/auto-sync` annotation. The pill then says "auto-sync
+  `lookout.nerds.casa/auto-sync` annotation. The time goes to
+  `lookout.nerds.casa/auto-sync-off-at`, except on an app an ApplicationSet
+  made, and both go when it is turned on again. The pill then says "auto-sync
   off", and Turn auto-sync on puts the block back. What Git holds of the
   Application may undo either, which the sheet says as for any such change. An
   ApplicationSet that made the app may too, which the sheet says; it also owns
@@ -677,8 +680,9 @@ own tool does:
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
   deleted. When that claim is gone the sheet turns to making it again under
-  its own name, ReadWriteOnce, with a size to pick (from half as much again
-  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
+  its own name, with a size to pick (from half as much again as the snapshot
+  holds; none is picked when it does not tell), an access mode
+  (ReadWriteOnce first) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not
@@ -707,13 +711,18 @@ own tool does:
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share), without the labels that change
   when a pod is made again: its `uid`, its address, the pod of the exporter.
+  An `instance` that is no address of a scrape stays: the site a blackbox or
+  SNMP exporter probes.
   For an alert about a pod of a workload, "This pod" or "Any pod of cart"
   (a regular expression of the names its controller gives, so those that
-  replace it are covered too). A matcher can be removed or turned
+  replace it are covered too). The choice is not there when that expression
+  would take a pod of another workload of the namespace, nor for a workload
+  whose pods have names it cannot tell apart (a CloudNativePG cluster). A matcher can be removed or turned
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
   `3d`), starts with a comment that names the alert, and is created by
-  `alice (lookout)`, the user the API server takes the credentials for
+  `alice (lookout)`, the user the API server takes the credentials for, not
+  the one they act as
   (`lookout` alone before Kubernetes 1.28, which does not say). On a silence
   of an alert's page or in the bar of a silence's own page, Longer moves its
   end 1 h, 4 h or 24 h further (the same silence, sent with its id) and

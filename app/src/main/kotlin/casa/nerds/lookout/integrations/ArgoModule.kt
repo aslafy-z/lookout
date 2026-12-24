@@ -156,11 +156,11 @@ object ArgoModule : IntegrationModule<ArgoLists> {
         val underWay = running != null && syncing == null
         val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
         val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
-        val held = Argo.autoSyncOffSince(app)
-        val left = held != null && Duration.between(held, now) > Attention.LEFT_OFF_GRACE
+        val held = Argo.autoSyncOff(app)
+        val left = held != null && Duration.between(held.since, now) > Attention.LEFT_OFF_GRACE
         if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null && !left) return@mapNotNull null
         val error = app.status.conditions.firstOrNull(Argo::isError)
-        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app) ?: held?.let { txt(R.string.now_argo_auto_sync_off, ObjectFacts.age(Duration.between(it, now))) })
+        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app) ?: held?.let { txt(if (it.least) R.string.now_argo_auto_sync_off_least else R.string.now_argo_auto_sync_off, ObjectFacts.age(Duration.between(it.since, now))) })
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 

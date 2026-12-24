@@ -102,6 +102,7 @@
     <string name="now_where_node_group">Cluster Autoscaler node group</string>
     <string name="now_argo_syncing">Sync running</string>
     <string name="now_argo_auto_sync_off">Auto-sync off for %1$s</string>
+    <string name="now_argo_auto_sync_off_least">Auto-sync off for at least %1$s</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
     <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
@@ -135,8 +136,11 @@
     <!-- %1$s is pull_missing_or_private or pull_limited, %2$s one of the pull_login_ texts below. -->
     <string name="pull_lack">%1$s: %2$s</string>
     <string name="pull_login_none">the pod names no pull secret</string>
+    <string name="pull_login_machine">the pod names no pull secret, and its machine has no login with the right to it</string>
     <string name="pull_login_gone">pull secret %1$s does not exist</string>
     <string name="pull_login_empty">pull secret %1$s holds no login</string>
+    <!-- %2$s is the type of the Secret: "Opaque". -->
+    <string name="pull_login_type">pull secret %1$s is of type %2$s, which the kubelet does not read</string>
     <!-- %2$s is the registry of the image, %3$s the ones the secret has a login for. -->
     <string name="pull_login_other">pull secret %1$s has no login for %2$s, only for %3$s</string>
     <string name="pull_login_several">none of the pull secrets %1$s has a login for %2$s</string>
@@ -290,6 +294,7 @@
     <string name="now_group_policies">%1$d gateway policies not applied</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
+    <string name="now_group_databases_not_applied">%1$d PostgreSQL objects not applied</string>
     <string name="now_group_other">%1$d · %2$s</string>
     <string name="now_group_in">in %1$s</string>
     <string name="now_group_open">Expanded</string>
@@ -511,6 +516,13 @@
     <plurals name="now_kubeconfig_certificate_soon">
         <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+    </plurals>
+    <string name="now_server_certificate_title">Server certificate</string>
+    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail.</string>
+    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect.</string>
+    <plurals name="now_server_certificate_soon">
+        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect.</item>
+        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect.</item>
     </plurals>
     <string name="now_coming_up">Coming up</string>
     <string name="now_lately">Changed lately</string>
@@ -1031,6 +1043,10 @@
     <plurals name="instances_failing">
         <item quantity="one">%1$d failing</item>
         <item quantity="other">%1$d failing</item>
+    </plurals>
+    <plurals name="instances_look">
+        <item quantity="one">%1$d to look at</item>
+        <item quantity="other">%1$d to look at</item>
     </plurals>
     <plurals name="instances_pending">
         <item quantity="one">%1$d under way</item>
@@ -1992,6 +2008,7 @@
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
     <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
     <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
+    <string name="delete_stays_also">Also held by %1$s.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
@@ -2001,6 +2018,7 @@
     <string name="object_deleting">Being deleted for %1$s</string>
     <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
     <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="object_deleting_also">also held by %1$s</string>
     <string name="claim_data_goes">Its data is deleted with it</string>
     <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
@@ -2464,6 +2482,9 @@
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
     <string name="write_lift_fence">Lift fence</string>
+    <string name="cnpg_applied">Applied</string>
+    <string name="cnpg_not_applied">Not applied</string>
+    <string name="cnpg_not_applied_yet">Not applied yet</string>
     <string name="cnpg_recover">Recover into a new cluster</string>
     <string name="cnpg_recover_new">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw.</string>
     <string name="cnpg_recover_new_secret">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw, with the secret %2$s-app.</string>
@@ -4128,6 +4149,7 @@
     <string name="pod_lost_next">Once it is deleted, Create again makes it on a node that takes it.</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
+    <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
@@ -5560,6 +5582,8 @@
     <string name="write_kopiur_restore_lost_effect">The claim this snapshot was taken from is gone. Kopiur makes it again under its name, and writes the snapshot into it: the pods that ask for it find its data.</string>
     <string name="write_kopiur_size">Its size:</string>
     <string name="write_kopiur_size_held">The snapshot holds %1$s. Size of the claim:</string>
+    <string name="write_kopiur_size_asks">Pick a size: the snapshot does not tell how much it holds</string>
+    <string name="write_kopiur_mode">Access mode:</string>
     <string name="write_kopiur_class">StorageClass:</string>
     <string name="write_kopiur_claim_gone">The claim %1$s is gone</string>
     <string name="write_kopiur_claim_back">The claim %1$s is there again</string>

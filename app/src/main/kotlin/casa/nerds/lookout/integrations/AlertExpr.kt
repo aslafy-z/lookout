@@ -31,7 +31,7 @@ data class AlertExpr(val measured: String, val op: String, val bar: String) {
      * measured it.
      */
     fun of(expr: String): AlertExpr? {
-      val whole = bare(expr)
+      val whole = bare(uncommented(expr))
       val parts = outside(whole)
       if (parts.any { it.word in EITHER }) return null
       parts.firstOrNull { it.word == "and" || it.word == "unless" }?.let { return of(whole.substring(0, it.at)) }
@@ -43,6 +43,22 @@ data class AlertExpr(val measured: String, val op: String, val bar: String) {
       val right = bare(whole.substring(last.at + last.word.length).replaceFirst(MATCHING, ""))
       if (left.isEmpty() || right.isEmpty()) return null
       return if (number(left) == null) AlertExpr(left, last.word, right) else if (number(right) == null) AlertExpr(right, MIRRORED.getValue(last.word), left) else null
+    }
+
+    /** [text] without its comments, each from a `#` in no string to the end of its line. */
+    private fun uncommented(text: String): String = buildString {
+      var i = 0
+      while (i < text.length) {
+        val c = text[i]
+        val stop =
+          when (c) {
+            '#' -> text.indexOf('\n', i).takeIf { it >= 0 } ?: text.length
+            in QUOTES -> end(text, i)
+            else -> i + 1
+          }
+        if (c != '#') append(text, i, stop)
+        i = stop
+      }
     }
 
     /** [text] without the brackets around the whole of it. */
@@ -163,6 +179,9 @@ data class AlertLines(val measured: List<Point>, val bar: List<Point> = emptyLis
 
   companion object {
     private val HOUR: Duration = Duration.ofHours(1)
+
+    /** What shows ahead of an alert: an hour before what its rule holds against it, which most rules wait an hour on at most. */
+    private val AHEAD: Duration = Duration.ofHours(2)
     private val DAYS: Duration = Duration.ofDays(2)
 
     /** How far back a series is looked for before it is read. */
@@ -172,12 +191,12 @@ data class AlertLines(val measured: List<Point>, val bar: List<Point> = emptyLis
 
     /**
      * The window that shows an alert [started] some time before [now] from its start and before:
-     * an hour ahead of it, or a quarter of the time since when that is more, in whole hours, or
+     * two hours ahead of it, or a quarter of the time since when that is more, in whole hours, or
      * in whole days from two on.
      */
     fun window(started: Instant, now: Instant): MetricWindow {
       val since = Duration.between(started, now).coerceAtLeast(Duration.ZERO)
-      val span = since + maxOf(HOUR, since.dividedBy(4))
+      val span = since + maxOf(AHEAD, since.dividedBy(4))
       return MetricWindow(if (span <= DAYS) Duration.ofHours(up(span, HOUR)) else Duration.ofDays(up(span, Duration.ofDays(1))))
     }
 

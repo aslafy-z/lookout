@@ -188,6 +188,20 @@ class AccessTest {
   }
 
   @Test
+  fun aBusyApiServerIsAskedWhoAgain() = runTest {
+    for (code in listOf(429, 503)) {
+      asked.clear()
+      var busy = true
+      serve { target -> if (!target.endsWith("/selfsubjectreviews")) null else if (busy) MockResponse(code = code) else MockResponse(body = """{"status":{"userInfo":{"username":"alice"}}}""") }
+      val kube = client()
+      assertNull(kube.access.user())
+      busy = false
+      assertEquals("$code", "alice", kube.access.user())
+      assertEquals(2, asked.size)
+    }
+  }
+
+  @Test
   fun aListAllowedAcrossTheClusterIsReadOnceAndNoNamespaceIsAsked() = runTest {
     serve(allowedEverywhere = true) { target -> if (target.startsWith("/api/v1/pods?")) MockResponse(body = podTable("media-a", "shop-b")) else null }
     val kube = client("media")

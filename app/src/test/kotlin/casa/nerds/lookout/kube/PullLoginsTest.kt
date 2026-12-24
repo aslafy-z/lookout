@@ -27,7 +27,8 @@ class PullLoginsTest {
 
   private fun config(vararg logins: Pair<String, String>) = logins.joinToString(",", """{"auths":{""", "}}") { (registry, login) -> """"$registry":$login""" }
 
-  private fun secret(config: String, key: String = ".dockerconfigjson") = """{"kind":"Secret","data":{"$key":"${Base64.getEncoder().encodeToString(config.encodeToByteArray())}"}}"""
+  private fun secret(config: String, key: String = ".dockerconfigjson", type: String = "kubernetes.io/dockerconfigjson") =
+    """{"kind":"Secret","type":"$type","data":{"$key":"${Base64.getEncoder().encodeToString(config.encodeToByteArray())}"}}"""
 
   private fun registries(secret: String) = PullLogins.registries(Json.parseToJsonElement(secret) as JsonObject)
 
@@ -59,9 +60,30 @@ class PullLoginsTest {
   fun aSecretHasTheRegistriesItHoldsALoginFor() {
     assertEquals(listOf("ghcr.io", "quay.io"), registries(secret(config("ghcr.io" to """{"auth":"dTpw"}""", "quay.io" to """{"username":"u","password":"p"}"""))))
     assertEquals("its logins are kept by the desktop of who made it", emptyList<String>(), registries(secret("""{"auths":{"https://index.docker.io/v1/":{}},"credsStore":"desktop"}""")))
-    assertEquals("the format before", listOf("ghcr.io"), registries(secret("""{"ghcr.io":{"auth":"dTpw"}}""", ".dockercfg")))
+    assertEquals("the format before", listOf("ghcr.io"), registries(secret("""{"ghcr.io":{"auth":"dTpw"}}""", ".dockercfg", "kubernetes.io/dockercfg")))
     assertEquals(emptyList<String>(), registries(secret("not JSON")))
-    assertEquals(emptyList<String>(), registries("""{"kind":"Secret","data":{"token":"dTpw"}}"""))
+    assertEquals(emptyList<String>(), registries("""{"kind":"Secret","type":"kubernetes.io/dockerconfigjson","data":{"token":"dTpw"}}"""))
+  }
+
+  // The kubelet goes by the type of the Secret, then takes the one key of that type.
+  @Test
+  fun aSecretOfAnotherTypeIsNeverSent() {
+    val login = config("ghcr.io" to """{"auth":"dTpw"}""")
+    assertEquals(emptyList<String>(), registries(secret(login, type = "Opaque")))
+    assertEquals(emptyList<String>(), registries(secret(login, type = "kubernetes.io/dockercfg")))
+    answers("ghcr" to secret(login, type = "Opaque"))
+    val logins = PullLogins(image, listOf("ghcr"), read("ghcr"))
+    assertEquals(emptyList<String>(), logins.given)
+    assertEquals("pull secret ghcr is of type Opaque, which the kubelet does not read", logins.lack()?.en())
+  }
+
+  // The kubelet of a cloud's machine logs in there by itself, as the role of the machine.
+  @Test
+  fun theMachineMayHaveTheLoginOfItsCloud() {
+    for (registry in listOf("123456789012.dkr.ecr.eu-west-1.amazonaws.com", "europe-docker.pkg.dev", "gcr.io", "eu.gcr.io", "acme.azurecr.io")) {
+      assertEquals(registry, "the pod names no pull secret, and its machine has no login with the right to it", lack(image = "$registry/acme/api:v3"))
+    }
+    for (registry in listOf("public.ecr.aws", "quay.io", "gcr.io.example.com")) assertEquals(registry, "the pod names no pull secret", lack(image = "$registry/acme/api:v3"))
   }
 
   @Test
@@ -109,17 +131,23 @@ class PullLoginsTest {
 
   @Test
   fun aSecretThatMayNotBeReadIsLeftOut() {
+    answers("ghcr" to secret(config("ghcr.io" to """{"auth":"dTpw"}""")), "hidden" to null)
+    assertEquals(mapOf("ghcr" to Held.Registries(listOf("ghcr.io")), "gone" to Held.Missing), read("ghcr", "hidden", "gone"))
+  }
+
+  /** Has the cluster hold [secrets] in the namespace "shop"; one that is null may not be read. */
+  private fun answers(vararg secrets: Pair<String, String?>) {
+    val held = secrets.associate { (name, body) -> "/api/v1/namespaces/shop/secrets/$name" to body }
     server.dispatcher =
       object : Dispatcher() {
         override fun dispatch(request: RecordedRequest): MockResponse =
-          when (request.target) {
-            "/api/v1/namespaces/shop/secrets/ghcr" -> MockResponse(body = secret(config("ghcr.io" to """{"auth":"dTpw"}""")))
-            "/api/v1/namespaces/shop/secrets/hidden" -> MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
+          when (val path = request.target) {
+            in held -> held[path]?.let { MockResponse(body = it) } ?: MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
             else -> MockResponse(code = 404, body = """{"kind":"Status","code":404,"reason":"NotFound"}""")
           }
       }
     server.start()
-    val held = runBlocking { PullLogins.read(KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()), "shop", listOf("ghcr", "hidden", "gone")) }
-    assertEquals(mapOf("ghcr" to Held.Registries(listOf("ghcr.io")), "gone" to Held.Missing), held)
   }
+
+  private fun read(vararg secrets: String) = runBlocking { PullLogins.read(KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()), "shop", secrets.toList()) }
 }

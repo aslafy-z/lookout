@@ -127,6 +127,23 @@ class EnvoyGatewayModuleTest {
     assertEquals(Triple("both", "SecurityPolicy · API key · no status", null), row(shared(answer("edge", "inside", refused))))
   }
 
+  /** Taken by the first Gateway of a route, refused by the second: the route says both. */
+  @Test
+  fun aPolicyOfTwoGatewaysIsToldForEach() {
+    val two = json("""{"metadata":{"namespace":"web","name":"shop"},"spec":{"parentRefs":[{"namespace":"edge","name":"main"},{"namespace":"edge","name":"inside"}]}}""")
+    fun answer(name: String, said: String) = """{"ancestorRef":{"kind":"Gateway","namespace":"edge","name":"$name"},"conditions":[$said]}"""
+    val shared =
+      Obj(
+        "SecurityPolicy",
+        json(
+          """{"metadata":{"namespace":"edge","name":"both"},"spec":{"targetRefs":[{"kind":"Gateway","name":"main"},{"kind":"Gateway","name":"inside"}],$key},
+          "status":{"ancestors":[${answer("main", accepted)},${answer("inside", condition("Accepted", "False", "Invalid", "no"))}]}}"""
+        ),
+      )
+    val rows = EnvoyPolicies.ofRoute("HTTPRoute", two, listOf(shared)).map(::told)
+    assertEquals(listOf(Triple("both", "SecurityPolicy · API key · from Gateway main", true), Triple("both", "SecurityPolicy · API key · from Gateway inside\ninside: Invalid: no", false)), rows)
+  }
+
   @Test
   fun aPolicyOnAnotherListenerIsNotThatOfTheRoute() {
     val http = policy("SecurityPolicy", "plain", "Gateway/main/http", key, namespace = "edge")

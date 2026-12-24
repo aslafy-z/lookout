@@ -12,7 +12,8 @@ object PodTrouble {
   /**
    * The reason a container of [pod] fails. Of a pod that was [stopped], what was said of it: how
    * its containers ended then says nothing. A pod with nothing failing
-   * that does not start or is not ready says why no node takes it ([Scheduling]) or in its last
+   * that does not start or is not ready says why no node takes it ([Scheduling]), what holds it
+   * before any is looked for ([gated]) or in its last
    * warning among [events], the events about it. A pod asked to go has none: its headline says
    * so ([PodDeletion.said]), as that of one that was replaced does ([ending]).
    */
@@ -74,7 +75,11 @@ object PodTrouble {
       else -> txt(R.string.pod_ended)
     }
 
+  /** What holds [pod] before the scheduler looks for a node; null when nothing does. */
+  fun gated(pod: KubePod): Txt? = pod.gates.takeIf { it.isNotEmpty() }?.let { txt(R.string.pod_gated, it.joinToString()) }
+
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
+    gated(pod)?.let { return it }
     if (pod.isUnschedulable) return pod.unschedulableMessage?.let(Scheduling::said)
     if (pod.starting == null && pod.notReadySince == null) return null
     // A warning from before the pod got its node (FailedScheduling) is over once it has one.

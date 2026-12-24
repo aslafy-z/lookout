@@ -108,7 +108,9 @@ failed (as the condition `LastBackupSucceeded` tells it of every method, and
 the dates of the status without it), or whose backups stopped: every
 ScheduledBackup of the cluster is suspended or has missed two runs, for over
 a day. A cluster nothing plans a backup for is no item, nor is a failure in
-the past of one set for no backup: its page says so.
+the past of one set for no backup: its page says so. A Database, a
+Publication or a Subscription the operator could not apply for over 5 min
+after it was created is an item too, with the reason of its status.
 With the Vertical Pod Autoscaler found, a workload with a container
 OOMKilled in the last hour whose memory limit, or else request, is below
 the target of the VPA that sizes it: one item per workload, naming the
@@ -179,10 +181,12 @@ as its controller is then in a zone the cluster does not tell. One that never
 ran is listed after two missed runs. The page of the CronJob says the same.
 It lists a CronJob whose runs start and do not end, in amber: three at once
 or more, the first for over 6 hours, where each starts beside the others
-(`Allow`), not when they overlap by design (all the runs since the first are
-still there and the ones before them completed); and three runs due in a row
-without one that completed where the next takes the place of each
-(`Replace`), which leaves no failed Job (`kube/EndlessRuns.kt`).
+(`Allow`); and three runs in a row that the next one replaced, without one
+that completed (`Replace`), which leaves no failed Job
+(`kube/EndlessRuns.kt`). Runs may overlap by design: while some complete,
+those still there are told when four times as many were due since the first
+of them, or when none of the last three completed for 6 hours; while none
+has completed since the first started, after 12 hours.
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that
@@ -221,14 +225,18 @@ that work under way stays out:
 
 - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
   node with every pressure it reports, how full its disk is, and how many
-  pods without a node wait for it to end. Under DiskPressure with less than
-  80 % in use again, it says that the space is back: the kubelet keeps the
-  condition 5 min more;
-- nodes whose disk is nearly full before any pressure, with what is left: at
-  once from 90 % (bytes or inodes), from 85 % once it stays there for over
-  4 min, since the kubelet removes unused images by itself at 85 %. It is
-  what the kubelets measure (`stats/summary`, every 5 min, with the volumes),
-  the disk of the images apart where they have their own;
+  pods without a node wait for it to end. Under DiskPressure with no disk
+  nearly full any more, it says that the space is back: the kubelet keeps
+  the condition 5 min more;
+- nodes whose disk is nearly full before any pressure, with what is left.
+  The disk that holds the images, which is the only one of most machines:
+  from 80 % once it stays there for over 4 min, as the kubelet removes
+  unused images on its own, at once from 85 %, where it puts pods out when
+  that is not enough. A main disk without the images: 85 % and 90 %.
+  Inodes: at once from 90 %. It is what the kubelets measure
+  (`stats/summary`, every 5 min, with the volumes), the disk of the images
+  apart where they have their own. The marks are the defaults of the
+  kubelet, its own configuration is not read;
 - nodes cordoned for over 1 h, dated by the unschedulable taint or, without
   a time on it, by when `spec.unschedulable` was written (managed fields).
   A cordon the cluster does not date is not listed, nor is a node already
@@ -298,8 +306,11 @@ that work under way stays out:
   an app that turned Progressing later, so such an app is not listed;
 - Argo CD apps whose auto-sync a person turned off over 24 h ago, from
   Lookout or from the Argo CD UI, and forgot: nothing is deployed any more.
-  Who and when are read in the managed fields, so one Git keeps off is not
-  listed. An app OutOfSync meanwhile says it as its reason, from the start;
+  Who did is read in the managed fields, so one Git keeps off is not
+  listed. Since when is what Lookout wrote down as it turned it off (the
+  `lookout.nerds.casa/auto-sync-off-at` annotation), else "at least" since
+  the last change of who did: any sync asked for later moves the time of the
+  managed fields. An app OutOfSync meanwhile says it as its reason, from the start;
 - Argo CD apps whose sync has run for over 30 min, whatever their
   health ("Sync running for 2 h"): it waits on something that does not
   come, a hook that hangs or a resource that never turns healthy. Within
@@ -381,7 +392,12 @@ that work under way stays out:
   token when it is a JWT that tells its end, in the last quarter of its
   life (14 days at most), read from
   the stored kubeconfig and not from the cluster, so it shows whatever the
-  reads answer. It opens the cluster page.
+  reads answer. It opens the cluster page;
+- the certificate the server shows, in its last 14 days or the last
+  quarter of its life when that is shorter: once it has ended, Lookout and
+  kubectl no longer connect. It is read from the connection every 2 min,
+  and is the one of a proxy where one answers before the API server. A
+  kubeconfig that asks not to check the certificate has no such item.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under
 it says why: a short title ("Connection timed out", "Credentials

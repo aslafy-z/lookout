@@ -9,14 +9,23 @@ class DiskPartsTest {
 
   private val shared = """{"fs":{"availableBytes":20,"capacityBytes":100,"usedBytes":75},"runtime":{"imageFs":{"availableBytes":20,"capacityBytes":100,"usedBytes":40}}}"""
 
-  private fun pod(name: String, wrote: Long, volumes: String = "") = """{"podRef":{"name":"$name","namespace":"media"},"ephemeral-storage":{"usedBytes":$wrote},"volume":[$volumes]}"""
+  private fun pod(name: String, wrote: Long, volumes: String = "", layer: Long = 0) =
+    """{"podRef":{"name":"$name","namespace":"media"},"containers":[{"name":"app","rootfs":{"usedBytes":$layer}}],"ephemeral-storage":{"usedBytes":$wrote},"volume":[$volumes]}"""
 
   @Test
   fun theRestIsWhatNeitherTheImagesNorThePodsTake() {
     assertEquals(DiskParts(100, images = 40, pods = 15, rest = 20, claims = emptyList()), parts(shared, pod("web", 10) + "," + pod("db", 5)))
-    assertEquals("the layers the containers write are in both counts", 0L, parts(shared, pod("web", 60))!!.rest)
+    assertEquals("the parts are measured a moment apart", 0L, parts(shared, pod("web", 60))!!.rest)
     assertEquals(0.4f, parts(shared)!!.share(40), 0.001f)
     assertNull(parts("""{"nodeName":"n1"}"""))
+  }
+
+  // containerd counts the layer a container writes with the images, the kubelet with its pod.
+  @Test
+  fun theLayerOfAContainerIsCountedWithItsPodAlone() {
+    assertEquals(DiskParts(100, images = 20, pods = 30, rest = 25, claims = emptyList()), parts(shared, pod("web", 30, layer = 20)))
+    // A runtime that counts the images alone.
+    assertEquals(0L, parts(shared, pod("web", 50, layer = 45))!!.images)
   }
 
   @Test
@@ -32,5 +41,8 @@ class DiskPartsTest {
     val apart = parts("""{"fs":{"availableBytes":20,"capacityBytes":100,"usedBytes":80},"runtime":{"imageFs":{"availableBytes":5,"capacityBytes":50,"usedBytes":45}}}""", pod("web", 10))!!
     assertNull(apart.images)
     assertEquals(70L, apart.rest)
+    // The layers are written where the images are.
+    val sameSize = parts("""{"fs":{"availableBytes":20,"capacityBytes":100,"usedBytes":80},"runtime":{"imageFs":{"availableBytes":60,"capacityBytes":100,"usedBytes":40}}}""", pod("web", 10, layer = 4))!!
+    assertEquals(DiskParts(100, images = null, pods = 6, rest = 74, claims = emptyList()), sameSize)
   }
 }

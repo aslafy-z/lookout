@@ -20,7 +20,7 @@ class PanesTest {
 
   @Test
   fun listsAreThePagesThatPickWhatToOpen() {
-    for (key in listOf(Tabs, SearchKey("kind:Pod"), AlertsKey, AlertLinkKey("f"), SilencesKey, ArgoAppsKey, HelmReleasesKey, SettingsKey, TalosTypesKey(null, "cp-1"), TalosResourcesKey(null, "cp-1", "Members.cluster.talos.dev"), TalosFleetTypesKey, TalosFleetKey("Members.cluster.talos.dev"), TalosFilesKey(null, "cp-1", "/etc"), KindKey("Certificate", "cert-manager.io"))) {
+    for (key in listOf(Tabs, SearchKey("kind:Pod"), AlertsKey, SilencedAlertsKey, AlertLinkKey("f"), SilencesKey, ArgoAppsKey, HelmReleasesKey, SettingsKey, TalosTypesKey(null, "cp-1"), TalosResourcesKey(null, "cp-1", "Members.cluster.talos.dev"), TalosFleetTypesKey, TalosFleetKey("Members.cluster.talos.dev"), TalosFilesKey(null, "cp-1", "/etc"), KindKey("Certificate", "cert-manager.io"))) {
       assertEquals(key.toString(), Pane.LIST, paneOf(key))
     }
   }
@@ -44,6 +44,14 @@ class PanesTest {
     assertEquals(Pane.FULL, paneOf(LogsKey("media", "jellyfin-0")))
     assertEquals(Pane.FULL, paneOf(ShellKey("media", "jellyfin-0", "app", listOf("sh"))))
     assertEquals(Pane.FULL, paneOf(TalosLogKey(null, "cp-1", "kubelet")))
+  }
+
+  // The page of a pod whose image is refused reads its pull Secrets: not when the layout opened it.
+  @Test
+  fun aPageNobodyTappedIsToldApart() {
+    assertTrue(openedByTap(PaneInfo(large = true), reopened = false))
+    assertFalse("at rest beside a list", openedByTap(PaneInfo(large = true, atRest = true), reopened = false))
+    assertFalse("the first screen after an update", openedByTap(PaneInfo(), reopened = true))
   }
 
   @Test
