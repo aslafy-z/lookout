@@ -46,11 +46,12 @@ object ConditionReadings {
     val yes = c.status == "True"
     return when {
       c.neutral || c.type.substringAfterLast('/') in FACTS || (!yes && c.reason in AT_REST) -> Verdict.FINE
-      c.type in PASSING -> if (yes) Verdict.WAITING else Verdict.FINE
+      // Over because it failed, or under way for good as what it waits for failed.
+      c.type in PASSING -> if (stopped(c)) Verdict.LOOK else if (yes) Verdict.WAITING else Verdict.FINE
       c.type in ALARMS -> if (yes) Verdict.LOOK else Verdict.FINE
       !yes && c.status != "False" -> Verdict.WAITING
       c.type in UNDER_WAY -> if (yes) Verdict.WAITING else if (c.type == "Issuing" && c.reason == "Failed") Verdict.LOOK else Verdict.FINE
-      c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else if (c.reason?.let(STOPPED::containsMatchIn) == true) Verdict.LOOK else Verdict.FINE
+      c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else if (stopped(c)) Verdict.LOOK else Verdict.FINE
       // Crossplane, told by a person to leave the object alone.
       c.type == "Synced" && c.reason == "ReconcilePaused" -> Verdict.LOOK
       // The kubelet tries again as room frees up, unless the machine can never hold it.
@@ -58,9 +59,12 @@ object ConditionReadings {
       c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
       yes -> Verdict.FINE
       c.type in MAIN -> Verdict.BROKEN
+      c.reason in NOT_YET -> Verdict.WAITING
       else -> Verdict.LOOK
     }
   }
+
+  private fun stopped(c: Condition): Boolean = c.reason?.let(STOPPED::containsMatchIn) == true
 
   private fun words(c: Condition): Int? {
     val (yes, no) = WORDS[c.type] ?: return null
@@ -103,13 +107,16 @@ object ConditionReadings {
     setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
-  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused")
+  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling")
 
   /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
   private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
 
-  /** What the reason of a rollout that stopped holds. An operator that has nothing left to roll out writes Progressing=False too (AsExpected). */
-  private val STOPPED = Regex("Fail|Error|Abort|Exceeded|Invalid")
+  /** Why a condition is False on an object whose turn has not come: a Job its queue has no room for yet. */
+  private val NOT_YET = setOf("Pending", "Waiting", "InProgress", "Progressing")
+
+  /** What the reason of a rollout, or of anything an object goes through, holds when it stopped. An operator that has nothing left to roll out writes Progressing=False too (AsExpected). */
+  private val STOPPED = Regex("Fail|Error|Abort|Exceeded|Invalid|Blocked")
 
   /**
    * Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at

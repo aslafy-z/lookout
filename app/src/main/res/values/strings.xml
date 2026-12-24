@@ -119,6 +119,7 @@
     <string name="now_failing_image">Cannot pull its image</string>
     <string name="now_failing_config">Cannot start a container</string>
     <string name="now_failing_evicted">Evicted, nothing brings it back</string>
+    <string name="now_failing_shutdown">Stopped by a node shutdown, nothing brings it back</string>
     <!-- When the kubelet starts a crashed container again, in whole minutes rounded up: "next try within 4 min". -->
     <string name="now_failing_retry">next try within %1$d min</string>
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
@@ -203,6 +204,7 @@
     <string name="now_volume_inodes">inodes %1$d %% used</string>
     <string name="now_volume_pods">Mounted by %1$s</string>
     <string name="now_group_volumes">%1$d claims filling up</string>
+    <string name="now_group_volumes_left">%1$d volumes still there without their claim</string>
     <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
@@ -266,6 +268,7 @@
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
     <string name="now_group_evicted">%1$d pods evicted, nothing brings them back</string>
+    <string name="now_group_shutdown">%1$d pods stopped by a node shutdown, nothing brings them back</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
     <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
     <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
@@ -2788,11 +2791,12 @@
     <string name="files_sizes_stop">Stop</string>
     <string name="files_counting">Counting folder %1$d of %2$d…</string>
     <string name="files_not_counted">Not counted: %1$s</string>
-    <string name="files_size_volumes">the volumes of pods are mounted there</string>
+    <string name="files_size_volumes">volumes are mounted there</string>
+    <string name="files_size_at_least">≥ %1$s</string>
     <string name="files_size_no_disk">nothing there is on a disk</string>
     <string name="files_size_unread">the machine cannot read it</string>
-    <string name="files_sizes_note">Sizes as the files give them: a sparse file counts whole.</string>
-    <string name="files_sizes_note_disks">Sizes as the files give them: a sparse file counts whole. The volumes of pods and what is only in memory are left out.</string>
+    <string name="files_sizes_note">At least (≥): Talos skips some of the folders inside. A sparse file counts whole.</string>
+    <string name="files_sizes_note_disks">At least (≥): Talos skips some of the folders inside. A sparse file counts whole. Of the volumes of pods, only emptyDir is counted; what is only in memory is left out.</string>
     <string name="files_actions_of">Actions of %1$s</string>
     <string name="files_downloading">Downloading… %1$s of %2$s</string>
     <string name="files_reading_to_share">Reading to share… %1$s of %2$s</string>
@@ -3100,6 +3104,7 @@
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <!-- %1$s is the selector of the Service, "app=web". -->
+    <string name="service_no_address">No address for its load balancer</string>
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
@@ -3308,6 +3313,7 @@
     <string name="label_started">Started</string>
     <string name="label_finished">Finished</string>
     <string name="label_image">Image</string>
+    <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
     <string name="label_ports">Ports</string>
@@ -3532,6 +3538,7 @@
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>
     </plurals>
+    <string name="fact_no_address_yet">none yet</string>
     <string name="fact_headless">None (headless)</string>
     <string name="fact_node_port">node %1$s</string>
 
@@ -4821,6 +4828,7 @@
     <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
     <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
     <string name="label_claim">Claim</string>
+    <string name="volume_left">Its claim was deleted %1$s ago, its storage is still there</string>
     <string name="volume_claim_deleted">%1$s, deleted</string>
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
@@ -5616,6 +5624,8 @@
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
+    <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s</string>
+    <string name="now_controllers_down">Nothing is created, replaced or cleaned up: it has not run for %1$s</string>
     <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it</string>
     <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s</string>
     <string name="now_api_others">Down with it: %1$s</string>
@@ -5630,6 +5640,7 @@
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
     <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_no_address">%1$d load balancers without an address</string>
     <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
     <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>

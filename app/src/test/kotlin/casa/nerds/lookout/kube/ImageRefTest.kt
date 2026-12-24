@@ -41,6 +41,19 @@ class ImageRefTest {
   }
 
   @Test
+  fun whatToSearchForReadsAsAnImage() {
+    fun search(image: String) = ImageRef.parse(image).search
+    assertEquals("library/node:20", search("node:20"))
+    assertEquals("library/nginx", search("nginx"))
+    assertEquals("ghcr.io/org/app:v1", search("ghcr.io/org/app:v1@sha256:abc"))
+    assertEquals("ghcr.io/org/app@sha256:abc", search("ghcr.io/org/app@sha256:abc"))
+    listOf("node:20", "nginx", "ghcr.io/org/app:v1").forEach { image ->
+      val word = Carriers.asked(Search.parse(search(image)).text).getValue(Carried.IMAGE)
+      assertEquals(image, listOf("Deployment"), Carriers.find(listOf(Carrier(IndexedObject("Deployment", "shop", "a"), listOf(image))), Carried.IMAGE, word).map { it.obj.kind })
+    }
+  }
+
+  @Test
   fun aDigestTheRuntimeTellsFillsOnlyAMissingOne() {
     assertEquals("sha256:run", ImageRef.parse("nginx:1.27").at("sha256:run").digest)
     assertEquals("sha256:own", ImageRef.parse("nginx@sha256:own").at("sha256:run").digest)

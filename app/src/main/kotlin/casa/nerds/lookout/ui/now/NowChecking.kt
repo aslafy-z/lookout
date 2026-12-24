@@ -87,12 +87,15 @@ data class NowChecking(
         is AttentionItem.OfModule -> NowPart.OfModule(item.integration)
         is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
         is AttentionItem.ApiDown -> NowPart.OfWatch(ClusterWatch.APIS)
+        is AttentionItem.NoControl -> NowPart.OfWatch(ClusterWatch.CONTROL)
         is AttentionItem.NoDns -> NowPart.OfWatch(ClusterWatch.DNS)
         is AttentionItem.StuckNamespace -> NowPart.OfWatch(ClusterWatch.NAMESPACES)
         is AttentionItem.WaitingRequest -> NowPart.OfWatch(ClusterWatch.REQUESTS)
         is AttentionItem.MissedRuns,
         is AttentionItem.EndlessRuns -> NowPart.OfWatch(ClusterWatch.RUNS)
+        is AttentionItem.VolumeLeft -> NowPart.OfWatch(ClusterWatch.VOLUMES)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
+        is AttentionItem.NoAddress -> NowPart.OfWatch(ClusterWatch.ADDRESSES)
       }
   }
 }

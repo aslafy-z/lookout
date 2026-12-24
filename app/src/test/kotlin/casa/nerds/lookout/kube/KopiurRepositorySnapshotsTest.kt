@@ -44,6 +44,10 @@ class KopiurRepositorySnapshotsTest {
     val waiting = byName.getValue("team-b/missing-claim-manual-1")
     assertEquals(Ref("ClusterRepository", null, "shared", KopiurPages.GROUP), KopiurPages.repositoryOf(waiting, policies))
     assertNull(KopiurPages.repositoryOf(waiting, emptyList()))
+    fun of(text: String) = Json.parseToJsonElement(text).jsonObject
+    val elsewhere = of("""{"metadata":{"name":"now","namespace":"media"},"spec":{"policyRef":{"name":"photos","namespace":"backups"}}}""")
+    fun recipe(namespace: String) = of("""{"metadata":{"name":"photos","namespace":"$namespace"},"spec":{"repository":{"kind":"Repository","name":"local"}}}""")
+    assertEquals(Ref("Repository", "backups", "local", KopiurPages.GROUP), KopiurPages.repositoryOf(elsewhere, listOf(recipe("media"), recipe("backups"))))
   }
 
   @Test

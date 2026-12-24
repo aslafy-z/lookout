@@ -174,6 +174,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A volume without its [claim], deleted [since] then, whose storage was to be deleted with it and is still there, with what its driver [said] of it. */
+  @Serializable
+  data class VolumeLeft(val name: String, val namespace: String, val claim: String, val since: String, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * A claim whose volume is [percent] full, and [inodePercent] of its inodes where the
    * filesystem counts them, as the kubelet measures it ([usedBytes] of [capacityBytes]), mounted
@@ -283,6 +290,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A Service that asks for a load balancer and has no address, with what [said] why. */
+  @Serializable
+  data class NoAddress(val namespace: String, val name: String, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * An autoscaler that has not set the replicas of its workload as it should [since]: its metrics are
    * not read ([unread]), it cannot scale, or it asks for more than its maximum, [most]. [message] is what
@@ -316,6 +330,13 @@ sealed interface AttentionItem {
   /** The DNS of the cluster with nothing to answer behind it, [since] then when its endpoints say: no name resolves in a pod, and what asks for one fails after it. */
   @Serializable
   data class NoDns(val since: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
+  /** The [part] of the control plane ([ControlPlane]) that has not run [since] then: what it does for the cluster is not done any more. */
+  @Serializable
+  data class NoControl(val part: String, val since: String) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
   }
@@ -471,7 +492,7 @@ object Attention {
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
-      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.flatMap { it.pods }.count { p -> p.unschedulableMessage?.let { m -> n.pressures.any { Scheduling.waitsFor(m, it) } } == true })
+      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
     }
     // A long cordon is a reminder: a node already listed for something worse is not listed twice.
     val cordoned =
@@ -486,6 +507,15 @@ object Attention {
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
     return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + cordoned + Evictions.again(pods, now)
+  }
+
+  /**
+   * How many of [pods], unschedulable and of one workload, the scheduler kept off a node for one of
+   * [pressures]. Only [DETAILED] pods are read whole: one without a message waits for what the first one read does.
+   */
+  private fun waitingFor(pressures: List<String>, pods: List<KubePod>): Int {
+    val first = pods.firstNotNullOfOrNull { it.unschedulableMessage } ?: return 0
+    return pods.count { pod -> pressures.any { Scheduling.waitsFor(pod.unschedulableMessage ?: first, it) } }
   }
 
   /**
@@ -729,9 +759,11 @@ object Attention {
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
+        is AttentionItem.NoAddress -> listOf(Subject("Service", namespace, name))
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.VolumeLeft -> listOf(Subject("PersistentVolume", "", name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()
@@ -740,8 +772,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. A DNS that is down leads: the rest may only fail after it. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedWith(compareBy({ it.severity }, { it !is AttentionItem.NoDns })).distinctBy { it.id }
+  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. A part of the control plane that stopped leads, then a DNS that is down: the rest may only fail after it. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedWith(compareBy({ it.severity }, { it !is AttentionItem.NoControl }, { it !is AttentionItem.NoDns })).distinctBy { it.id }
 
   /**
    * [items] with each one that stands only while pods wait for a node counting them, and left out
@@ -758,12 +790,14 @@ object Attention {
    * ones (container names, the scheduler's message), then the running ones not ready, whose
    * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
    * places are theirs whatever fails; and one pod of each workload goes before a second of any.
+   * Last those that failed without a word of why on their line, which may be [KubePod.lost].
    */
   fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
     val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
     val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
     val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
-    return first + notReady.take(DETAILED - first.size)
+    val told = first + notReady.take(DETAILED - first.size)
+    return told + lines.filter { it.problem == null && it.status.phase == "Failed" && it.metadata.ownerReferences.isEmpty() }.take(DETAILED - told.size)
   }
 
   /** Whether [pod] is one of a Job of [jobsOver] ([JobHistory.over]): that it failed is no trouble any more. */
@@ -782,11 +816,14 @@ object Attention {
   /**
    * [lines] with, for each running pod still not ready, since when it was not when it was [read]
    * whole before: the line does not say, and its workload would leave Now until it is read again.
+   * So does a pod that was [KubePod.lost], which stays so.
    */
   fun withTimesOf(lines: List<KubePod>, read: List<KubePod>): List<KubePod> {
+    val lost = read.filter { it.metadata.uid.isNotEmpty() && it.lost }.associate { it.metadata.uid to it.status }
     val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
-    if (since.isEmpty()) return lines
+    if (since.isEmpty() && lost.isEmpty()) return lines
     return lines.map { line ->
+      lost[line.metadata.uid]?.let { return@map line.copy(status = it) }
       val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
       line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
     }

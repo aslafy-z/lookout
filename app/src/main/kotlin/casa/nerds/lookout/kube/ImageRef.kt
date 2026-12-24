@@ -14,6 +14,10 @@ data class ImageRef(val name: String, val tag: String?, val digest: String?) {
   val pinned: String?
     get() = digest?.let { "$name@$it" }
 
+  /** What to search for to find who runs it: with a slash, so that no name (`node`) reads as a filter. */
+  val search: String
+    get() = (if ('/' in name) name else "library/$name") + (tag?.let { ":$it" } ?: digest?.let { "@$it" }).orEmpty()
+
   /** The same image at [digest] (the one a pod's runtime reports) when the reference pins none of its own. */
   fun at(digest: String?): ImageRef = if (this.digest != null || digest == null) this else copy(digest = digest)
 

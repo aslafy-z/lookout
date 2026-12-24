@@ -48,6 +48,7 @@ import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.HeldKinds
+import casa.nerds.lookout.kube.ImagePods
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
@@ -106,6 +107,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StoredUsage
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.VolumeUse
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
@@ -1084,8 +1086,23 @@ class ClusterData(
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
 
-  /** The Ingresses and routes with their hosts, or the workloads with their images, read while a search names one ([Carriers]). */
-  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { Carriers.read(what, kube(), ::versionOf) }
+  /** The Ingresses and routes with their hosts, the workloads with their images, or the pods with theirs, read while a search names one ([Carriers], [ImagePods]). */
+  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { if (what == Carried.POD_IMAGE) podImages(kube()) else Carriers.read(what, kube(), ::versionOf) }
+
+  private val imagesOfPods = ConcurrentHashMap<String, List<String>>()
+
+  /** Nothing where the credentials may not list pods: the workloads answer alone. */
+  private suspend fun podImages(kube: KubeClient): List<Carrier> {
+    val lines =
+      pods.state.value.value
+        ?: try {
+          kube.access.list(Listed.PODS) { kube.podLines(it) }
+        } catch (_: ListRefusedException) {
+          return emptyList()
+        }
+    val workloads = metadata.state.value.value?.objects?.mapTo(HashSet()) { WorkloadRef(it.kind, it.namespace.orEmpty(), it.name) }
+    return withContext(Dispatchers.Default) { ImagePods.read(kube, lines, imagesOfPods) { workloads == null || it in workloads } }
+  }
 
   /** Which of the [pins] are gone ([PinReads.gone]), read while Now shows them. */
   fun gonePins(pins: Set<ObjectKey>): Resource<Set<ObjectKey>> =

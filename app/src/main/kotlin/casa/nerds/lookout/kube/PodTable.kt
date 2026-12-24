@@ -55,7 +55,7 @@ data class PodSummary(
   @Serializable(with = DurationMillis::class) val lastRestart: java.time.Duration? = null,
   /** Labels, owners and creation time, which the Table sends along each row. */
   val meta: PodMeta = PodMeta(),
-  /** Its phase is Failed: it ended for good, which the line does not tell from a container that just crashed ([mayHaveEnded]). */
+  /** Its phase is Failed: it ended for good, which the line does not tell from a container that just crashed or completed ([mayHaveEnded]). */
   val ended: Boolean = false,
 ) {
   /**
@@ -64,10 +64,14 @@ data class PodSummary(
    */
   @Transient val crashLooping: Boolean = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
 
+  /** Its containers completed, yet its phase is Failed: it was stopped from outside (its node shut down or evicted it, its deadline passed), and nothing owns it that would run another. */
+  @Transient private val stopped: Boolean = ended && status == "Completed" && meta.ownerReferences.isEmpty()
+
   /** Worked out once, where the line is made: every list of a cluster's pods asks each of them. */
   @Transient val state: PodState = run {
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     when {
+      stopped -> PodState.FAIL
       status == "Completed" || status == KubePod.EVICTED && meta.ownerReferences.isNotEmpty() || ended && meta.ownedByReplicaSet -> PodState.DONE
       status == KubePod.EVICTED -> PodState.FAIL
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
@@ -79,13 +83,17 @@ data class PodSummary(
     }
   }
 
-  /** The status to show: a crash loop read while its container runs for a moment is told as the loop it is. */
+  /** The status to show: a crash loop read while its container runs for a moment is told as the loop it is, and a pod stopped from outside by its phase. */
   val shownStatus: String
-    get() = if (crashLooping) CRASH_LOOP else status
+    get() = if (crashLooping) CRASH_LOOP else if (stopped) "Failed" else status
 
-  /** A pod of a ReplicaSet whose line reads as one whose containers all stopped ("Error"): its phase says whether it ended, and was [KubePod.replaced], or is about to run again. */
+  /**
+   * Its phase says what the line does not. A pod of a ReplicaSet whose containers all stopped
+   * ("Error") ended, and was [KubePod.replaced], or is about to run again; one that nothing owns
+   * and that completed did its work, or may be [KubePod.lost].
+   */
   val mayHaveEnded: Boolean
-    get() = meta.ownedByReplicaSet && status != "Running" && (state == PodState.WARN || state == PodState.FAIL && status.removePrefix("Init:") !in KubePod.FAILING_WAIT_REASONS)
+    get() = if (meta.ownerReferences.isEmpty()) status == "Completed" else meta.ownedByReplicaSet && status != "Running" && (state == PodState.WARN || state == PodState.FAIL && status.removePrefix("Init:") !in KubePod.FAILING_WAIT_REASONS)
 
   /** Pending with no machine: the scheduler could not place it yet. */
   val unscheduled: Boolean
@@ -100,6 +108,7 @@ data class PodSummary(
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     val phase =
       when {
+        stopped -> "Failed"
         status == "Completed" -> "Succeeded"
         ended -> "Failed"
         // Its phase was asked for, and is not Failed: its container runs again in a moment.

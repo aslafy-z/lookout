@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.en
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -41,6 +44,17 @@ class PersistentVolumesTest {
       page.rows,
     )
     assertEquals(emptyList<Pair<String, Ref>>(), page.links)
+  }
+
+  @Test
+  fun aVolumeWhoseStorageShouldBeGoneSaysSoWithWhatItsDriverSays() {
+    val now = Instant.parse("2026-12-24T12:00:00Z")
+    fun page(status: String, warning: String? = null) =
+      PersistentVolumes.page(Json.parseToJsonElement("""{"spec":{"persistentVolumeReclaimPolicy":"Delete"},"status":$status}""").jsonObject, now = now, warning = warning)
+    val left = page("""{"phase":"Released","lastPhaseTransitionTime":"2026-12-21T12:00:00Z"}""", "VolumeFailedDelete: has snapshots")
+    assertEquals("Its claim was deleted 3 d ago, its storage is still there\nVolumeFailedDelete: has snapshots", left.problem?.en())
+    assertEquals(PageHealth.WARN, left.health)
+    assertEquals(null, page("""{"phase":"Released","lastPhaseTransitionTime":"2026-12-24T11:59:00Z"}""").problem)
   }
 
   @Test

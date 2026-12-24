@@ -39,8 +39,10 @@ object ReasonClass {
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val DNS = "dns"
+  const val CONTROL = "control"
   const val STUCK_NAMESPACE = "stuck-namespace"
   const val AUTOSCALER = "autoscaler"
+  const val ADDRESS = "address"
   const val SIGNING_REQUEST = "signing-request"
 }
 
@@ -51,6 +53,7 @@ object Reason {
   const val IMAGE = "image"
   const val CONFIG = "config"
   const val EVICTED = "evicted"
+  const val SHUTDOWN = "shutdown"
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val ISSUER = "issuer"
@@ -58,6 +61,7 @@ object Reason {
   const val PENDING = "pending"
   const val LOST = "lost"
   const val LEAVING = "leaving"
+  const val LEFT = "left"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
   const val AT_MOST = "at-most"
@@ -92,6 +96,7 @@ object Reason {
       in IMAGE_REASONS -> IMAGE
       in CONFIG_REASONS -> CONFIG
       KubePod.EVICTED -> EVICTED
+      KubePod.SHUTDOWN -> SHUTDOWN
       else -> CRASH
     }
 }
@@ -116,6 +121,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.EvictedAgain -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.EVICTED)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.VolumeLeft -> ItemId("PersistentVolume", "", name, ReasonClass.VOLUME)
       is AttentionItem.LeavingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
@@ -126,9 +132,11 @@ val AttentionItem.id: ItemId
       is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
+      is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
+      is AttentionItem.NoControl -> ItemId(Leases.KIND, ControlPlane.NAMESPACE, part, ReasonClass.CONTROL)
       is AttentionItem.NoDns -> ItemId("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE, ReasonClass.DNS)
     }
 
@@ -161,6 +169,7 @@ val AttentionItem.trouble: String
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
       is AttentionItem.LostClaim -> Reason.LOST
       is AttentionItem.LeavingClaim -> Reason.LEAVING
+      is AttentionItem.VolumeLeft -> Reason.LEFT
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING
@@ -178,9 +187,11 @@ val AttentionItem.trouble: String
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
+      is AttentionItem.NoControl -> Reason.DOWN
       is AttentionItem.NoDns -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
+      is AttentionItem.NoAddress -> Reason.PENDING
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 

@@ -159,7 +159,7 @@ interface WriteApi {
   /** Creates [body] in the collection at [path]. */
   suspend fun create(path: String, body: String): Sent
 
-  /** The object at [path] once it is as [ready] says, looked at every second for [atMost]: refused as [late] when it is not by then. Null at once while the change is only checked. */
+  /** The object at [path] once it is as [ready] says, looked at every second for [atMost]: refused as [late] when it is not by then, or as its last look failed when that one got no answer. Null at once while the change is only checked. */
   suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject?
 }
 

@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.ClusterDns
+import casa.nerds.lookout.kube.ControlPlane
 import casa.nerds.lookout.kube.EndlessRuns
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.ObjectFacts
@@ -886,6 +887,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.LostClaim -> {
       SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.VolumeLeft -> {
+      SimpleRow(health, nested, where, item.claim, listOfNotNull(stringResource(R.string.volume_left, ago(instant(item.since), now)), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.LeavingClaim -> {
       val said = listOfNotNull(ObjectFacts.deleting(item.since, item.finalizers, now), ObjectStates.fate(item.policy)).map { it.text() }
       SimpleRow(health, nested, where, item.name, said.joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -921,6 +925,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val use = if (item.signer == SigningRequests.KUBELET_SERVING) stringResource(R.string.now_request_kubelet) else null
       SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.NoAddress -> {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.service_no_address), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val lasts = ago(instant(item.since), now)
       val said =
@@ -934,6 +941,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.NoControl -> {
+      val lasts = ago(instant(item.since), now)
+      SimpleRow(health, nested, where, item.part, stringResource(if (item.part == ControlPlane.SCHEDULER) R.string.now_scheduler_down else R.string.now_controllers_down, lasts), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.NoDns -> {
       val detail = item.since?.let { stringResource(R.string.now_dns_down_for, ago(instant(it), now)) } ?: stringResource(R.string.now_dns_down)
@@ -1030,6 +1041,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         Reason.IMAGE -> stringResource(R.string.now_group_image, n)
         Reason.CONFIG -> stringResource(R.string.now_group_config, n)
         Reason.EVICTED -> stringResource(R.string.now_group_evicted, n)
+        Reason.SHUTDOWN -> stringResource(R.string.now_group_shutdown, n)
         Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }
@@ -1058,12 +1070,21 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         },
         n,
       )
-    ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
+    ReasonClass.VOLUME ->
+      stringResource(
+        when (group.trouble) {
+          Reason.FULL -> R.string.now_group_volumes_full
+          Reason.LEFT -> R.string.now_group_volumes_left
+          else -> R.string.now_group_volumes
+        },
+        n,
+      )
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
+    ReasonClass.ADDRESS -> stringResource(R.string.now_group_no_address, n)
     ReasonClass.AUTOSCALER ->
       stringResource(
         when (group.trouble) {

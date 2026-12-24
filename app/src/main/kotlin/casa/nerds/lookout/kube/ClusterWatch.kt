@@ -7,14 +7,20 @@ package casa.nerds.lookout.kube
  * `group/plural`: a change of one of them asks for the list again. Null when it lists none.
  */
 enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient) -> List<AttentionItem>) {
+  /** The scheduler and the controllers of the cluster, when they no longer run. */
+  CONTROL("coordination.k8s.io/leases", { ControlPlane.read(it) }),
   /** The DNS of the cluster, when nothing answers behind it. */
   DNS("discovery.k8s.io/endpointslices", { ClusterDns.read(it) }),
   /** The APIs of Services that do not answer. */
   APIS("apiregistration.k8s.io/apiservices", { ApiServices.read(it) }),
   /** The namespaces whose deletion does not end. */
   NAMESPACES("/namespaces", { StuckNamespaces.read(it) }),
+  /** The volumes whose storage should have gone with their claim. */
+  VOLUMES("/persistentvolumes", { VolumesLeft.read(it) }),
   /** The autoscalers that no longer scale. */
   AUTOSCALERS("autoscaling/horizontalpodautoscalers", { StuckAutoscalers.read(it) }),
+  /** The Services that nothing gives the outside address they ask for. */
+  ADDRESSES("/services", { LoadBalancers.read(it) }),
   /** The certificate requests that wait for an approval. */
   REQUESTS("certificates.k8s.io/certificatesigningrequests", { SigningRequests.read(it) }),
   /** The CronJobs that no longer run, or whose runs do not end. */

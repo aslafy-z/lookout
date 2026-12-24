@@ -845,7 +845,7 @@ private fun LazyListScope.kindOverview(
     val logs: ((String) -> Unit)? = d.pod?.let { pod -> { name -> navigate(podLogs(pod, name)) } }
     rowList("container-rows", d.containers) { c ->
       val logsEnabled = d.pod?.let { logsOn(podLogs(it, c.spec.title)) } ?: true
-      ContainerRow(c, d.problem.takeIf { d.failingPod == null }, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !shellOff)
+      ContainerRow(c, d.problem.takeIf { d.failingPod == null }, navigate, onShell.takeIf { c.spec.title in shells }, onDebug.takeIf { c.spec.title in shells }, debug, logs.takeIf { PodLogs.hasLog(c.status) }, logsEnabled, shellEnabled = !shellOff)
     }
   }
   d.policies?.takeIf { it.policies.isNotEmpty() }?.let { p ->

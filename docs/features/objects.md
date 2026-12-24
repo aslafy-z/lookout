@@ -42,7 +42,11 @@ and the HTTPRoutes, GRPCRoutes and TLSRoutes that take it, by name, then by
 a wildcard, then those that hold it as a part (`example.com`); an image
 (`web:1.25`, `library/web`, a word with `:` or `/` in it) lists the
 Deployments, StatefulSets, DaemonSets and CronJobs that run it, their init
-containers aside. The row says which host or image. The index holds
+containers aside, the Jobs under way, and the pods none of these tells of:
+those of an operator (a database), static and bare ones, and those a
+rollout has not replaced yet, still on the image of before (`ImagePods`,
+which reads a pod of each, 100 at most). The magnifier next to the image of
+a container, on its page, opens that search. The row says which host or image. The index holds
 neither: they are read while such a search shows (`Carriers`), whole for
 the hosts, from the Table view for the images. The name of a Service
 inside the cluster (`redis.cache.svc.cluster.local:6379`) finds it in the
@@ -191,10 +195,13 @@ Now or of a machine: its row comes last on the workload's page, in gray,
 pod evicted in a day, the page of the workload and Now say so in amber,
 the page with why the last one was, from the kubelet's sentence: "The
 machine was short of disk space · app used 12Gi and asks for none",
-`kube/Evictions.kt`); one its node
-evicted and that no object owns is failing instead, on Now too ("Evicted,
-nothing brings it back", then what the node was short of), and its page tells
-how to make it again; an init
+`kube/Evictions.kt`); one that no object owns and that its node evicted, or
+stopped as it shut down, is failing instead, on Now too ("Evicted, nothing
+brings it back", then what the node was short of; "Stopped by a node
+shutdown, nothing brings it back"), and its page tells how to make it again
+(the line of the pod table reads "Completed" when its containers ended with
+0: the phase of such pods is asked for, and those that failed are read
+whole); an init
 container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
@@ -212,7 +219,9 @@ read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
-writes as ready and without the port),
+writes as ready and without the port; a load balancer that still has no
+address after 10 minutes says so, with why when its conditions or the
+last warning about it tell),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
@@ -820,8 +829,9 @@ For any other kind the glyph comes from its
 Ready condition (not ready while Issuing, Reconciling or Progressing is
 under way, not failing), else a condition named after a problem
 (Degraded, Stalled) or Available, else an Argo CD app's health, else its
-phase, the blue ring for one that tells
-nothing when others do, and under it why it is not as expected in the
+phase, under that name or as `state` or `updateStatus`, else the worst of its
+conditions (a CiliumNetworkPolicy with Valid=False is amber), which heads its
+page too; the blue ring is for one that tells nothing when others do, and under it why it is not as expected in the
 cluster's words. Failing ones come first, then those to look at, then those
 under way, then by namespace and name. The line over the list says where they are ("All in
 shop", "In 4 namespaces") and how many fail, ask for a look or are under way; the

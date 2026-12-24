@@ -156,7 +156,14 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
-It lists the DNS of the cluster, before anything else, once the Service
+It lists the scheduler and the controllers of the cluster, before anything
+else, once nobody has renewed their lease in `kube-system` for 2 minutes:
+what runs goes on and looks well, but no new pod gets a machine, or nothing is
+created, replaced or cleaned up. The time is that of the API servers, from
+their own leases. A lease left behind by a part that asks for none
+(`--leader-elect=false`) is told from a part that stopped by the pods made or
+placed since (`kube/ControlPlane.kt`). It opens the Lease.
+It lists the DNS of the cluster, next, once the Service
 `kube-dns` of `kube-system` has had no endpoint that answers for 2 minutes:
 workloads that ask for a name fail after it, and the newest trouble comes
 first, so they would stand above their cause. It opens that Service. A
@@ -164,6 +171,9 @@ cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
+It lists a Service of type LoadBalancer that has no address 10 minutes
+after its creation, in amber, with what its conditions or the last
+warning about it say.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas. One that has
@@ -278,6 +288,11 @@ that work under way stays out:
   deleted while a pod mounts it goes with its last pod, and until then its
   data can still be saved. The item says what it waits for and, from the
   reclaim policy of its volume, whether its data is deleted with it;
+- PersistentVolumes whose claim was deleted over 10 min ago and whose storage
+  was to go with it (reclaim policy Delete), in amber, under the name of the
+  claim, with the last warning about them ("VolumeFailedDelete: ..."): the
+  storage is still paid for, or still takes room. Not one that is kept on
+  purpose (Retain), nor before Kubernetes 1.28, which does not date it;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that

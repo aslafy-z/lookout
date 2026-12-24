@@ -139,9 +139,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
-   * [podSummaries], with the pods that ended for good told apart from those whose container just
-   * crashed: their phase is asked for, in one more list of these pods alone, only while a line
-   * could be either. When that list fails the lines stand as they are.
+   * [podSummaries], with the pods that failed for good told apart from those whose container just
+   * crashed and from those that did their work: their phase is asked for, in one more list of
+   * these pods alone, only while a line could be either. When that list fails the lines stand as
+   * they are.
    */
   suspend fun podLines(namespace: String? = null): List<PodSummary> {
     val lines = podSummaries(namespace = namespace)
@@ -555,7 +556,8 @@ private const val DISRUPTION_BUDGET = "DisruptionBudget"
 /** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
 @Serializable private data class ServiceError(val error: String? = null)
 
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+/** The answer to this call, which is cancelled with the coroutine that waits for it. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
   cont.invokeOnCancellation { cancel() }
   enqueue(
     object : okhttp3.Callback {
