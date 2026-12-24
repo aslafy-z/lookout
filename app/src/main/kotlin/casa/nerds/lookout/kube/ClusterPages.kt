@@ -18,6 +18,7 @@ object ClusterPages {
     when (group to kind) {
       "" to "ResourceQuota" -> quota(obj)
       "" to "LimitRange" -> KindPage(rows = Namespaces.limits(obj))
+      "" to "PersistentVolume" -> PersistentVolumes.page(obj)
       STORAGE to "StorageClass" -> storageClass(obj)
       RBAC to "ClusterRole", RBAC to "Role" -> role(obj)
       RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)

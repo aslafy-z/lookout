@@ -541,6 +541,15 @@
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_details">Details</string>
+    <string name="object_spec">Spec</string>
+    <plurals name="object_fields">
+        <item quantity="one">%1$d field</item>
+        <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="object_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
     <string name="details_unfold">Unfold the details</string>
@@ -2584,17 +2593,8 @@
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>
     <string name="talos_meta_updated">Updated</string>
-    <string name="talos_spec">Spec</string>
     <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
-    <plurals name="talos_spec_fields">
-        <item quantity="one">%1$d field</item>
-        <item quantity="other">%1$d fields</item>
-    </plurals>
-    <plurals name="talos_spec_items">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
-    </plurals>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
     <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
     <string name="talos_locked_no_lock">Set a screen lock on this device to open types that hold secrets.</string>
@@ -2814,6 +2814,11 @@
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
+    <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
+    <string name="backend_missing">Service not found</string>
+    <string name="backend_no_port">the Service has no port %1$s</string>
+    <!-- The address of an Ingress while its status has none. -->
+    <string name="ingress_no_address">No controller gave it one</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2851,6 +2856,7 @@
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
+    <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
@@ -4198,6 +4204,17 @@
     <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
     <string name="quota_from">quota %1$s</string>
 
+    <!-- The line under the state of an object that is fine, for what its page lists that is not -->
+    <plurals name="page_part_pods">
+        <item quantity="one">%1$d pod fails</item>
+        <item quantity="other">%1$d pods fail</item>
+    </plurals>
+    <string name="page_part_quotas">nearly at the quota: %1$s</string>
+    <plurals name="page_part_more">
+        <item quantity="one">%1$d more needs a look</item>
+        <item quantity="other">%1$d more need a look</item>
+    </plurals>
+
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
@@ -4221,6 +4238,14 @@
     <string name="label_applies_to">Applies to</string>
     <string name="label_provisioner">Provisioner</string>
     <string name="label_reclaim_policy">Reclaim policy</string>
+    <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
+    <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
+    <string name="label_claim">Claim</string>
+    <string name="volume_claim_deleted">%1$s, deleted</string>
+    <string name="volume_kept_for">kept for %1$s</string>
+    <string name="label_driver">Driver</string>
+    <string name="label_volume_handle">Volume handle</string>
+    <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
@@ -4232,6 +4257,22 @@
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>
+    <string name="binding_everywhere">in every namespace</string>
+    <string name="binding_in">in %1$s</string>
+    <plurals name="binding_in_more">
+        <item quantity="one">in %1$s and %2$d more</item>
+        <item quantity="other">in %1$s and %2$d more</item>
+    </plurals>
+    <string name="binding_as_account">as every account</string>
+    <string name="binding_as_account_of">as every account of %1$s</string>
+    <string name="label_bindings">Bindings</string>
+    <string name="bindings_unread">not all read: %1$s</string>
+    <string name="list_roles">Roles</string>
+    <string name="account_no_role">No role given to it</string>
+    <string name="list_run_as_it">Pods that run as it</string>
+    <string name="account_no_pod">No pod runs as it</string>
+    <string name="label_token_mounted">Token mounted</string>
+    <string name="link_account">account</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
