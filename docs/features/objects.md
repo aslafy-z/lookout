@@ -498,7 +498,10 @@ one row per object it applied with the problem Lookout's search index
 sees on it, or "Missing", and a row on the Overview counting them and
 those that need a look; one that failed lists the objects its message
 names, each opening its page, and a revision opens its commit in the
-browser where the forge is one Lookout knows), and what they are made from
+browser where the forge is one Lookout knows; with Flux 2.7 or later, "Last
+changes" lists the last sets of manifests it applied, up to 5, each with
+its revision, when it came and how it ended when not well, and opens what
+differs from the one before on that forge), and what they are made from
 (GitRepository, OCIRepository, Bucket, HelmRepository, HelmChart: the
 address without a password in it, the branch, tag or range followed, the
 revision held and since when, and the Kustomizations and HelmReleases of
