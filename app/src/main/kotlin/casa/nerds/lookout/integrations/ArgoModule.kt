@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.FormCustom
+import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -75,6 +76,8 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   /** An app is read whole, with the state of every resource it manages. */
   override fun every(read: ArgoLists): Long = ListPoll.of(read.apps.size, ListPoll.APPS)
+
+  override fun unread(read: ArgoLists): Int = Kept.unread(read.apps)
 
   override val reasonClass = "gitops"
 

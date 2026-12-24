@@ -125,7 +125,7 @@ data class NowReads(
       firstFailureLog = null,
       summary = summary,
       savedAt = now.toEpochMilli(),
-      claims = if (CoreList.CLAIMS in unread) previous?.claims.orEmpty() else claims,
+      claims = if (CoreList.CLAIMS in unread) previous?.claims.orEmpty() else Attention.warned(claims, EventFold.lastClaimWarnings(warnings)),
       talos = previous?.talos.orEmpty(),
       etcd = previous?.etcd.orEmpty(),
       alerts = firing?.items.orEmpty(),

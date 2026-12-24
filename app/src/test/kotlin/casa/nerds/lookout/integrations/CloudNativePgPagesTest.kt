@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudNativePgPagesTest {
@@ -42,6 +43,7 @@ class CloudNativePgPagesTest {
     assertEquals(listOf("read-write" to Ref("Service", "media", "pg-main-rw"), "read-only" to Ref("Service", "media", "pg-main-ro")), page.links)
     assertEquals("20Gi · fast", page.rows.first { it.first == "Storage" }.second)
     assertFalse(page.rows.any { it.first == "Target primary" })
+    assertEquals("Cluster in healthy state", page.rows.single { it.first == "Phase" }.second)
   }
 
   @Test
@@ -107,6 +109,16 @@ class CloudNativePgPagesTest {
   }
 
   @Test
+  fun aPhaseIsToldOnce() {
+    // ObjectFacts.general adds a row for status.phase unless the page tells it.
+    assertTrue(CloudNativePgPages.database(running(""""phase":"Cluster in healthy state""""), now).phaseTold)
+    val backup = CloudNativePgPages.databaseBackup(json("""{"metadata":{"namespace":"media"},"status":{"phase":"completed","method":"barmanObjectStore"}}"""), now)
+    assertTrue(backup.phaseTold)
+    assertEquals("Completed", backup.en().headline)
+    assertEquals(listOf(Stat("barmanObjectStore", "method")), backup.en().stats)
+  }
+
+  @Test
   fun aBackupThatFailed() {
     val page =
       CloudNativePgPages.databaseBackup(
@@ -118,7 +130,7 @@ class CloudNativePgPagesTest {
       ).en()
     assertEquals("Failed", page.headline)
     assertEquals("exit status 4", page.problem)
-    assertEquals(listOf(Stat("failed", "phase", true), Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
+    assertEquals(listOf(Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
     assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "pod" to Ref("Pod", "media", "pg-main-2")), page.links)
   }
 }

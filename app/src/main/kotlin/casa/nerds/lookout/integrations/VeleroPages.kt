@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -121,7 +122,7 @@ object VeleroPages {
     val stats =
       listOfNotNull(
         if (done != null || total != null) stat("${done ?: 0}/${total ?: 0}", R.string.stat_velero_items, total != null && (done ?: 0) < total && phase in ENDED) else null,
-        stat("$errors", R.string.stat_velero_errors, errors > 0),
+        failedStat(errors, R.string.stat_velero_errors),
         stat("$warnings", R.string.stat_velero_warnings),
         started?.let { stat(ObjectFacts.age(Duration.between(it, completed ?: now)), if (completed != null) R.string.stat_took else R.string.stat_running_for) },
       )
@@ -233,7 +234,7 @@ object VeleroPages {
     val stats =
       listOfNotNull(
         if (done != null || total != null) stat("${done ?: 0}/${total ?: 0}", R.string.stat_velero_items, total != null && (done ?: 0) < total && phase in ENDED) else null,
-        stat("$errors", R.string.stat_velero_errors, errors > 0),
+        failedStat(errors, R.string.stat_velero_errors),
         stat("$warnings", R.string.stat_velero_warnings),
         started?.let { stat(ObjectFacts.age(Duration.between(it, completed ?: now)), if (completed != null) R.string.stat_took else R.string.stat_running_for, completed == null && Duration.between(it, now) > RESTORE_STUCK) },
       )

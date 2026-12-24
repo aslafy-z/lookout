@@ -104,8 +104,12 @@ own tool does:
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
   workload is at with its images, and lists the earlier ones, newest first,
-  each with its age and images: the previous one is picked, a tap picks
-  another, and the dry run and the request follow the pick. A Deployment's
+  each with its age, its images, what differs from now as short tags
+  (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
+  a value) and its `kubernetes.io/change-cause` when set: the previous one is
+  picked, a tap picks another, and the dry run and the request follow the
+  pick. An older revision taken again by a roll back has a new number and the
+  date of its first time: its age is left out. A Deployment's
   revisions are the ReplicaSets it owns, by
   `deployment.kubernetes.io/revision`; the request is a JSON patch that
   replaces its pod template with that ReplicaSet's, less the
@@ -268,7 +272,8 @@ own tool does:
   elsewhere; a change of a field being edited holds Review back until Start
   over or Keep my change. Left out: `status`, the name and namespace, the
   labels and annotations Kubernetes writes, credentials, and the fields set
-  once (the `selector` of a workload, the `type` of a Secret). A list whose texts hold a comma, and
+  once (the `selector` of a workload, the `type` of a Secret, the cluster IP
+  of a Service, all of a claim but its size). A list whose texts hold a comma, and
   what no control takes, are edited as YAML in their field. An object that
   sets more than 400 values has Edit YAML only.
 - A Secret: All its fields and Edit YAML open after the device unlock

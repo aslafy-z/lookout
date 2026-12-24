@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -39,10 +40,7 @@ object ArgoConditions {
     m = EXIT.findAll(m).lastOrNull()?.let { m.substring(it.range.last + 1) } ?: m
     // A template that fails inside another: the innermost is where the fault is.
     m = m.substringAfterLast(INCLUDE)
-    while (true) {
-      val wrapper = WRAPPERS.firstNotNullOfOrNull { it.matchAt(m, 0) } ?: break
-      m = m.substring(wrapper.range.last + 1)
-    }
+    m = Causes.unwrap(m, WRAPPERS)
     // The template's name is that of the file before it.
     return m.replace(EXECUTING, "").trim().ifEmpty { message.trim() }
   }

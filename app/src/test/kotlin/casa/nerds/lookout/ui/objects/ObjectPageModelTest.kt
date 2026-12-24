@@ -214,6 +214,27 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aWorkloadIsDownSinceItsPodsAreNotSinceItsRolloutWasLate() {
+    val down = Instant.parse("2026-12-07T16:30:00Z")
+    val late = down.plusSeconds(600)
+    val detail =
+      detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}")
+        .copy(
+          headline = raw("0 of 1 ready"),
+          problem = raw("CrashLoopBackOff"),
+          health = PageHealth.FAIL,
+          rollout = Rollout(RolloutPhase.FAILED, raw(""), 0, 1),
+          conditions = listOf(Condition("Available", "False", "MinimumReplicasUnavailable", null, since = down), Condition("Progressing", "False", "ProgressDeadlineExceeded", null, since = late)),
+          toldConditions = setOf("Available", "Progressing"),
+        )
+    assertEquals(down, detail.model(null).failure!!.since)
+    assertEquals("a pod that crashes", down, detail.copy(pods = listOf(pod("web-1", crashing))).model(null).failure!!.since)
+    val serving = detail.copy(headline = raw("1 of 1 ready"), problem = null, conditions = detail.conditions.drop(1)).model(null).failure!!
+    assertEquals("Rollout failed", serving.title.en())
+    assertEquals("a rollout that failed dates from its deadline", late, serving.since)
+  }
+
+  @Test
   fun aCronJobIsTitledByItsFailedRunNotByTheNextOne() {
     val card = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL).model(null).failure!!
     assertEquals("The last run failed", card.title.en())

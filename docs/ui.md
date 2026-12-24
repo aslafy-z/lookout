@@ -290,7 +290,11 @@ shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
-larger font), and the tiles of a row keep the height of the tallest.
+larger font), and the tiles of a row keep the height of the tallest. The
+value of a tile is amber when it asks for a look and red when it counts what
+failed (`failedStat`), as the glyphs of the rows under it. The
+tiles of an object's page are four a row while the words of their labels fit
+(`statsARow`), two by two at a large font.
 
 ### Spacing
 
@@ -459,10 +463,11 @@ From top to bottom, each part only when the page has it:
      when it asks for a look, titled by the state, with since when it is so
      when a condition tells, and what is wrong under it in the ordinary
      size. A pod that fails says what happens to it ("Keeps crashing") and
-     the last line of the log of what crashed, or what the kubelet said of a
+     the line of the log of what crashed that says why (its last words when they
+     tell a failure, else its last error, never a stack: `ui/logs/CrashLine.kt`), or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
-     the card starts them and holds the whole under Technical details. It
+     the card starts them at the cause and holds the whole under Technical details. It
      never repeats its title, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the
@@ -707,8 +712,8 @@ same twice: Machines is flat rows there, as for a large cluster.
 phone, one pane from 600 dp included. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
 the menu, and says why some are dimmed in the room they leave at its
-start. A page of flat rows (Settings, a cluster's page) and an Overview
-of one column (a Helm release) keep 640 dp of content from the start of
+start. A page of flat rows (Settings, a cluster's page), an Overview
+of one column (a Helm release) and a form with its buttons keep 640 dp of content from the start of
 the pane; a cluster's page keeps the row of a version still read ("…"),
 Talos's too while a paired talosconfig waits for the nodes to name its
 control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
@@ -1189,8 +1194,10 @@ the sheet names.
 ### Loading, empty and failed
 
 - **Entries that do not read**: one odd entry of a list from an integration
-  (`KeptItems`) costs that entry alone. A line above the list counts them,
-  "1 entry could not be read"; when none reads, the read fails as a whole.
+  (`KeptItems`) costs that entry alone. A line above the list counts them
+  (`UnreadLine`, from what a module's read left out,
+  `IntegrationModule.unread`), "1 entry could not be read"; when none reads,
+  the read fails as a whole.
 - **Loading**: a spinner where the content will be (`LoadContent`,
   `ui/components/Load.kt`), and nothing else when it is the whole page. A
   part of a page that reads on its own (a chart, a section, a field of a
@@ -1316,8 +1323,10 @@ body.
 
 **The anatomy**, in this order, each slot only when there is something to
 put in it: the icon; the title, with the age beside it for stale content;
-the reason, cut to three lines when it is the start of a failure the
-technical details hold whole (`Notice.excerpt`); the parts of a partial
+the reason, cut to three lines when it is a failure the technical details
+hold whole (`Notice.excerpt`), from its cause on where the steps a
+controller writes before it are known (`page/Causes.kt`, for cert-manager
+and Crossplane; also the rows of Now and of the Resources tab); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
 Mono, selectable, with Copy, and on the same row, at its end, up to two
 fixes, text buttons in the one accent, so a failed read's Cluster settings
@@ -1973,9 +1982,14 @@ page for, goes after YAML, so the tabs every page has keep their places
 from one page to the next. "Admission N" is such a tab: an object's or a
 machine's page has it only when at least one admission webhook or policy
 applies to the object (none: no tab, never an "Admission 0"), counting
-them. While webhooks that apply for certain have no ready endpoint,
-" · N down" follows (`PageTabItem.alert`), selected or not, so they are
-told without opening the tab. It follows rule 3: red when one of them
+them. While webhooks that apply for certain have no ready endpoint, a
+glyph stands before the words (`PageTabItem.alert`), selected or not, so
+they are told without opening the tab, at the normal font on a phone of
+411 dp: a last tab is the first one the edge cuts, and words after its own
+would be out of sight. Where the row scrolls (a large font, a narrower phone)
+the tab may start past the edge. How many are
+down is for the rows, and for a screen reader ("Admission 3, 1 down"). The
+glyph follows rule 3: red when one of them
 fails closed (the writes it catches fail), amber when they all fail open
 (the writes go through unchecked), as their rows' glyphs are. A check that
 only may apply (its matchConditions decide, or its namespace could not be
@@ -2355,8 +2369,9 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Which talosconfig context a cluster uses, the contexts on the device, their endpoints, roles and the end of their certificates | The Talos page | The cluster's page has a Talos section of one row, right after the sign-in, when a node reports Talos, no node could be read yet, or a talosconfig is paired (no Talos word at all on a cluster whose nodes were read without Talos): "Paired" with the context and its roles, or "Not paired", which opens the Talos page |
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
-| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph, and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
+| What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph and its type, or what it means when it is not True ("In use", never "Unused"), and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
+| The revision a workload is at and when it came; what an earlier one changes | The Revision row of the workload's Overview; the rows of Roll back (`kube/Revisions.kt`) | The rollout block names the ReplicaSets, not the date |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
@@ -2364,6 +2379,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The admission webhooks and policies an object's writes go through, a webhook whose Service has no ready endpoint, and for a workload one down that turns its new pods away | The object's Admission tab, last after YAML and only when a check applies (or turns a workload's pods away, under "On its pods"): a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details. Now lists each configuration with webhooks down for 5 minutes or more, red when one fails closed, amber when all fail open, opening its page. A write sheet names the checks its write goes through ("Through admission"), a row for each one down |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
+| Why a claim has no volume: the last warning event about it, in its provisioner's words | The state of the claim's page (`ObjectStates.unbound`) | Now: under the item of a claim Pending for over 5 min. The Events tab lists every event about it |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | What a Karpenter NodePool uses of its limits | Its page: a bar per limit, amber from 85 %, red from 95 % with "At its limit" | Now: a tile counts the pools that can launch, amber while a pool or a NodeClaim has an item; an item only while pods wait for a node, with how many; its row in Search says "At its limits" or "Not ready" |
 | Cluster Autoscaler's health, its node groups, its nodes of their maximums, scale-up and scale-down | The page of its status ConfigMap | Now: a tile (its node groups healthy and not in backoff, of all), amber while it has an item; an item when it is unhealthy or silent, one per node group in backoff; its integration row on the cluster page |

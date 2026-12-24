@@ -73,7 +73,7 @@ class VpaPagesTest {
     assertTrue(row.look)
     assertEquals(Ref(Vpas.KIND, "vpa-lab", "api", Vpas.GROUP), row.target)
     val en = row.en()
-    assertEquals("Recreate · memory requests 64 MiB, VPA targets 410 MiB", en.detail)
+    assertEquals("vertical autoscaler · Recreate · memory requests 64 MiB, VPA targets 410 MiB", en.detail)
     assertEquals(listOf("HPA" to "api scales on CPU too: they fight"), en.facts)
   }
 
@@ -89,7 +89,7 @@ class VpaPagesTest {
     assertEquals("CPU requests 100m, VPA targets 11m", page.entries.single().detail)
     val row = Vpas.row(cache, podsOf("StatefulSet", "cache"), hpas)
     assertFalse(row.look)
-    assertEquals("Off · CPU requests 100m, VPA targets 11m", row.en().detail)
+    assertEquals("vertical autoscaler · Off · CPU requests 100m, VPA targets 11m", row.en().detail)
   }
 
   @Test
@@ -110,7 +110,7 @@ class VpaPagesTest {
     // The generic list of conditions reads the recommender's troubles as troubles.
     assertEquals(mapOf("NoPodsMatched" to false, "RecommendationProvided" to false, "ConfigUnsupported" to false), ObjectFacts.conditions(json("vpa-orphan.json")).associate { it.type to it.healthy })
     assertFalse(ObjectFacts.conditions(json("vpa-cache.json")).first { it.type == "LowConfidence" }.healthy)
-    assertEquals("Auto · no recommendation yet", Vpas.row(json("vpa-orphan.json"), emptyList(), hpas).en().detail)
+    assertEquals("vertical autoscaler · Auto · no recommendation yet", Vpas.row(json("vpa-orphan.json"), emptyList(), hpas).en().detail)
   }
 
   @Test

@@ -59,7 +59,7 @@ What needs a person in the selected cluster, polled every 30 s
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
 failing workloads (the one that broke last comes first, told in full: what is wrong, when the
-kubelet tries again, the last log line or, for a container that cannot
+kubelet tries again, the line of its log that says why or, for a container that cannot
 start, what the kubelet says, how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
 that opens the app), CronJobs with failed runs (one
@@ -184,7 +184,8 @@ that work under way stays out:
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
-  they ask for and whether the cluster has it. A claim of a class that
+  they ask for and whether the cluster has it, and with the last warning
+  event about the claim ("ProvisioningFailed: ..."). A claim of a class that
   binds at the first consumer is listed only once a pod that mounts it
   has a node: until then it waits as planned;
 - claims whose volume is 85 % full or more (amber), 95 % or more of its

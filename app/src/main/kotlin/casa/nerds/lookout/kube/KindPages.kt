@@ -22,13 +22,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A big number of a kind page, like the tiles of Now. */
-data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false)
+/** A big number of a kind page, like the tiles of Now: amber when it asks for a look ([warn]), red when it tells of what [failed]. */
+data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false, val failed: Boolean = false)
 
 /** A [Stat] whose value is the cluster's own words or a number. */
 fun stat(value: String, @StringRes label: Int, warn: Boolean = false) = Stat(raw(value), txt(label), warn)
 
 fun stat(value: Txt, @StringRes label: Int, warn: Boolean = false) = Stat(value, txt(label), warn)
+
+/** How many failed: red from the first one, as the glyph of each in the rows under it. */
+fun failedStat(count: Int, @StringRes label: Int) = Stat(raw("$count"), txt(label), failed = count > 0)
 
 /** A label of Lookout's over a value the cluster gave. */
 fun row(@StringRes label: Int, value: String): Pair<Txt, Txt> = txt(label) to raw(value)
@@ -127,9 +130,10 @@ data class KindPage(
 object KindPages {
 
   /**
-   * Deployment, StatefulSet, DaemonSet: how a rollout goes and the containers. How many are ready is the headline of the page.
+   * Deployment, StatefulSet, DaemonSet: how a rollout goes, the revision it is at, which the
+   * [holders] date, and the containers. How many are ready is the headline of the page.
    */
-  fun workload(obj: JsonObject, kind: String): KindPage {
+  fun workload(obj: JsonObject, kind: String, holders: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
     val stats =
@@ -159,7 +163,7 @@ object KindPages {
     val rows =
       listOfNotNull(
         row(R.string.label_strategy, how),
-        obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
+        Revisions.current(kind, obj, holders)?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
     val template = spec?.at("template", "spec")
@@ -222,6 +226,8 @@ object KindPages {
   /** A PersistentVolumeClaim, and the pods of its namespace that mount it: null when the credentials may not list them. */
   fun pvc(obj: JsonObject, mountedBy: List<String>?): KindPage {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
+    // Null for the default class, empty for a volume made by hand.
+    val storageClass = obj.at("spec", "storageClassName")?.text()
     val stats =
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
@@ -231,13 +237,17 @@ object KindPages {
     val rows =
       listOfNotNull(
         obj.at("spec", "resources", "requests", "storage")?.text()?.let { row(R.string.label_requested, it) },
-        (obj.at("spec", "storageClassName")?.text()).let { row(R.string.label_storage_class, it?.let(::raw) ?: txt(R.string.page_default_class)) },
+        if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
-        obj.at("spec", "volumeName")?.text()?.let { row(R.string.label_volume, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) })
+    val links =
+      listOfNotNull(
+        storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
+        obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
+      )
+    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */
@@ -334,7 +344,7 @@ object KindPages {
     val stats =
       listOfNotNull(
         stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
-        stat("${s.int("failed")}", R.string.stat_failed, s.int("failed") > 0),
+        failedStat(s.int("failed"), R.string.stat_failed),
         stat("${s.int("active")}", R.string.stat_running),
         start?.let { stat(ObjectFacts.age(Duration.between(it, end ?: now)), if (end != null) R.string.stat_took else R.string.stat_running_for) },
       )

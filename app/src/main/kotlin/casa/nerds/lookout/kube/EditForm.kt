@@ -271,12 +271,15 @@ object EditForm {
       ("DaemonSet" to "apps") to setOf("spec.selector"),
       ("StatefulSet" to "apps") to setOf("spec.selector", "spec.serviceName", "spec.podManagementPolicy", "spec.volumeClaimTemplates"),
       ("Secret" to "") to setOf("type"),
+      ("Service" to "") to setOf("spec.clusterIP", "spec.clusterIPs", "spec.healthCheckNodePort", "spec.loadBalancerClass"),
+      // Only the size of a claim and its VolumeAttributesClass change once it exists.
+      ("PersistentVolumeClaim" to "") to setOf("accessModes", "dataSource", "dataSourceRef", "selector", "storageClassName", "volumeMode", "volumeName").map { "spec.$it" }.toSet(),
       ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
     )
 
   private val WORKLOADS = setOf("", "apps", "batch")
 
-  /** What the API server writes in a workload that leaves them out; its schema does not say so. */
+  /** What the API server writes in a workload or a Service that leaves them out; its schema does not say so. */
   private val DEFAULTS =
     mapOf(
       "progressDeadlineSeconds" to "600",
@@ -290,6 +293,10 @@ object EditForm {
       "terminationMessagePath" to "/dev/termination-log",
       "terminationMessagePolicy" to "File",
       "protocol" to "TCP",
+      "externalTrafficPolicy" to "Cluster",
+      "internalTrafficPolicy" to "Cluster",
+      "ipFamilyPolicy" to "SingleStack",
+      "sessionAffinity" to "None",
     )
   private val PROBE = mapOf("failureThreshold" to "3", "periodSeconds" to "10", "successThreshold" to "1", "timeoutSeconds" to "1")
 

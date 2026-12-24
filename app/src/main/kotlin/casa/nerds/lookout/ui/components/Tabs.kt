@@ -37,10 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -48,14 +47,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * One tab of a page: its words, and whether it takes a tap (an empty count does not). [alert]
- * follows the words, selected or not ("Admission 3 · 1 down"): in the failing color when
- * [alertFails], for what is broken, else in the color of a look (docs/ui.md, rule 3).
+ * One tab of a page: its words, and whether it takes a tap (an empty count does not). [alert] is
+ * the glyph before the words, selected or not, for what the tab holds that a person has to see (a
+ * webhook down); a screen reader hears [said] then in place of the words.
  */
-data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: String? = null, val alertFails: Boolean = true) {
-  val text: String
-    get() = label + alert.orEmpty()
-}
+data class PageTabItem(val label: String, val enabled: Boolean = true, val alert: Health? = null, val said: String? = null)
+
+/** The room the glyph of [tab] takes before its words, at [fontScale], in dp. */
+private fun alertRoom(tab: PageTabItem, fontScale: Float): Float = if (tab.alert == null) 0f else ALERT_GLYPH.value * fontScale + ALERT_GAP.value
 
 /**
  * The row of tabs of a page (docs/ui.md "Tabs"): the tabs fit it when they can ([TabFit.fit]),
@@ -73,16 +72,17 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
   val labels =
     remember(tabs, style, density, rtl) {
       tabs.map { tab ->
-        val layout = measurer.measure(tab.text, style, maxLines = 1, softWrap = false)
+        val layout = measurer.measure(tab.label, style, maxLines = 1, softWrap = false)
+        val room = alertRoom(tab, density.fontScale)
         val width = layout.size.width / density.density
         // Each word's extent from the label's start, the side the row starts from.
         val words =
-          WORD.findAll(tab.text).map { m ->
+          WORD.findAll(tab.label).map { m ->
             val a = layout.getHorizontalPosition(m.range.first, true) / density.density
             val b = layout.getHorizontalPosition(m.range.last + 1, true) / density.density
-            if (rtl) (width - maxOf(a, b))..(width - minOf(a, b)) else minOf(a, b)..maxOf(a, b)
+            if (rtl) (room + width - maxOf(a, b))..(room + width - minOf(a, b)) else room + minOf(a, b)..room + maxOf(a, b)
           }.toList()
-        TabFit.Label(width, words, tab.enabled)
+        TabFit.Label(room + width, words, tab.enabled)
       }
     }
   val at = selected.coerceIn(0, tabs.lastIndex)
@@ -114,9 +114,10 @@ fun PageTabRow(tabs: List<PageTabItem>, selected: Int, onSelect: (Int) -> Unit) 
               selectedContentColor = MaterialTheme.colorScheme.primary,
               unselectedContentColor = if (tab.enabled) MaterialTheme.colorScheme.onSurfaceVariant else LookoutTheme.colors.textDisabled,
             ) {
-              val tone = if (tab.alertFails) MaterialTheme.colorScheme.error else LookoutTheme.colors.healthWarn
-              val text = remember(tab, tone) { buildAnnotatedString { append(tab.label); tab.alert?.let { withStyle(SpanStyle(color = tone)) { append(it) } } } }
-              Text(text, Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), style = style, maxLines = 1, softWrap = false)
+              Row(Modifier.fillMaxWidth().padding(start = with(density) { befores[i].toDp() }), verticalAlignment = Alignment.CenterVertically) {
+                tab.alert?.let { HealthGlyph(it, Modifier.padding(end = ALERT_GAP), ALERT_GLYPH, describe = false) }
+                Text(tab.label, tab.said?.let { said -> Modifier.semantics { contentDescription = said } } ?: Modifier, style = style, maxLines = 1, softWrap = false)
+              }
             }
           }
         }
@@ -248,6 +249,11 @@ internal class TabFollow<K>(tab: K) {
 
 /** Material's height of a tab with words only. */
 private val TAB_HEIGHT = 48.dp
+
+/** The glyph of a tab that holds an alert, at font 1.0, and the room between it and the words. */
+private val ALERT_GLYPH = 12.dp
+
+private val ALERT_GAP = 4.dp
 
 /** Material's motion of a tab row, in ms: the indicator and the scroll move together. */
 private const val MOTION = 250

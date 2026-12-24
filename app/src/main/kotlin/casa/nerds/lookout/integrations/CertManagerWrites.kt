@@ -21,6 +21,9 @@ object CertManagerWrites {
 
   /** Has cert-manager issue the Certificate at [path] again. */
   data class Renew(val path: String, override val namespace: String, override val name: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CERT_MANAGER
+
     override val label
       get() = R.string.write_renew
 

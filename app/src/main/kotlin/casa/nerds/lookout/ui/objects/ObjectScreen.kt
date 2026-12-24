@@ -5,7 +5,7 @@ import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
-import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.PodTrouble
@@ -22,6 +22,7 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,8 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,6 +115,7 @@ import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.PageAction
@@ -159,7 +163,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 
-/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
+/** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
@@ -584,14 +588,14 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
-/** The last line of the log of [pod] when a container of it crashed; null until it is read, and when there is none. */
+/** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
 @Composable
 private fun rememberCrashLine(pod: KubePod?): String? {
   if (pod == null || !PodTrouble.crashed(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
-  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
+  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
   val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
   if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
   return last[0]
@@ -745,25 +749,47 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** The big numbers of a kind, as tiles, four a row at most; the tiles of a row take the height of the tallest. */
+/** The big numbers of a kind, as tiles ([statsARow]); the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    stats.chunked(STATS_A_ROW).forEach { row -> StatRow(row) }
+  val words = stats.flatMap { it.label.text().split(' ') }
+  val style = MaterialTheme.typography.labelMedium
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val longest = remember(words, style, density) { words.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width / density.density } ?: 0f }
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = statsARow(stats.size, maxWidth.value, longest)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      stats.chunked(columns).forEach { row -> StatRow(row) }
+    }
   }
+}
+
+/**
+ * How many of [count] tiles share a row of [width] dp: four at most, fewer where the [longest]
+ * word of their labels, in dp, would be cut, and one fewer where the last row would hold a tile alone.
+ */
+internal fun statsARow(count: Int, width: Float, longest: Float): Int {
+  val least = STAT_PADDING + longest
+  val fit = ((width + STAT_GAP) / (least + STAT_GAP)).toInt().coerceIn(1, STATS_A_ROW)
+  return if (fit > 2 && count > fit && count % fit == 1) fit - 1 else fit
 }
 
 /** Tiles a row at most: four share a phone's width. */
 private const val STATS_A_ROW = 4
+private const val STAT_GAP = 8
+
+/** Both sides of a tile, in dp. */
+private const val STAT_PADDING = 24
 
 @Composable
 private fun StatRow(stats: List<Stat>) {
   Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     stats.forEach { s ->
-      Surface(shape = Corners.card, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
+      Surface(shape = Corners.card, color = if (s.warn || s.failed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
-          val value = MaterialTheme.typography.number.copy(color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
+          val value = MaterialTheme.typography.number.copy(color = if (s.failed) LookoutTheme.colors.healthFail else if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
           Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
           Text(s.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -807,7 +833,7 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: Rea
     }
     items(events, key = { it.key }) { e ->
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(8.dp))
+        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom()
         Selectable(Modifier.weight(1f)) {
           Column {
             Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)

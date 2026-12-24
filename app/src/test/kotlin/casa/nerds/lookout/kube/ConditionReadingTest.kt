@@ -53,6 +53,15 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aConditionNamedBesideOthersNeverReadsAsItsContrary() {
+    assertEquals("In use", read("Unused", "False").short.en())
+    assertEquals("Last issuance failed", read("Issuing", "False", "Failed").short.en())
+    assertEquals("ContainersReady", read("ContainersReady", "True").short.en())
+    assertEquals("PolicyApproved=False", read("PolicyApproved", "False").short.en())
+    assertEquals("Ready=Unknown", read("Ready", "Unknown").short.en())
+  }
+
+  @Test
   fun aResumedJobAndANamespaceGoneAskForNothing() {
     // As the Job controller and the namespace controller write them.
     assertEquals(Verdict.FINE, read("Suspended", "False", "JobResumed").verdict)
@@ -108,6 +117,10 @@ class ConditionReadingTest {
     assertEquals(setOf("DiskPressure"), ConditionReadings.told(conditions, "NodeNotReady: kubelet has disk pressure", headline = false, rollout = false))
     assertTrue(ConditionReadings.news(readings, setOf("Ready")))
     assertFalse(ConditionReadings.news(readings, setOf("Ready", "DiskPressure")))
+    // The headline of a budget says it whether or not it asks for a look, as one that covers no pod does not.
+    val budget = listOf(Condition("DisruptionAllowed", "False", "InsufficientPods", ""))
+    assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = true, rollout = false))
+    assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = false, rollout = false))
     val rollout = listOf(Condition("Progressing", "False", "ProgressDeadlineExceeded", "x"), Condition("Available", "True", null, "y"))
     assertEquals(setOf("Progressing"), ConditionReadings.told(rollout, null, headline = false, rollout = true))
   }
