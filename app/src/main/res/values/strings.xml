@@ -2353,7 +2353,7 @@
     <string name="write_edit_annotation_remove_title">Remove this annotation?</string>
     <string name="write_edit_data_title">Set this key?</string>
     <string name="write_edit_data_remove_title">Remove this key?</string>
-    <string name="write_edit_data_effect">Changes one key of the data. Pods that mount it as a file see it within a minute or so, those that read it into a variable once they restart.</string>
+    <string name="write_edit_data_effect">Changes one key of the data. Pods that mount it as a volume see it within a minute or so. Those that read it into a variable, or mount one file of it alone (subPath), see it once they restart.</string>
     <string name="write_edit_field_title">Change this field?</string>
     <string name="write_edit_field_remove_title">Remove this field?</string>
     <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
@@ -3455,6 +3455,7 @@
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>
     <string name="link_missing">missing %1$s</string>
+    <string name="link_changed">changed since start, %1$s</string>
     <string name="link_svc">svc</string>
     <string name="link_issuer">issuer</string>
     <string name="link_es_store">store</string>
