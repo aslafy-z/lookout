@@ -102,6 +102,18 @@ class EnvoyGatewayModuleTest {
   }
 
   @Test
+  fun aPolicyForOneListenerDoesNotCoverARouteOnTheWholeGateway() {
+    val https = policy("BackendTrafficPolicy", "slow", "Gateway/main/https", limit, namespace = "edge")
+    fun on(vararg listeners: String?) =
+      json("""{"metadata":{"namespace":"web","name":"open"},"spec":{"parentRefs":[${listeners.joinToString(",") { l -> """{"name":"main","namespace":"edge"${l?.let { ""","sectionName":"$it"""" }.orEmpty()}}""" }}]}}""")
+    fun row(route: JsonObject) = EnvoyPolicies.ofRoute("HTTPRoute", route, listOf(https)).map { told(it).second }
+    assertEquals(listOf("BackendTrafficPolicy · connection · from Gateway main · only https"), row(on(null)))
+    assertEquals(listOf("BackendTrafficPolicy · connection · from Gateway main"), row(on("https")))
+    assertEquals(listOf("BackendTrafficPolicy · connection · from Gateway main · only https"), row(on("http", "https")))
+    assertEquals(emptyList<String>(), row(on("http")))
+  }
+
+  @Test
   fun aGatewayCountsTheRoutesThatHaveTheirOwn() {
     val gateway = json("""{"metadata":{"namespace":"edge","name":"main"}}""")
     val replaced = condition("Overridden", "True", message = "This policy is being overridden by other backendTrafficPolicies for these routes: [web/blog web/shop]")

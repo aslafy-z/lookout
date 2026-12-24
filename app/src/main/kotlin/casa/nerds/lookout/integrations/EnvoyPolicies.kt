@@ -56,13 +56,28 @@ object EnvoyPolicies {
   fun ofRoute(kind: String, route: JsonObject, policies: List<Obj>): List<Entry> {
     val name = route.text("metadata", "name").orEmpty()
     val own = policies.filter { it.json.namespace() == route.namespace() }.mapNotNull { p -> parts(p.json, kind, name, labels(route))?.let { entry(p, answers(p.json), part = it.joinToString().ifEmpty { null }) } }
+    val gateways = parents(route).groupBy({ it.namespace to it.name }, { it.listener })
     val above =
       policies.mapNotNull { p ->
-        val gateway = parents(route).firstOrNull { g -> p.json.namespace() == g.namespace && parts(p.json, GATEWAY, g.name, null)?.let { it.isEmpty() || g.listener == null || g.listener in it } == true } ?: return@mapNotNull null
+        val reached =
+          gateways.firstNotNullOfOrNull { (at, listeners) ->
+            val covers = if (p.json.namespace() == at.first) parts(p.json, GATEWAY, at.second, null) else null
+            covers?.let { through(listeners, it) }?.let { only -> at.second to only }
+          }
+        val (gateway, only) = reached ?: return@mapNotNull null
         val replaced = "${route.namespace()}/$name" in routes(p.json, OVERRIDDEN)
-        entry(p, answers(p.json).filter { it.gateway == gateway.name }, on = gateway.name, note = if (replaced) txt(R.string.envoy_replaced_here) else null, applies = !replaced)
+        entry(p, answers(p.json).filter { it.gateway == gateway }, on = gateway, part = only.joinToString().ifEmpty { null }, note = if (replaced) txt(R.string.envoy_replaced_here) else null, applies = !replaced)
       }
     return own + above
+  }
+
+  /**
+   * The listeners among [parts], those a policy is for, that a route attached to [attached] (null for the whole Gateway)
+   * goes through: empty when every request of the route meets the policy, null when none does.
+   */
+  private fun through(attached: List<String?>, parts: List<String>): List<String>? {
+    if (parts.isEmpty() || attached.all { it in parts }) return emptyList()
+    return parts.filter { null in attached || it in attached }.ifEmpty { null }
   }
 
   /** The [policies] that apply to [gateway], with how many routes have one of their own in their place. */
