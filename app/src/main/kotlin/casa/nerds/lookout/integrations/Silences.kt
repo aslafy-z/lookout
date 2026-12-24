@@ -109,6 +109,12 @@ object Silences {
     return if (at < 0) matchers + matcher else matchers.take(at) + matcher + matchers.drop(at).filter { it.name != matcher.name }
   }
 
+  /** When the first of [alerts] rings again, unless it is over by then: the end of the last of [silences] that holds it back. Null when they do not tell. */
+  fun ringsAgain(alerts: List<AmAlert>, silences: List<AmSilence>): Instant? {
+    val ends = silences.associate { it.id to instant(it.endsAt) }
+    return alerts.mapNotNull { a -> a.status.silencedBy.mapNotNull { ends[it] }.maxOrNull() }.minOrNull()
+  }
+
   /** [silence] with its end [more] later; null when Alertmanager gives no time to start from. */
   fun longer(silence: AmSilence, more: Duration): AlertWrite.Silence? {
     val starts = instant(silence.startsAt) ?: return null

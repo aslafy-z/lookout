@@ -678,8 +678,9 @@ container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
-the machine it measured), and an "alerts N" chip that opens Alerts while
-others name it. The other tabs keep that room for themselves; a glyph
+the machine it measured), an "alerts N" chip that opens Alerts while
+others name it, and a chip for those a silence holds back ("silenced until
+06:00 KubePodCrashLooping"), which say why a quiet object is not well. The other tabs keep that room for themselves; a glyph
 beside the name says on each of them that the object is broken, asks for a
 look or is under way.
 A CustomResourceDefinition's page has an Instances tab after the

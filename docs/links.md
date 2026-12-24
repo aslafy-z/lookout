@@ -10,7 +10,7 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 |---|---|
 | `lookout://now` | Now |
 | `lookout://alerts` | Alerts |
-| `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so |
+| `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so: by the alert's name and with the way to its object when the link has them (`?name=<alertname>&object=<kind>[.<group>]/<namespace>/<name>`) |
 | `lookout://object/<kind>[.<group>]/<namespace>/<name>` | The object's page |
 | `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |
 | `lookout://logs/<namespace>/<pod>` | The logs of a pod, over the pod's page, which the page of its workload replaces once the pod is read |
@@ -145,8 +145,13 @@ receivers:
           topic: alerts
           title: '{{ .CommonLabels.alertname }}'
           message: '{{ .CommonAnnotations.summary | toJson }}'
-          click: 'lookout://alert/{{ (index .Alerts 0).Fingerprint }}?cluster=lab'
+          click: 'lookout://alert/{{ (index .Alerts 0).Fingerprint }}?cluster=lab&name={{ .CommonLabels.alertname }}&object=pod/{{ .CommonLabels.namespace }}/{{ .CommonLabels.pod }}'
 ```
+
+`name` and `object` are optional, and only read once the alert is over: a
+tap on a notification of this morning then says which alert it was and
+leads to its pod. An alert without a pod leaves `object` with an empty
+name, which is ignored.
 
 Replace `lab` by the context name the cluster has in Lookout. For alerts
 that name a pod, link the pod or its logs instead:
@@ -170,7 +175,7 @@ ntfy:
     templates:
       title: '{{ index .Annotations "summary" }}'
       headers:
-        X-Click: 'lookout://alert/{{ .Fingerprint }}?cluster=lab'
+        X-Click: 'lookout://alert/{{ .Fingerprint }}?cluster=lab&name={{ index .Labels "alertname" }}&object=pod/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}'
         X-Actions: 'view, Logs, lookout://logs/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}?cluster=lab'
 ```
 

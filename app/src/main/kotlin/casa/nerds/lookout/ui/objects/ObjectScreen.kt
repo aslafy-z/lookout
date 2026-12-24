@@ -104,6 +104,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.kube.WorkloadRef
@@ -136,6 +137,7 @@ import casa.nerds.lookout.ui.forward.canForward
 import casa.nerds.lookout.ui.forward.forwardInMenu
 import casa.nerds.lookout.ui.forward.forwardable
 import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
@@ -583,12 +585,32 @@ fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> LinkChip(link) { navigate(link.target) } } }
 }
 
-/** The [alerts] about a page's object, under its state: the critical ones a row each, the others counted on a chip that opens Alerts. */
+/**
+ * The [alerts] about a page's object, under its state: the critical ones a row each, the others counted on a chip that
+ * opens Alerts, and those a silence holds back on a chip that says until when.
+ */
 @Composable
 fun AlertsAbout(alerts: List<AmAlert>, navigate: (NavKey) -> Unit) {
-  CriticalAlerts(alerts, navigate)
-  val more = alerts.size - shownCritical(alerts)
-  if (more > 0) LinkChip(Link(txt(if (more < alerts.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) }
+  val (quiet, loud) = alerts.partition { it.silenced }
+  CriticalAlerts(loud, navigate)
+  val more = loud.size - shownCritical(loud)
+  if (more > 0) LinkChip(Link(txt(if (more < loud.size) R.string.link_alerts_more else R.string.link_alerts), "$more", AlertsKey)) { navigate(AlertsKey) }
+  if (quiet.isNotEmpty()) SilencedChip(quiet, navigate)
+}
+
+/** The alerts of [quiet], by name when there is one, and when the first rings again, once the silences are read. */
+@Composable
+private fun SilencedChip(quiet: List<AmAlert>, navigate: (NavKey) -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
+  val silences = app.data(cluster).silences.all.collectOnPage().value.value
+  val until = remember(quiet, silences) { Silences.ringsAgain(quiet, silences.orEmpty()) }?.let { clockOf(it, Instant.now()) }
+  val one = quiet.singleOrNull()
+  val label =
+    if (one != null) until?.let { txt(R.string.link_silenced_until, it) } ?: txt(R.string.alert_state_silenced)
+    else until?.let { txt(R.string.link_alerts_silenced_until, it) } ?: txt(R.string.link_alerts_silenced)
+  val target = if (one != null) AlertKey(one.fingerprint) else AlertsKey
+  LinkChip(Link(label, one?.name ?: "${quiet.size}", target)) { navigate(target) }
 }
 
 @Composable

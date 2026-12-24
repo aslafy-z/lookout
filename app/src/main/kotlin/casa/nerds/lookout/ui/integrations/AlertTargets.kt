@@ -129,7 +129,7 @@ object AlertTargets {
 }
 
 /**
- * The alerts about the object at [key] ([AlertObjects.about]), none when no Alertmanager is in
+ * The alerts about the object at [key] ([AlertObjects.about]), the silenced ones last, none when no Alertmanager is in
  * use; [hosts] are the names of a machine. They come from the shared list, kept read while this is shown.
  */
 @Composable
@@ -141,5 +141,5 @@ fun rememberAlertsAbout(key: ObjectKey, hosts: Set<String> = emptySet()): List<A
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
   val loaded by app.data(cluster).alertsRead.collectOnPage()
   val alerts = loaded.value?.of(AlertmanagerModule)?.second ?: return emptyList()
-  return remember(alerts, key, hosts) { AlertObjects.about(alerts, key, hosts) }
+  return remember(alerts, key, hosts) { AlertObjects.about(alerts, key, hosts) + AlertObjects.silenced(alerts, key, hosts) }
 }

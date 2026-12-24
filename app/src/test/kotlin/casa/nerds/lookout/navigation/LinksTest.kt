@@ -139,6 +139,8 @@ class LinksTest {
         DeepLink(LinkTarget.Now),
         DeepLink(LinkTarget.Alerts, "lab"),
         DeepLink(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "admin@prod"),
+        DeepLink(LinkTarget.Alert("3c8f", "Disk full & hot", LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io")), "lab"),
+        DeepLink(LinkTarget.Alert("3c8f", "KubeNodeNotReady", LinkTarget.Object("Node", null, "worker-1"))),
         DeepLink(LinkTarget.Object("Pod", "media", "jellyfin-0"), "kind lab & co"),
         DeepLink(LinkTarget.Object("Node", null, "worker-1")),
         DeepLink(LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io"), "lab"),
@@ -146,6 +148,17 @@ class LinksTest {
         DeepLink(LinkTarget.Machine("talos-cp-1"), "lab"),
       )
     for (link in links) assertEquals(link, Links.parse(Links.text(link.target, link.cluster)))
+  }
+
+  @Test
+  fun aLinkToAnAlertSaysWhatItWasAbout() {
+    val link = Links.parse("lookout://alert/3c8f?cluster=lab&name=KubePodCrashLooping&object=pod/media/jellyfin-0")!!
+    val target = LinkTarget.Alert("3c8f", "KubePodCrashLooping", LinkTarget.Object("Pod", "media", "jellyfin-0"))
+    assertEquals(DeepLink(target, "lab"), link)
+    assertEquals(listOf(AlertLinkKey("3c8f", "KubePodCrashLooping", ObjectKey("Pod", "media", "jellyfin-0"))), Links.route(link.target).stack)
+    assertEquals("the alert has no pod: the link still opens", LinkTarget.Alert("3c8f", "Watchdog"), target("lookout://alert/3c8f?name=Watchdog&object=pod//"))
+    assertEquals(LinkTarget.Alert("3c8f"), target("lookout://alert/3c8f?name=&object=media"))
+    assertEquals("only an alert is told by name", LinkTarget.Alerts, target("lookout://alerts?name=x&object=pod/a/b"))
   }
 
   @Test
