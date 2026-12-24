@@ -144,6 +144,8 @@
     <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
     <string name="now_claim_class_missing">StorageClass %1$s not found</string>
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
+    <string name="now_claim_lost">The volume it was bound to no longer exists</string>
+    <string name="now_group_claims_lost">%1$d claims lost their volume</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -808,6 +810,7 @@
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">These contexts are on this device already: they take the new credentials and keep their settings.</string>
     <string name="import_replaces_some_kube">On this device already: %1$s. They take the new credentials and keep their settings, the read-only switch included. The others are added.</string>
+    <string name="import_left">Left as it is</string>
     <string name="import_misses">%1$s (%2$s) is not in this file: it keeps the credentials it has.</string>
     <string name="import_namesake">This name is on this device for %1$s. Adding makes a second cluster with its own settings.</string>
     <string name="import_namesake_read_only">This name is on this device for %1$s. Adding makes a second cluster, read-only like that one.</string>
@@ -2281,8 +2284,23 @@
     <string name="write_flux_reconcile_title">Reconcile now?</string>
     <string name="write_flux_suspend_title">Suspend this object?</string>
     <string name="write_flux_resume_title">Resume this object?</string>
-    <string name="write_flux_reconcile_effect">Flux reconciles it now, without waiting for its interval. Force makes a HelmRelease upgrade even when nothing changed.</string>
+    <string name="write_flux_reconcile_effect">Flux applies what its source holds now, without waiting for its interval.</string>
+    <string name="write_flux_reconcile_effect_release">Flux upgrades the release if anything changed, without waiting for its interval. Force upgrades it even when nothing did.</string>
+    <string name="write_flux_reconcile_effect_source">Flux fetches it now, without waiting for its interval.</string>
+    <string name="write_flux_retry">Retry</string>
+    <string name="write_flux_retry_title">Try this release again?</string>
+    <string name="write_flux_retry_effect">Flux gave up after its last retry. This clears the failures it counted, then it tries again.</string>
+    <string name="write_flux_going">Reconciling…</string>
+    <string name="write_flux_late">Asked, but Flux has not taken it yet. Its controller may be busy or stopped.</string>
+    <string name="write_flux_fetched">Fetched %1$s</string>
+    <string name="write_flux_ready_at">Ready at %1$s</string>
+    <string name="write_flux_reconciled">Reconciled</string>
+    <string name="write_flux_source_suspended">%1$s %2$s is suspended: Flux fetches nothing from it. Resume it, or go on without fetching.</string>
+    <string name="write_flux_source_failed">%1$s %2$s could not be fetched: %3$s</string>
+    <string name="write_flux_source_late">%1$s %2$s is still being fetched, so nothing was reconciled. Flux applies a new revision by itself once it has it. To reconcile what it had before, go on without fetching.</string>
+    <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
+    <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>
     <string name="write_flux_resume_effect">Flux reconciles it again, starting now.</string>
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
@@ -2780,7 +2798,6 @@
     <string name="word_no">no</string>
     <string name="word_on">on</string>
     <string name="word_off">off</string>
-    <string name="word_ok">ok</string>
     <string name="word_none">none</string>
     <string name="word_never">never</string>
     <string name="word_busy">busy</string>
@@ -2802,6 +2819,7 @@
     <string name="object_starting_for">Starting for %1$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
+    <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
     <string name="object_claim_growing">Growing from %1$s to %2$s</string>
     <string name="object_claim_grows_mounted">Grows to %1$s once a pod mounts it</string>
     <string name="object_claim_growth_refused">The storage driver cannot give it this size.</string>
@@ -2994,6 +3012,7 @@
     <string name="label_address">Address</string>
     <string name="label_tls">TLS</string>
     <string name="label_last_success">Last success</string>
+    <string name="label_schedule">Schedule</string>
     <string name="label_time_zone">Time zone</string>
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
@@ -3032,6 +3051,7 @@
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
     <string name="label_usages">Usages</string>
+    <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
@@ -3065,6 +3085,18 @@
     <string name="label_notifiers">Notifiers</string>
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
+    <string name="list_flux_failed">Objects that failed</string>
+    <string name="stat_revision">revision</string>
+    <string name="stat_fetched">fetched</string>
+    <string name="label_flux_bucket">Bucket</string>
+    <string name="label_endpoint">Endpoint</string>
+    <string name="label_branch">Branch</string>
+    <string name="label_tag">Tag</string>
+    <string name="label_semver">Version range</string>
+    <string name="label_commit">Commit</string>
+    <string name="label_digest">Digest</string>
+    <string name="label_git_ref">Reference</string>
+    <string name="intg_flux_source_unused">No Kustomization or HelmRelease is made from it.</string>
     <string name="label_attempted_revision">Attempted revision</string>
     <string name="label_interval">Interval</string>
     <string name="label_prune">Prune</string>
@@ -4467,12 +4499,13 @@
         <item quantity="one">%1$d backup failed in the last day, %2$s</item>
         <item quantity="other">%1$d backups failed in the last day, the last %2$s</item>
     </plurals>
-    <!-- Velero: cron schedules in words -->
+    <!-- Cron schedules in words -->
     <string name="cron_every">Every %1$s</string>
     <string name="cron_hourly">Every hour at :%1$s</string>
     <string name="cron_every_hours">Every %1$s h at :%2$s</string>
     <string name="cron_daily">Every day at %1$s %2$s</string>
     <string name="cron_weekly">Every %1$s at %2$s %3$s</string>
+    <string name="cron_weekdays">Monday to Friday at %1$s %2$s</string>
     <string name="cron_monthly">On day %1$d of every month at %2$s %3$s</string>
     <string name="cron_sunday">Sunday</string>
     <string name="cron_monday">Monday</string>
@@ -5138,6 +5171,16 @@
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
+    <plurals name="now_request_waits">
+        <item quantity="one">Certificate request not approved for %2$s</item>
+        <item quantity="other">%1$d certificate requests not approved, the first for %2$s</item>
+    </plurals>
+    <string name="now_request_kubelet">The machine needs it to give its logs and metrics</string>
+    <string name="now_group_requests">Certificate requests of %1$d users not approved</string>
+    <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
+    <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
+    <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
+    <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>
     <string name="now_group_apis">%1$d APIs that do not answer</string>
     <string name="now_group_webhooks_closed">%1$d webhook configurations making writes fail</string>
     <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>

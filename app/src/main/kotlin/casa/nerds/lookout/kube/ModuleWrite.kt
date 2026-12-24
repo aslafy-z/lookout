@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -72,6 +73,10 @@ interface ModuleWrite : WriteAction {
   val fetch: Fetch?
     get() = null
 
+  /** How its end is told, for a change its controller takes time to carry out; null when the page has nothing to wait for. */
+  val follow: WriteFollow?
+    get() = null
+
   /** The same with the names it takes from [now], when the person asks for it: the dry run and the request then name the same. */
   fun askedAt(now: Instant): ModuleWrite = this
 
@@ -80,6 +85,29 @@ interface ModuleWrite : WriteAction {
 
 /** An object a change creates: its page, what is [said] of it by name once it is there, and the word on the button that opens it. */
 data class Made(val key: ObjectKey, @StringRes val said: Int, @StringRes val open: Int)
+
+/**
+ * How a change went, read on the object of its page as it changes: [going] is said meanwhile, and
+ * [late] when its controller has not [taken] it [WITHIN] after it was sent.
+ */
+interface WriteFollow {
+  val going: Txt
+
+  val late: Txt
+
+  /** Whether [obj] shows that its controller works on it. */
+  fun taken(obj: JsonObject): Boolean
+
+  /** What came of it, once [obj] tells. */
+  fun ended(obj: JsonObject): WriteEnd?
+
+  companion object {
+    val WITHIN: Duration = Duration.ofMinutes(2)
+  }
+}
+
+/** What came of a change: [text], and whether it is [trouble], or only waits for something else ([waits]). */
+data class WriteEnd(val text: Txt, val trouble: Boolean = false, val waits: Boolean = false)
 
 /** Something to read, shown on [screen]: one read lately is shown without a new request. A read-only cluster is asked nothing, the page gives [command] there. */
 data class Fetch(val screen: NavKey, val command: Command)
@@ -116,6 +144,9 @@ interface WriteApi {
 
   /** Creates [body] in the collection at [path]. */
   suspend fun create(path: String, body: String): Sent
+
+  /** The object at [path] once it is as [ready] says, looked at every second for [atMost]: refused as [late] when it is not by then. Null at once while the change is only checked. */
+  suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject?
 }
 
 /** The version this cluster serves [kind] of [group] at; refused when it serves none Lookout knows. */

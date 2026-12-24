@@ -223,7 +223,8 @@ route to its Service, the default backend last, a chip to the Secret of each
 certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
-its pod is there, its last runs, jobs, each by how it ended)
+its pod is there, its schedule, in words too when it has a common shape
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
@@ -301,6 +302,11 @@ last error of the driver, on their page and in the list of their kind. The
 page of a snapshot adds its size, when it was taken, and chips to its
 claim, its content and its class; the page of a content adds its driver,
 its handle and what becomes of the data when the VolumeSnapshot is deleted.
+A CertificateSigningRequest (`SigningRequests`) says where it stands, from
+waiting for an approval to issued, denied or failed, who asks, and what the
+request itself holds: its common name, its groups, its names and addresses;
+then its signer, its usages and its duration, with a chip to the node when a
+kubelet asks.
 
 A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
 or Not detached, the last two with the error of the driver, on its page and
@@ -373,7 +379,13 @@ groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
 sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look); the kinds of Velero: a Backup (its phase in
+those that need a look; one that failed lists the objects its message
+names, each opening its page, and a revision opens its commit in the
+browser where the forge is one Lookout knows), and what they are made from
+(GitRepository, OCIRepository, Bucket, HelmRepository, HelmChart: the
+address without a password in it, the branch, tag or range followed, the
+revision held and since when, and the Kustomizations and HelmReleases of
+any namespace made from it, those that fail first); the kinds of Velero: a Backup (its phase in
 words, items backed up of the total, errors and warnings, how long it
 took, when it expires, the namespaces, resources and labels it takes, its
 storage and snapshot locations, snapshots, plugin operations and hooks,
@@ -747,7 +759,7 @@ What `kubectl explain` and doc.crds.dev tell, on the
 phone. A CustomResourceDefinition's page has a Schema tab, a chip per
 version (the stored one first; one not served or deprecated says so),
 and any object's page offers "Schema of this kind" among its actions, in the
-menu for a built-in kind, read from the cluster's `/openapi/v3` document of the
+menu for a kind with a page of its own, read from the cluster's `/openapi/v3` document of the
 kind's group and version when asked (`ExplainKey`,
 `lookout://explain/...`). Each field is a row: its name, its type as
 kubectl writes it (`[]Container`, `map[string]string`), "required", the

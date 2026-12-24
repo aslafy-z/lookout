@@ -50,7 +50,7 @@ class ClusterStoreTest {
   @Test
   fun anImportIsSealedOnDiskAndItsCurrentContextIsPutInUse() = runTest {
     val s = store()
-    assertEquals(listOf("lab", "home"), s.import(kubeconfig("home", lab, home, token = "s3cret-token")))
+    assertEquals(listOf("lab", "home"), s.import(kubeconfig("home", lab, home, token = "s3cret-token")).map { it.context })
     assertEquals(listOf("lab", "home"), s.clusters.value.map { it.context })
     assertEquals("home", s.selected.value?.context)
     val file = dir.listFiles()!!.single()
@@ -148,6 +148,19 @@ class ClusterStoreTest {
     assertEquals(mapOf("lab" to listOf("https://10.0.0.1:6443"), "home" to listOf("https://10.0.0.2:6443")), plan.namesakes.mapValues { (_, same) -> same.map { it.address } })
     s.import(kubeconfig("lab", moved, "home" to "https://10.8.8.8:6443", work))
     assertEquals(setOf("https://10.0.0.1:6443", "https://10.9.9.9:6443"), s.clusters.value.filter { it.key in s.readOnly.value }.map { it.address }.toSet())
+  }
+
+  @Test
+  fun anImportReturnsTheClustersItReachedAndStartsTheNewOnesReadOnlyWhenAsked() = runTest {
+    val s = store()
+    assertEquals(setOf("lab", "home"), s.import(kubeconfig("lab", lab, home)).map { it.context }.toSet())
+    val reached = s.import(kubeconfig("lab", lab, work, token = "new"), readOnly = true)
+    assertEquals(setOf("lab", "work"), reached.map { it.context }.toSet())
+    // The one that was there keeps its own switch.
+    assertEquals(listOf("work"), s.clusters.value.filter { it.key in s.readOnly.value }.map { it.context })
+    // Another server under a stored name is another cluster: the stored one was not reached.
+    val moved = s.import(kubeconfig("lab", "lab" to "https://10.9.9.9:6443"))
+    assertEquals(listOf("https://10.9.9.9:6443"), moved.map { it.address })
   }
 
   @Test
