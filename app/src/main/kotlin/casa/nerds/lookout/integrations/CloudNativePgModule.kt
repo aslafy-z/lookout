@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
@@ -80,6 +81,8 @@ object CloudNativePgModule : IntegrationModule<Databases> {
         Attention.troubled(objects) { CloudNativePgPages.declaredTrouble(it, now) }.map { (namespace, name, t) -> AttentionItem.OfModule(this.kind, kind, CloudNativePgPages.GROUP, namespace, name, t.message, t.failing, NOT_APPLIED) }
       }
 
+  override fun runsAhead(read: Databases, now: Instant): List<ComingUp.Run> = CloudNativePgBackups.runsAhead(read.schedules, now)
+
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
 
@@ -90,6 +93,7 @@ object CloudNativePgModule : IntegrationModule<Databases> {
       group != CloudNativePgPages.GROUP -> null
       kind == "Cluster" -> CloudNativePgPages.database(obj, now)
       kind == "Backup" -> CloudNativePgPages.databaseBackup(obj, now)
+      kind == CloudNativePgBackups.SCHEDULE -> CloudNativePgBackups.schedule(obj, backups = null, now)
       kind in CloudNativePgPages.DECLARED -> CloudNativePgPages.declared(obj)
       else -> null
     }
@@ -98,9 +102,10 @@ object CloudNativePgModule : IntegrationModule<Databases> {
     val namespace = of.namespace
     if (of.group != CloudNativePgPages.GROUP || namespace == null) return@coroutineScope null
     if (of.kind == "Backup") return@coroutineScope backup(of.json(), namespace, kube, versionOf)
+    if (of.kind == CloudNativePgBackups.SCHEDULE) return@coroutineScope CloudNativePgBackups.schedule(of.json(), labelled(kube, versionOf, CloudNativePgBackups.SCHEDULE_LABEL, of.name, namespace), Instant.now())
     if (of.kind != CLUSTER) return@coroutineScope null
     val schedules = async { beside(kube, versionOf, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES, namespace, "") }
-    val backups = async { beside(kube, versionOf, "Backup", CloudNativePgBackups.BACKUPS, namespace, "?labelSelector=" + URLEncoder.encode("${CloudNativePgBackups.CLUSTER_LABEL}=${of.name}", "UTF-8")) }
+    val backups = async { labelled(kube, versionOf, CloudNativePgBackups.CLUSTER_LABEL, of.name, namespace) }
     val obj = of.json()
     val primary = obj.text("status", "currentPrimary")
     val lags = if (primary.isNullOrEmpty() || obj.list("status", "instanceNames").size < 2) null else withTimeoutOrNull(LAG_WAIT) { CloudNativePgReplication.read(namespace, primary) { kube.raw(it) } }
@@ -116,6 +121,10 @@ object CloudNativePgModule : IntegrationModule<Databases> {
     val from = if (version == null) SavedFrom(null) else SavedFrom.read(kube, KubeClient.collection("/apis/${CloudNativePgPages.GROUP}/$version", PLURAL, namespace) + "/$cluster")
     return page.copy(next = CloudNativePgRecovery.cluster(obj, from))
   }
+
+  /** The Backups of [namespace] whose [label] is [value]. */
+  private suspend fun labelled(kube: KubeClient, versionOf: VersionOf, label: String, value: String, namespace: String): List<JsonObject>? =
+    beside(kube, versionOf, "Backup", CloudNativePgBackups.BACKUPS, namespace, "?labelSelector=" + URLEncoder.encode("$label=$value", "UTF-8"))
 
   /** The objects of [kind] in [namespace], for the page of their Cluster; null when they cannot be read, which is not to have none. */
   private suspend fun beside(kube: KubeClient, versionOf: VersionOf, kind: String, plural: String, namespace: String, query: String): List<JsonObject>? =

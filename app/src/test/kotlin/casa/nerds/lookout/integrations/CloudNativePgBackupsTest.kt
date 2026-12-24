@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.text.en
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -63,6 +64,34 @@ class CloudNativePgBackupsTest {
     assertNull("a weekly one waits for its week", trouble(cluster(), schedule("2026-12-20T02:00:00Z", cron = "0 0 2 * * 0")))
     assertEquals(amber("Backups are planned, and none ever started"), trouble(cluster(), schedule(null)))
     assertNull("no telling when it runs", trouble(cluster(), schedule("2026-12-01T02:00:00Z", cron = "@every 3h")))
+  }
+
+  private fun planned(name: String, next: String?, suspend: Boolean = false, last: String = "2026-12-24T02:00:00Z", cron: String = "0 0 2 * * *") =
+    json(
+      """{"metadata":{"namespace":"media","name":"$name","creationTimestamp":"2026-12-01T00:00:00Z"},"spec":{"schedule":"$cron","suspend":$suspend,"cluster":{"name":"pg"},"method":"plugin","target":"prefer-standby"},
+      "status":{"lastScheduleTime":"$last"${next?.let { ""","nextScheduleTime":"$it""" + '"' }.orEmpty()}}}"""
+    )
+
+  @Test
+  fun theNextBackupsAreComingUp() {
+    val schedules = listOf(planned("night", "2026-12-25T02:00:00Z"), planned("evening", "2026-12-24T18:00:00Z"), planned("far", "2027-01-30T02:00:00Z", cron = "0 0 2 30 * *"), planned("off", "2026-12-24T18:00:00Z", suspend = true), planned("due", "2026-12-24T11:59:00Z"))
+    val runs = CloudNativePgBackups.runsAhead(schedules, now, within = Duration.ofDays(1))
+    assertEquals(listOf("evening" to Instant.parse("2026-12-24T18:00:00Z"), "night" to Instant.parse("2026-12-25T02:00:00Z")), runs.map { it.name to it.at })
+    assertEquals("ScheduledBackup", runs.first().kind)
+  }
+
+  @Test
+  fun aScheduleSaysWhenItRunsForWhomAndWhatItMade() {
+    val page = CloudNativePgBackups.schedule(planned("night", "2026-12-25T02:00:00Z"), listOf(backup("night-1", "completed", "2026-12-24T02:03:00Z")), now).en()
+    assertEquals(listOf("14 h" to "next run", "10 h ago" to "last backup", "plugin" to "method"), page.stats.map { it.value to it.label })
+    assertEquals("prefer-standby", page.rows.toMap()["Target"])
+    assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg", "postgresql.cnpg.io")), page.links)
+    assertNull(page.problem)
+    val stopped = CloudNativePgBackups.schedule(planned("night", null, last = "2026-12-21T02:00:00Z"), null, now)
+    assertEquals("Backups stopped: the last one was planned 3 d ago", stopped.problem?.en())
+    val off = CloudNativePgBackups.schedule(planned("night", null, suspend = true, last = "2026-12-01T02:00:00Z"), null, now)
+    assertNull("suspended on purpose: its cluster says what that leaves it without", off.problem)
+    assertEquals("suspended", off.stats.first().value.en())
   }
 
   @Test
