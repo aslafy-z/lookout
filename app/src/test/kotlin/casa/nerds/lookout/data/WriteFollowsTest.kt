@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -19,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WriteFollowsTest {
   private val start = Instant.parse("2026-12-24T18:00:00Z")
 
