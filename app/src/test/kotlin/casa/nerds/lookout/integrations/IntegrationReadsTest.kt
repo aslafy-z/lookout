@@ -100,6 +100,13 @@ class IntegrationReadsTest {
   }
 
   @Test
+  fun theImageKindsOfFluxAreReadToo() = runTest {
+    answers["/apis/image.toolkit.fluxcd.io/v1beta2/imagerepositories"] = list("shop")
+    val lists = FluxModule.read(kube(), versions("image.toolkit.fluxcd.io/ImageRepository" to "v1beta2"))
+    assertEquals(mapOf("ImageRepository" to 1, "ImagePolicy" to 0, "ImageUpdateAutomation" to 0), lists.images.associate { (kind, items) -> kind to items.size })
+  }
+
+  @Test
   fun aFluxKindAtAnUnknownVersionLeavesTheOther() = runTest {
     answers["/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"] = list("apps")
     val (kustomizations, releases) = FluxModule.read(kube(), versions("helm.toolkit.fluxcd.io/HelmRelease" to "v3", "kustomize.toolkit.fluxcd.io/Kustomization" to "v1"))
