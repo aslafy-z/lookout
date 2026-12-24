@@ -186,7 +186,9 @@ that completed (`Replace`), which leaves no failed Job
 (`kube/EndlessRuns.kt`). Runs may overlap by design: while some complete,
 those still there are told when four times as many were due since the first
 of them, or when none of the last three completed for 6 hours; while none
-has completed since the first started, after 12 hours.
+has completed since the first started, after 12 hours. Runs missed while
+the controllers were away were not replaced: back, they start the last one
+due, late, which the CronJob shows.
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that

@@ -60,8 +60,16 @@ object EndlessRuns {
     val last = instant(cronJob.text("status", "lastScheduleTime")) ?: return false
     // Its controller reads the schedule in a zone the cluster does not tell: its runs cannot be counted.
     if (schedule.next(last.minus(MINUTE), MINUTE) != last) return false
+    // Its controller was away: the runs before this one were missed, no other took their place.
+    if (startedLate(cronJob, last)) return false
     val from = maxOf(completed ?: instant(cronJob.text("metadata", "creationTimestamp")) ?: return false, MissedRuns.editedAt(cronJob) ?: Instant.EPOCH)
     return due(schedule, from, last).take(CUT + 1).count() > CUT
+  }
+
+  /** Whether the run due at [last] started well after: the controller of [cronJob] writes the status as it starts one, and back from an outage it starts the last that was due. */
+  private fun startedLate(cronJob: JsonObject, last: Instant): Boolean {
+    val written = cronJob.list("metadata", "managedFields").filter { it.text("subresource") == "status" }.mapNotNull { instant(it.text("time")) }.maxOrNull()
+    return written != null && Duration.between(last, written) > MINUTE
   }
 
   /** Whether none of the runs that started after one last [completed] has, for long. */
