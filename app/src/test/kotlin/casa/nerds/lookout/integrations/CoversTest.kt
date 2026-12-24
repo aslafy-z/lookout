@@ -101,21 +101,21 @@ class CoversTest {
 
   @Test
   fun aNamespaceIsCoveredByTheBackupsThatTakeItAndToldInPart() {
-    assertEquals(emptyList<String>(), covers(media, backup(spec = """"includedNamespaces":["media"]""")).single().notes.map { it.en })
+    assertEquals(emptyList<String>(), covers(media, backup(spec = """"includedNamespaces":["media"]""")).single().notes.map { it.en() })
     assertEquals(emptyList<Cover>(), covers(media, backup(spec = """"includedNamespaces":["shop"]""")))
     listOf(""""includedResources":["secrets"]""", """"excludedResources":["pvc"]""", """"labelSelector":{"matchLabels":{"app":"web"}}""")
-      .forEach { assertEquals(it, listOf("part of it"), covers(media, backup(spec = it)).single().notes.map { n -> n.en }) }
+      .forEach { assertEquals(it, listOf("part of it"), covers(media, backup(spec = it)).single().notes.map { n -> n.en() }) }
   }
 
   @Test
   fun whatABackupMayLackIsSaid() {
     val partial = covers(web, backup(phase = "PartiallyFailed")).single()
-    assertEquals(listOf("partly failed"), partial.notes.map { it.en })
+    assertEquals(listOf("partly failed"), partial.notes.map { it.en() })
     assertTrue(partial.look)
     val bare = covers(data, backup(status = "")).single()
-    assertEquals("a claim without the files of its volume", listOf("no volume snapshot"), bare.notes.map { it.en })
-    assertEquals("the files of the volumes are copied", emptyList<String>(), covers(data, backup(spec = """"defaultVolumesToFsBackup":true""", status = "")).single().notes.map { it.en })
-    assertEquals("a Deployment has no volume of its own", emptyList<String>(), covers(web, backup(status = "")).single().notes.map { it.en })
+    assertEquals("a claim without the files of its volume", listOf("no volume snapshot"), bare.notes.map { it.en() })
+    assertEquals("the files of the volumes are copied", emptyList<String>(), covers(data, backup(spec = """"defaultVolumesToFsBackup":true""", status = "")).single().notes.map { it.en() })
+    assertEquals("a Deployment has no volume of its own", emptyList<String>(), covers(web, backup(status = "")).single().notes.map { it.en() })
   }
 
   @Test
@@ -142,10 +142,10 @@ class CoversTest {
   fun aPageListsThemWithTheirAge() {
     val made = Instant.parse("2026-12-23T12:00:00Z")
     val list = Covers.list(covers(data, backup("old", at = "2026-12-21T18:00:00Z"), backup("today", phase = "PartiallyFailed", at = "2026-12-24T15:00:00Z")), made, now)!!
-    assertEquals("Backups that cover it", list.title.en)
-    assertEquals(listOf("today" to "Velero · 3 h ago · partly failed", "old" to "Velero · 3 d ago · before this one was created"), list.entries.map { it.title to it.detail?.en })
+    assertEquals("Backups that cover it", list.title.en())
+    assertEquals(listOf("today" to "Velero · 3 h ago · partly failed", "old" to "Velero · 3 d ago · before this one was created"), list.entries.map { it.title to it.detail?.en() })
     assertEquals(listOf(true, false), list.entries.map { it.look })
-    assertEquals("Velero · 3 d ago", Covers.list(covers(data, backup("old", at = "2026-12-21T18:00:00Z")), null, now)!!.entries.single().detail?.en)
+    assertEquals("Velero · 3 d ago", Covers.list(covers(data, backup("old", at = "2026-12-21T18:00:00Z")), null, now)!!.entries.single().detail?.en())
     assertNull(Covers.list(emptyList(), made, now))
   }
 
@@ -167,6 +167,6 @@ class CoversTest {
   @Test
   fun aNoteIsSaidAfterTheAge() {
     val cover = Cover(Ref("Snapshot", "media", "data-1"), IntegrationKind.KOPIUR, Instant.parse("2026-12-24T17:20:00Z"), listOf(raw("a"), raw("b")))
-    assertEquals("Kopiur · 40 min ago · a · b", Covers.list(listOf(cover), null, now)!!.entries.single().detail?.en)
+    assertEquals("Kopiur · 40 min ago · a · b", Covers.list(listOf(cover), null, now)!!.entries.single().detail?.en())
   }
 }

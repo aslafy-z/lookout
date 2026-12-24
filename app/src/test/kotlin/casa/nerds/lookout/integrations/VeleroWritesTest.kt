@@ -145,7 +145,7 @@ class VeleroWritesTest {
   @Test
   fun aBackupOfSeveralNamespacesAsksWhichToPutBack() {
     val restore = restoreOf("media", "shop")
-    assertEquals("Pick what to put back", restore.asks?.en)
+    assertEquals("Pick what to put back", restore.asks?.en())
     val pick = restore.parts.filterIsInstance<WritePart.Pick>().single()
     assertEquals(listOf("media", "shop", "*"), pick.choices)
     assertEquals("none is picked for the person", "", pick.picked)
@@ -178,7 +178,7 @@ class VeleroWritesTest {
     val kind = VeleroWrites.Restore("velero", "b", "b-1", only = "shop", resource = "deployments.apps")
     writes().apply(kind, dryRun = true, versionOf = versions)
     assertEquals(json("""{"backupName":"b","includedNamespaces":["shop"],"includedResources":["deployments.apps"]}"""), spec())
-    assertEquals(listOf("shop · deployments.apps", "Restore b-1"), kind.parts.map { (it as WritePart.Names).line.en })
+    assertEquals(listOf("shop · deployments.apps", "Restore b-1"), kind.parts.map { (it as WritePart.Names).line.en() })
     assertEquals(3, setOf(whole.copy(only = VeleroWrites.ALL).effect, whole.effect, kind.effect).size)
   }
 
