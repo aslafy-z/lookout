@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plural
@@ -49,7 +51,7 @@ object ObjectFacts {
    * An owner in [linked] (`Kind/name`) has its chip on the page and no row.
    */
   fun general(obj: JsonObject, now: Instant = Instant.now(), headline: Txt? = null, containerRows: Boolean = false, phaseTold: Boolean = false, linked: Set<String> = emptySet()): List<Pair<Txt, Txt>> = buildList {
-    obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add(row(R.string.label_created, ago(it, now) + " · $it")) }
+    obj.at("metadata", "creationTimestamp")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { add(row(R.string.label_created, moment(it, now))) }
     obj.at("status", "phase")?.text()?.takeUnless { containerRows || phaseTold || raw(it) == headline }?.let { add(row(R.string.label_phase, it)) }
     (obj.at("metadata", "ownerReferences") as? JsonArray).orEmpty().forEach { o ->
       val ref = o as? JsonObject ?: return@forEach
@@ -156,6 +158,12 @@ object ObjectFacts {
 
   /** How long ago [then] was: "3 d ago". */
   fun ago(then: Instant, now: Instant): Txt = txt(R.string.time_ago, age(Duration.between(then, now)))
+
+  /**
+   * A moment as a page tells it: how long ago, or in how long, then the day and the hour on the
+   * phone's clock, which is the clock of its logs and events. The YAML keeps it as the cluster writes it.
+   */
+  fun moment(at: Instant, now: Instant): Txt = listOf(if (at.isAfter(now)) txt(R.string.time_in, age(Duration.between(now, at))) else ago(at, now), clockOf(at, now)).joined(" · ")
 
   /** A length of time in its largest unit, written the same in every language: "3 d", "5 h", "12 min", "40 s". */
   fun age(d: Duration): String =

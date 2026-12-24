@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.components
 
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import java.time.ZoneOffset

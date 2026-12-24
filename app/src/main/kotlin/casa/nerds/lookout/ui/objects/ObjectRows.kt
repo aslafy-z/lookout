@@ -53,9 +53,9 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.GlyphRoom
-import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.components.widen
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono

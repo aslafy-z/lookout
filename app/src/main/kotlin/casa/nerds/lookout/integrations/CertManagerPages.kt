@@ -127,9 +127,9 @@ object CertManagerPages {
     val key = listOfNotNull(spec?.at("privateKey", "algorithm")?.text(), spec?.at("privateKey", "size")?.text()).joinToString(" ")
     val rows =
       listOfNotNull(
-        notAfter?.let { row(R.string.label_not_after, it.toString()) },
-        renewal?.let { row(R.string.label_renewal_time, it.toString()) },
-        time(status?.at("notBefore"))?.let { row(R.string.label_not_before, it.toString()) },
+        notAfter?.let { row(R.string.label_not_after, ObjectFacts.moment(it, now)) },
+        renewal?.let { row(R.string.label_renewal_time, ObjectFacts.moment(it, now)) },
+        time(status?.at("notBefore"))?.let { row(R.string.label_not_before, ObjectFacts.moment(it, now)) },
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         secret?.let { row(R.string.label_secret, it) },
         spec?.at("commonName")?.text()?.let { row(R.string.label_common_name, it) },

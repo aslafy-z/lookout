@@ -339,7 +339,11 @@ challenge of each name), Issuers, CertificateRequests and ACME Challenges
 (whether it passed, why not, where the authority looks for the proof); the
 TLS Secret cert-manager fills and the Ingress that asks for it link to the
 Certificate; CloudNativePG Clusters
-(primary, instances, last backup, WAL archiving) and Backups; Gateways
+(primary, instances, WAL archiving, what plans their backups, the last one
+that succeeded and those kept, and how far each healthy replica is behind,
+amber from 16 MiB or 10 s, or when it does not stream; this is asked of the
+primary's status port through the API server, so it needs `pods/proxy` and is
+left out without it) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each

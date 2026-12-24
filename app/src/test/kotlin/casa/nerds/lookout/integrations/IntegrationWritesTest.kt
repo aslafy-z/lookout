@@ -254,6 +254,9 @@ class IntegrationWritesTest {
       listOf(CloudNativePgWrites.Restart(path, "media", "a"), CloudNativePgWrites.Promote(path, "media", "a", "a-1", listOf("a-2", "a-3"), "a-2")),
       IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(healthy), path),
     )
+    val sized = json("""{${meta()},"spec":{"storage":{"size":"10Gi"},"walStorage":{"size":"2Gi"}},"status":{}}""")
+    val sizes = mapOf(CloudNativePgWrites.Volume.DATA to "10Gi", CloudNativePgWrites.Volume.WAL to "2Gi")
+    assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "a"), CloudNativePgWrites.Grow(path, "media", "a", sizes)), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", sized, path))
     val failingOver = """{${meta()},"status":{"currentPrimary":"a-1","targetPrimary":"pending","instancesStatus":{"healthy":["a-2"]}}}"""
     assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "a")), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(failingOver), path))
     val asleep = """{${meta(""","annotations":{"cnpg.io/hibernation":"on"}""")},"status":{"currentPrimary":"a-1","targetPrimary":"a-1"}}"""
@@ -373,6 +376,58 @@ class IntegrationWritesTest {
     server.enqueue(refused)
     server.enqueue(MockResponse(body = "{}"))
     assertTrue(writes().apply(ArgoWrites.Sync("argocd", "shop", "main"), dryRun = true).caution!!.en().contains("cannot be read"))
+  }
+
+  @Test
+  fun aDatabaseIsOfferedLargerSizesInItsUnit() {
+    assertEquals(listOf("15Gi", "20Gi", "30Gi", "50Gi"), CloudNativePgWrites.larger("10Gi"))
+    assertEquals(listOf("1.5Ti", "2Ti", "3Ti", "5Ti"), CloudNativePgWrites.larger("1Ti"))
+    assertEquals("a half is rounded up", "23Gi", CloudNativePgWrites.larger("15Gi").first())
+    assertEquals(emptyList<String>(), CloudNativePgWrites.larger("much"))
+    val grow = CloudNativePgWrites.Grow("/p", "media", "pg", mapOf(CloudNativePgWrites.Volume.DATA to "10Gi", CloudNativePgWrites.Volume.WAL to "2Gi"))
+    assertEquals("15Gi", grow.to)
+    val wal = grow.parts.first().pick("walStorage") as CloudNativePgWrites.Grow
+    assertEquals("the sizes follow the volume", "3Gi", wal.to)
+    assertEquals("one volume needs no choice", 1, grow.copy(sizes = mapOf(CloudNativePgWrites.Volume.DATA to "10Gi")).parts.size)
+  }
+
+  @Test
+  fun aDatabaseIsBackedUpNow() = runTest {
+    val cluster = """{"metadata":{"namespace":"media","name":"pg"},"spec":{"backup":{"volumeSnapshot":{}}},"status":{}}"""
+    val path = "/apis/postgresql.cnpg.io/v1/namespaces/media"
+    assertTrue(IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(cluster), "$path/clusters/pg").contains(CloudNativePgWrites.BackupNow("media", "pg", "")))
+    server.enqueue(MockResponse(body = cluster))
+    // The schedules may be refused: the backup is then made as the cluster is set.
+    server.enqueue(MockResponse(code = 403, body = "{}"))
+    server.enqueue(MockResponse(body = "{}"))
+    val backup = CloudNativePgWrites.BackupNow("media", "pg", "").askedAt(Instant.parse("2026-12-24T18:00:00Z"))
+    val sent = writes().apply(backup, dryRun = false, versionOf = { _, _ -> "v1" })
+    assertEquals(listOf("$path/clusters/pg", "$path/scheduledbackups"), List(2) { server.takeRequest().target })
+    val post = server.takeRequest()
+    assertEquals("POST", post.method)
+    assertTrue(post.target.startsWith("$path/backups?"))
+    assertTrue(sent.body!!.contains(""""name":"pg-20261224180000""""))
+    assertTrue(sent.body.contains(""""method":"volumeSnapshot""""))
+  }
+
+  @Test
+  fun theVolumesOfADatabaseGrowFromItsCluster() = runTest {
+    val cluster = """{"metadata":{"namespace":"media","name":"pg","resourceVersion":"7"},"spec":{"storage":{"size":"10Gi"%s}},"status":{"currentPrimary":"pg-1"}}"""
+    val grow = CloudNativePgWrites.Grow("/p", "media", "pg", mapOf(CloudNativePgWrites.Volume.DATA to "10Gi"), to = "20Gi")
+    suspend fun sent(allowed: Boolean, more: String = ""): Sent {
+      server.enqueue(MockResponse(body = cluster.format(more)))
+      server.enqueue(MockResponse(body = """{"spec":{"storageClassName":"fast"}}"""))
+      server.enqueue(MockResponse(body = """{"metadata":{"name":"fast"},"allowVolumeExpansion":$allowed}"""))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(grow, dryRun = false)
+    }
+    assertEquals("""{"metadata":{"resourceVersion":"7"},"spec":{"storage":{"size":"20Gi"}}}""", sent(allowed = true).body)
+    assertEquals(listOf("/p", "/api/v1/namespaces/media/persistentvolumeclaims/pg-1", "/apis/storage.k8s.io/v1/storageclasses/fast"), List(3) { server.takeRequest().target })
+    assertEquals("StorageClass fast does not allow expansion", runCatching { sent(allowed = false) }.exceptionOrNull()?.en())
+    val current = json(cluster.format(""))
+    assertEquals("Its volumes have 10Gi already", runCatching { CloudNativePgWrites.grow(current, CloudNativePgWrites.Volume.DATA, "10Gi") }.exceptionOrNull()?.en())
+    val kept = json(cluster.format(""","resizeInUseVolumes":false"""))
+    assertTrue(runCatching { CloudNativePgWrites.grow(kept, CloudNativePgWrites.Volume.DATA, "20Gi") }.exceptionOrNull()?.en().orEmpty().startsWith("This cluster does not resize the volumes in use"))
   }
 
   @Test

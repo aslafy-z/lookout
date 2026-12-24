@@ -279,7 +279,7 @@ object KindPages {
         stat(type.substringAfterLast('/'), R.string.stat_type),
         end?.let { if (over) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
       ),
-      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, it.toString()) }),
+      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, ObjectFacts.moment(it, now)) }),
       headline = end?.takeIf { over }?.let { txt(R.string.intg_expired_ago, ObjectFacts.ago(it, now)) } ?: txt(R.string.state_expiring).takeIf { soon },
       health = if (over) PageHealth.FAIL else PageHealth.WARN.takeIf { soon },
       listTitle = txt(R.string.list_keys),
@@ -359,7 +359,7 @@ object KindPages {
       listOfNotNull(
         // The words name the time zone.
         if (words != null) row(R.string.label_schedule, words) else zone?.let { row(R.string.label_time_zone, it) },
-        ok?.let { row(R.string.label_last_success, ObjectFacts.ago(it, now) + " · $it") },
+        ok?.let { row(R.string.label_last_success, ObjectFacts.moment(it, now)) },
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
@@ -382,8 +382,8 @@ object KindPages {
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
-        start?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
-        end?.let { row(R.string.label_finished, ObjectFacts.ago(it, now) + " · $it") },
+        start?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
       )
     val template = obj.at("spec", "template", "spec")
     return KindPage(stats, rows, txt(R.string.list_containers), containers(template))

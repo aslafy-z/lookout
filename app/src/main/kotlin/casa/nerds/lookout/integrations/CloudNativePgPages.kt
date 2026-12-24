@@ -43,10 +43,11 @@ object CloudNativePgPages {
   /**
    * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
    * fewer instances are ready than asked for, its WAL has not been archived for over
-   * [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or its last backup
-   * failed. A hibernated cluster is stopped on purpose.
+   * [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or its backups fail
+   * or are not made, given its [schedules] ([CloudNativePgBackups.trouble]). A hibernated cluster
+   * is stopped on purpose.
    */
-  fun databaseTrouble(obj: JsonObject, now: Instant): Trouble? {
+  fun databaseTrouble(obj: JsonObject, now: Instant, schedules: List<JsonObject> = emptyList()): Trouble? {
     if (hibernated(obj) || settingUp(obj, now)) return null
     val status = obj.at("status")
     val phase = status?.at("phase")?.text()
@@ -61,25 +62,19 @@ object CloudNativePgPages {
     if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
     val archiving = obj.condition("ContinuousArchiving")
     if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
-    val failedBackup = failedBackup(obj) ?: return null
-    return Trouble(txt(R.string.intg_last_backup_failed, ObjectFacts.ago(failedBackup, now)), failing = false)
+    return CloudNativePgBackups.trouble(obj, schedules, now)
   }
 
   private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
 
   /**
-   * When the last backup of a CloudNativePG Cluster failed; null when one succeeded since. Its
-   * status tells it only of the backups set in the cluster itself: what it says once they moved
-   * to a plugin is the past.
+   * What the page of a Cluster shows beside it: the [schedules] of its backups, the [backups] kept,
+   * and how far each replica is behind ([lags]). Each is null when it cannot be read.
    */
-  private fun failedBackup(obj: JsonObject): Instant? {
-    if (obj.at("spec", "backup") == null) return null
-    val failed = time(obj.at("status", "lastFailedBackup")) ?: return null
-    return failed.takeIf { time(obj.at("status", "lastSuccessfulBackup"))?.let { ok -> it > ok } != false }
-  }
+  class Beside(val schedules: List<JsonObject>?, val backups: List<JsonObject>?, val lags: Map<String, CloudNativePgReplication.Lag>? = null)
 
-  /** A CloudNativePG Cluster: its primary, how many instances are ready, its last backup, and each instance. */
-  fun database(obj: JsonObject, now: Instant = Instant.now()): KindPage {
+  /** A CloudNativePG Cluster: its primary, how many instances are ready, its last backup, each instance, and the backups kept [beside] it. */
+  fun database(obj: JsonObject, now: Instant = Instant.now(), beside: Beside? = null): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -87,9 +82,11 @@ object CloudNativePgPages {
     val target = status?.at("targetPrimary")?.text()?.ifEmpty { null }
     val want = spec.int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
-    val trouble = databaseTrouble(obj, now)
+    val schedules = beside?.schedules
+    val backups = beside?.backups
+    val trouble = databaseTrouble(obj, now, schedules.orEmpty())
     val asleep = hibernated(obj)
-    val backup = time(status?.at("lastSuccessfulBackup"))
+    val backup = listOfNotNull(time(status?.at("lastSuccessfulBackup")), backups?.let(CloudNativePgBackups::succeeded)).maxOrNull()
     val failedBackup = time(status?.at("lastFailedBackup"))
     val archiving = obj.condition("ContinuousArchiving")
     val archivingFails = archiving?.takeIf { !it.isTrue() }?.let { notArchiving(it) }
@@ -99,8 +96,8 @@ object CloudNativePgPages {
         stat(primary?.let(::raw) ?: txt(R.string.word_none), R.string.stat_primary, primary == null && !asleep),
         when {
           backup != null -> stat(ObjectFacts.ago(backup, now), R.string.stat_last_backup, failedBackup != null && failedBackup.isAfter(backup))
-          // The status only tells about backups to an object store set in the cluster itself.
-          spec?.at("backup", "barmanObjectStore") != null -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
+          // The status only tells about backups to an object store set in the cluster itself, the Backups about the others.
+          spec?.at("backup", "barmanObjectStore") != null || (!schedules.isNullOrEmpty() && backups != null) -> stat(txt(R.string.word_never), R.string.stat_last_backup, true)
           else -> null
         },
       )
@@ -110,9 +107,10 @@ object CloudNativePgPages {
         status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
-        backup?.let { row(R.string.label_last_successful_backup, it.toString()) },
-        failedBackup?.let { row(R.string.label_last_failed_backup, it.toString()) },
-        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, it.toString()) },
+        schedules?.let { row(R.string.label_backups_planned, CloudNativePgBackups.planned(it)) },
+        backup?.let { row(R.string.label_last_successful_backup, ObjectFacts.moment(it, now)) },
+        failedBackup?.let { row(R.string.label_last_failed_backup, ObjectFacts.moment(it, now)) },
+        time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, ObjectFacts.moment(it, now)) },
         archiving?.let { c -> row(R.string.label_wal_archiving, if (c.isTrue()) txt(R.string.intg_working) else txt(R.string.intg_failing) + why(c)?.let { " · $it" }.orEmpty()) },
         (status?.at("image")?.text() ?: spec?.at("imageName")?.text())?.let { row(R.string.label_image, it) },
         storage.takeIf { it.isNotEmpty() }?.let { row(R.string.label_storage, it) },
@@ -123,9 +121,12 @@ object CloudNativePgPages {
     val entries =
       instances.map { name ->
         val state = states[name]
+        // One that starts or fails says so: it cannot stream yet.
+        val behind = beside?.lags?.takeIf { name != primary && state == "healthy" }?.let { CloudNativePgReplication.line(name, it) }
         Entry(
           name,
-          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), state?.let(::raw)).joined(" · "),
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), state?.let(::raw), behind?.first).joined(" · "),
+          look = behind?.second == true,
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
@@ -155,8 +156,9 @@ object CloudNativePgPages {
         listOfNotNull(
           status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
           status?.at("readService")?.text()?.let { txt(R.string.link_read_only) to Ref("Service", ns, it) },
-        ),
+        ) + schedules.orEmpty().map { txt(R.string.link_backup_schedule) to Ref(CloudNativePgBackups.SCHEDULE, ns, it.at("metadata", "name")?.text().orEmpty(), GROUP) },
       phaseTold = true,
+      lists = listOfNotNull(beside?.backups?.takeIf { it.isNotEmpty() }?.let { CloudNativePgBackups.kept(it, now) }),
     )
   }
 
@@ -179,8 +181,8 @@ object CloudNativePgPages {
     val rows =
       listOfNotNull(
         cluster?.let { row(R.string.label_cluster, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
-        stopped?.let { row(R.string.label_stopped, ObjectFacts.ago(it, now) + " · $it") },
+        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        stopped?.let { row(R.string.label_stopped, ObjectFacts.moment(it, now)) },
         status?.at("destinationPath")?.text()?.let { row(R.string.label_destination, it) },
         (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { row(R.string.label_backup_id, it) },
         wal.takeIf { it.isNotEmpty() }?.let { row(R.string.label_wal, it) },
