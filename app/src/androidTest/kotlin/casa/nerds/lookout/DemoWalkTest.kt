@@ -1,5 +1,7 @@
 package casa.nerds.lookout
 
+import casa.nerds.lookout.ui.logs.LOG_LINES
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -157,6 +159,17 @@ class DemoWalkTest {
       app.links.send("lookout://$link")
       scrolls(shows)
     }
+  }
+
+  /** A Deployment of one pod: its log is the Deployment's, which goes on with the pod after this one. */
+  @Test
+  fun theLogOfADeploymentOfOnePodIsItsOwn() {
+    app.links.send("lookout://object/Deployment.apps/monitoring/grafana")
+    waitFor(app.getString(R.string.now_logs))
+    waitFor("1 of 1 ready")
+    rule.onAllNodesWithText(app.getString(R.string.now_logs)).onFirst().performClick()
+    rule.waitUntil(40_000) { rule.onAllNodesWithTag(LOG_LINES).fetchSemanticsNodes().isNotEmpty() }
+    waitFor("Deployment · monitoring")
   }
 
   @Test

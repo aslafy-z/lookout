@@ -137,7 +137,7 @@ import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.ui.integrations.alertsLabel
 import casa.nerds.lookout.ui.integrations.argoClock
 import casa.nerds.lookout.navigation.EtcdKey
-import casa.nerds.lookout.ui.logs.podLogs
+import casa.nerds.lookout.ui.logs.workloadLogs
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
@@ -1161,7 +1161,7 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
   val pod = item.pods.first()
   val failure = remember(pod) { PodFailure.of(pod) }
   val cause = FailingWords.cause(item, failure, log)
-  val logs = podLogs(pod, preferPrevious = true)
+  val logs = remember(item) { workloadLogs(item.workload, item.pods, failing = pod) }
   val off = logsOff(logs)
   val soft = MaterialTheme.colorScheme.onSurfaceVariant
   Column(Modifier.rowTap { navigate(ObjectKey(item.workload.kind, item.workload.namespace, item.workload.name)) }) {
@@ -1218,7 +1218,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
   val pod = item.pods.first()
   val failure = remember(pod) { PodFailure.of(pod) }
   val cause = log?.let { FailingWords.cause(item, failure, it) }
-  val logs = podLogs(pod, preferPrevious = true)
+  val logs = remember(item) { workloadLogs(item.workload, item.pods, failing = pod) }
   val off = logsOff(logs)
   // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
   val why = off?.reason()
