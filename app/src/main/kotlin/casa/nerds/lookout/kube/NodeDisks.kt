@@ -47,9 +47,9 @@ data class NodeDisk(val capacityBytes: Long, val availableBytes: Long, val inode
  * where they have a disk of their own. [pressed] is whether its kubelet reported DiskPressure then.
  */
 data class NodeDisks(val main: NodeDisk, val images: NodeDisk? = null, val pressed: Boolean = false) {
-  /** The one closest to its end. */
+  /** The one closest to its end, by its bytes or its inodes: one nearly full before one that is not. */
   val fullest: NodeDisk
-    get() = if (images != null && images.percent > main.percent) images else main
+    get() = listOfNotNull(main, images).maxWith(compareBy<NodeDisk> { it.nearlyFull }.thenBy { maxOf(it.percent, it.inodePercent ?: 0.0) })
 
   /** Under pressure with room again: the kubelet keeps the condition a while (5 min unless told otherwise) after the last read that found it short. */
   val spaceIsBack: Boolean

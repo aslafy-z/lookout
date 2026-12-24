@@ -56,6 +56,15 @@ class NodeDisksTest {
     assertEquals("Disk 40 % full \u00b7 60Gi left \u00b7 inodes 93 % used", words(told(use("n1" to NodeDisks(disk(40, inodesUsed = 93)))).single()))
   }
 
+  // The disk of the images holds more bytes and has room: the kubelet acts on the inodes of the other one.
+  @Test
+  fun theDiskThatRunsOutIsToldWhateverTheOtherOneHolds() {
+    assertEquals("Disk 40 % full \u00b7 60Gi left \u00b7 inodes 93 % used", words(told(use("n1" to NodeDisks(disk(40, inodesUsed = 93), images = disk(70)))).single()))
+    val long = now.minusSeconds(600)
+    // 89 % of the inodes is not yet nearly full, 87 % of the bytes is.
+    assertEquals("Disk 87 % full \u00b7 13Gi left", words(told(use("n1" to NodeDisks(disk(87, since = long), images = disk(40, inodesUsed = 89)))).single()))
+  }
+
   @Test
   fun aPressureSaysHowFullTheDiskIsAndWhenItIsAboutToEnd() {
     val pressure = AttentionItem.NodePressure("n1", listOf("DiskPressure"), waiting = 2)
