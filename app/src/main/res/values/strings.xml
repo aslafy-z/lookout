@@ -1194,6 +1194,11 @@
     <string name="object_unpin">Unpin</string>
     <string name="search_paste_hint">Paste a kubectl line such as -n media logs pod/x and it opens that object.</string>
     <string name="search_all">All %1$d</string>
+    <string name="search_any_namespace">Any namespace</string>
+    <string name="search_any_machine">Any machine</string>
+    <string name="search_any_pool">Any pool</string>
+    <string name="search_any_kind">Any kind</string>
+    <string name="search_without">Without %1$s</string>
     <string name="search_none">No objects match.</string>
     <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>

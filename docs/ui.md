@@ -906,7 +906,8 @@ kind has it, since nothing is searched in them, and a compact list has no
 room for it. While `ns:`, `on:` or `pool:` is typed the page lists its
 values with the same arrow, and there the whole row fills the field: picking
 is all the list is for, and the bar above the keyboard, which would say the
-same, steps aside. The arrow's 48 dp target reaches over the padding of the row, which
+same, steps aside. A tap in a filter already written opens that list too, led
+by the row that takes the filter out; Back closes it over the same query. The arrow's 48 dp target reaches over the padding of the row, which
 stays as tall as the others.
 
 The resources an owner manages (the Resources tab of an Argo CD app, of a

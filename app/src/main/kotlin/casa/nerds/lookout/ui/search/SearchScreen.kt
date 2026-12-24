@@ -187,7 +187,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   // Back gives the query a row's arrow replaced, then leaves the list or the typing for the kinds, before it leaves the tab; beside a page, it is that page's.
   BackHandler(enabled = active && !beside && (replaced.isNotEmpty() || onBack == null && (typing || state.query.isNotEmpty()))) {
     focusManager.clearFocus()
-    if (!viewModel.back()) viewModel.ask("")
+    // The values of a filter close first, over the same query.
+    if (state.touched == null && !viewModel.back()) viewModel.ask("")
   }
   // Beside the list, before the person opens anything: the first pinned object, else the last one opened, else the busiest namespace; with a query, the first found.
   OfferRest(state.key, settled = !state.indexing || state.problem != null, state.query.isBlank(), pins, recents, state.namespaces, state.hits) {
@@ -227,8 +228,9 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             // changed the query: the text it hands over is then the one before, and nobody typed it.
             val changed = typed.text != field.text
             val rewritten = if (changed && isPaste(field.text, typed.text)) Search.rewritten(typed.text) else null
+            val moved = !changed && typed.selection != field.selection
             field = typed
-            if (changed) viewModel.ask(typed.text)
+            if (changed) viewModel.ask(typed.text) else if (moved) viewModel.touch(typed.selection.start.takeIf { typed.selection.collapsed })
             // Back gives the pasted line again.
             rewritten?.let {
               field = TextFieldValue(it, TextRange(it.length))
@@ -261,7 +263,10 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
               focusedIndicatorColor = Color.Transparent,
               unfocusedIndicatorColor = Color.Transparent,
             ),
-          modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged { typing = it.isFocused },
+          modifier = Modifier.weight(1f).focusRequester(focus).onFocusChanged {
+            typing = it.isFocused
+            if (!typing) viewModel.touch(null)
+          },
         )
         }
       }
@@ -352,10 +357,20 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
         }
         if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.ask(Search.talosTypes(state.typeWord)) }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
-      if (state.valueChoices.isNotEmpty()) {
+      val touched = state.touched
+      if (touched != null) {
+        val change = { value: String? ->
+          focusManager.clearFocus()
+          viewModel.ask(touched.replaced(value))
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          item(key = "without") { ValueRow(withoutFilter(touched), "", touched.without, named = false) { change(null) } }
+          items(touched.values, key = { "v-${it.token}" }) { v -> ValueRow(v.name.substringAfter('='), v.filter, v.count) { change(v.token) } }
+        }
+      } else if (state.valueChoices.isNotEmpty()) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(side), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           items(state.valueChoices, key = { "v-${it.token}" }) { v ->
-            ValueRow(v) {
+            ValueRow(v.name, v.filter, v.count) {
               focusManager.clearFocus()
               viewModel.ask(Search.complete(state.query, v.token))
             }
@@ -422,7 +437,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     // On top of the keyboard, only while it is up: what completes the word, or the filters to start
     // one. A compact list is its rows: the chips belong to the full width.
     // Where the page lists the values to pick, the bar would say them twice.
-    if (typing && WindowInsets.isImeVisible && !compact && state.valueChoices.isEmpty()) SuggestionBar(state.query, suggestions(state.query, state.completions, state.talos, state.pools, state.mixed, state.labelKeys)) { token ->
+    if (typing && WindowInsets.isImeVisible && !compact && state.valueChoices.isEmpty() && state.touched == null) SuggestionBar(state.query, suggestions(state.query, state.completions, state.talos, state.pools, state.mixed, state.labelKeys)) { token ->
       viewModel.ask(pick(state.query, token))
     }
   }
@@ -442,23 +457,34 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   }
 }
 
-/** A namespace, a machine or a pool to pick: its name, what is found in it, and the arrow that says a tap puts it in the field. */
+/** What the row that takes the filter [touched] out says. */
 @Composable
-private fun ValueRow(v: ValueChoice, onClick: () -> Unit) {
+private fun withoutFilter(touched: TouchedFilter): String =
+  when (touched.name) {
+    "ns:" -> stringResource(R.string.search_any_namespace)
+    "on:" -> stringResource(R.string.search_any_machine)
+    "pool:" -> stringResource(R.string.search_any_pool)
+    "kind:" -> stringResource(R.string.search_any_kind)
+    else -> stringResource(R.string.search_without, touched.token)
+  }
+
+/** A value of [filter] to pick: its [name], in mono when it is one of the cluster ([named]), how many objects are found in it, and the arrow that says a tap puts it in the field. */
+@Composable
+private fun ValueRow(name: String, filter: String, count: Int, named: Boolean = true, onClick: () -> Unit) {
   val compact = LocalPane.current.compact
   val counted =
-    when (v.filter) {
-      "ns:" -> R.plurals.search_value_objects
+    when (filter) {
       "on:" -> R.plurals.search_value_pods
-      else -> R.plurals.search_value_nodes
+      "pool:" -> R.plurals.search_value_nodes
+      else -> R.plurals.search_value_objects
     }
   ListRow(
     onClick,
     edge = if (compact) 4.dp else 16.dp,
     trailing = if (compact) null else { { Icon(painterResource(R.drawable.ic_narrow), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp).size(24.dp)) } },
   ) {
-    Text(v.name, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
-    Text(pluralStringResource(counted, v.count, v.count), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    Text(name, fontFamily = if (named) Mono else null, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+    Text(pluralStringResource(counted, count, count), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
   }
 }
 
