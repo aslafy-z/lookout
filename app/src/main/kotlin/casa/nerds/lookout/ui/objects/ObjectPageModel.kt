@@ -72,10 +72,11 @@ fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = 
 
 /**
  * The worst of what the page lists while the state of its object is fine: the first of the [owned]
- * rows that need a look, or the failing pods and the quotas nearly full of a namespace.
+ * rows that need a look, or the failing pods and the quotas nearly full of a namespace. The page
+ * of a quota has its rows right under its name, and no such line.
  */
 private fun ObjectDetail.part(owned: Managed?): PagePart? {
-  if (health != null) return null
+  if (health != null || key.builtIn == "ResourceQuota") return null
   val rows = owned?.shown(ManagedFilter.LOOK).orEmpty()
   val worst = rows.firstOrNull()
   if (worst != null) {
