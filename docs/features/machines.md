@@ -344,7 +344,8 @@ mostly given back when asked; left out beside a store's memory, read at
 another time) and swap where the machine has some, read again every 10 s while the page
 shows. A 1 minute load above the CPU count is flagged, folded too, with one
 line saying that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
-percent; one above 85 % is flagged, and a tap opens its files. Each
+percent; one above 85 % is flagged, and a tap opens its files. Those in
+memory (tmpfs) are folded under "In memory" while they have room. Each
 filesystem has one line, at its shortest path: the layers of containers
 and the memory volumes of pods (tokens, secrets, shared memory) are left
 out unless one is nearly full, as is the read-only root of Talos, and an

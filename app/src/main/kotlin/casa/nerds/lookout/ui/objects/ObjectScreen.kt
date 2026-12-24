@@ -108,6 +108,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.ui.logs.workloadLogs
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
@@ -137,6 +138,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.integrations.shownCritical
+import casa.nerds.lookout.ui.search.KindGrid
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -665,18 +667,26 @@ private fun LazyListScope.kindOverview(
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
       d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
     }
+    // Every kind a namespace holds: Search lists the objects themselves.
+    if (page.holds.isNotEmpty()) {
+      item(key = "holds") {
+        Column {
+          SectionTitle(stringResource(R.string.list_holds), trailing = { SeeAll(page.holds.size, "ns:${d.key.name} ", open = false, counted = true, {}, navigate) })
+          KindGrid(page.holds.map { it.kind to it.count }, page.holds.associate { it.kind to it.failing }) { kind -> page.holds.find { it.kind == kind }?.let { navigate(SearchKey(it.search)) } }
+        }
+      }
+    }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim, the Jobs of a CronJob, all a namespace holds and the pods a
-      // policy picks when its key says how; other lists unfold here.
+      // Search lists the pods that mount a claim, the Jobs of a CronJob and the pods a policy picks when its key
+      // says how; other lists unfold here.
       val query = page.search ?: ObjectLists.entriesQuery(d.key)
       val more: (@Composable RowScope.() -> Unit)? =
-        if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
+        if (entries.size > cap) ({ SeeAll(entries.size, query, open, counted = false, { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null || it.look }
-      // A namespace lists every kind it holds: Search lists the objects themselves.
-      rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
       // What the list is read from could not be read: a failed read of the section, never an empty list.

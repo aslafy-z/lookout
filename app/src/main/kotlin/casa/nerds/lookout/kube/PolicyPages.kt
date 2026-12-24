@@ -297,16 +297,22 @@ data class QuotaUse(val quota: String, val resource: String, val used: String, v
   }
 }
 
-/** What a namespace holds, kind to count, pods left out; [unread] are the kinds whose list could not be read (null: none could), [refused] those the credentials may not list. */
-data class HeldKinds(val counts: Map<String, Int> = emptyMap(), val unread: List<String>? = emptyList(), val refused: List<String> = emptyList())
+/** A [kind] a namespace holds: [count] objects, [failing] of them with a problem; [search] lists them in Search. */
+data class HeldKind(val kind: String, val count: Int, val failing: Int, val search: String)
+
+/**
+ * What a namespace holds, kind to count, pods left out, and how many of each have a problem ([failing]); [unread] are the kinds
+ * whose list could not be read (null: none could), [refused] those the credentials may not list.
+ */
+data class HeldKinds(val counts: Map<String, Int> = emptyMap(), val failing: Map<String, Int> = emptyMap(), val unread: List<String>? = emptyList(), val refused: List<String> = emptyList())
 
 /** Namespaces: their page, from the namespace, its pods, what Search's index holds of it, its quotas and its limit ranges. */
 object Namespaces {
 
   /**
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
-   * ([held], from Search's index), each opening Search on it, and its limit
-   * ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
+   * and how many of each have a problem ([held], from Search's index), each opening Search on it, and its
+   * limit ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
    * one ("12+"). A namespace being deleted says what holds it, in the words of its
    * conditions, and needs a look. [pods] is null when the credentials may not list them: the
    * figures that count them are left out, not shown as none.
@@ -314,10 +320,6 @@ object Namespaces {
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val holding =
-      (ns.at("status", "conditions") as? JsonArray).orEmpty()
-        .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
-        .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val gaps = gaps(held)
     val stats =
       pods?.let {
@@ -333,20 +335,28 @@ object Namespaces {
       }.orEmpty()
     val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)
     val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
-    val entries =
+    val failing = held.failing + ("Pod" to pods.orEmpty().count { it.problem != null })
+    val holds =
       counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
-        Entry(kind, plural(R.plurals.ns_objects, n, n), search = "ns:$name kind:${Search.short(kind)} ")
+        HeldKind(kind, n, failing[kind] ?: 0, "ns:$name kind:${Search.short(kind)} ")
       }
     return KindPage(
       stats,
       rows,
-      txt(R.string.list_holds),
-      entries,
+      holds = holds,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
+      problem = if (terminating) holding(ns)?.let(::raw) else null,
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
+
+  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
+  fun holding(ns: JsonObject): String? =
+    ns.list("status", "conditions")
+      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
+      .mapNotNull { it.text("message")?.ifEmpty { null } }
+      .takeIf { it.isNotEmpty() }
+      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
