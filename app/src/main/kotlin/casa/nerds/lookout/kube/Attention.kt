@@ -485,7 +485,7 @@ object Attention {
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
-      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.flatMap { it.pods }.count { p -> p.unschedulableMessage?.let { m -> n.pressures.any { Scheduling.waitsFor(m, it) } } == true })
+      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
     }
     // A long cordon is a reminder: a node already listed for something worse is not listed twice.
     val cordoned =
@@ -500,6 +500,15 @@ object Attention {
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
     return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + cordoned + Evictions.again(pods, now)
+  }
+
+  /**
+   * How many of [pods], unschedulable and of one workload, the scheduler kept off a node for one of
+   * [pressures]. Only [DETAILED] pods are read whole: one without a message waits for what the first one read does.
+   */
+  private fun waitingFor(pressures: List<String>, pods: List<KubePod>): Int {
+    val first = pods.firstNotNullOfOrNull { it.unschedulableMessage } ?: return 0
+    return pods.count { pod -> pressures.any { Scheduling.waitsFor(pod.unschedulableMessage ?: first, it) } }
   }
 
   /**
@@ -774,12 +783,14 @@ object Attention {
    * ones (container names, the scheduler's message), then the running ones not ready, whose
    * table line carries no time. Their workload is told by that time alone, so [NOT_READY_KEPT]
    * places are theirs whatever fails; and one pod of each workload goes before a second of any.
+   * Last those that failed without a word of why on their line, which may be [KubePod.lost].
    */
   fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
     val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
     val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
     val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
-    return first + notReady.take(DETAILED - first.size)
+    val told = first + notReady.take(DETAILED - first.size)
+    return told + lines.filter { it.problem == null && it.status.phase == "Failed" && it.metadata.ownerReferences.isEmpty() }.take(DETAILED - told.size)
   }
 
   /** Whether [pod] is one of a Job of [jobsOver] ([JobHistory.over]): that it failed is no trouble any more. */
@@ -798,11 +809,14 @@ object Attention {
   /**
    * [lines] with, for each running pod still not ready, since when it was not when it was [read]
    * whole before: the line does not say, and its workload would leave Now until it is read again.
+   * So does a pod that was [KubePod.lost], which stays so.
    */
   fun withTimesOf(lines: List<KubePod>, read: List<KubePod>): List<KubePod> {
+    val lost = read.filter { it.metadata.uid.isNotEmpty() && it.lost }.associate { it.metadata.uid to it.status }
     val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
-    if (since.isEmpty()) return lines
+    if (since.isEmpty() && lost.isEmpty()) return lines
     return lines.map { line ->
+      lost[line.metadata.uid]?.let { return@map line.copy(status = it) }
       val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
       line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
     }

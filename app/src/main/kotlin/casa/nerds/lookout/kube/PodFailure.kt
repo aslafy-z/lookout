@@ -30,8 +30,8 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
 
     /** [logins], once read, tells what the pod gave a registry that refuses its image. */
     fun of(pod: KubePod, logins: PullLogins? = null): PodFailure {
-      // The node put it out: its containers say nothing of why, and their logs went with them.
-      if (pod.lost) return PodFailure(null, null, pod.status.message?.trim()?.ifEmpty { null }, hasLog = false)
+      // The node put it out: its containers say nothing of why, and their logs went with them. Of a shutdown its message says no more than its reason.
+      if (pod.lost) return PodFailure(null, null, pod.status.message?.trim()?.ifEmpty { null }?.takeIf { pod.status.reason != KubePod.SHUTDOWN }, hasLog = false)
       val name = PodLogs.target(pod, preferPrevious = true).container
       val status = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name }
       // A line of the pod table names no container: only a container that never started is known to have no log.

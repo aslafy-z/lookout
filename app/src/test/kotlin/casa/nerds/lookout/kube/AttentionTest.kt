@@ -230,6 +230,18 @@ class AttentionTest {
   }
 
   @Test
+  fun thePodsNotReadWholeWaitForWhatTheFirstReadOfTheirWorkloadDoes() {
+    fun waits(name: String, app: String, message: String?) =
+      pod(name, rs = "$app-7f9c", unschedulable = true).let { it.copy(status = it.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", message)))) }
+    val disk = "0/1 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/disk-pressure: }."
+    val pool = "0/1 nodes are available: 1 node(s) had untolerated taint {pool: }."
+    val web = List(50) { waits("web-$it", "web", disk.takeIf { _ -> it < 20 }) }
+    val jobs = List(5) { waits("jobs-$it", "jobs", pool.takeIf { _ -> it == 0 }) }
+    val items = Attention.items(web + jobs, listOf(node("full", pressures = listOf("DiskPressure"))), now)
+    assertEquals(50, items.filterIsInstance<AttentionItem.NodePressure>().single().waiting)
+  }
+
+  @Test
   fun aNodeIsListedAsCordonedOnlyAfterAnHour() {
     val nodes =
       listOf(

@@ -139,9 +139,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     }
 
   /**
-   * [podSummaries], with the pods that ended for good told apart from those whose container just
-   * crashed: their phase is asked for, in one more list of these pods alone, only while a line
-   * could be either. When that list fails the lines stand as they are.
+   * [podSummaries], with the pods that failed for good told apart from those whose container just
+   * crashed and from those that did their work: their phase is asked for, in one more list of
+   * these pods alone, only while a line could be either. When that list fails the lines stand as
+   * they are.
    */
   suspend fun podLines(namespace: String? = null): List<PodSummary> {
     val lines = podSummaries(namespace = namespace)
