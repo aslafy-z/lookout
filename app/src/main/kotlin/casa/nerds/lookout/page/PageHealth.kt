@@ -35,6 +35,7 @@ enum class PageHealth {
         MachineRank.DOWN,
         MachineRank.ALERT -> FAIL
         MachineRank.LOOK -> health ?: WARN
+        MachineRank.REBOOTING -> PENDING
         MachineRank.FINE,
         null -> health
       }

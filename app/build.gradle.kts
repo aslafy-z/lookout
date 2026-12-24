@@ -1,4 +1,5 @@
 import com.android.build.api.variant.HostTestBuilder
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
   alias(libs.plugins.android.application)
@@ -239,4 +240,6 @@ tasks.withType<Test>().configureEach {
   systemProperty("lookout.scale.out", layout.buildDirectory.file("reports/scale-benchmark.md").get().asFile.path)
   // A benchmark is asked for its numbers of now, never for a cached result.
   if (scale) outputs.upToDateWhen { false }
+  // The log of a run is where a failure in CI is read: it says what was expected.
+  testLogging { exceptionFormat = TestExceptionFormat.FULL }
 }

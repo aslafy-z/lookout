@@ -181,7 +181,11 @@ own tool does:
   the notice says whether the object is gone, still within its grace
   period, or held by finalizers (named), and its page says Deleted with
   Back once it is gone. An object being deleted says so as its headline,
-  for how long and which finalizers hold it; its Delete is dimmed.
+  for how long and which finalizers hold it; its Delete is dimmed. The two
+  finalizers Kubernetes takes off on its own are told by what they wait
+  for, not named: a claim goes once no pod mounts it, a volume once its
+  claim is gone. The page of such a claim says whether its data is deleted
+  with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
   `kubectl delete --grace-period=0 --force`. The sheet warns that the
@@ -399,7 +403,21 @@ own tool does:
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
   reads in place. It is not offered for an object a controller made, which
-  only that controller makes again. Where the start names no
+  only that controller makes again. Two pages offer what their object is
+  kept for, as a text already filled, with a few notes over it on what to
+  know and what is left to set (`Drafted`, `KindPage.next`): a VolumeSnapshot
+  that is ready, New claim from it, and a completed CloudNativePG Backup,
+  Recover into a new cluster. Nothing is sent before the text is reviewed
+  and confirmed, as any other creation. The new claim has the size, the
+  class and the access modes of the one the snapshot was taken from, and at
+  least the size of the snapshot (`VolumeSnapshots.claim`). The new Cluster
+  (`CloudNativePgRecovery`) has the image, the size, the settings and the
+  place of the old one, the database and the user of its app, and starts
+  from the backup: from the VolumeSnapshots it is made of, from the archive
+  of its plugin, or by its name for one the operator wrote itself, which
+  CloudNativePG refuses since 1.32. It has no backup section: two clusters that
+  archive to one place mix their WAL. Both take a name of their own
+  (`-restored`, `-recovered`), or the old name once nothing holds it any more. Where the start names no
   kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
   of the first objects found, then the kinds opened most, the usual ones
   and the others by name, only those the server takes new objects of. Its
@@ -642,7 +660,9 @@ own tool does:
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky; its sheet says how far the chosen replica is behind once it is more
   than the traffic of the moment, or that it does not stream or cannot be
-  read. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  read. Lift fence, on one with fenced instances, removes the annotation that
+  stops PostgreSQL on them, as `kubectl cnpg fencing off` does for all of
+  them; it is refused when others are fenced than the page showed. Back up now creates a Backup as `kubectl cnpg backup` does, with the
   method, the plugin and the target of the ScheduledBackup that ran last; of a
   cluster without one, with the plugin that archives its WAL, its volume
   snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room
@@ -852,7 +872,11 @@ Ready (10 min at most, the node and pod lists read once more at the end). The ac
 machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
 its node is still cordoned, with Uncordon in the bar beside it, when
 the machine or the service has not settled in that time, or when a machine told
-to reboot answered all along. The end of a debug
+to reboot answered all along. A reboot is followed after the person leaves
+the page or the app too, by the service that holds a drain: its notification
+says "Rebooting cp-3" until the machine is back, and one more says how it
+ended, in the words of the page, unless that page is on screen. A tap on that
+one opens the page of the machine. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

@@ -4,12 +4,14 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
+import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
@@ -533,9 +535,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
+  private val _rebooted = MutableStateFlow(false)
+
+  /** Whether the machine of the page was rebooted from it: [last] tells how that ends. */
+  val rebooted: StateFlow<Boolean> = _rebooted.asStateFlow()
+
   /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
   fun sent(op: TalosOp, said: Notice) {
     val data = data ?: return last.told(said)
+    if (op is TalosOp.Reboot) _rebooted.value = true
     refresh()
     viewModelScope.launch {
       last.until(said) { data.talosEnd(op)?.let { TalosAfter.told(op, key.name, it) } ?: said }
@@ -1242,6 +1250,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
       }
+      // While it is being deleted, the loss of its data comes first: until it goes, the data can be saved.
+      if (raw.path("metadata", "deletionTimestamp") != null) {
+        val policy = ClaimReads.policy(client, raw.path("spec", "volumeName")?.str())
+        problem = if (policy == "Delete") ObjectStates.fate(policy) else problem ?: ObjectStates.fate(policy)
+      }
     }
   }
 
@@ -1414,6 +1427,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
+          type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
             // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.

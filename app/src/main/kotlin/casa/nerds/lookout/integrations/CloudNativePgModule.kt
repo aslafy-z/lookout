@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.SavedFrom
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -85,13 +86,25 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
     val namespace = of.namespace
-    if (of.group != CloudNativePgPages.GROUP || of.kind != CLUSTER || namespace == null) return@coroutineScope null
+    if (of.group != CloudNativePgPages.GROUP || namespace == null) return@coroutineScope null
+    if (of.kind == "Backup") return@coroutineScope backup(of.json(), namespace, kube, versionOf)
+    if (of.kind != CLUSTER) return@coroutineScope null
     val schedules = async { beside(kube, versionOf, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES, namespace, "") }
     val backups = async { beside(kube, versionOf, "Backup", CloudNativePgBackups.BACKUPS, namespace, "?labelSelector=" + URLEncoder.encode("${CloudNativePgBackups.CLUSTER_LABEL}=${of.name}", "UTF-8")) }
     val obj = of.json()
     val primary = obj.text("status", "currentPrimary")
     val lags = if (primary.isNullOrEmpty() || obj.list("status", "instanceNames").size < 2) null else withTimeoutOrNull(LAG_WAIT) { CloudNativePgReplication.read(namespace, primary) { kube.raw(it) } }
     CloudNativePgPages.database(obj, Instant.now(), CloudNativePgPages.Beside(schedules.await()?.let { CloudNativePgBackups.schedulesOf(obj, it) }, backups.await(), lags))
+  }
+
+  /** The page of the Backup [obj], with the Cluster that would recover it, written as the one it was taken from is now. */
+  private suspend fun backup(obj: JsonObject, namespace: String, kube: KubeClient, versionOf: VersionOf): KindPage {
+    val page = CloudNativePgPages.databaseBackup(obj)
+    val cluster = obj.text("spec", "cluster", "name")
+    if (cluster == null || obj.text("status", "phase") != "completed") return page
+    val version = versionOf(CloudNativePgPages.GROUP, CLUSTER)
+    val from = if (version == null) SavedFrom(null) else SavedFrom.read(kube, KubeClient.collection("/apis/${CloudNativePgPages.GROUP}/$version", PLURAL, namespace) + "/$cluster")
+    return page.copy(next = CloudNativePgRecovery.cluster(obj, from))
   }
 
   /** The objects of [kind] in [namespace], for the page of their Cluster; null when they cannot be read, which is not to have none. */

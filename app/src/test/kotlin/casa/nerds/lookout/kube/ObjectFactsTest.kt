@@ -116,4 +116,14 @@ class ObjectFactsTest {
   fun aRunningOrFailedPodStillWarnsOfWhatIsNotReady() {
     for (phase in listOf("Running", "Failed")) assertEquals(phase, emptyList<String>(), ObjectFacts.conditions(pod(phase)).filter { it.neutral }.map { it.type })
   }
+
+  @Test
+  fun anObjectBeingDeletedSaysWhatItWaitsFor() {
+    val now = Instant.parse("2026-12-04T14:06:00Z")
+    fun said(vararg finalizers: String) = ObjectFacts.deleting("2026-12-04T12:06:00Z", finalizers.toList(), now).en()
+    assertEquals("Being deleted for 2 h", said())
+    assertEquals("Being deleted for 2 h, goes once no pod mounts it", said("kubernetes.io/pvc-protection"))
+    assertEquals("Being deleted for 2 h, goes once its claim is gone", said("external-provisioner.volume.kubernetes.io/finalizer", "kubernetes.io/pv-protection"))
+    assertEquals("Being deleted for 2 h, held by the finalizer example.com/hold", said("example.com/hold"))
+  }
 }

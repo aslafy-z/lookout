@@ -157,6 +157,7 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_claim_lost">The volume it was bound to no longer exists</string>
     <string name="now_group_claims_lost">%1$d claims lost their volume</string>
+    <string name="now_group_claims_leaving">%1$d claims being deleted, still mounted</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -187,6 +188,8 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
+    <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
+    <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
@@ -1903,6 +1906,8 @@
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
+    <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
@@ -1910,6 +1915,10 @@
     <string name="delete_gone">Deleted</string>
     <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
     <string name="object_deleting">Being deleted for %1$s</string>
+    <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
+    <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="claim_data_goes">Its data is deleted with it</string>
+    <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
@@ -2362,6 +2371,26 @@
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
+    <string name="write_lift_fence">Lift fence</string>
+    <string name="cnpg_recover">Recover into a new cluster</string>
+    <string name="cnpg_recover_new">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw.</string>
+    <string name="cnpg_recover_new_secret">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw, with the secret %2$s-app.</string>
+    <string name="cnpg_recover_back">%1$s is gone: the new cluster takes its name, so the apps find it again.</string>
+    <string name="cnpg_recover_no_backups">It has no backups of its own yet: in the same place, they would mix with those of %1$s. Give them another serverName.</string>
+    <string name="cnpg_recover_target">What was archived since the backup is replayed, up to now. To stop before, add recoveryTarget.targetTime.</string>
+    <string name="cnpg_recover_no_archive">It was taken while PostgreSQL ran, so it needs the WAL archived since: name that archive as the source, under externalClusters.</string>
+    <string name="cnpg_recover_native">CloudNativePG 1.32 and later refuse this backup, made without the Barman Cloud plugin: there, recover from its place through an ObjectStore.</string>
+    <string name="cnpg_recover_size">Set its size, and its image when it is not the default one.</string>
+    <string name="cnpg_recover_store">Set barmanObjectName, the ObjectStore that holds the backup.</string>
+    <string name="snapshot_claim">New claim from it</string>
+    <string name="snapshot_claim_unused">No pod uses %1$s until a workload names it.</string>
+    <string name="snapshot_claim_back">%1$s is gone: this one takes its name, so the pods that wait for it find it.</string>
+    <string name="snapshot_claim_class">The storage class is left to the default one: it must be of the driver that took the snapshot.</string>
+    <string name="snapshot_claim_size">Set its size: the snapshot does not tell it.</string>
+    <string name="write_lift_fence_title">Lift the fence?</string>
+    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances, as kubectl cnpg fencing off does.</string>
+    <string name="write_lift_fence_names">Fenced now: %1$s</string>
+    <string name="write_lift_fence_changed">The fenced instances changed; open the page again</string>
     <string name="write_promote_title">Switch the primary?</string>
     <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
@@ -2427,7 +2456,9 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
-    <string name="drains_channel">Node drains</string>
+    <string name="drains_channel">Node drains and reboots</string>
+    <string name="reboot_notify_title">Rebooting %1$s</string>
+    <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
     <string name="drain_notify_text">%1$d of %2$d pods gone</string>
     <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
@@ -2714,6 +2745,7 @@
         <item quantity="other">Critical alerts: %1$s</item>
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_rebooting">%1$d rebooting</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
