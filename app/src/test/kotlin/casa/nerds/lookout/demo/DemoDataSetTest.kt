@@ -162,8 +162,9 @@ class DemoDataSetTest {
   fun holdsACertificateThatIsNotRenewedAndTheChallengeThatSaysWhy() = runBlocking {
     val catalog = ApiCatalog(kube.discoverKinds())
     val read = CertManagerModule.read(kube) { group, kind -> catalog.version(group, kind) }
+    // What the demo serves is moved to now.
     val said = "mqtt.lab.example.com, DNS-01: DNS record for \"mqtt.lab.example.com\" not yet propagated"
-    assertEquals(listOf("mqtt" to "Renewal failed 9 times, expires in 2 d: $said"), CertManagerModule.problems(read, data.capturedAt).map { it.name to it.message.en() })
+    assertEquals(listOf("mqtt" to "Renewal failed 9 times, expires in 2 d: $said"), CertManagerModule.problems(read, Instant.now()).map { it.name to it.message.en() })
   }
 
   @Test
