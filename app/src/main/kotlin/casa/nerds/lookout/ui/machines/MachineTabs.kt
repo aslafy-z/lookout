@@ -25,7 +25,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +42,6 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.PodState
 import casa.nerds.lookout.kube.PodSummary
@@ -202,12 +200,11 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
 /**
  * What only the Talos API tells of the machine reached through [node]: its services, disks,
  * mounts, processes, sockets and resource types, each on its own read and its own line of state,
- * so one that fails holds no other back. The reads live while the tab is composed and are put in
- * [reads] meanwhile, for the page's pull. [info] is the page's read of the machine, which carries
+ * so one that fails holds no other back. [info] is the page's read of the machine, which carries
  * the services; [onOp] asks for a change to the machine.
  */
 @Composable
-fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, reads: MutableSet<Resource<*>>, navigate: (NavKey) -> Unit, retryInfo: (() -> Unit)? = null, onOp: (TalosOp) -> Unit) {
+fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, readOnly: Boolean, navigate: (NavKey) -> Unit, retryInfo: (() -> Unit)? = null, onOp: (TalosOp) -> Unit) {
   val data = rememberClusterData()
   val disksRead = rememberRead("machine|disks|$node") { talosCall { talos().list(CosiType.DISKS, node).map { it.spec(DiskSpec.serializer()) }.filter { it.physical } } }
   val catalogRead = data?.talosCatalog
@@ -228,16 +225,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val sockets = loaded(socketsRead)
   val disks = loaded(disksRead)
   val catalog = loaded(catalogRead)
-  val mine = listOfNotNull(disksRead, catalogRead, mountsRead, processesRead, socketsRead)
   val retryDisks = rememberPull(disksRead)
   val retryCatalog = rememberPull(catalogRead)
   val retryMounts = rememberPull(mountsRead)
   val retryProcesses = rememberPull(processesRead)
   val retrySockets = rememberPull(socketsRead)
-  DisposableEffect(mine) {
-    reads += mine
-    onDispose { reads -= mine.toSet() }
-  }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }

@@ -87,8 +87,10 @@ fun <T> rememberRead(key: String, poll: () -> Long, fetch: suspend Clients.() ->
 fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
 
 /**
- * Pull to refresh over [content]: the pull calls [onRefresh] and lets go at once, the line of
- * the page ([LoadLine]) saying the rest. [refreshing] keeps its spinner for what is not a read
+ * Pull to refresh over [content]: the pull calls [onRefresh], for what the page reads by itself,
+ * then reads again every read the page shows ([PageReads.pulled]). It lets go at once, the line
+ * of the page ([LoadLine]) saying the rest. Without [wholePage], [onRefresh] alone says what is
+ * read: Now leaves out what asks every machine of the cluster. [refreshing] keeps its spinner for what is not a read
  * of the page (a reveal waiting for the unlock).
  *
  * Only a finger pulls. A scroll the system asks for (a scrolling screenshot, a screen reader)
@@ -97,12 +99,17 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, wholePage: Boolean = true, content: @Composable BoxScope.() -> Unit) {
   val state = rememberPullToRefreshState()
+  val page = LocalPageReads.current
+  val pull = {
+    onRefresh()
+    if (wholePage) page?.pulled()
+  }
   var touched by remember { mutableStateOf(false) }
   // A pull under way ends as it would, once the finger is up.
   val pulled by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
-  PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = pull, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
 }
 
 /** Tells [onTouch] while a finger is on it, without taking anything from what is under it. */

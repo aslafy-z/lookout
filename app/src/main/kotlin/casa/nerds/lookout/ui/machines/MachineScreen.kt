@@ -68,7 +68,6 @@ import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
@@ -177,8 +176,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cpu = cpuUsage(stats)
   val retryInfo = rememberPull(infoRead)
   val retryStats = rememberPull(statsRead)
-  // The reads of the System tab, for a pull: they exist only while that tab is composed.
-  val systemReads = remember { mutableSetOf<Resource<*>>() }
 
   // The pods on it come from the list Now and Machines share: nothing more is asked of the cluster.
   val allPods = loaded(data?.pods.takeIf { detail != null })
@@ -211,12 +208,6 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     draining = false
   }
 
-  val pull: () -> Unit = {
-    viewModel.pull()
-    // What the machine uses now is the read the Machines list shares, refreshed with the page.
-    (listOfNotNull(infoRead, statsRead, data?.nodeUsage?.takeIf { detail != null }) + systemReads).forEach { it.refresh(Priority.USER) }
-  }
-
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
     ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(PageHealth.machine(detail?.health, machine?.rank), critical = alerts.any { it.critical })) {
@@ -246,9 +237,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         // In a pane the page keeps its shape while it reads; a phone shows a spinner.
         s is ObjectUiState.Loading || paired == null -> if (LocalPane.current.large) PageSkeleton(header = false) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         s is ObjectUiState.Failed ->
-          PullToRead(pull, Modifier.fillMaxSize()) {
+          PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, pull)) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -260,10 +251,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
     // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
-    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.gone?.let { leftNotice(it, r.since) } ?: r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
+    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.gone?.let { leftNotice(it, r.since) } ?: r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, viewModel::pull))
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
-    PullToRead(pull, Modifier.fillMaxSize()) {
+    PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize().nestedScroll(collapsing.connection)) {
         // The action bar keeps its height first; in a short window the header leaves the tab row and a row of content.
         Column(Modifier.weight(1f)) {
@@ -318,7 +309,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 }
               }
               // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
-              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
+              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, viewModel::pull)) }
               if (!alertsFirst) AlertsAbout(alerts, navigate)
             }
           }
@@ -351,9 +342,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             when (t) {
               MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats)
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
-              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, systemReads, navigate, retryInfo) { talosOp = it }
+              MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = pull) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = viewModel::pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
               MachineTab.ADMISSION -> admission?.content?.invoke()
             }

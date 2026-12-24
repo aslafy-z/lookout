@@ -55,7 +55,6 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.talos.TalosGate
 import casa.nerds.lookout.ui.components.SensitiveCopies
-import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.navigation.MachineKey
@@ -147,7 +146,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
 
   val pull: () -> Unit = {
     revealed?.open()
-    (reads.map { it.second } + listOfNotNull(data?.nodes, data?.talosCatalog.takeIf { type == null })).forEach { it.refresh(Priority.USER) }
+    if (type == null) retryCatalog()
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {

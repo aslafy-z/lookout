@@ -242,7 +242,7 @@ fun NowScreen(openTab: (TopLevel) -> Unit, navigate: (NavKey) -> Unit, sheet: Bo
         // Right after a switch the state is still the cluster before's: beside a page, never under the new name.
         is NowUiState.Ready if LocalPane.current.beside && s.key != selectedKey -> ListSkeleton()
         is NowUiState.Ready -> {
-          PullToRead(viewModel::refresh, Modifier.fillMaxSize()) {
+          PullToRead(viewModel::refresh, Modifier.fillMaxSize(), wholePage = false) {
             val checking = if (s.problem != null) NowChecking() else if (s === reopened) NowChecking.opening(s.readAt, saved = false, reopenedAt) else s.checking
             CompositionLocalProvider(LocalNowChecking provides checking) { Sheen(checking.any) { NowContent(s, openTab, navigate, onRetry = viewModel::refresh, onSwitch = { onSheet(true) }, onSnooze = { snoozing = it }, onShowSnoozed = { showSnoozed = true }, switching = sheet, onSwitched = { onSheet(false) }) } }
           }

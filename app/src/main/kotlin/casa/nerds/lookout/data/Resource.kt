@@ -239,6 +239,11 @@ class Resource<T>(
       publishWait()
     }
 
+  /** What is read every [ClusterData.CATALOG_POLL] or less often (the kinds served, a schema, a window of the past) is left as it is, unless its last read failed. */
+  override fun pulled() {
+    if (pollOf() < ClusterData.CATALOG_POLL || _state.value.error != null) refresh(Priority.USER)
+  }
+
   /** Whether a screen collects [state] now. */
   val shown: Boolean
     get() = idleSince == null

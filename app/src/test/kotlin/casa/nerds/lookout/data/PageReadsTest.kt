@@ -32,6 +32,34 @@ class PageReadsTest {
   }
 
   @Test
+  fun aPulledPageReadsAgainWhatItShowsButWhatHardlyChanges() = runTest {
+    val made = mutableListOf<String>()
+    var served = true
+    fun read(name: String, poll: Long) = Resource(backgroundScope, FetchQueue(), poll = poll) { made += name; if (name == "kinds" && !served) error("down"); name }
+    val silences = read("silences", Resource.POLL)
+    val quotas = read("quotas", ClusterData.SLOW_POLL)
+    val kinds = read("kinds", ClusterData.CATALOG_POLL)
+    val elsewhere = read("elsewhere", Resource.POLL)
+    val page = PageReads()
+    val shown = listOf(silences, quotas, kinds).map { r -> launch(page) { r.state.collect {} } }
+    runCurrent()
+    made.clear()
+    page.pulled()
+    runCurrent()
+    assertEquals(listOf("quotas", "silences"), made.sorted())
+    assertNull(elsewhere.last.value.value)
+
+    // A read that failed is tried again, however seldom it is made.
+    served = false
+    kinds.refresh(Priority.VISIBLE).await()
+    served = true
+    page.pulled()
+    runCurrent()
+    assertNull(kinds.last.value.error)
+    shown.forEach { it.cancel() }
+  }
+
+  @Test
   fun aFirstReadAndARoutinePollAreNotWaitedFor() = runTest {
     val gate = CompletableDeferred<Unit>()
     var reads = 0

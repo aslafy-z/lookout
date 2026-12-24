@@ -34,6 +34,9 @@ fun stronger(a: Wait?, b: Wait?): Wait? = if (a == null) b else if (b == null) a
 interface Awaited {
   /** Why a page would wait for this read now; null while nothing is on its way that a page should show. */
   val waiting: StateFlow<Wait?>
+
+  /** The page that shows this read was pulled: it is read again, unless it is one that hardly changes. */
+  fun pulled() {}
 }
 
 /** In the coroutine context of a one-shot read ([ClusterData.call]), why its page waits for it. */
@@ -63,6 +66,9 @@ class PageReads : AbstractCoroutineContextElement(Key) {
       val left = (it[read] ?: 0) - 1
       if (left <= 0) it - read else it + (read to left)
     }
+
+  /** The page was pulled: every read it shows is read again. */
+  fun pulled() = reads.value.keys.forEach { it.pulled() }
 
   /** Runs [block], a call of the page that [why] says it waits for. */
   internal suspend fun <T> call(why: Wait, block: suspend () -> T): T {
