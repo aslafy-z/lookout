@@ -4200,6 +4200,17 @@
     <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
     <string name="quota_from">quota %1$s</string>
 
+    <!-- The line under the state of an object that is fine, for what its page lists that is not -->
+    <plurals name="page_part_pods">
+        <item quantity="one">%1$d pod fails</item>
+        <item quantity="other">%1$d pods fail</item>
+    </plurals>
+    <string name="page_part_quotas">nearly at the quota: %1$s</string>
+    <plurals name="page_part_more">
+        <item quantity="one">%1$d more needs a look</item>
+        <item quantity="other">%1$d more need a look</item>
+    </plurals>
+
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
