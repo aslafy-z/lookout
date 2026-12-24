@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 
@@ -28,6 +29,10 @@ data class ConditionReading(val type: String, val status: String, val verdict: V
   /** As `kubectl wait --for=condition=` takes it. */
   val written: String
     get() = "$type=$status"
+
+  /** What it is called beside others: its type while it holds, else what that means ("In use" for Unused=False). */
+  val short: Txt
+    get() = if (status == "True") raw(type) else words ?: raw(written)
 }
 
 /** The conditions of any object, read the same way whatever its kind. */

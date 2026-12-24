@@ -216,7 +216,7 @@ object Vpas {
     val fights = fights(vpa, hpas, pods.firstOrNull()?.spec?.containers?.map { it.name })
     return Entry(
       name,
-      detail = state?.let { txt(R.string.vpa_row, mode(vpa), it) } ?: raw(mode(vpa)),
+      detail = txt(R.string.guard_row, txt(R.string.guard_vpa), state?.let { txt(R.string.vpa_row, mode(vpa), it) } ?: raw(mode(vpa))),
       target = Ref(KIND, vpa.at("metadata", "namespace")?.text(), name, GROUP),
       facts = if (fights.isEmpty()) emptyList() else listOf(txt(R.string.label_hpa) to fightSaid(fights)),
       look = fights.isNotEmpty(),

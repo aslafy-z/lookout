@@ -5,7 +5,7 @@ import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
-import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.PodTrouble
@@ -583,14 +583,14 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
   }
 }
 
-/** The last line of the log of [pod] when a container of it crashed; null until it is read, and when there is none. */
+/** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
 @Composable
 private fun rememberCrashLine(pod: KubePod?): String? {
   if (pod == null || !PodTrouble.crashed(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
-  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().lastLogLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
+  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
   val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
   if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
   return last[0]
