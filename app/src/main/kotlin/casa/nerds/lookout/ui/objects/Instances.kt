@@ -46,6 +46,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.EmptyNote
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.ListRow
@@ -153,9 +154,11 @@ private fun InstanceRow(i: Instance, glyphs: Boolean, showNamespace: Boolean, on
       InstanceHealth.FAIL -> Health.FAIL
       InstanceHealth.LOOK -> Health.WARN
       InstanceHealth.PENDING -> Health.PENDING
-      null -> Health.PENDING.takeIf { glyphs }
+      // Its words say it all: Suspended, Accepted.
+      null -> Health.PENDING.takeIf { glyphs && i.state == null }
     }
-  ListRow(onClick = onClick, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = health?.let { { RowGlyph(it) } }) {
+  val leading: (@Composable () -> Unit)? = if (health != null) ({ RowGlyph(health) }) else if (glyphs) ({ GlyphRoom(10.dp) }) else null
+  ListRow(onClick = onClick, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = leading) {
     NameLine(i.name) { OpensChevron() }
     if (showNamespace) i.namespace?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     i.state?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health)) }
