@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -10,13 +11,13 @@ import casa.nerds.lookout.text.txt
  * What an object of a custom kind owns through ownerReferences, at any depth, as the rows of its
  * Resources tab: what its operator made for it in its namespace (a database's pods, claims,
  * Services and Secrets). Read from the kinds an operator makes ([CHILDREN]) in the object's
- * namespace, names and owners only, the pods whole for the problem Lookout sees on each. A
+ * namespace, names and owners only, and from the pods, with the problem Lookout sees on each. A
  * built-in workload has no such tab: its page lists its pods, ReplicaSets or runs itself.
  */
 object Owned {
 
-  /** The kinds a custom object's operator makes in its namespace: what its Resources tab reads. */
-  val CHILDREN = listOf("Pod", "Service", "PersistentVolumeClaim", "Secret", "ConfigMap", "ServiceAccount", "Deployment", "StatefulSet", "ReplicaSet", "Job", "PodDisruptionBudget")
+  /** The kinds a custom object's operator makes in its namespace, besides pods: what its Resources tab reads. */
+  val CHILDREN = listOf("Service", "PersistentVolumeClaim", "Secret", "ConfigMap", "ServiceAccount", "Deployment", "StatefulSet", "ReplicaSet", "Job", "PodDisruptionBudget")
 
   /** Whether the page of [kind] of [group] has the tab: a custom kind, of no group of Kubernetes' own APIs. */
   fun reads(kind: String, group: String?): Boolean = !group.isNullOrEmpty() && !group.endsWith(".k8s.io") && group !in KUBERNETES && ResourceTypes.forKind(kind)?.group != group
@@ -70,6 +71,17 @@ object Owned {
 
   private val ManagedRow.claim: Boolean
     get() = kind == "PersistentVolumeClaim" && group.isEmpty()
+
+  /**
+   * What [of] looks in for [namespace]: its [pods], from the cluster's own list, and its
+   * [others], of the kinds of [CHILDREN]. Null while either is read; a pod list that cannot be
+   * read leaves the pods out.
+   */
+  fun objects(namespace: String, pods: Loaded<List<PodSummary>>, others: List<IndexedObject>?): List<IndexedObject>? {
+    val list = pods.value ?: emptyList<PodSummary>().takeIf { pods.error != null }
+    if (list == null || others == null) return null
+    return list.filter { it.namespace == namespace }.map { pod(it.asPod()) } + others
+  }
 
   /** A pod as [of] reads it: its owners and the problem Lookout sees on it. */
   fun pod(p: KubePod): IndexedObject = IndexedObject("Pod", p.metadata.namespace, p.metadata.name, p.metadata.labels, problem = p.problem, uid = p.metadata.uid, owners = p.metadata.ownerReferences.map { it.uid })

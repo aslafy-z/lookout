@@ -248,11 +248,13 @@ operator made for it (a CloudNativePG Cluster's pods, claims, Services
 and Secrets), one row each, a pod that fails in the failing color with
 its problem, a claim 85 % full or more with its fill (the kubelets' read
 Now shares), and a row on the Overview counting them and those that need
-a look. Each of them names its owner in a chip. It reads the names and owners of the pods, Services, claims,
-Secrets, ConfigMaps, ServiceAccounts, Deployments, StatefulSets,
-ReplicaSets, Jobs and disruption budgets of the namespace (the pods
-whole), once for the pages of the namespace, every 5 minutes while one
-shows; a kind the credentials may not list there is left out. A kind of
+a look. Each of them names its owner in a chip. The pods come from the
+pod list Now shows, read as often. The names and owners of the Services,
+claims, Secrets, ConfigMaps, ServiceAccounts, Deployments, StatefulSets,
+ReplicaSets, Jobs and disruption budgets of the namespace are read once
+for the pages of the namespace, every 5 minutes while one shows; a kind
+the credentials may not list there is left out. A pull reads again all
+that a Resources tab lists, that of a Kustomization or a composite too. A kind of
 Kubernetes' own has no such tab: a workload's page lists its pods,
 ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API

@@ -276,7 +276,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // What an object of a custom kind owns through ownerReferences: what its operator made for it.
         val owned = if (part.owns && d.madeOf?.module?.withOwned != false) rememberOwned(key, d.uid) else null
         // An object of an integration may name what it is made of: its module reads each part.
-        val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned) } ?: owned
+        val madeOf = d.madeOf?.let { it.module.resources(key, d.uid, it.obj, owned?.rows) } ?: owned?.rows
+        val madeOfReads = d.madeOf?.let { it.module.reads(key, d.uid, it.obj) }.orEmpty() + owned?.reads.orEmpty()
         val resources = part.resources ?: madeOf
         val shellable = shellPods.any { it.runningContainers.isNotEmpty() }
         val ns = key.namespace
@@ -376,9 +377,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
           seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
-          // A pull on a claim's page asks the kubelets again too, on a definition's page the objects of its kind.
+          // A pull asks again for what the Resources tab lists; on a claim's page the kubelets too, on a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
+            madeOfReads.forEach { it.refresh(Priority.USER) }
             volumeUse?.refresh(Priority.USER)
             instances?.refresh?.invoke()
           },

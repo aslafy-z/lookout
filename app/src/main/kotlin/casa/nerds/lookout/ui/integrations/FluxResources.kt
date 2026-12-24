@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.integrations
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.FluxPages
 import casa.nerds.lookout.integrations.ManagedIndex
 import casa.nerds.lookout.kube.Managed
@@ -28,4 +29,6 @@ object FluxResources : ModuleResources {
     val managed by produceState<Managed?>(null, obj, index, catalog) { value = withContext(Dispatchers.Default) { ManagedIndex.flux(obj, { group, kind, namespace, name -> objectKeyOf(group, kind, namespace, name, catalog) }, index) } }
     return managed
   }
+
+  @Composable override fun reads(key: ObjectKey, uid: String, obj: JsonObject): List<Resource<*>> = rememberClusterData()?.let { listOf(it.pods, it.metadata) }.orEmpty()
 }
