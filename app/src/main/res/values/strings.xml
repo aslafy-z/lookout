@@ -2192,6 +2192,7 @@
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
     <string name="shell_none_running">No container is running: no shell to open.</string>
+    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -2213,6 +2214,8 @@
     <string name="forward_service_no_selector">No pod to forward to: this Service selects no pods.</string>
     <string name="forward_service_no_port">No port to forward: this Service declares no TCP port.</string>
     <string name="forward_no_pod">No ready pod with a TCP port to forward to.</string>
+    <string name="forward_no_running">No running pod to forward to.</string>
+    <string name="forward_not_ready">The pod is not ready: the app in it may not answer.</string>
     <string name="forward_other">Other port</string>
     <string name="forward_other_hint">Port in the pod, 1 to 65535</string>
     <string name="forward_port_leads">%1$d → %2$d</string>
@@ -2266,6 +2269,7 @@
     <string name="debug_action">Debug container</string>
     <string name="debug_pick">Next to which container? The debug container sees its processes.</string>
     <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
+    <string name="debug_next_to_none">In the pod, next to no container: it shares the network, not the processes</string>
     <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
     <string name="debug_image">Image</string>
     <string name="debug_image_missing">Name an image for the debug container.</string>

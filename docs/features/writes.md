@@ -831,7 +831,11 @@ running container or sidecar when the pod runs more than one), Debug
 container on a running container's unfolded row, next to Open a shell, and
 Add a debug container in the menu of a pod's shell screen. When one already
 runs in the pod, the page's action and the rows read Open the debug
-container and open it again with one unlock. Adding one is a change: a
+container and open it again with one unlock. In a pod on a node none of whose
+containers runs, the debug container goes next to none, and the action leaves
+the menu for the bar when they crash or their image cannot be pulled:
+it shares the pod's network, to test a name or a port from, and no processes.
+Adding one is a change: a
 read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
@@ -996,7 +1000,8 @@ port typed in; a Service offers its ports, each led to its target port in
 the first ready pod behind it (a Service that selects no pods, an
 ExternalName among them, or declares no TCP port keeps the action dimmed and
 says why); a workload offers the ports of its first
-ready pod. The local port is the pod's own number when it is free and above
+ready pod, else of the first that runs, as `kubectl` does. The sheet says when
+the pod is not ready. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the
