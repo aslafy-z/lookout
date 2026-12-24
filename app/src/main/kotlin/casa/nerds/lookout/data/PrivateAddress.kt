@@ -3,7 +3,7 @@ package casa.nerds.lookout.data
 /** The addresses only a private network reaches: from elsewhere, a VPN is the way to them. */
 object PrivateAddress {
   /** The address a failed connection names after its "to": the one after its "from" is the phone's. */
-  private val DIALED = Regex("""connect to [^\s/]*/\[?([0-9A-Fa-f:.]+)""")
+  private val DIALED = Regex("""connect to [^\s/]*/\[?(\d+(?:\.\d+){3}|[0-9A-Fa-f:]+)""")
 
   /** The host of a URL, without its brackets, its user or its port. */
   private val HOST = Regex("""^\w+://(?:[^/@]*@)?\[?([^/\]]+?)\]?(?::\d+)?(?:/.*)?$""")
