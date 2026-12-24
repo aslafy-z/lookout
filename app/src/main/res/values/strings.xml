@@ -1149,6 +1149,13 @@
     <string name="object_gone_actions">It is no longer in the cluster: nothing can change it.</string>
     <string name="link_replaced_by">replaced by</string>
     <string name="link_others">all</string>
+    <string name="link_cover">backup</string>
+    <string name="list_covers">Backups that cover it</string>
+    <string name="cover_partial">partly failed</string>
+    <string name="cover_part">part of it</string>
+    <string name="cover_no_volume">no volume snapshot</string>
+    <string name="cover_earlier">before this one was created</string>
+    <string name="cover_after">One made after it was deleted does not hold it.</string>
     <string name="object_gone_typed">An edit of its YAML was typed and not sent. It is kept for a day after it was typed.</string>
     <string name="yaml_gone">This object is no longer in the cluster. The text can be copied, not sent.</string>
     <string name="yaml_gone_copy">Copy the text</string>

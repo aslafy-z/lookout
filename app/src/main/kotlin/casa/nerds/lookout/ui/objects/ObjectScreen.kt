@@ -3,7 +3,9 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Made
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
@@ -235,12 +237,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
         }
       is ObjectUiState.Gone -> {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
           Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           LinksRow(withNamespace(key.namespace, s.ways), navigate)
+          s.covers?.let { CoversOfGone(it, navigate) }
           s.typed?.let { TypedAndGone(it) }
         }
         // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
@@ -427,7 +430,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + links).distinctBy { l -> l.target } } ?: links }, navigate)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
           ways = ways,
           state =
@@ -905,6 +908,23 @@ internal fun heldInGit(action: WriteAction): Boolean =
  * to confirm, with what to do instead.
  */
 internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit.title, edit.body, tone = Tone.CAUTION, scope = Scope.SECTION)
+
+/** The backups that cover an object that is gone. When it went is not known here: the newest ones may be of after. */
+@Composable
+private fun CoversOfGone(covers: EntryList, navigate: (NavKey) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  val more: (@Composable RowScope.() -> Unit)? =
+    if (covers.entries.size > ObjectLists.CAP) ({ SeeAll(covers.entries.size, null, open, counted = false, { open = !open }, navigate) }) else null
+  Column {
+    SectionTitle(covers.title.text(), trailing = more)
+    val shown = if (open) covers.entries else covers.entries.take(ObjectLists.CAP)
+    shown.forEachIndexed { i, e ->
+      if (i > 0) Hairline()
+      EntryRow(e, glyphs = shown.any { it.look }, navigate) {}
+    }
+    Text(stringResource(R.string.cover_after), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
 
 /** The edit [id] of an object that left the cluster before it was sent: its text to copy, or to throw away. */
 @Composable
