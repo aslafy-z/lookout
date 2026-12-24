@@ -238,6 +238,10 @@ that work under way stays out:
   and whose pods are refused (its FailedCreate events) is told the same
   way, in red, unless a pod of it runs; the runs of one CronJob are one
   item, the oldest;
+- workloads with 3 pods or more made in the last 24 h and evicted by their
+  machines, in amber, with how many, even while a pod of them runs: a
+  ReplicaSet runs another in place of each, which goes the same way; the
+  item opens the workload;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
 - PersistentVolumeClaims being deleted for over 1 h, in amber: a claim

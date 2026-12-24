@@ -249,6 +249,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A workload with [count] pods made in a day and evicted by their machines ([Evictions]): it runs
+   * between two of them, and the next goes the same way.
+   */
+  @Serializable
+  data class EvictedAgain(val workload: WorkloadRef, val count: Int) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * An autoscaler that has not set the replicas of its workload [since]: its metrics are not read
    * ([unread]), or it cannot scale; [message] is what the cluster says of it, "Reason: message".
    */
@@ -358,10 +368,10 @@ object Attention {
   /** A new app is assessed within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
-  private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
+  internal const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
 
   /** Set by the scheduler on a claim once a pod that mounts it has a node. */
-  private const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
+  internal const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
 
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
@@ -433,7 +443,7 @@ object Attention {
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned + Evictions.again(pods, now)
   }
 
   /**
@@ -666,6 +676,7 @@ object Attention {
         is AttentionItem.StuckStarting -> subjects(workload, pods)
         is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
+        is AttentionItem.EvictedAgain -> subjects(workload, emptyList())
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))

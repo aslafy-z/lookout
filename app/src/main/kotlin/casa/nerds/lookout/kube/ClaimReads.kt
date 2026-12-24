@@ -30,6 +30,18 @@ object ClaimReads {
       null
     }
 
+  /** What the Pending [claim] waits for ([ClaimWaits.of]), its class read from [kube]; null for one that waits for nothing. */
+  suspend fun wait(kube: KubeClient, claim: Claim, users: List<KubePod>?, maker: String?): ClaimWait? {
+    if (claim.status.phase != "Pending") return null
+    val classes =
+      try {
+        classes(kube)
+      } catch (_: IOException) {
+        null
+      }
+    return ClaimWaits.of(claim, classes, users, maker)
+  }
+
   private const val VOLUMES = 5
 
   private suspend fun classes(kube: KubeClient): List<StorageClass>? =

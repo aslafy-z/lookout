@@ -101,6 +101,8 @@ fun ConfirmDelete(
   cluster: StoredCluster? = null,
   /** What the object goes through at admission, which the sheet tells of the delete. */
   admission: AdmissionView? = null,
+  /** What the page does once the object is gone, when it is deleted for that. */
+  next: String? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -156,7 +158,7 @@ fun ConfirmDelete(
             if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
         }
-        Text(stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
+        Text(next ?: stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (action.force) {
