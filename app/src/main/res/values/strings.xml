@@ -3431,6 +3431,7 @@
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
     <string name="list_flux_failed">Objects that failed</string>
+    <string name="list_flux_history">Last changes</string>
     <string name="stat_revision">revision</string>
     <string name="stat_fetched">fetched</string>
     <string name="label_flux_bucket">Bucket</string>

@@ -92,7 +92,8 @@ object FluxPages {
       stopped = stopped(obj),
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
       urls = commits,
-      lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
+      lists =
+        listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed), EntryList("flux-history", txt(R.string.list_flux_history), applied(status, url, now))).filter { it.entries.isNotEmpty() },
       health = health(obj, headline, now),
     )
   }
@@ -103,7 +104,25 @@ object FluxPages {
    * and when they came. With its Git repository at [url], an entry opens what differs from the
    * manifests before, or else its commit.
    */
-  @Suppress("UNUSED_PARAMETER") internal fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> = emptyList()
+  private fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> {
+    val kept = status.list("history")
+    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return kept.mapIndexedNotNull { i, entry ->
+      val revision = entry.text("metadata", "revision") ?: return@mapIndexedNotNull null
+      // Manifests that came back keep the date of their first time: they came after the ones before them were last applied.
+      val came = listOfNotNull(time(entry, "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+      val before = kept.drop(i + 1).firstOrNull { it.text("digest") != entry.text("digest") }?.text("metadata", "revision")
+      val commit = revision.substringAfterLast(':')
+      Entry(
+        shortRevision(revision),
+        joined(" · ", came?.let { ObjectFacts.ago(it, now) }, entry.text("lastReconciledStatus")?.takeIf { it != SUCCEEDED }?.let(::raw)),
+        url = url?.let { u -> before?.let { Argo.compare(u, it.substringAfterLast(':'), commit) } ?: Argo.commit(u, commit) },
+      )
+    }
+  }
+
+  /** The way a reconciliation that went well ended, in the history Flux keeps. */
+  private const val SUCCEEDED = "ReconciliationSucceeded"
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a
