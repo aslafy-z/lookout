@@ -115,4 +115,27 @@ class PodTableTest {
     assertEquals("Running", PodSummary("storage", "mgr-a", "n", "Running", 2, 2, 8, lastRestart = java.time.Duration.ofHours(22)).shownStatus)
     assertEquals("ContainerCreating", PodSummary("monitoring", "logs-backend-0", "n", "ContainerCreating", 0, 2, 0).shownStatus)
   }
+
+  private fun row(name: String, node: String, restarts: String, age: String, status: String = "Running", namespace: String = "shop") = """{"cells":["$name","1/1","$status","$restarts","$age","10.0.0.1","$node"],"object":{"metadata":{"name":"$name","namespace":"$namespace"}}}"""
+
+  private fun shown(vararg rows: String): Map<String, String> {
+    val text = """{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"Age"},{"name":"IP"},{"name":"Node"}],"rows":[${rows.joinToString()}]}"""
+    assertEquals(PodTable.leniently(text), PodTable.parse(text))
+    return PodTable.parse(text).associate { it.name to it.shownStatus }
+  }
+
+  @Test
+  fun theRestartOfAMachineIsNoCrashOfItsPods() {
+    val restarted = arrayOf(row("cni", "a", "4 (5m2s ago)", "200d", namespace = "kube-system"), row("proxy", "a", "9 (4m58s ago)", "200d"), row("web", "a", "1 (4m40s ago)", "3d"))
+    val calm = row("db", "b", "0", "80d")
+    assertEquals(mapOf("cni" to "Running", "proxy" to "Running", "web" to "Running", "db" to "Running"), shown(*restarted, calm))
+    assertEquals("a pod that came since", "Running", shown(*restarted, row("late", "a", "0", "3m"))["cni"])
+    assertEquals("one that ended before", "Running", shown(*restarted, row("job", "a", "0", "2d", "Completed"))["cni"])
+    assertEquals("another ran on: the machine never stopped", "CrashLoopBackOff", shown(*restarted, row("log", "a", "2 (40d ago)", "200d"))["cni"])
+    assertEquals("the first ones back, over ten minutes ago", "Running", shown(*restarted, row("first", "a", "2 (10m ago)", "200d"), row("early", "a", "0", "9m"))["cni"])
+    assertEquals("two are no machine", "CrashLoopBackOff", shown(restarted[0], restarted[1])["cni"])
+    assertEquals("one app, whose database is down", "CrashLoopBackOff", shown(row("api", "a", "4 (5m2s ago)", "9d"), restarted[1], restarted[2])["api"])
+    assertEquals("the other machine did not restart", "CrashLoopBackOff", shown(*restarted, calm, row("loop", "b", "7 (1m ago)", "2h"))["loop"])
+    assertEquals("it still waits to start again", "CrashLoopBackOff", shown(*restarted, row("loop", "a", "12 (1m ago)", "2h", "CrashLoopBackOff"))["loop"])
+  }
 }
