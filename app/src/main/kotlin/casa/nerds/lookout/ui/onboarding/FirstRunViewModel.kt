@@ -124,8 +124,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
     viewModelScope.launch {
       try {
         val before = app.clusters.clusters.value.map { it.key }.toSet()
-        val names = app.importKubeconfig(Kubeconfig.keeping(config, ticked.map { it.line.name }.toSet()))
-        val stored = app.clusters.clusters.value.filter { it.context in names && !it.demo }
+        val stored = app.importKubeconfig(Kubeconfig.keeping(config, ticked.map { it.line.name }.toSet()), readOnly)
         val fresh = stored.filter { it.key !in before }.ifEmpty { stored }
         // The next page has a Sign in button per cluster: no sheet asks over it.
         app.cloudToAsk.value = null

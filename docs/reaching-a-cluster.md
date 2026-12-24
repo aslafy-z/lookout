@@ -555,7 +555,7 @@ cluster's page, the same ways. There are three other ways in:
 
 A config is never stored on its own, whichever way it comes in: once the
 app is unlocked a sheet shows its contexts, where each leads or what keeps it
-from working, and **Add** stores it. Closing the sheet forgets it. Nothing
+from working, and **Add** stores those that are ticked. Closing the sheet forgets it. Nothing
 read that way is logged or sent anywhere.
 
 ### QR codes

@@ -500,15 +500,15 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * Stores a kubeconfig and returns its contexts. A file imported again brings new credentials,
-   * so every cluster connects anew; one whose `as` fields changed starts over as [setActAs] does.
+   * Stores a kubeconfig, its new clusters [readOnly] or not, and returns the clusters it added or gave credentials to. A
+   * file imported again brings new credentials, so every cluster connects anew; one whose `as` fields changed starts over
+   * as [setActAs] does.
    */
-  suspend fun importKubeconfig(text: String): List<String> {
+  suspend fun importKubeconfig(text: String, readOnly: Boolean): List<StoredCluster> {
     val acted = clusters.clusters.value.associate { it.key to clusters.actAsOf(it) }
-    return clusters.import(text).also { names ->
+    return clusters.import(text, readOnly).also { stored ->
       clusterData.values.forEach { it.credentialsChanged() }
-      val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
-      val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
+      val ask = stored.filter { it.cloud != null && cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
       KubeImport.toSignIn(ask, clusters.selected.value?.key)?.let { cloudToAsk.value = it }
       clusters.clusters.value.filter { clusterData.containsKey(it.key) && acted[it.key].let { was -> was != null && was != clusters.actAsOf(it) } }.forEach { startOver(it) }
     }
