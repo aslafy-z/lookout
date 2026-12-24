@@ -336,11 +336,11 @@ class GatewayPagesTest {
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""
     val only = page(redirect)
     assertEquals(Entry("/", "Redirects to https, 301"), only.entries.single())
-    assertEquals("redirects", only.stats.first().label)
+    assertEquals("redirect", only.stats.first().label)
     val mixed = page("""$redirect,{"matches":[{"path":{"value":"/old"}}],"filters":[{"type":"RequestRedirect","requestRedirect":{"hostname":"new.lab","port":8443,"path":{"type":"ReplaceFullPath","replaceFullPath":"/x"}}}]},{"backendRefs":[{"name":"web","port":80}]},{"matches":[{"path":{"value":"/none"}}]},{"filters":[{"type":"ExtensionRef","extensionRef":{"group":"g","kind":"HTTPRouteFilter","name":"teapot"}}]}""")
     assertEquals(listOf("Redirects to https, 301", "Redirects to new.lab:8443/x, 302", "→ web:80", "No backend: answers 500", "No backend · filter HTTPRouteFilter/teapot"), mixed.entries.map { it.detail })
     assertEquals(listOf(false, false, false, true, false), mixed.entries.map { it.look })
-    assertEquals(listOf("1" to "backends", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
+    assertEquals(listOf("1" to "backend", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
   }
 
   @Test
