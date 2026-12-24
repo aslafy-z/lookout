@@ -460,7 +460,7 @@ of an object's page and of a machine's (its Node), after YAML, only when
 at least one check applies (when the credentials may list no admission
 webhook nor policy, the cluster's Access section says that pages show
 no Admission tab); while webhooks that apply for certain have
-no ready endpoint the label adds "· N down", red when one of them fails
+no ready endpoint a glyph stands before the label, red when one of them fails
 closed and amber when they all fail open. Each check is a row: its kind,
 for a policy the binding it applies through (one row per binding), the
 writes it catches (`CREATE, UPDATE · scale: UPDATE`), what it does when
@@ -474,8 +474,8 @@ matches its pods (their template's labels, CREATE): a webhook that fails closed 
 no ready endpoint and catches them for certain is listed under "On its
 pods", red, since new pods are turned away and a rollout or a restart
 stalls (the runs of a CronJob start no pod), even when no check applies
-to the workload's own writes; it counts once in the tab's label and in
-"· N down". A workload scaled to 0, a CronJob suspended, or a Job
+to the workload's own writes; it counts once in the tab's label and
+gives it the glyph. A workload scaled to 0, a CronJob suspended, or a Job
 suspended or ended, creates no pod: nothing is told. A webhook called
 by URL, or whose Service is an ExternalName (the API server calls that
 name, which no endpoint slice tells), is not checked, nor one whose
