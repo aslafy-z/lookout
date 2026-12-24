@@ -648,8 +648,8 @@ the page opens. Back from a linked page goes to the tab it belongs to. Only
 the custom scheme is taken, no `https://` link: Lookout has no domain to
 verify.
 
-"Copy link" gives the link of a page, with the cluster in use in it: in the
-copy menu next to the name on an object's page and on a machine's page, and
-in the copy menu of the first label of an alert's page.
+"Copy link" gives the link of a page, with the cluster in use in it, and
+"Copy summary" what the page says in a few lines for a chat: in the copy menu
+next to the name on an object's, a machine's and an alert's page.
 [`links.md`](../links.md) has the full scheme and examples for ntfy and for an
 Alertmanager receiver.

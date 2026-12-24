@@ -9,6 +9,7 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -24,7 +25,7 @@ object PageSummary {
     val state = card?.title ?: model.headline
     val why = listOfNotNull(if (card != null) card.body ?: card.detail else model.problem, model.part?.said)
     if (state == null && why.isEmpty()) return null
-    val since = card?.since?.let { txt(R.string.summary_since, SINCE.format(it.atZone(zone))) }
+    val since = card?.since?.let { txt(R.string.summary_since, clock(it, zone)) }
     val lines =
       listOf(raw(listOfNotNull("${key.kind} ${listOfNotNull(key.namespace, key.name).joinToString("/")}", cluster).joinToString(" · "))) +
         listOfNotNull(listOfNotNull(state, since).takeIf { it.isNotEmpty() }?.joined(" · ")) +
@@ -45,6 +46,8 @@ object PageSummary {
 
   private val PLAIN = Regex("[A-Za-z0-9._:@][A-Za-z0-9._:@-]*")
 
-  /** With the offset, as who reads it may be in another time zone. */
-  private val SINCE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm xxx")
+  /** [at] in [zone], with the offset, as who reads it may be in another time zone. */
+  internal fun clock(at: Instant, zone: ZoneId): String = CLOCK.format(at.atZone(zone))
+
+  private val CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm xxx")
 }

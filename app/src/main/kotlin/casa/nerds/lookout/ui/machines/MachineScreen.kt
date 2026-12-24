@@ -120,6 +120,7 @@ import casa.nerds.lookout.ui.objects.LinksRow
 import casa.nerds.lookout.ui.objects.ObjectUiState
 import casa.nerds.lookout.ui.objects.ObjectViewModel
 import casa.nerds.lookout.ui.objects.PollWhileShown
+import casa.nerds.lookout.ui.objects.PageSummary
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
@@ -131,6 +132,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import casa.nerds.lookout.ui.objects.leftNotice
+import casa.nerds.lookout.ui.objects.model
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Scope
@@ -248,12 +250,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
     ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(PageHealth.machine(detail?.health, machine?.rank), critical = alerts.any { it.critical })) {
+      val summary = remember(detail, selected?.context) { detail?.let { PageSummary.of(nodeKey, it.model(selected?.context), selected?.context) } }?.takeIf { gone == null }?.text()
       CopyMenu(
         key.name,
         listOfNotNull(
           stringResource(R.string.copy_name) to { key.name },
           address?.let { stringResource(R.string.copy_address) to { it } },
           stringResource(R.string.copy_link) to { Links.text(LinkTarget.Machine(key.name), selected?.context) },
+          summary?.let { stringResource(R.string.copy_summary) to { it } },
         ),
       )
       if (detail != null) {

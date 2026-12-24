@@ -106,12 +106,22 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     try {
       uri.openUri(url)
     } catch (_: IllegalArgumentException) {
-      // No app on this phone opens web addresses: they are in the copy menu of the first label.
+      // No app on this phone opens web addresses: they are in the copy menu of the header.
     }
   }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), null, onBack, titleIsData = alert != null)
+    ScreenHeader(alert?.name ?: stringResource(R.string.alert_title), null, onBack, titleIsData = alert != null) {
+      if (alert != null) {
+        // No Alertmanager knows the page of an alert that is over.
+        val link = if (alert.ended == null) Links.text(LinkTarget.Alert(alert.fingerprint, alert.name, AlertObjects.keyOf(alert)?.let { LinkTarget.Object(it.kind, it.namespace, it.name, it.group) }), cluster.context) else null
+        val summary = remember(alert, cluster.context) { AlertSummary.of(alert, cluster.context, link) }
+        CopyMenu(
+          alert.name,
+          listOfNotNull(PageCopy(txt(R.string.copy_name), alert.name), link?.let { PageCopy(txt(R.string.copy_link), it) }, PageCopy(txt(R.string.copy_summary), summary.text())) + AlertTargets.addresses(alert),
+        )
+      }
+    }
     WhenOn(IntegrationKind.ALERTMANAGER) {
       Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -124,7 +134,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             } else {
               // Only an alert that names its machine by an address needs the list of nodes.
               val nodes = if (alert.machine != null) data.nodes.collectOnPage().value.value.orEmpty() else emptyList()
-              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint, alert.name, AlertObjects.keyOf(alert)?.let { LinkTarget.Object(it.kind, it.namespace, it.name, it.group) }), cluster.context), navigate, open, onLonger = { extending = it }) { expiring = it }
+              AlertContent(alert, alerts, nodes, readOnly, navigate, open, onLonger = { extending = it }) { expiring = it }
             }
           }
         }
@@ -164,7 +174,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<KubeNode>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onLonger: (AmSilence) -> Unit, onExpire: (AmSilence) -> Unit) {
+private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<KubeNode>, readOnly: Boolean, navigate: (NavKey) -> Unit, open: (String) -> Unit, onLonger: (AmSilence) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
   val objects = remember(alert, nodes) { AlertTargets.objects(alert, nodes) }
   val summary = alert.annotations["summary"]
@@ -198,8 +208,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
     if (expr != null && started != null) item(key = "chart") { AlertChart(alert, expr, started) }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onLonger, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
-    // The first label names the alert: its menu also copies the link to this page, which no Alertmanager knows once it is over, and the addresses its buttons open.
-    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, listOfNotNull(PageCopy(txt(R.string.copy_link), link).takeIf { alert.ended == null }) + AlertTargets.addresses(alert)) }
+    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
     if (annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), annotations, open) }
     // A web address has its button; what no browser opens is told.
     alert.generatorURL?.takeIf { it.isNotBlank() && AlertTargets.webUrl(it) == null }?.let { url ->
@@ -284,10 +293,10 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
 /**
  * [pairs] under [title], each value with its copies; a web address opens in the browser. With
  * [namesAreData] (labels, annotations) a pair selects as one block; otherwise the name is a field
- * label and the value selects alone. The menu of the first pair also copies [more].
+ * label and the value selects alone.
  */
 @Composable
-private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, more: List<PageCopy> = emptyList(), namesAreData: Boolean = true) {
+private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, namesAreData: Boolean = true) {
   val openLabel = stringResource(R.string.alert_open_link)
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -313,7 +322,7 @@ private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> U
             }
             CopyMenu(
               name,
-              Copies.keyValue(name, value) + if (i == 0) more else emptyList(),
+              Copies.keyValue(name, value),
             )
           }
         }

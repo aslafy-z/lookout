@@ -58,13 +58,15 @@ Rules of writing:
   and `:` is percent-encoded (`my%20lab`). Kubernetes names need none.
 - Every page with a link has it in a copy menu, "Copy link", with the
   cluster in use already in it: next to the name in the header of an
-  object's page and of a machine's page (which gives the
-  `lookout://machine/<node>` form), and on the first label
-  (`alertname`) of an alert's page. Copy one to see the exact form.
-- "Copy summary", in the same menu of an object's page, copies the link
-  with what the page says: the object and its cluster, its state and since
-  when, what is wrong, and the `kubectl describe` that shows it on a
-  computer. It is there while the page has a state to tell.
+  object's page, of a machine's page (which gives the
+  `lookout://machine/<node>` form) and of an alert's page. Copy one to see
+  the exact form.
+- "Copy summary", in the same menu, copies the link with what the page
+  says: the object and its cluster, its state and since when, what is wrong,
+  and the `kubectl describe` that shows it on a computer. It is there while
+  the page has a state to tell. For an alert: its severity, its state and
+  since when, its own words, its runbook, and the `kubectl describe` of the
+  object it is about.
 
 ## What a link can and cannot do
 
