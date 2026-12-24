@@ -32,7 +32,7 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * keys and values of its kind (a ConfigMap's, a Secret's, each hidden until shown), its details,
  * its conditions, its labels and annotations, its events and its YAML. What only its kind has
  * (tiles, containers, pods, endpoints, a rollout, the designed Overview of an integration's
- * object) is drawn above these by the screen. [log] is the last line of what crashed.
+ * object) is drawn above these by the screen. [log] is the line that says why it crashed.
  */
 fun ObjectDetail.model(cluster: String?, log: String? = null): PageModel {
   val kind = page
@@ -87,15 +87,17 @@ private val ObjectDetail.trouble: Txt?
 
 /**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
- * and what to read first, the last [log] line of what crashed or what the kubelet said. The
+ * and what to read first, the [log] line that says why it crashed or what the kubelet said. The
  * state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
  */
 fun ObjectDetail.card(log: String? = null): Notice? {
   if (designed?.tellsCauses == true && problem == null) return null
-  val since = ConditionReadings.of(conditions).firstOrNull { it.type in toldConditions && it.verdict <= Verdict.LOOK }?.since
+  val told = ConditionReadings.of(conditions).filter { it.type in toldConditions && it.verdict <= Verdict.LOOK }
+  // Progressing turns False when the deadline of the rollout passes, long after its pods stopped being ready.
+  val since = told.firstOrNull { rollout == null || it.type != "Progressing" }?.since
   val failing = failingPod
   if (failing == null) {
-    return trouble?.let { PageProblem.card(it, named, health, since) } ?: PageProblem.card(named, problem, health, since)
+    return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log)?.let(::raw)

@@ -350,8 +350,8 @@ A VPA served only in a version the page was not written for (any but
 `v1`) opens on the generic page with one gray line saying so;
 VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
 Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
-row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
-its biggest gap, amber when an HPA fights it, opening the VPA.
+row under "Autoscalers and budgets", after the HPA's: that it is a
+vertical autoscaler, its mode and its biggest gap, amber when an HPA fights it, opening the VPA.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against
