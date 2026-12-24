@@ -48,6 +48,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.Alert,
     is AttentionItem.AlertRules,
     is AttentionItem.KubeconfigCertificate -> null
+    is AttentionItem.ServerCertificate -> null
   }
 
 private fun of(workload: WorkloadRef) = line(workload.kind, workload.namespace)

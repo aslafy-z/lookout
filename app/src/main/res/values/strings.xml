@@ -513,6 +513,13 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
     </plurals>
+    <string name="now_server_certificate_title">Server certificate</string>
+    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail.</string>
+    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect.</string>
+    <plurals name="now_server_certificate_soon">
+        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect.</item>
+        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect.</item>
+    </plurals>
     <string name="now_coming_up">Coming up</string>
     <string name="now_lately">Changed lately</string>
     <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
