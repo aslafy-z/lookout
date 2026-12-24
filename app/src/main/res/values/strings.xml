@@ -691,6 +691,8 @@
     <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
+    <string name="access_namespaces_beside">In your other contexts</string>
+    <string name="access_namespace_nothing">Nothing may be read in %1$s</string>
     <string name="access_namespace_remove">Remove</string>
     <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_machines">Machines</string>
@@ -1402,6 +1404,7 @@
     <string name="integrations_rescan_nothing">Nothing changed</string>
     <string name="integrations_rescan_failed">Rescan failed: %1$s</string>
     <string name="integrations_problem">Discovery could not read the cluster (%1$s); showing what was found before. Rescan to try again.</string>
+    <string name="integrations_looked_in">Services were looked for in %1$s only. One in another namespace can be added by its address.</string>
     <string name="integrations_none">Nothing found yet. Integrations appear when their CRDs or services exist.</string>
     <string name="integration_cluster">cluster</string>
     <string name="integration_single_node">single node</string>

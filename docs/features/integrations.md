@@ -56,8 +56,10 @@ what it was said to be; else the sheet says what answered (a web page, HTTP 404,
 no running pod, nothing) and the button becomes Add anyway. It is asked before those found, until it is
 turned off or removed, and is kept per cluster. A cluster where no
 metrics store was found says so among its integrations, with how many
-Services were read for one (none when the credentials may not list them),
-and up to 3 Services named after one that discovery does not know how to
+Services were read for one (none when the credentials may not list them).
+Credentials held to some namespaces have their Services looked for there
+only: a line says which, over the way to add one of another namespace. The gap also names
+up to 3 Services named after one that discovery does not know how to
 ask (a Thanos query, a Prometheus on a port of its own), each with Add,
 which fills the same sheet (`integrations/MetricsGap.kt`). The last
 discovery is kept per cluster, so a failed read never shows as "nothing
