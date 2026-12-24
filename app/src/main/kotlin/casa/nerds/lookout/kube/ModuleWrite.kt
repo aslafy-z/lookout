@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import java.time.Instant
@@ -17,6 +18,9 @@ import kotlinx.serialization.json.putJsonObject
  * checks it, asks for the unlock and sends it, and names none.
  */
 interface ModuleWrite : WriteAction {
+  /** Whose change it is: what Now holds of that integration is read again after it. */
+  val module: IntegrationKind
+
   /** The word on the button that starts it. */
   @get:StringRes val label: Int
 

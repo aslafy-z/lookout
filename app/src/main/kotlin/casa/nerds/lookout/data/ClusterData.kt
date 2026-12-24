@@ -268,12 +268,21 @@ class ClusterData(
   private val staling: MutableSet<Resource<*>> = ConcurrentHashMap.newKeySet()
 
   /**
-   * Makes the shared lists [action] changed stale ([AfterWrite]), a moment later: the API server
+   * Makes the shared reads [action] changed stale ([AfterWrite]), a moment later: the API server
    * takes that moment to show a change, and the evictions of a drain come one after the other.
    * The pages that show them wait for that read ([Wait.WRITE]) from the change on.
    */
   private fun wrote(action: WriteAction) {
-    AfterWrite.of(action).map { if (it == AfterWrite.Shared.NODES) nodes else pods }.forEach { list ->
+    val lists =
+      AfterWrite.of(action).map {
+        when (it) {
+          AfterWrite.Shared.NODES -> nodes
+          AfterWrite.Shared.PODS -> pods
+          AfterWrite.Shared.WORKLOADS -> shortWorkloads
+          AfterWrite.Shared.JOBS -> jobRuns
+        }
+      }
+    (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
       // A page that shows the list waits from now until the read that shows the change.
       list.expect(Wait.WRITE)
       if (staling.add(list))

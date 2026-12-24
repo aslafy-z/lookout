@@ -18,6 +18,9 @@ object CrossplaneWrites {
 
   /** Tells Crossplane to leave the composite or managed resource at [path] alone, or to act on it again. [namespace] is empty for one of the whole cluster. */
   data class Pause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CROSSPLANE
+
     override val label
       get() = if (pause) R.string.write_crossplane_pause else R.string.write_crossplane_resume
 

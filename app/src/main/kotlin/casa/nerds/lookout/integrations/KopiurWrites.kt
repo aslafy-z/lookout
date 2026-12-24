@@ -39,6 +39,9 @@ object KopiurWrites {
 
   /** Makes the Snapshot [snapshot] now from the SnapshotPolicy [name]; the name is set when the person asks, see [manualName]. */
   data class BackupNow(override val namespace: String, override val name: String, val snapshot: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.KOPIUR
+
     override val label
       get() = R.string.write_velero_backup_now
 
@@ -64,6 +67,9 @@ object KopiurWrites {
 
   /** Suspends the object of [kind] at [path], or resumes it. */
   data class Suspend(val path: String, override val namespace: String, override val name: String, val kind: String, val suspend: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.KOPIUR
+
     override val label
       get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
 
@@ -91,6 +97,9 @@ object KopiurWrites {
 
   /** Asks the Maintenance or replication of [kind] at [path] to run now, stamped [at] when the person asks; [full] picks the full pass of a Maintenance. */
   data class Run(val path: String, override val namespace: String, override val name: String, val kind: String, val full: Boolean, val at: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.KOPIUR
+
     override val label
       get() = R.string.write_run_now
 
@@ -113,6 +122,9 @@ object KopiurWrites {
 
   /** Restores the Snapshot [name], taken from the claim [claim], into the new claim [target], as the Restore [restore]; both named when the person asks. */
   data class Restore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.KOPIUR
+
     override val label
       get() = R.string.write_velero_restore
 
