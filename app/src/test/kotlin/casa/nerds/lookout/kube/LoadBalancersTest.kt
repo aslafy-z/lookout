@@ -30,6 +30,10 @@ class LoadBalancersTest {
     assertFalse(stuck(service(ingress = """{"ip":"192.0.2.7"}""")))
     assertFalse(stuck(service(ingress = """{"hostname":"lb.example.com"}""")))
     assertFalse("on its way out", stuck(service(meta = ""","deletionTimestamp":"2026-12-24T11:00:00Z"""")))
+    fun asks(at: String) = ""","managedFields":[{"manager":"kubectl","time":"$at","fieldsV1":{"f:spec":{"f:type":{}}}}]"""
+    assertFalse("a ClusterIP one until five minutes ago", stuck(service(meta = asks("2026-12-24T11:55:00Z"))))
+    assertTrue(stuck(service(meta = asks("2026-12-24T11:00:00Z"))))
+    assertFalse("reached on an address of its own", stuck("""{"metadata":{"creationTimestamp":"2026-12-21T12:00:00Z"},"spec":{"type":"LoadBalancer","externalIPs":["192.0.2.9"]}}"""))
   }
 
   @Test

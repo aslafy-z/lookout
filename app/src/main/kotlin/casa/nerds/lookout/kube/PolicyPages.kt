@@ -410,15 +410,19 @@ object Namespaces {
   fun quotas(quotas: List<JsonObject>, pods: List<KubePod> = emptyList()): List<QuotaUse> =
     quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
       val name = q.at("metadata", "name")?.text().orEmpty()
-      val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
-      val used = (q.at("status", "used") as? JsonObject).orEmpty()
-      // A quota with scopes counts some of the pods alone, and which ones is the API server's to say.
-      val counted = pods.takeIf { q.at("spec", "scopes") == null && q.at("spec", "scopeSelector") == null }.orEmpty()
-      hard.mapNotNull { (resource, cap) ->
-        val most = cap.text() ?: return@mapNotNull null
-        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, counted))
-      }.sortedByDescending { it.fraction ?: 0f }
+      val counted = pods.takeUnless { scoped(q) }.orEmpty()
+      caps(q).map { (resource, used, hard) -> QuotaUse.of(name, resource, used, hard).copy(shares = QuotaShares.of(resource, hard, counted)) }.sortedByDescending { it.fraction ?: 0f }
     }
+
+  /** Whether [quota] has scopes: it counts some of the pods alone, and which ones is the API server's to say. */
+  internal fun scoped(quota: JsonObject): Boolean = quota.at("spec", "scopes") != null || quota.at("spec", "scopeSelector") != null
+
+  /** Each resource [quota] caps, with what is used of it and its cap, as the quota writes them. */
+  internal fun caps(quota: JsonObject): List<Triple<String, String, String>> {
+    val hard = (quota.at("status", "hard") as? JsonObject ?: quota.at("spec", "hard") as? JsonObject).orEmpty()
+    val used = (quota.at("status", "used") as? JsonObject).orEmpty()
+    return hard.mapNotNull { (resource, cap) -> cap.text()?.let { Triple(resource, used[resource]?.text() ?: "0", it) } }
+  }
 
   /** One row per kind a LimitRange holds rules for: its defaults, its bounds, as Kubernetes writes their quantities. */
   fun limits(range: JsonObject): List<Pair<Txt, Txt>> =

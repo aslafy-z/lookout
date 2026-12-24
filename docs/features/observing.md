@@ -307,7 +307,19 @@ The name of this cluster comes from the metrics store it shares, by its
 nodes or as picked on its page, and from the `externalLabels` of its
 Prometheus or VMAlert; those of the others from the same store and from the
 Watchdog alert each sends. `cluster` names a database too: an alert whose
-value is not known for a cluster stays with this one. An alert opens on a page of its own: severity and state, summary
+value is not known for a cluster stays with this one. An "Ended N" chip lists
+those that fired in the last 24 h and are over, with when each fired
+("03:12–03:40 · 28 min") and, when it stopped and came back, how long in
+all (`integrations/EndedAlerts.kt`). Alertmanager forgets them; they come from
+the series `ALERTS` that Prometheus and vmalert write, so the chip shows only
+with a metrics store in use that holds this cluster alone or is asked for it
+by name, and they have labels but no summary. Those that stopped at the same
+time as an alert that always fires (Watchdog) are left out: the rules were not
+evaluated then. They are read when the page
+opens, then every 5 min, and count nowhere. The page of one takes its text
+and its runbook from its rule, with its labels in their places and "…" for
+what was measured (`AlertRules.annotations`), and has its chart, from two hours
+before it to an hour after, and its logs. An alert opens on a page of its own: severity and state, summary
 and description, since when (age and time), the objects it names
 (namespace, pod, workload, CronJob, Job, claim, volume, autoscaler,
 disruption budget, quota, node, the Service of a target that is down) as chips

@@ -86,7 +86,13 @@ object CloudNativePgModule : IntegrationModule<Databases> {
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
 
-  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == CloudNativePgPages.GROUP && kind == "Cluster") CloudNativePgWrites.actions(obj, path) else emptyList()
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
+    when {
+      group != CloudNativePgPages.GROUP -> emptyList()
+      kind == CLUSTER -> CloudNativePgWrites.actions(obj, path)
+      kind == CloudNativePgBackups.SCHEDULE -> CloudNativePgWrites.scheduleActions(obj, path)
+      else -> emptyList()
+    }
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {

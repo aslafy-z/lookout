@@ -520,26 +520,26 @@
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
     <string name="now_kubeconfig_token_title">Kubeconfig token</string>
-    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
-    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
+    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: import a new kubeconfig</string>
+    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig</string>
     <plurals name="now_kubeconfig_certificate_soon">
-        <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
-        <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+        <item quantity="one">Ends in %1$d day: import a new kubeconfig</item>
+        <item quantity="other">Ends in %1$d days: import a new kubeconfig</item>
     </plurals>
     <string name="now_server_certificate_title">Server certificate</string>
-    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail.</string>
-    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect.</string>
+    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail</string>
+    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect</string>
     <plurals name="now_server_certificate_soon">
-        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect.</item>
-        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect.</item>
+        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect</item>
+        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect</item>
     </plurals>
     <string name="now_coming_up">Coming up</string>
     <string name="now_lately">Changed lately</string>
     <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
     <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
     <plurals name="now_ahead_kubeconfig">
-        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then.</item>
-        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then.</item>
+        <item quantity="one">Ends in %1$d day: nothing renews it, import a new kubeconfig before then</item>
+        <item quantity="other">Ends in %1$d days: nothing renews it, import a new kubeconfig before then</item>
     </plurals>
     <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
     <string name="now_change_argo">Argo CD app · synced</string>
@@ -1353,6 +1353,10 @@
     <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
     <string name="search_not_read">Not searched: %1$s not read yet. Lookout asks again.</string>
+    <plurals name="search_pods_unread">
+        <item quantity="one">Not searched yet: the images of %d pod. Lookout reads them next.</item>
+        <item quantity="other">Not searched yet: the images of %d pods. Lookout reads them next.</item>
+    </plurals>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_filtered">%1$s · rows with %2$s</string>
@@ -1506,6 +1510,9 @@
     <string name="alerts_subtitle">Alertmanager</string>
     <string name="alerts_firing">Firing %1$d</string>
     <string name="alerts_silenced">Silenced %1$d</string>
+    <string name="alerts_ended">Ended %1$d</string>
+    <string name="alerts_ended_what">Fired in the last 24 h, over now. The metrics store keeps their labels, not their text.</string>
+    <string name="alerts_ended_reading">Reading the alerts that ended…</string>
     <string name="alerts_inhibited">Inhibited %1$d</string>
     <string name="alerts_inhibited_what">Alertmanager does not notify for these while the alert that inhibits them fires.</string>
     <string name="alerts_by_design">Always on %1$d</string>
@@ -1527,6 +1534,10 @@
     <string name="alert_title">Alert</string>
     <string name="alert_gone">This alert no longer fires.</string>
     <string name="alert_state_firing">firing</string>
+    <string name="alert_state_ended">ended</string>
+    <string name="alert_ended_until">until %1$s</string>
+    <string name="alert_ended_in_all">%1$s in all</string>
+    <string name="alert_ended_ago">ended %1$s</string>
     <string name="alert_state_silenced">silenced</string>
     <string name="alert_state_inhibited">inhibited</string>
     <string name="alert_since">Firing since %1$s (%2$s)</string>
@@ -2678,6 +2689,13 @@
         <item quantity="one">%1$s is gone: the pods of this revision do not start without it.</item>
         <item quantity="other">%1$s are gone: the pods of this revision do not start without them.</item>
     </plurals>
+    <!-- 1: the quota, 2: how many pods fit, 3: how many are asked for, 4: the resource it caps, 5: what is used of it, 6: the cap. -->
+    <plurals name="write_quota_room">
+        <item quantity="one">Quota %1$s has room for %2$d new pod of %3$d: %4$s, %5$s of %6$s used.</item>
+        <item quantity="other">Quota %1$s has room for %2$d new pods of %3$d: %4$s, %5$s of %6$s used.</item>
+    </plurals>
+    <string name="write_quota_none">Quota %1$s has no room for a new pod: %2$s, %3$s of %4$s used.</string>
+    <string name="write_quota_waits">This rollout starts a new pod before it stops an old one: it waits until there is room.</string>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
@@ -3566,7 +3584,7 @@
     <string name="intg_last">last %1$s</string>
     <string name="intg_since">since %1$s</string>
     <string name="intg_self_signed">Self-signed</string>
-    <string name="intg_no_ready_condition">It reports no Ready condition.</string>
+    <string name="intg_no_ready_condition">It reports no Ready condition</string>
     <string name="intg_approved_not_issued">Approved, not issued yet</string>
     <string name="intg_waiting_for_approval">Waiting for approval</string>
     <string name="intg_request_denied">The request was denied.</string>
@@ -3600,7 +3618,7 @@
         <item quantity="other">%1$d routes</item>
     </plurals>
     <string name="intg_no_status">no status</string>
-    <string name="intg_gateway_no_controller">No controller reported on this Gateway: check that its class has one running.</string>
+    <string name="intg_gateway_no_controller">No controller reported on this Gateway: check that its class has one running</string>
     <string name="intg_gateway_not_accepted">Its class did not accept it.</string>
     <string name="intg_gateway_not_programmed">It is not programmed in the data plane yet.</string>
     <string name="intg_listener_problem">Listener %1$s: %2$s</string>
@@ -3616,7 +3634,7 @@
     <string name="intg_rule_filter">No backend · filter %1$s</string>
     <string name="intg_rule_no_backend">No backend: answers %1$s</string>
     <string name="intg_weight">weight %1$s</string>
-    <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace.</string>
+    <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace</string>
     <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
     <string name="gw_no_route">No route attaches to it.</string>
     <string name="gw_grant_allows">%1$s of %2$s may point at %3$s here</string>
@@ -3640,7 +3658,7 @@
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
-    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
+    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one</string>
     <string name="envoy_unread">Not read: %1$s</string>
     <string name="envoy_api_key">API key</string>
     <string name="envoy_basic_auth">basic auth</string>
@@ -5579,6 +5597,10 @@
     <string name="write_kopiur_snapshot_created">Snapshot %1$s created</string>
     <string name="write_open_snapshot">Open snapshot</string>
     <string name="write_kopiur_backup_now_effect">Kopiur takes a snapshot now with this policy, as a snapshot made by hand. Its schedule runs as planned.</string>
+    <string name="write_cnpg_suspend_title">Suspend this schedule?</string>
+    <string name="write_cnpg_resume_title">Resume this schedule?</string>
+    <string name="write_cnpg_suspend_effect">It makes no backup until it is resumed. Those it made stay.</string>
+    <string name="write_cnpg_resume_effect">It makes backups again. If it missed a run meanwhile, it makes one backup at once.</string>
     <string name="write_kopiur_suspend_title">Suspend</string>
     <string name="write_kopiur_resume_title">Resume</string>
     <string name="write_kopiur_suspend_schedule_effect">The schedule takes no snapshot until it is resumed.</string>
@@ -5633,14 +5655,14 @@
     <string name="write_adm_answering">Checked by %1$s</string>
     <string name="write_adm_unsure">May be checked by %1$s</string>
     <string name="write_adm_pods">Its new pods are turned away while these are down: none is created.</string>
-    <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s.</string>
-    <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
-    <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
-    <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
-    <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s.</string>
-    <string name="now_controllers_down">Nothing is created, replaced or cleaned up: it has not run for %1$s.</string>
-    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it.</string>
-    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s.</string>
+    <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
+    <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
+    <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s</string>
+    <string name="now_controllers_down">Nothing is created, replaced or cleaned up: it has not run for %1$s</string>
+    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it</string>
+    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s</string>
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>

@@ -13,7 +13,7 @@ import casa.nerds.lookout.integrations.AlertSilences
 import casa.nerds.lookout.integrations.HelmPayloads
 import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Carried
-import casa.nerds.lookout.kube.Carrier
+import casa.nerds.lookout.kube.CarriedList
 import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.NamespaceRules
@@ -41,6 +41,8 @@ import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.AlertDelivery
 import casa.nerds.lookout.integrations.AlertRules
+import casa.nerds.lookout.integrations.AmAlert
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
@@ -113,7 +115,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.store.EventsSnapshot
 import casa.nerds.lookout.store.HelmSnapshot
-import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.Kept
 import casa.nerds.lookout.store.HeldLists
 import casa.nerds.lookout.store.savedFor
 import casa.nerds.lookout.talos.CosiResource
@@ -240,8 +242,8 @@ class ClusterData(
   private val queue: FetchQueue,
   /** The key of the cluster these reads are of (`StoredCluster.key`). */
   val key: String,
-  eventSnapshots: Snapshots<EventsSnapshot>,
-  helmSnapshots: Snapshots<HelmSnapshot>,
+  eventSnapshots: Kept<EventsSnapshot>,
+  helmSnapshots: Kept<HelmSnapshot>,
   private val integrations: Integrations,
   private val connect: suspend () -> KubeClient,
   private val talosContext: suspend () -> ResolvedTalosContext?,
@@ -816,6 +818,13 @@ class ClusterData(
     return integrations.of(key, kube).ownStore()
   }
 
+  /** The alerts that fired within the last day and are over, as the metrics store in use remembers them; none without one of this cluster alone. The pages of the alerts read it. */
+  val endedAlerts: Resource<List<AmAlert>> =
+    Resource(scope, queue, poll = SLOW_POLL) {
+      val kube = kube()
+      ownStore(kube)?.let { EndedAlerts.read(Prom(kube, it)) }.orEmpty()
+    }
+
   /**
    * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and
    * Prometheus: one item when rules fail to evaluate or an engine in use does not answer, or when
@@ -1093,18 +1102,18 @@ class ClusterData(
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
 
   /** The Ingresses and routes with their hosts, the workloads with their images, or the pods with theirs, read while a search names one ([Carriers], [ImagePods]). */
-  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { if (what == Carried.POD_IMAGE) podImages(kube()) else Carriers.read(what, kube(), ::versionOf) }
+  fun carriers(what: Carried): Resource<CarriedList> = read("carriers|$what", WORKLOAD_POLL) { if (what == Carried.POD_IMAGE) podImages(kube()) else CarriedList(Carriers.read(what, kube(), ::versionOf)) }
 
   private val imagesOfPods = ConcurrentHashMap<String, List<String>>()
 
   /** Nothing where the credentials may not list pods: the workloads answer alone. */
-  private suspend fun podImages(kube: KubeClient): List<Carrier> {
+  private suspend fun podImages(kube: KubeClient): CarriedList {
     val lines =
       pods.state.value.value
         ?: try {
           kube.access.list(Listed.PODS) { kube.podLines(it) }
         } catch (_: ListRefusedException) {
-          return emptyList()
+          return CarriedList(emptyList())
         }
     val workloads = metadata.state.value.value?.objects?.mapTo(HashSet()) { WorkloadRef(it.kind, it.namespace.orEmpty(), it.name) }
     return withContext(Dispatchers.Default) { ImagePods.read(kube, lines, imagesOfPods) { workloads == null || it in workloads } }

@@ -232,6 +232,8 @@ class WorkloadWritesTest {
   fun runNowReadsTheCronJobThenCreatesTheJob() = runTest {
     server.enqueue(MockResponse(body = cronJob.toString()))
     server.enqueue(MockResponse(code = 201, body = "{}"))
+    // The quotas of the namespace, for the pod of the run.
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
     val sent = writes().apply(WriteAction.RunCronJob("db", "backup", "backup-manual-1"), dryRun = true)
     assertEquals("/apis/batch/v1/namespaces/db/cronjobs/backup", server.takeRequest().target)
     val r = server.takeRequest()

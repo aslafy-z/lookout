@@ -75,8 +75,8 @@ object YamlEdit {
 
   /**
    * [text] read as one object without what the API server owns, given to [ok] with the line a
-   * field (`metadata.name`) is on, or the line of the closest field above it that is there; or
-   * where the text stops being an object, given to [bad].
+   * field (`metadata.name`, `items.0.kind`) is on, or the line of the closest field above it that
+   * is there; or where the text stops being an object, given to [bad].
    */
   fun <T> parse(text: String, bad: (YamlRead.Bad) -> T, ok: (obj: JsonObject, line: (field: String) -> Int) -> T): T =
     try {
@@ -203,7 +203,7 @@ object YamlEdit {
 
   private fun YamlTree.Mapping.node(keys: List<String>): YamlTree? {
     var current: YamlTree = this
-    for (k in keys) current = (current as? YamlTree.Mapping)?.get(k) ?: return null
+    for (k in keys) current = if (current is YamlTree.Sequence) current.items.getOrNull(k.toIntOrNull() ?: return null) ?: return null else (current as? YamlTree.Mapping)?.get(k) ?: return null
     return current
   }
 

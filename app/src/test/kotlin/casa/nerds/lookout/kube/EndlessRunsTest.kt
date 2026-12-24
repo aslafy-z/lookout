@@ -70,6 +70,18 @@ class EndlessRunsTest {
     assertNull("a run at none of its times: another zone", EndlessRuns.of(cronJob("0 2 * * *", "Replace", listOf("2026-12-24T01:00:00Z")), now))
   }
 
+  // Back from an outage, the controller starts the last run that was due, late, and writes the status then.
+  @Test
+  fun runsMissedWhileTheControllerWasAwayWereNotReplaced() {
+    fun started(at: String) =
+      EndlessRuns.of(
+        cronJob("0 * * * *", "Replace", listOf("2026-12-24T09:00:00Z"), completed = "2026-12-24T03:04:00Z", meta = ""","managedFields":[{"manager":"kubectl","time":"2026-11-01T00:00:00Z"},{"manager":"kube-controller-manager","subresource":"status","time":"$at"}]"""),
+        now,
+      )
+    assertNull(started("2026-12-24T09:57:00Z"))
+    assertEquals("started on time, in place of the one before", "2026-12-24T03:04:00Z", started("2026-12-24T09:00:01Z")?.since)
+  }
+
   @Test
   fun thePageOfTheCronJobSaysTheSame() {
     val state = ObjectStates.cronJob(cronJob("0 2 * * *", null, days), emptyList(), now)

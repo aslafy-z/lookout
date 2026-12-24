@@ -1,6 +1,7 @@
 package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.integrations.AlertLines
+import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RangeResponse
 import casa.nerds.lookout.kube.KubeClient
@@ -50,6 +51,16 @@ class DemoMetricsTest {
     assertTrue("burst $burst", burst > 1.5)
     val zoomed = ask(Prom.nodeCpu("worker-1"), "2026-12-07T14:00:00Z", "2026-12-07T14:30:00Z", 30).single().points
     assertEquals(burst, zoomed.first { it.time == java.time.Instant.parse("2026-12-07T14:12:00Z") }.value, 1e-6)
+  }
+
+  @Test
+  fun twoAlertsOfTheLastDayAreOver() {
+    val now = java.time.Instant.parse("2026-12-07T16:30:00Z")
+    val ended = EndedAlerts.of(ask(EndedAlerts.QUERY, "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z", 300), now)
+    assertEquals(listOf("NodeSystemSaturation", "NodeDiskIOSaturation"), ended.map { it.name })
+    assertEquals(java.time.Instant.parse("2026-12-07T14:21:00Z"), ended.first().ended?.at)
+    val early = EndedAlerts.of(ask(EndedAlerts.QUERY, "2026-12-07T02:15:00Z", "2026-12-07T02:20:00Z", 300), java.time.Instant.parse("2026-12-07T02:20:00Z"))
+    assertEquals("one that would fire now is of the day before", 2, early.size)
   }
 
   @Test

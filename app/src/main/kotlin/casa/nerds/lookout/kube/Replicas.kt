@@ -87,17 +87,31 @@ object Replicas {
   /**
    * What the cluster says keeps a workload short, in one sentence: the message of a condition or
    * an event without what only repeats its object ("Error creating:", `pods "web-6f9" is
-   * forbidden:`), on one line.
+   * forbidden:`), on one line. A claim that a StatefulSet may not make leads with its name.
    */
   fun cause(message: String): String {
-    var text = message.trim().lineSequence().first().trim()
+    var text = COMBINED.replace(message.trim().lineSequence().first().trim(), "")
+    val claim = CLAIM.find(text)
+    if (claim != null) {
+      val (own, ofPod) = claim.destructured
+      text = text.removeRange(claim.range)
+      if (claim.value.contains('[')) text = text.removeSuffix("]")
+      return "${own.ifEmpty { ofPod }}: ${CLAIM_FORBIDDEN.replace(text, "")}"
+    }
     for (prefix in PREFIXES) text = prefix.replace(text, "")
     return text.trim().ifEmpty { message.trim() }
   }
 
+  private val COMBINED = Regex("^\\(combined from similar events\\):\\s*")
+
+  /** How the StatefulSet controller tells of a claim it could not make: in a warning about the claim, and in one about the pod it is for, in brackets when several failed. */
+  private val CLAIM =
+    Regex("^(?:create Claim (\\S+) for Pod \\S+ in StatefulSet \\S+ failed error:|(?:create|update) Pod \\S+ in StatefulSet \\S+ failed error: \\[?failed to create PVC (\\S+):)\\s*", RegexOption.IGNORE_CASE)
+
+  private val CLAIM_FORBIDDEN = Regex("^persistentvolumeclaims \"[^\"]*\" is forbidden:\\s*")
+
   private val PREFIXES =
     listOf(
-      Regex("^\\(combined from similar events\\):\\s*"),
       Regex("^Error creating:\\s*"),
       Regex("^create Pod \\S+ in StatefulSet \\S+ failed error:\\s*", RegexOption.IGNORE_CASE),
       Regex("^pods? \"[^\"]*\" is forbidden:\\s*"),

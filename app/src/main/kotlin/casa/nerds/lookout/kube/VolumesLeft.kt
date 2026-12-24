@@ -14,14 +14,17 @@ object VolumesLeft {
 
   /**
    * Since when the claim of [volume] is gone, when its storage should have followed
-   * [Attention.DELETION_GRACE] or more before [now]; null for any other volume, and before
-   * Kubernetes 1.28, which does not date it.
+   * [Attention.DELETION_GRACE] or more before [now], counted from its policy when that was
+   * written later; null for any other volume, and before Kubernetes 1.28, which does not date it.
    */
   fun since(volume: JsonObject, now: Instant): Instant? {
     if (!isLeft(volume.text("status", "phase"), volume.text("spec", "persistentVolumeReclaimPolicy"))) return null
-    val at = volume.text("status", "lastPhaseTransitionTime")?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    return at?.takeIf { Duration.between(it, now) >= Attention.DELETION_GRACE }
+    val at = time(volume.text("status", "lastPhaseTransitionTime")) ?: return null
+    val policy = time(ManagedFields.since(volume.at("metadata", "managedFields"), "spec", "persistentVolumeReclaimPolicy")) ?: at
+    return at.takeIf { Duration.between(maxOf(at, policy), now) >= Attention.DELETION_GRACE }
   }
+
+  private fun time(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   private fun isLeft(phase: String?, policy: String?): Boolean = policy == "Delete" && (phase == "Released" || phase == "Failed")
 

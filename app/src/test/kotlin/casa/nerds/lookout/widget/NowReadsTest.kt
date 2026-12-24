@@ -71,6 +71,16 @@ class NowReadsTest {
   }
 
   @Test
+  fun anAccessThatWasNotToldKeepsWhatWasKnownOfIt() {
+    val untold = reads.copy(limited = null, within = emptyList())
+    val some = NowSnapshot(core = emptyList(), firstFailureLog = null, summary = NowSummary(limited = true, within = listOf("shop")), savedAt = 1)
+    assertEquals(true, untold.snapshot(some, now).summary.limited)
+    assertEquals(listOf("shop"), untold.snapshot(some, now).summary.within)
+    assertNull("never told", untold.snapshot(null, now).summary.limited)
+    assertEquals("told anew", emptyList<String>(), reads.snapshot(some, now).summary.within)
+  }
+
+  @Test
   fun listsTheCredentialsMayNotReadAreRefusedNotCountedAsNone() {
     val summary = reads.copy(nodes = emptyList(), warnings = emptyList(), refused = setOf(NowTile.NODES, NowTile.WARNINGS), limited = true).snapshot(null, now).summary
     assertNull(summary.nodes)

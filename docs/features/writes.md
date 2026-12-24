@@ -26,6 +26,19 @@ own tool does:
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.
+- A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
+  the API server takes the change of the workload and refuses its pods
+  later, so the check of a scale up, a restart, a rollback, "Run now" and an
+  edit of the pod template or of the replicas also reads the ResourceQuotas
+  of the namespace, and the sheet says in amber how many of the new pods
+  have room and which cap stops them ("Quota compute has room for 1 new pod
+  of 3: limits.memory, 14Gi of 16Gi used."). The pods the workload is still
+  short of count too. A rollout is told only when it starts a new pod before
+  it may stop an old one (`maxUnavailable` rounds down to none, as with the
+  default strategy and three replicas or fewer), as it then waits for room.
+  Nothing is said of a quota with scopes, of a resource the pod template
+  does not name (a LimitRange may set it), nor when the quotas may not be
+  listed.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from
@@ -542,7 +555,9 @@ own tool does:
   with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
   cluster serves in that group (Lookout's own kinds, then API discovery),
   and not the same kind, namespace and name as an earlier document; the
-  first that is not is pointed at by its line. A namespaced object without
+  first that is not is pointed at by its line. A `kind: List`, what `kubectl
+  get -o yaml` prints for several objects, counts as a document for each of
+  its items. A namespaced object without
   a namespace goes to the one of the screen it was started from, else
   `default`, and its body says so; a namespace written on a kind of the
   whole cluster is dropped, as kubectl does. Fields the API server owns are
@@ -568,7 +583,9 @@ own tool does:
   create that one first. Only what goes in a namespace the text creates
   before it may wait (a whole app pasted with its Namespace): it says so,
   and once the namespace is there all of it is checked before any of it is
-  sent; one refused leaves the namespace and sends nothing more. A Secret can be
+  sent; one refused leaves the namespace and sends nothing more. One refused
+  for an object not found there (the ServiceAccount of a Pod) is checked
+  again at its turn, once those before it are created. A Secret can be
   created; the request on the confirmation shows `••••••••` in place of
   each value of `data` and `stringData`, and `<hidden>` for the
   `kubectl apply` copy. Nothing is created on Talos.
@@ -711,7 +728,9 @@ own tool does:
   (`spec.storage.size`, or `spec.walStorage.size` where the WAL has its own):
   1.5, 2, 3 or 5 times the size, any other one by editing the field. It is
   refused when the Cluster leaves the volumes in use as they are, and when the
-  StorageClass of the primary's claim does not allow expansion.
+  StorageClass of the primary's claim does not allow expansion. A
+  ScheduledBackup is suspended or resumed (`spec.suspend`); resumed after a run
+  it missed, it makes one backup at once, and the sheet says so.
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share), without the labels that change
   when a pod is made again: its `uid`, its address, the pod of the exporter.

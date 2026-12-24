@@ -45,7 +45,8 @@ Deployments, StatefulSets, DaemonSets and CronJobs that run it, their init
 containers aside, the Jobs under way, and the pods none of these tells of:
 those of an operator (a database), static and bare ones, and those a
 rollout has not replaced yet, still on the image of before (`ImagePods`,
-which reads a pod of each, 100 at most). The magnifier next to the image of
+which reads a pod of each, 100 at a time every 2 minutes; the search says
+how many are left). The magnifier next to the image of
 a container, on its page, opens that search. The row says which host or image. The index holds
 neither: they are read while such a search shows (`Carriers`), whole for
 the hosts, from the Table view for the images. The name of a Service
@@ -730,7 +731,11 @@ one; open, each device with its model and memory as its driver tells them
 and the other pods that share it, a tap opening the claim. A workload has
 those of its pods. The page of a ResourceClaim says whether it is
 allocated, what it asks for, the devices it got, their node and the pods
-that use it; that of a ResourceSlice, the devices it offers. Then its pods under
+that use it; that of a ResourceSlice, the devices it offers. A workload that a
+ResourceQuota keeps short of pods ("exceeded quota: small, …" in its card)
+links that quota and shows under "Quotas" the caps that refuse, as on the
+page of the quota: the bar, and a tap for the workloads that take the most
+(`QuotaRefusal`: two reads, made only then). Then its pods under
 their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload

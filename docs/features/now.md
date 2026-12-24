@@ -172,8 +172,9 @@ It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
 It lists a Service of type LoadBalancer that has no address 10 minutes
-after its creation, in amber, with what its conditions or the last
-warning about it say.
+after it asks for one, in amber, with what its conditions or the last
+warning about it say; not one with `externalIPs`, nor before Kubernetes
+1.31, which does not pick Services by type.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas. One that has
@@ -196,7 +197,9 @@ that completed (`Replace`), which leaves no failed Job
 (`kube/EndlessRuns.kt`). Runs may overlap by design: while some complete,
 those still there are told when four times as many were due since the first
 of them, or when none of the last three completed for 6 hours; while none
-has completed since the first started, after 12 hours.
+has completed since the first started, after 12 hours. Runs missed while
+the controllers were away were not replaced: back, they start the last one
+due, late, which the CronJob shows.
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that
@@ -280,7 +283,9 @@ that work under way stays out:
   ago and seen in the last 30 min. None available is red, fewer than wanted amber; the
   item opens the workload. The counts come from the Table view of the
   four kinds, read every 2 min while Now shows, and the conditions of a
-  short Deployment from the Deployment itself. A Job that has not ended
+  short Deployment from the Deployment itself. A claim that a StatefulSet
+  may not make (a full storage quota) leads the reason with its name:
+  "data-db-0: exceeded quota: …". A Job that has not ended
   and whose pods are refused (its FailedCreate events) is told the same
   way, in red, unless a pod of it runs; the runs of one CronJob are one
   item, the oldest;
@@ -297,7 +302,8 @@ that work under way stays out:
 - PersistentVolumes whose claim was deleted over 10 min ago and whose storage
   was to go with it (reclaim policy Delete), in amber, under the name of the
   claim, with the last warning about them ("VolumeFailedDelete: ..."): the
-  storage is still paid for, or still takes room. Not one that is kept on
+  storage is still paid for, or still takes room. The 10 min count from the
+  policy when it was set to Delete later. Not one that is kept on
   purpose (Retain), nor before Kubernetes 1.28, which does not date it;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
@@ -538,7 +544,9 @@ longest wait, as only the person can end them, in the app. Once the app
 read the cluster itself, that failure is over: the widget says no more of
 it, and the next run asks as usual. A list that fails (events, claims,
 Jobs, the workloads short of pods, an integration) does not fail the
-read: it keeps what the last one said.
+read: it keeps what the last one said. So does one that is late: a read
+ends after 60 s with the lists that answered, and only the nodes and the
+pods must be among them.
 Without a network, or with a low battery, no read runs and none fails:
 content older than 6 h then says so with the same icon in amber ("As of
 Mon 14:02 · not read since"), unless the background reads are off. Android
@@ -546,7 +554,7 @@ draws the widget again every 3 h from what is stored, whatever the network.
 A widget whose chosen clusters were all removed says "Cluster removed",
 and how to choose another.
 Each cluster is drawn as soon as its own read ends; one that is slow to
-answer (a read gives up after 60 s), when the widget is drawn meanwhile
+answer (up to 60 s), when the widget is drawn meanwhile
 for another, is told as Now tells a read under way: "As of Mon 14:02 ·
 refreshing…", "prod 3, refreshing…" on the line of several, or
 "Checking…" for one never read. A run stopped on the

@@ -500,6 +500,8 @@ class SearchUiStateTest {
     assertEquals(emptyList<SearchHit>(), of("kind:svc shop.example.com ").hits)
     assertTrue("while they are read", of("shop.example.com", null).indexing)
     assertFalse("a word of a name reads nothing", of("zzz", null).indexing)
+    val part = CarriedRead(read.lists, null, unread = 50)
+    assertEquals("the pods left to read", listOf(50, 0), listOf("cart:1", "shop.example.com").map { of(it, part).podsUnread })
     val failed = of("shop.example.com", CarriedRead(mapOf(Carried.HOST to null), raw("forbidden")))
     assertFalse(failed.indexing)
     assertEquals(raw("forbidden"), failed.problem)

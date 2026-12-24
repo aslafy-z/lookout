@@ -116,7 +116,8 @@ The grammar, in the order a screen is checked against it:
    alone stays red. A failure in the words of a machine or a network (a
    dial error, a stack) is told in one place, the page of the thing that
    failed: a row of a list says it in one plain sentence ("Talos API not
-   answering") and the machine's page has the error line of the read. A
+   answering") and the machine's page has the error line of the read. No
+   line of a row of Now ends with a full stop. A
    failed read is put in its kind once, in the data layer (`ReadFailure`,
    `data/ReadFailure.kt`: offline, name not resolved, refused, no answer,
    a certificate, credentials, 403, 5xx), and every screen says the

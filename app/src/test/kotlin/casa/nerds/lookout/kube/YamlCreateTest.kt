@@ -84,6 +84,45 @@ class YamlCreateTest {
     assertEquals(listOf("site", "web", "extra"), objects.map { it.name })
   }
 
+  private val list =
+    """
+    apiVersion: v1
+    kind: List
+    metadata:
+      resourceVersion: ""
+    items:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: site
+        namespace: web
+        resourceVersion: "3"
+        uid: u-1
+    - apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web
+      status:
+        replicas: 1
+    """.trimIndent()
+
+  @Test
+  fun aListAsKubectlPrintsItGivesEachOfItsObjects() {
+    val objects = ok("$list\n---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: extra\n")
+    assertEquals(listOf("/api/v1/namespaces/web/configmaps", "/apis/apps/v1/namespaces/shop/deployments", "/api/v1/namespaces"), objects.map { it.path })
+    assertEquals(listOf(1 to 6, 2 to 13, 3 to 20), objects.map { it.document to it.line })
+    assertEquals("without what the API server wrote", obj("""{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"site","namespace":"web"}}"""), objects[0].obj)
+    assertEquals(obj("""{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"shop"}}"""), objects[1].obj)
+    assertEquals(emptyList<NewObject>(), ok("apiVersion: v1\nkind: List\nitems: []\n"))
+  }
+
+  @Test
+  fun aProblemInAListIsPointedAtInItsObject() {
+    assertEquals(CreateRead.Bad(16, 2, CreateProblem.Missing("metadata.name")), bad(list.replace("name: web\n", "labels: {}\n")))
+    assertEquals(CreateRead.Bad(14, 2, CreateProblem.UnknownKind("apps/v1", "Deploy")), bad(list.replace("kind: Deployment", "kind: Deploy")))
+    assertEquals(CreateRead.Bad(4, 1, CreateProblem.Yaml(YamlProblem.NotAnObject)), bad("apiVersion: v1\nkind: List\nitems:\n- web\n"))
+  }
+
   @Test
   fun aNamespacedObjectWithoutANamespaceTakesTheScreensAndSaysSoInItsBody() {
     val made = ok("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: site\n", namespace = "web").single()

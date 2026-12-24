@@ -42,6 +42,18 @@ class ImagePodsTest {
   }
 
   @Test
+  fun manyPodsAreReadAHundredAtATime() = runBlocking {
+    val server = FakeServer()
+    server.dispatcher = { MockResponse(body = """{"spec":{"containers":[{"name":"db","image":"db:17"}]}}""") }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val known = ConcurrentHashMap<String, List<String>>()
+    val pods = (1..150).map { pod("pg-$it", "Cluster", "pg") }
+    suspend fun read() = ImagePods.read(kube, pods, known) { true }.let { it.carriers.size to it.unread }
+    assertEquals(100 to 50, read())
+    assertEquals(150 to 0, read())
+  }
+
+  @Test
   fun aPodIsReadOnceUntilItRestarts() = runBlocking {
     val asked = CopyOnWriteArrayList<String>()
     val server = FakeServer()
@@ -59,12 +71,17 @@ class ImagePodsTest {
     }
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
     val known = ConcurrentHashMap<String, List<String>>()
-    suspend fun read(vararg pods: PodSummary) = ImagePods.read(kube, pods.toList(), known) { true }.map { it.obj.kind + " " + it.obj.name to it.values }
+    suspend fun read(vararg pods: PodSummary) = ImagePods.read(kube, pods.toList(), known) { true }.carriers.map { it.obj.kind + " " + it.obj.name to it.values }
     val pg = pod("pg-1", "Cluster", "pg")
     assertEquals(listOf("Pod pg-1" to listOf("db:17", "tool:1"), "Job dump-1" to listOf("dump:3")), read(pg, pod("gone"), pod("dump-1-x", "Job", "dump-1")))
     asked.clear()
     assertEquals(listOf("Pod pg-1" to listOf("db:17", "tool:1")), read(pg))
     assertEquals(emptyList<String>(), asked)
+    repeat(2) {
+      asked.clear()
+      val _ = read(pg, pod("gone"))
+    }
+    assertEquals("one that is gone is not asked again", emptyList<String>(), asked)
     val _ = read(pod("pg-1", "Cluster", "pg", restarts = 1))
     assertEquals(listOf("/api/v1/namespaces/shop/pods/pg-1"), asked)
   }
