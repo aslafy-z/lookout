@@ -283,6 +283,8 @@ data class ObjectDetail(
   val blamed: KubePod? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
+  /** A claim that no volume will come to as it is, and that holds nothing: it may be made again with another class ([casa.nerds.lookout.kube.ClaimWait.remake]). */
+  val remake: Boolean = false,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
   val path: String = "",
   val uid: String = "",
@@ -1054,6 +1056,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       blamed = family.blamed,
       replicas = family.replicas,
       volume = family.volume,
+      remake = family.remake,
       events = told.rows,
       eventsFailure = told.failure,
       // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
@@ -1114,6 +1117,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
+    var remake = false
     var latestRun: String? = null
     var blamed: KubePod? = null
     var endpoints: List<Endpoint>? = null
@@ -1271,12 +1275,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = claim
       links += claim.links.map(::linkOf)
       headline = claim.stats.first().value
-      if (raw.path("status", "phase")?.str() != "Bound")
-        ObjectStates.unbound(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now()).let {
+      if (raw.path("status", "phase")?.str() != "Bound") {
+        val unbound = KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw)
+        val wait = ClaimReads.wait(client, unbound, users.takeIf { read != null && read.refused == null }, ClaimGrowth.setBy(raw)?.let { "${it.kind} ${it.name}" })
+        ObjectStates.unbound(unbound, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now(), wait).let {
           problem = it.problem
           health = it.health
+          remake = wait != null && wait.remake && (wait.noClass || it.health == PageHealth.WARN)
         }
-      else if (ns != null) {
+      } else if (ns != null) {
         val growth = ClaimGrowth.of(raw)
         val filling = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
         ObjectStates.bound(growth, users.isNotEmpty().takeIf { read != null && read.refused == null }, filling, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid))?.let {
