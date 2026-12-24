@@ -27,7 +27,8 @@ object PageProblem {
    * The card of an object whose state is [headline] and whose trouble is [problem], [since] then:
    * red when [health] is broken, amber when it asks for a look. Null when the object is as
    * expected, and when it is under way, whose state stays a headline. [said] is what the cluster
-   * wrote, kept whole under the details when it is [long]; the problem itself unless given.
+   * wrote, the problem itself unless given: when it is [long], the details keep it whole and the body
+   * starts at the cause ([Causes]).
    */
   fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, said: Txt? = problem): Notice? {
     val tone =
@@ -41,7 +42,7 @@ object PageProblem {
     return Notice(
       Cause.FAILED,
       headline ?: txt(R.string.page_problem_said),
-      problem?.let { withoutState(it, headline) },
+      problem?.let { withoutState(it, headline) }?.let { if (whole != null) Causes.of(it) else it },
       whole,
       tone = tone,
       recovery = Recovery.PERSON,
