@@ -831,10 +831,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeNotReady -> SimpleRow(health, nested, where, item.node.metadata.name, NodeWords.notReady(item, now).text(), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.NodePressure -> {
-      val waiting = item.waiting.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_node_waiting, it, it) }
-      SimpleRow(health, nested, where, item.node, listOfNotNull(stringResource(R.string.now_node_pressure, item.conditions.joinToString()), waiting).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.NodePressure -> SimpleRow(health, nested, where, item.node, PressureWords.lines(item).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeCordoned ->
       SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.StuckDeletion -> {
@@ -918,7 +915,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckAutoscaler -> {
-      val said = stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, ago(instant(item.since), now))
+      val lasts = ago(instant(item.since), now)
+      val said =
+        if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
+        else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
       SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
@@ -1014,7 +1014,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.FAILED_RUNS -> stringResource(if (group.trouble == Reason.MISSED) R.string.now_group_missed_runs else R.string.now_group_cronjobs, n)
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
-    ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
+    ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
@@ -1037,7 +1037,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
-    ReasonClass.AUTOSCALER -> stringResource(if (group.trouble == Reason.UNREAD) R.string.now_group_autoscalers_unread else R.string.now_group_autoscalers_cannot, n)
+    ReasonClass.AUTOSCALER ->
+      stringResource(
+        when (group.trouble) {
+          Reason.UNREAD -> R.string.now_group_autoscalers_unread
+          Reason.AT_MOST -> R.string.now_group_autoscalers_held
+          else -> R.string.now_group_autoscalers_cannot
+        },
+        n,
+      )
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

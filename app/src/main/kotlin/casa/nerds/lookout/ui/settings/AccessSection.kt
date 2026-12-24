@@ -1,5 +1,13 @@
 package casa.nerds.lookout.ui.settings
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.painterResource
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -90,7 +98,7 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
         else Text(stringResource(R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
-    AddNamespace(taken = access.namespaces) { keep(added + it) }
+    AddNamespace(taken = access.namespaces, offered = cluster.namespacesBeside - access.namespaces.toSet(), mayRead = data::mayRead) { keep(added + it) }
   }
 }
 
@@ -135,28 +143,62 @@ internal fun accessSentences(access: AccessView, admissionRefused: Boolean): Lis
 /** Lists as kubectl names them: the resource, then its API group when it has one (`jobs.batch`). */
 internal fun refusedNames(lists: Collection<Listed>): List<String> = lists.map { if (it.group.isEmpty()) it.resource else "${it.resource}.${it.group}" }.sorted()
 
-/** A field for the name of a namespace and its Add button, which takes only a name the API server would and that is not among [taken]. */
+/**
+ * A field for the name of a namespace and its Add button, which takes only a name the API server
+ * would and that is not among [taken]; those [offered] are a tap away. One where the credentials
+ * may read nothing ([mayRead]), a wrong name most of the time, is not added, and says so.
+ */
 @Composable
-private fun AddNamespace(taken: List<String>, onAdd: (String) -> Unit) {
+private fun AddNamespace(taken: List<String>, offered: List<String>, mayRead: suspend (String) -> Boolean, onAdd: (String) -> Unit) {
   var typed by rememberSaveable { mutableStateOf("") }
+  var asking by remember { mutableStateOf(false) }
+  var unread by rememberSaveable { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
   val name = typed.trim()
-  val valid = Access.isNamespaceName(name) && name !in taken
-  fun add() {
-    if (!valid) return
-    onAdd(name)
-    typed = ""
+  val valid = Access.isNamespaceName(name) && name !in taken && !asking
+  fun add(namespace: String) {
+    if (asking) return
+    asking = true
+    unread = null
+    scope.launch {
+      try {
+        if (mayRead(namespace)) {
+          onAdd(namespace)
+          if (typed.trim() == namespace) typed = ""
+        } else unread = namespace
+      } finally {
+        asking = false
+      }
+    }
+  }
+  if (offered.isNotEmpty()) {
+    NamesTitle(stringResource(R.string.access_namespaces_beside), Modifier.padding(horizontal = 4.dp))
+    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      items(offered, key = { it }) { namespace ->
+        AssistChip(
+          onClick = { add(namespace) },
+          enabled = !asking,
+          label = { Text(namespace, fontFamily = Mono) },
+          leadingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.access_namespace_add), modifier = Modifier.size(20.dp)) },
+        )
+      }
+    }
   }
   val label = stringResource(R.string.access_namespace_field)
   Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     InsetField(
       value = typed,
-      onValueChange = { typed = it },
+      onValueChange = {
+        typed = it
+        unread = null
+      },
       modifier = Modifier.weight(1f),
       placeholder = label,
       label = label,
       keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-      onDone = { add() },
+      onDone = { if (valid) add(name) },
     )
-    TextButton(onClick = ::add, enabled = valid, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_add)) }
+    TextButton(onClick = { add(name) }, enabled = valid, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_add)) }
   }
+  unread?.let { Text(stringResource(R.string.access_namespace_nothing, it), Modifier.padding(start = 4.dp, top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }

@@ -164,7 +164,9 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (the revision and when it came, containers with images and
+workloads (the revision and when it came; for a day, and while its rollout
+does not end, what it changed of the one before, "image 1.4 → 1.5 · env
+LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back), ReplicaSets (the
@@ -267,12 +269,13 @@ value against its target, whether it is held at an end of its range, the
 last scale and how its behavior lets the count move; the headline says what
 matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
-maximum and a metric is past its target, its workload as a link),
+maximum and the controller asks for more, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
 none go the headline says a drain waits, amber, and a row says why: too
-few pods healthy, or a budget that keeps every pod it covers) and
+few pods healthy, or a budget that keeps every pod it covers, and whether
+more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
@@ -302,8 +305,8 @@ workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
-cannot scale, its metrics are not read or it is held at its maximum past
-its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
+cannot scale, its metrics are not read or it asks for more than its
+maximum, else what it sets and its range ("sets 2 replicas, 1 to 2");
 a budget's headline, amber when it lets no pod go. A StatefulSet lists the
 claims its templates made under Volumes, one row each with its size (or from
 what to what it grows) and how full it is, amber from 85 % and red from 95 %;
@@ -376,16 +379,17 @@ in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
 A pod that waits for a volume that does not attach (`FailedAttachVolume`,
-whose event names neither) says under that event which machine holds it and
-for how long that one has not been ready, with chips to the machine and to the
-pods there that still mount it (`VolumeHolds`). For a machine that is not
-ready it adds the way out: Kubernetes detaches the volume 6 min after the pod
-there is deleted, and a force delete is only for a machine that is off, as two
-writers destroy a volume. The VolumeAttachments, the volume, that node and the
-pods of the claim's namespace are read only in that case. A volume several
-machines may mount at once, or one attached where the pod runs, says nothing:
-it waits for something else. The page of a PersistentVolume of a storage
-driver says the same of each machine it is attached to.
+whose event names neither) says which machine holds it and for how long that
+one has not been ready, with chips to the machine and to the pods there that
+still mount it (`VolumeHolds`); the event itself is under Technical details.
+For a machine that is not ready it adds the way out: Kubernetes detaches the
+volume 6 min after the pod there is deleted, and a force delete is only for a
+machine that is off, as two writers destroy a volume. The VolumeAttachments,
+the volume, that node and the pods of the claim's namespace are read only in
+that case. A volume several machines may mount at once, or one attached where
+the pod runs, says nothing: it waits for something else. The page of a
+PersistentVolume of a storage driver says the same of each machine it is
+attached to.
 
 A CSINode (`CsiNodes`) lists the storage drivers of its node, each with how
 many volumes it holds there of how many it can attach, from one list of the
@@ -476,7 +480,9 @@ storage and snapshot locations, snapshots, plugin operations and hooks,
 the schedule that made it, why Velero refused or failed it, and its
 volumes: the PodVolumeBackups and DataUploads of the backup, failed first,
 each with its progress), a Restore (from which backup, progress, the
-namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
+namespaces it put things in as links once it ended, that what exists is
+kept when it has warnings; one asked from a Backup is followed there,
+"Restoring, 40 of 120", then how it ended; the namespace mapping, its PodVolumeRestores and DataDownloads), a Schedule
 (its cron and, for the common shapes, in words with its time zone; the
 next run, worked out with the device's clock as Velero works it out;
 paused or not, the last backup and how it went, how long backups are
@@ -502,7 +508,8 @@ own words, why it waits, its deletion policy, and the log tail Kopiur
 keeps in its status; links to its schedule, policy, repository, claim and
 its mover Job while that Job is there, whose page has its logs), a
 Restore (from which snapshot or policy, into which claim, bytes and files
-restored, why it failed, retries, log tail; once it completed, what uses the
+restored, why it failed, retries, log tail; one asked from a Snapshot is
+followed there, "Restoring, 1Gi written", then how it ended; once it completed, what uses the
 claim it wrote, or "No pod yet: Deployment photos still uses photos-data"
 with a link to that workload), a Repository or
 ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
@@ -758,7 +765,10 @@ opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
-cannot pull, a long message of the cluster kept whole under
+cannot pull, with the login it lacks when its registry refuses the pull: the pod names
+no pull secret, the one it names is not there or has a login for other
+registries, or the registry refuses that login (of the Secrets read for it,
+only the names of the registries are kept), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
@@ -824,6 +834,11 @@ place:
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
     deleted, and the rollout is over once every pod took it.
+- **Why the new pods are not ready.** The last warning of the kubelet about
+  one of them, in gray ("Unhealthy: Readiness probe failed: HTTP probe failed
+  with statuscode: 500"), from its first minute: Now waits 10 min, whoever
+  watches a rollout does not. Of a pod that starts it is what keeps it from
+  starting; one that fails says so in the headline instead.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the

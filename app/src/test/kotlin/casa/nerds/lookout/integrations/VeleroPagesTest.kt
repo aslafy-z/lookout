@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -189,9 +190,35 @@ class VeleroPagesTest {
     assertEquals("Completed", page.headline)
     assertEquals("media → media-copy", page.rows.first { it.first == "Namespace mapping" }.second)
     assertEquals("media-fs2", page.rows.first { it.first == "Backup" }.second)
-    assertEquals(listOf("backup" to Ref("Backup", "velero", "media-fs2", "velero.io")), page.links)
+    assertEquals(listOf("backup" to Ref("Backup", "velero", "media-fs2", "velero.io"), "namespace" to Ref("Namespace", null, "media-copy")), page.links)
     assertEquals(Stat("9/9", "items"), page.stats.first())
     assertEquals("PodVolumeRestore", page.entries.single().target!!.kind)
+  }
+
+  @Test
+  fun aRestoreIsFollowedToItsEnd() {
+    val follow = VeleroWrites.Restore("velero", "b", "b-1").follow
+    fun at(status: String) = json("""{"metadata":{"name":"b-1","namespace":"velero"},"spec":{"backupName":"b"},"status":{$status}}""")
+    assertEquals("Restore b-1 created", follow.going.en())
+    assertFalse(follow.taken(at("")))
+    assertNull(follow.on(at("")))
+    val running = at(""""phase":"InProgress","progress":{"totalItems":120,"itemsRestored":40}""")
+    assertTrue(follow.taken(running))
+    assertEquals("Restoring, 40 of 120", follow.on(running)!!.en())
+    assertNull(follow.ended(running))
+    assertEquals("its items are not counted yet", "Restoring", follow.on(at(""""phase":"InProgress""""))!!.en())
+    fun end(status: String) = follow.ended(at(status))!!.let { Triple(it.text.en(), it.trouble, it.waits) }
+    assertEquals(Triple("Restore completed", false, false), end(""""phase":"Completed","progress":{"totalItems":120,"itemsRestored":120}"""))
+    assertEquals(Triple("Restore completed with 12 warnings: what exists already is kept as it is", false, true), end(""""phase":"Completed","warnings":12"""))
+    assertEquals(Triple("Restored in part: 1 error", true, false), end(""""phase":"PartiallyFailed","errors":1"""))
+    assertEquals(Triple("backup b not found", true, false), end(""""phase":"FailedValidation","validationErrors":["backup b not found"]"""))
+  }
+
+  @Test
+  fun aRestoreWithWarningsSaysThatWhatExistsIsKept() {
+    fun page(policy: String) = VeleroPages.restore(json("""{"metadata":{"name":"r","namespace":"velero"},"spec":{"backupName":"b"$policy},"status":{"phase":"Completed","warnings":3}}"""), now = now).en()
+    assertEquals("What exists already is kept as it is. Errors and warnings names each.", page("").rows.first { it.first == "Warnings" }.second)
+    assertTrue("this one writes over", page(""","existingResourcePolicy":"update"""").rows.none { it.first == "Warnings" })
   }
 
   @Test

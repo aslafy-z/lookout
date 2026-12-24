@@ -125,6 +125,9 @@ object Argo {
     return instant(app.status.health.lastTransitionTime) ?: instant(running?.startedAt)
   }
 
+  /** Since when a person has kept [app] from syncing on its own; null when nobody has, or when its managed fields do not tell. */
+  fun autoSyncOffSince(app: ArgoApp): Instant? = app.takeIf { it.autoSyncOff }?.let { instant(it.metadata.autoSyncOffAt) }
+
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** The apps [filter] keeps, the ones that need a look first. */

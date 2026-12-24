@@ -50,6 +50,12 @@ from the app takes the blue ring and says "Rebooting for 1 min, asked here"
 in place of NotReady, a silent Talos API and its services, for as long as it
 is followed (10 min at most).
 
+The Resources of a machine's page have a **Disk** line, in use of what it
+holds, and an **Image disk** line where the images have a disk of their own.
+Its kubelet measures them (one `stats/summary` through the API server, every
+5 min while the page is open); credentials without `nodes/proxy` do not see
+the lines.
+
 ## Machines, large clusters
 
 Up to 12 machines the tab is as above, a
@@ -225,7 +231,11 @@ shown only when it has something:
   reads. While the machine is under the pressure of that resource, the pods
   are in the order the kubelet evicts them, and "First to be evicted on top"
   says so: those that use more than they ask for, in amber, then the lowest
-  priority, then the most over. The uses are one read of the
+  priority, then the most over. Under Disk, what fills the disk comes first,
+  the largest part on top, each with its bar: images, pods, and "Volumes,
+  logs, system", which the kubelet does not split. That one names the claims
+  kept on the disk (a local path) and, with Talos, opens the files of `/var`.
+  The images are not in it where they have a disk of their own. The uses are one read of the
   kubelet's `stats/summary` through the API server, every 5 min while the
   tab is open; credentials without `nodes/proxy` see the list without it.
   "Search these pods" opens Search on
@@ -407,6 +417,18 @@ first, and a field to type any path into.
   video, archives and the like) opens a sheet with its name, size and
   type, Download and Share. A device, raw memory or an open descriptor
   says why it is not read and has no action.
+- **Sizes.** On a directory, a tap on Sizes counts the bytes under each of
+  its folders (`talosctl usage`), one after the other, and then puts the
+  largest first; the rows keep their place while it counts. The machine
+  walks each folder whole, so nothing is counted without that tap, Stop
+  ends it (the folders counted keep their size) and so does leaving the
+  page. What was counted is there again on the way back from a folder,
+  until Refresh. Where the kubelet mounts the volumes of pods
+  (`/var/lib/kubelet/pods` and `plugins`) is left out of every folder
+  above it, as other disks and shares across the network would count, and
+  so are `/proc`, `/sys`, `/dev` and `/run`, which are on no disk; their
+  rows say why (`talos/FolderSizes.kt`). Under them the count takes what is
+  mounted. A size is the one the files give, so a sparse file counts whole.
 - **Download and Share** read the file whole through the same `read`
   stream, a chunk at a time as Talos sends it, into a copy in the
   app's cache, so its size never weighs on memory; a line above the action

@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
+import casa.nerds.lookout.kube.WriteFollow
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
@@ -160,6 +161,9 @@ object KopiurWrites {
 
     override val made
       get() = Made(ObjectKey("Restore", namespace, restore, KopiurPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
+
+    override val follow: WriteFollow
+      get() = RestoreFollow(txt(R.string.write_velero_restore_created, restore), txt(R.string.write_restore_late, "Kopiur"), "Pending", KopiurPages::restoreWay, KopiurPages::restoreEnd)
 
     override fun askedAt(now: Instant) = copy(restore = restoreName(name, now), target = restoredClaim(claim, now))
 

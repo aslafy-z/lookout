@@ -56,8 +56,10 @@ what it was said to be; else the sheet says what answered (a web page, HTTP 404,
 no running pod, nothing) and the button becomes Add anyway. It is asked before those found, until it is
 turned off or removed, and is kept per cluster. A cluster where no
 metrics store was found says so among its integrations, with how many
-Services were read for one (none when the credentials may not list them),
-and up to 3 Services named after one that discovery does not know how to
+Services were read for one (none when the credentials may not list them).
+Credentials held to some namespaces have their Services looked for there
+only: a line says which, over the way to add one of another namespace. The gap also names
+up to 3 Services named after one that discovery does not know how to
 ask (a Thanos query, a Prometheus on a port of its own), each with Add,
 which fills the same sheet (`integrations/MetricsGap.kt`). The last
 discovery is kept per cluster, so a failed read never shows as "nothing
@@ -281,8 +283,11 @@ Helm is found when a metadata-only list with that label returns an object.
   the revisions; the chip opens it.
 - **Read-only**: no rollback, no uninstall, no upgrade. Each of them is
   Helm's own logic (hooks, three-way merges, release records) that Lookout
-  does not reproduce. A release that Flux manages is reconciled from its
-  HelmRelease.
+  does not reproduce. The page gives the command instead, to copy: for a
+  release that failed or stopped half way, `helm rollback` to the last
+  revision that was deployed, right under what went wrong; for any
+  earlier revision that was deployed, on a tap on its row. Not for a
+  release that Flux manages, which is reconciled from its HelmRelease.
 
 ## Rook Ceph
 

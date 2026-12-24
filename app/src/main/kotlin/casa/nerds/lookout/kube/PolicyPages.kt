@@ -81,7 +81,7 @@ object Autoscalers {
   /**
    * The page of [hpa]: how many replicas it holds against its range, its metrics against their
    * targets, whether it is held at an end of its range, its last scale and how it may move. At its maximum
-   * with a metric past its target the headline needs a look: it cannot add the replicas it wants.
+   * while it asks for more ([held]) the headline needs a look: it cannot add the replicas it wants.
    */
   fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
     val spec = hpa.at("spec")
@@ -95,8 +95,6 @@ object Autoscalers {
     val limited = conditions["ScalingLimited"]
     val reading = active?.at("status")?.text() != "False"
     val metrics = metrics(hpa)
-    val over = metrics.firstOrNull { it.over }
-    val atMax = current >= max
     val state = state(hpa, metrics)
     val stats =
       listOfNotNull(
@@ -104,7 +102,7 @@ object Autoscalers {
         // What it wants means nothing while its metrics are not read: it then says 0.
         stat("$desired", R.string.stat_desired, desired != current).takeIf { reading },
         stat("$min", R.string.stat_min),
-        stat("$max", R.string.stat_max, atMax && over != null),
+        stat("$max", R.string.stat_max, state.held),
       )
     val rows =
       listOfNotNull(
@@ -119,16 +117,16 @@ object Autoscalers {
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of)) }
     val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
-    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.atMaxOver })
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held })
   }
 
   /**
    * What [hpa] says of itself, the one place its words are decided: its page's headline and
    * problem line, and the line of its row on the page of the workload it scales. [trouble]: it
-   * cannot scale, its metrics are not read, or it is held at its maximum with a metric past its
-   * target; [atMaxOver] is the last alone, the look of its page (the other two have a problem line).
+   * cannot scale, its metrics are not read, or it is held at its maximum while it asks for more;
+   * [held] is the last alone, the look of its page (the other two have a problem line).
    */
-  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val atMaxOver: Boolean, val line: Txt)
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt)
 
   /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
   fun row(hpa: JsonObject): Entry {
@@ -147,21 +145,21 @@ object Autoscalers {
     val off = condition(hpa, "ScalingActive")?.text("reason") == DISABLED
     val over = metrics.firstOrNull { it.over }
     val shown = over ?: metrics.firstOrNull { it.current != null }
-    val atMaxOver = stop == null && !off && current >= max && over != null
+    val held = held(hpa)
     val headline =
       when {
         stop?.unread == false -> txt(R.string.hpa_cannot_scale)
         off -> txt(R.string.hpa_off)
         stop != null -> plural(R.plurals.hpa_metrics_unread, current, current)
-        atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
+        held && over != null -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
         current >= max -> txt(R.string.hpa_at_max, current, max)
         desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
         shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
         else -> plural(R.plurals.hpa_steady, current, current)
       }
-    val trouble = stop != null || atMaxOver
+    val trouble = stop != null || held
     val line = if (trouble || off) headline else plural(R.plurals.hpa_row_sets, current, current, min, max)
-    return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, atMaxOver, line)
+    return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, held, line)
   }
 
   /**
@@ -199,6 +197,26 @@ object Autoscalers {
     condition(hpa, "AbleToScale")?.takeIf { it.text("status") == "False" }?.let { Stop(it, unread = false) }
       ?: condition(hpa, "ScalingActive")?.takeIf { it.text("status") == "False" && it.text("reason") != DISABLED }?.let { Stop(it, unread = true) }
 
+  /**
+   * Whether [hpa] is at its maximum and asks for more. The controller's word counts, not the metric: it
+   * lets one go some way past its target (a tenth by default) before it asks for a replica.
+   */
+  fun held(hpa: JsonObject): Boolean =
+    stop(hpa) == null &&
+      hpa.at("status").int("currentReplicas") >= hpa.at("spec").int("maxReplicas", 1) &&
+      condition(hpa, "ScalingLimited").let { it.text("status") == "True" && it.text("reason") == "TooManyReplicas" }
+
+  /**
+   * Since when [hpa] is [held]; null while it is not. The condition keeps its time when only its reason
+   * changes, as from its minimum to its maximum in one peak: the scale that reached the maximum is then later.
+   */
+  fun heldSince(hpa: JsonObject): Instant? =
+    if (!held(hpa)) null
+    else listOfNotNull(condition(hpa, "ScalingLimited").text("lastTransitionTime"), hpa.text("status", "lastScaleTime")).mapNotNull { runCatching { Instant.parse(it) }.getOrNull() }.maxOrNull()
+
+  /** The metric of [hpa] past its target, as "CPU 92 % / 70 %"; null when none is. */
+  fun asking(hpa: JsonObject): String? = metrics(hpa).firstOrNull { it.over }?.let { "${shortName(it.name)} ${it.current} / ${it.target}" }
+
   /** What [condition] says, "Reason: message"; null when it says nothing. */
   fun words(condition: JsonElement): String? = listOfNotNull(condition.text("reason"), condition.text("message")?.ifEmpty { null }).joinToString(": ").ifEmpty { null }
 
@@ -229,6 +247,19 @@ object Budgets {
   /** Whether [pdb] lets no pod go now while it covers some: a drain or an eviction of them waits. */
   fun blocks(pdb: JsonObject): Boolean = pdb.at("status").int("expectedPods") > 0 && pdb.at("status").int("disruptionsAllowed") == 0
 
+  /**
+   * How [pdb] keeps every pod it covers, so that none may go even with all of them healthy; null when one may. Null
+   * too for a budget an operator made: it changes it, or moves what it covers, while a node drains.
+   */
+  fun keeps(pdb: JsonObject): BudgetKeeps? {
+    val status = pdb.at("status")
+    val covered = status.int("expectedPods")
+    val made = (pdb.at("metadata", "ownerReferences") as? JsonArray).orEmpty().isNotEmpty()
+    if (made || covered == 0 || status.int("desiredHealthy") < covered) return null
+    val least = pdb.at("spec", "minAvailable")?.text()
+    return if (least == null || least == "100%") BudgetKeeps.ALWAYS else BudgetKeeps.UNTIL_MORE
+  }
+
   /** The row of [pdb] on the page of a workload whose pods it covers: its headline in a line, amber when it [blocks], opening its page. */
   fun row(pdb: JsonObject): Entry {
     val name = pdb.at("metadata", "name")?.text().orEmpty()
@@ -250,7 +281,7 @@ object Budgets {
    * The page of [pdb] and the [pods] its selector picks: how many may go now, how many are
    * healthy of how many must stay, and the pods themselves, the failing first. When none may go,
    * the headline needs a look and says a drain waits; a budget that wants every pod it covers
-   * healthy says it lets none go ever.
+   * healthy says until when it lets none go ([keeps]).
    */
   fun page(pdb: JsonObject, pods: List<KubePod>): KindPage {
     val spec = pdb.at("spec")
@@ -271,7 +302,7 @@ object Budgets {
     val why =
       when {
         !blocked -> null
-        needed >= expected -> txt(R.string.pdb_why_every_pod)
+        needed >= expected -> txt(keeps(pdb)?.words ?: R.string.pdb_why_every_pod)
         else -> txt(R.string.pdb_why_unhealthy, healthy, needed)
       }
     val rows =

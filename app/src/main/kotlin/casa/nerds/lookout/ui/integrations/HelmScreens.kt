@@ -50,6 +50,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmList
 import casa.nerds.lookout.integrations.ManagedIndex
+import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.integrations.HelmPayload
@@ -246,6 +247,11 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
     produceState<Managed?>(null, payload?.objects, release.namespace, release.latest.modifiedAt, catalog, index) {
       value = payload?.let { p -> withContext(Dispatchers.Default) { ManagedIndex.helm(p.objects, { helmObjectKey(it, release.namespace, catalog) }, index, release.latest.modifiedAt) } }
     }
+  // Flux takes the release it manages back by itself, from its HelmRelease: known once the payload is read.
+  val byHand = payload != null && payload.flux == null
+  val back = if (byHand && Helm.troubled(release, now)) Helm.lastDeployed(release) else null
+  var command by remember(release.namespace, release.name) { mutableStateOf<String?>(null) }
+  command?.let { c -> CommandSheet(Command(R.string.helm_back_title, R.string.helm_back_line, c)) { command = null } }
   val resourcesFilter = rememberResourcesFilter()
   val openResources = { filter: ManagedFilter ->
     resourcesFilter.filter = filter
@@ -267,6 +273,14 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       LinksRow(withNamespace(release.namespace, listOfNotNull(flux, stored)), navigate)
     },
     top = {
+      back?.let { good ->
+        item(key = "back") {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Note(stringResource(R.string.helm_back_to, good.revision), Modifier.padding(horizontal = 4.dp))
+            Helm.rollback(release, good)?.let { CommandLine(it) }
+          }
+        }
+      }
       item(key = "stats") {
         val stats =
           listOfNotNull(
@@ -297,7 +311,15 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       rowList("revision", release.history) { revision ->
         val key = Helm.summaryKey(revision)
         // The line under the headline says how the read of the latest revision goes.
-        RevisionRow(revision, now, summary = if (revision == latest) known else charts.summaries[key], error = charts.failed[key].takeIf { revision != latest }, stuck = revision == latest && stuck != null)
+        val rollback = if (byHand) Helm.rollback(release, revision) else null
+        RevisionRow(
+          revision,
+          now,
+          summary = if (revision == latest) known else charts.summaries[key],
+          error = charts.failed[key].takeIf { revision != latest },
+          stuck = revision == latest && stuck != null,
+          onClick = rollback?.let { { command = it } },
+        )
       }
 
       if (payload != null) {
@@ -321,10 +343,11 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
  * One revision of the history: its number, its status, when it was written, and its chart with
  * its version once its [summary] is known, or the [error] that kept its payload from being
  * read, the whole line in the failing color. A failed revision has its status alone in that
- * color; a pending one that has [stuck] asks for a look, as its release does. It opens nothing.
+ * color; a pending one that has [stuck] asks for a look, as its release does. [onClick] opens how
+ * to go back to it, for one that can be.
  */
 @Composable
-private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?, stuck: Boolean) {
+private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSummary?, error: String?, stuck: Boolean, onClick: (() -> Unit)?) {
   val chart = summary?.let { s -> listOfNotNull(s.chart, s.chartVersion).joinToString(" ").ifEmpty { null } }
   val unread = summary == null && error != null
   CephRow(
@@ -334,6 +357,7 @@ private fun RevisionRow(revision: HelmRevision, now: Instant, summary: HelmSumma
     state = revision.status.takeIf { !unread },
     bad = revision.status == Helm.FAILED || unread,
     health = helmHealth(revision.status, stuck),
+    onClick = onClick,
   )
 }
 

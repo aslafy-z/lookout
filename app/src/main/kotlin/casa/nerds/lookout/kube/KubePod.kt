@@ -200,6 +200,7 @@ data class PodSpec(
   val volumes: List<Volume> = emptyList(),
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
   val serviceAccountName: String? = null,
+  val imagePullSecrets: List<NamedRef> = emptyList(),
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

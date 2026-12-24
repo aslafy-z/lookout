@@ -58,6 +58,7 @@ object Reason {
   const val LEAVING = "leaving"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
+  const val AT_MOST = "at-most"
   const val MISSED = "missed"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
@@ -69,6 +70,7 @@ object Reason {
   const val PROGRESSING = "progressing"
   const val SYNC_RUNNING = "sync-running"
   const val FILLING = "filling"
+  const val DISK = "disk"
   const val FULL = "full"
   const val AT_LIMIT = "at-limit"
   const val BLOCKED = "blocked"
@@ -141,7 +143,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
-      is AttentionItem.NodePressure -> conditions.joinToString("+")
+      is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.StuckStarting -> ReasonClass.STUCK_STARTING
@@ -170,7 +172,7 @@ val AttentionItem.trouble: String
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
-      is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
+      is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

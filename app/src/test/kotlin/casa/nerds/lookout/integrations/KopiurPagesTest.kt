@@ -166,6 +166,18 @@ class KopiurPagesTest {
   }
 
   @Test
+  fun aRestoreIsFollowedToItsEnd() {
+    val follow = KopiurWrites.Restore("media", "s", "restore-s", "photos-data", "photos-data-restored").follow
+    fun at(status: String) = Json.parseToJsonElement("""{"metadata":{"name":"restore-s","namespace":"media"},"spec":{"target":{"pvc":{"name":"photos-data-restored"}}},"status":{$status}}""").jsonObject
+    assertFalse(follow.taken(at(""""phase":"Pending"""")))
+    assertEquals("Restoring, 1.0 GiB written", follow.on(at(""""phase":"Restoring","progress":{"bytesRestored":1073741824}"""))!!.en())
+    assertNull(follow.ended(at(""""phase":"Restoring"""")))
+    assertEquals("Restore completed: the data is in claim photos-data-restored", follow.ended(at(""""phase":"Completed""""))!!.text.en())
+    val failed = follow.ended(at(""""phase":"Failed","failure":{"message":"repository locked"}"""))!!
+    assertEquals("repository locked" to true, failed.text.en() to failed.trouble)
+  }
+
+  @Test
   fun aRestoreSaysWhatUsesTheClaimItWrote() {
     val restore = named("restores", "photos-copy")
     val written = KopiurPages.written(restore)!!

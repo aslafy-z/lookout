@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.PersistentVolumes
 import casa.nerds.lookout.kube.VolumeHold
 import casa.nerds.lookout.kube.VolumeHolds
@@ -78,7 +79,6 @@ import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.VersionOf
-import kotlinx.coroutines.awaitAll
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
@@ -228,6 +228,8 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
+  /** What Lookout found out of [problem] beyond what the cluster says of it: where what it waits for is, and the way out. */
+  val found: Txt? = null,
   /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
@@ -529,10 +531,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /**
    * A change of the object was accepted, as [done] says: the page is read again, and tells of a
-   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then as it ended.
+   * workload what that read finds ([LastAction.sent]). One with a [follow] is told as it goes, then
+   * as it ended, on the object it [made] if any.
    */
-  fun changed(done: String, follow: WriteFollow? = null) {
-    if (follow != null) return followed(done, follow)
+  fun changed(done: String, follow: WriteFollow? = null, made: Made? = null) {
+    if (follow != null) return followed(done, follow, made)
     val sentAt = Instant.ofEpochMilli(System.currentTimeMillis())
     val workload = (_state.value as? ObjectUiState.Ready)?.detail?.rollout != null
     val before = specGeneration()
@@ -548,12 +551,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
   }
 
-  private fun followed(done: String, follow: WriteFollow) {
-    val watch = watched()
+  private fun followed(done: String, follow: WriteFollow, made: Made?) {
+    val page = watched()
     refresh()
     viewModelScope.launch {
-      last.until(ActionNotices.info(follow.going)) {
-        val went = watch?.let { changes -> howItWent(follow, { changes }) { if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll() } }
+      last.until(ActionNotices.info(follow.going), made) { say ->
+        val watch = if (made == null) page else watched(made.key)
+        val went =
+          watch?.let { changes ->
+            howItWent(follow, { changes }) { on ->
+              on?.let(say)
+              if (System.currentTimeMillis() - readAt >= LIVE_GAP) poll()
+            }
+          }
         refresh()
         went ?: ActionNotices.done(raw(done))
       }
@@ -589,6 +599,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private fun watched(): Flow<WorkloadLive>? {
     val data = data ?: return null
     return data.workloadWatch(servedType ?: return null, key.namespace ?: return null, key.name)
+  }
+
+  /** The object [made] from the page as it changes; null when its kind cannot be told. */
+  private suspend fun watched(made: ObjectKey): Flow<WorkloadLive>? {
+    val data = data ?: return null
+    val type =
+      try {
+        data.kindOf(made.kind, made.group)?.type
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    return data.workloadWatch(type ?: return null, made.namespace ?: return null, made.name)
   }
 
   /** What its integration gives the page, and follows on it: a change asked here, an operation that runs. */
@@ -1047,6 +1071,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       key = key,
       headline = headline,
       problem = problem,
+      found = family.found,
       health = PageHealth.of(health, problem, underWay),
       owner = owner,
       links = links,
@@ -1083,7 +1108,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
       explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
-      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now()) },
+      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now(), told.about) },
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
@@ -1114,6 +1139,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var problem: Txt? = null
+    var found: Txt? = null
     var health: PageHealth? = null
     var underWay = false
     var facts: List<Pair<Txt, Txt>> = emptyList()
@@ -1168,9 +1194,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
-      // The event of a volume that does not attach names no machine: where it is comes right under it.
+      // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
-      if (holds.isNotEmpty()) problem = (listOfNotNull(problem) + holds.flatMap { listOfNotNull(it.said(now), it.way) }).joined("\n")
+      found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
@@ -1520,7 +1546,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** What the Events tab shows, and why it may miss some. */
-  private class TabEvents(val rows: List<EventRow>, val failure: ReadFailure?)
+  private class TabEvents(val about: List<KubeEvent>, val rows: List<EventRow>, val failure: ReadFailure?)
 
   /**
    * The events about the object ([own]) and, for a workload, about its [pods] and the ReplicaSets
@@ -1533,7 +1559,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val events = own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())
     val failure = (own.await().exceptionOrNull() ?: ofMade.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) }
     val uids = madeUids(read.await().path("metadata", "uid")?.str().orEmpty(), made, items(sets.await()))
-    return TabEvents(EventFold.rows(EventFold.about(events, uids), warningsOnly = false, foldRepeats = true), failure)
+    val about = EventFold.about(events, uids)
+    return TabEvents(about, EventFold.rows(about, warningsOnly = false, foldRepeats = true), failure)
   }
 
   /** The events about [pods], among others when they are many, and for a Deployment about the ReplicaSets of [ns]. */
