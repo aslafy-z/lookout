@@ -20,6 +20,8 @@ enum class UiRule(val section: String, val quote: String) {
   ICON_SIZE("Icons", "Shown at 24 dp in a header, the navigation bar and an icon button, at 20 dp inside a row, a chip or a button with words."),
   NEVER("Never", "Gradients, shadows, blur, glow."),
   LETTER_SPACING("Never", "Uppercase labels, letter-spaced eyebrows, a number in front of a title."),
+  PLAIN_TITLE("Sheets", "Its title is a heading for a screen reader (`SheetTitle`)"),
+  UNHEARD_ANSWER("Sheets", "what its button answers in red is a live region (`AnswerError`)"),
   BARE_EMPTY("Loading, empty and failed", "Never a bare sentence, a button under it, an illustration or a heading."),
 }
 
@@ -54,6 +56,8 @@ class UiScan(private val sources: Map<String, String>) {
     each(NEVER, UiRule.NEVER)
     LETTER_SPACING.findAll(code).filter { it.groupValues[1].toDouble() != 0.0 }.forEach { add(it.range.first, UiRule.LETTER_SPACING, it.value) }
     each(BARE_EMPTY, UiRule.BARE_EMPTY) { it.groupValues[2] }
+    each(UNHEARD_ANSWER, UiRule.UNHEARD_ANSWER) { it.groupValues[1] }
+    calls(code, TEXT).filter { (_, args) -> TITLE_SLOT in args && HEADING !in args }.forEach { (at, _) -> add(at, UiRule.PLAIN_TITLE, TITLE_SLOT) }
     if (file != BUTTONS) each(MATERIAL_BUTTON, UiRule.MATERIAL_BUTTON) { it.groupValues[1] }
     if (file != ROWS) {
       val menuItems = calls(code, MENU_ITEM).map { (at, args) -> at..(at + args.length) }
@@ -161,6 +165,12 @@ class UiScan(private val sources: Map<String, String>) {
      * (`machine_no_disks`), which most messages share.
      */
     private val BARE_EMPTY = Regex("""\b(Text|Note)\(\s*(?:text\s*=\s*)?(?:pluralStringResource|stringResource)\(\s*R\.(?:string|plurals)\.([a-z0-9_]*?_(?:none|empty)(?:_[a-z]+)?)\b""")
+    private val TEXT = Regex("""\bText\(""")
+    private const val TITLE_SLOT = "typography.headlineSmall"
+    private const val HEADING = "heading()"
+
+    /** What was asked and failed, put in a plain text. Not seen: a failure under another name, or read off a state. */
+    private val UNHEARD_ANSWER = Regex("""\b(\w*(?:[eE]rror|refused|failure))\?\.let\s*\{\s*(?:Selectable\s*\{\s*)?Text\(""")
     private val MENU_ITEM = Regex("""\bDropdownMenuItem\(""")
     private val GAP_CALLS = Regex("""\b(padding|PaddingValues|spacedBy)\(""")
     private val SPACER = Regex("""\bSpacer\(""")
@@ -258,6 +268,8 @@ class UiGuardTest {
         Kept("ui/objects/DrainSheet.kt", UiRule.BARE_EMPTY, "drain_pod_empty_dir", "What a pod loses on its emptyDir volumes, not an empty list."),
         Kept("ui/events/EventsScreen.kt", UiRule.BARE_EMPTY, "events_facet_none", "The facet panel is a card: \"A chart with nothing to draw keeps its line in its card, where a note would draw a box in a card\", and so does the panel."),
         Kept("ui/integrations/CephScreen.kt", UiRule.BARE_EMPTY, "ceph_tools_none", "What to deploy to run Ceph's commands from here, under the checks, not an empty list."),
+        Kept("ui/objects/ObjectPage.kt", UiRule.PLAIN_TITLE, "model.headline?.let", "What the object is up to, in the slot of a title: the page's own title stands over it."),
+        Kept("ui/machines/MachineScreen.kt", UiRule.PLAIN_TITLE, "headline?.let", "The same line on a machine's page."),
         Kept("ui/objects/ConfirmWrite.kt", UiRule.BARE_EMPTY, "write_diff_none", "What a dry run answered, in the diff's place: the answer of a write keeps its own line."),
       )
 
@@ -295,6 +307,9 @@ class UiGuardTest {
     assertEquals(listOf("1 NEVER .shadow("), found("Box(Modifier.shadow(4.dp))"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = 0.1.em"), found("val s = labelSmall.copy(letterSpacing = 0.1.em)"))
     assertEquals(listOf("1 LETTER_SPACING letterSpacing = -0.5.sp"), found("val s = labelSmall.copy(letterSpacing = -0.5.sp)"))
+    assertEquals(listOf("1 PLAIN_TITLE typography.headlineSmall"), found("Text(title, style = MaterialTheme.typography.headlineSmall)"))
+    assertEquals(listOf("1 UNHEARD_ANSWER error"), found("error?.let { Selectable { Text(it, color = MaterialTheme.colorScheme.error) } }"))
+    assertEquals(listOf("1 UNHEARD_ANSWER unlockError"), found("unlockError?.let { Text(it) }"))
     assertEquals(listOf("1 BARE_EMPTY events_none"), found("if (events.isEmpty()) item { Text(stringResource(R.string.events_none), color = quiet) }"))
     assertEquals(listOf("1 BARE_EMPTY logs_none_match"), found("Text(stringResource(R.string.logs_none_match))"))
     assertEquals(listOf("1 BARE_EMPTY files_empty"), found("item { Note(stringResource(R.string.files_empty)) }"))
@@ -323,6 +338,8 @@ class UiGuardTest {
     assertEquals(emptyList<String>(), found("Box(Modifier.padding(top = ((line - 10.dp) / 2).coerceAtLeast(0.dp)))"))
     // "A setting inside a menu is a `DropdownMenuItem` with the `Switch` at its end."
     assertEquals(emptyList<String>(), found("DropdownMenuItem(\n  text = { Text(label) },\n  trailingIcon = { Switch(checked = on, onCheckedChange = null) },\n  onClick = flip,\n)"))
+    assertEquals(emptyList<String>(), found("SheetTitle(title)\nText(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })"))
+    assertEquals(emptyList<String>(), found("error?.let { AnswerError(it) }\nsupportingText = error?.let { { Text(it) } }"))
     // An empty state as a note, and names that only hold the words.
     assertEquals(emptyList<String>(), found("EmptyNote(stringResource(R.string.events_none))"))
     assertEquals(emptyList<String>(), found("Text(stringResource(R.string.events_nothing))\nText(stringResource(R.string.empty_hint))"))

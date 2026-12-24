@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,7 +79,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
 private fun DebugTargetPicker(containers: List<String>, onPick: (String?) -> Unit) {
   Sheet(onDismissRequest = { onPick(null) }, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.debug_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.debug_title))
       Text(stringResource(R.string.debug_pick), style = MaterialTheme.typography.bodyMedium)
       // Flat rows on the sheet: a row's own surface would stand out from the sheet as a card.
       FlatRows(containers) { c ->

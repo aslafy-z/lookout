@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.MaterialTheme
@@ -284,7 +285,7 @@ fun UpdateToast(modifier: Modifier = Modifier) {
             is UpdateToastModel.Installing -> stringResource(R.string.updates_toast_installing, toast.release.versionName)
           }
         )
-        (toast as? UpdateToastModel.Offer)?.failure?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        (toast as? UpdateToastModel.Offer)?.failure?.let { AnswerError(it, style = MaterialTheme.typography.bodySmall, color = content) }
       }
     }
   }
