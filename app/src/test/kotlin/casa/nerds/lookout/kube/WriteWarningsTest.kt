@@ -32,7 +32,7 @@ class WriteWarningsTest {
       KubeClient.json.decodeFromString(JsonObject.serializer(), """{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"shop"}}"""),
     )
 
-  private val restart = WriteAction.Restart("Deployment", "shop", "web")
+  private val restart = WriteAction.Restart("StatefulSet", "shop", "web")
 
   @Test
   fun theWordsOfAHeaderAreReadWithoutTheirEscapes() {
