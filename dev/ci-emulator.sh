@@ -17,6 +17,8 @@ case "${1:-}" in
     mkdir -p "$ANDROID_AVD_HOME"
     yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
     echo no | avdmanager create avd --name test --package "$IMAGE" --device "${EMULATOR_DEVICE:-pixel_6}"
+    # An image with the Play Store lets in only the key it finds as it starts.
+    [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
     nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > emulator.log 2>&1 &
     ;;
   wait)
