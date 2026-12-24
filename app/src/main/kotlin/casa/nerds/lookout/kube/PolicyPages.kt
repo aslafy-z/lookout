@@ -266,7 +266,7 @@ object Budgets {
         stat("$allowed", R.string.stat_allowed, blocked),
         stat("$healthy", R.string.stat_healthy, healthy < needed),
         stat("$needed", R.string.stat_must_stay_healthy),
-        stat("$expected", R.string.stat_pods_covered),
+        countStat(expected, R.plurals.stat_pods_covered),
       )
     val why =
       when {
@@ -338,7 +338,7 @@ object Namespaces {
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
           failedStat(failing, R.string.stat_failing),
-          stat("${held.counts.values.sum() + it.size}" + if (gaps == null) "" else "+", R.string.stat_objects),
+          (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
         )
       }.orEmpty()
     val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)

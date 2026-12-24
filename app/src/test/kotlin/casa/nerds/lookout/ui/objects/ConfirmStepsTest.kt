@@ -122,6 +122,8 @@ class ConfirmStepsTest {
     // Nor does a range left as it is.
     assertFalse(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 4), passed = true, busy = false))
     assertTrue(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 6), passed = true, busy = false))
+    // A change with no count to pick is never waiting for one.
+    assertFalse(unmoved(restart))
   }
 
   @Test

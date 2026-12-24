@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
@@ -29,6 +30,12 @@ data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false, val f
 fun stat(value: String, @StringRes label: Int, warn: Boolean = false) = Stat(raw(value), txt(label), warn)
 
 fun stat(value: Txt, @StringRes label: Int, warn: Boolean = false) = Stat(value, txt(label), warn)
+
+/** A tile that counts: [label] follows [count], "1 backend", "2 backends". It shows [value] when there is more to say than the count ("1/3"). */
+fun countStat(count: Number, @PluralsRes label: Int, warn: Boolean = false, value: String = "$count") = Stat(raw(value), plural(label, count.toInt()), warn)
+
+/** How many failed, as [failedStat], with a [label] that follows [count]. */
+fun failedCountStat(count: Int, @PluralsRes label: Int) = Stat(raw("$count"), plural(label, count), failed = count > 0)
 
 /** How many failed: red from the first one, as the glyph of each in the rows under it. */
 fun failedStat(count: Int, @StringRes label: Int) = Stat(raw("$count"), txt(label), failed = count > 0)
@@ -252,7 +259,7 @@ object KindPages {
           val format = Packing.ofBase64(b64)
           KeyValue(k, null, detail = format?.let { txt(R.string.page_packed_bytes, it, decodedSize(b64)) } ?: txt(R.string.page_binary_bytes, decodedSize(b64)), packing = format?.let { Packing(it, base64 = false) }).unpackable(b64)
         }
-    return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
+    return KindPage(listOf(countStat(values.size, R.plurals.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
   /** A Secret: type and keys with their sizes; each value hidden until asked for. One that holds a server's certificate says its names and its end. */
@@ -266,7 +273,7 @@ object KindPages {
     val soon = left is CertificateEnd.Left.Soon
     return KindPage(
       listOfNotNull(
-        stat("${data.size}", R.string.stat_keys),
+        countStat(data.size, R.plurals.stat_keys),
         stat(type.substringAfterLast('/'), R.string.stat_type),
         end?.let { if (over) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
       ),
@@ -327,7 +334,7 @@ object KindPages {
         }
       } + listOfNotNull(line("defaultBackend", obj.at("spec", "defaultBackend")))
     val lead = Backends.lead(lines)
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, headline = lead?.headline, problem = lead?.problem, health = lead?.health, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
+    return KindPage(listOf(countStat(entries.size, R.plurals.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, headline = lead?.headline, problem = lead?.problem, health = lead?.health, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
