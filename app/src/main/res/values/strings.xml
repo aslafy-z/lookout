@@ -3525,7 +3525,10 @@
         <item quantity="one">Not applied to %1$d route that has its own</item>
         <item quantity="other">Not applied to %1$d routes that have their own</item>
     </plurals>
+    <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
+    <string name="envoy_and_more">%1$s and %2$d more</string>
     <string name="envoy_label_replaced">Not applied to</string>
+    <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
     <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
     <string name="envoy_unread">Not read: %1$s</string>

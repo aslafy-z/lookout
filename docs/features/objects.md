@@ -453,11 +453,12 @@ Envoy Gateway runs, the page of a route or of a Gateway ends with the policies
 that apply to it, by name or by label: what each asks for ("SecurityPolicy ·
 API key", "BackendTrafficPolicy · no request timeout"), for a route those of
 its Gateways too ("from Gateway main"), "Not applied: this route has its own"
-when the route's replaces it (a policy says so itself; one with a `mergeType`
-adds to it instead), and why a refused one is, in red. Policies that may not
-be read are named, as what they ask for is not known. The page of a policy
-says whether each Gateway took it, the routes that have their own in its
-place, and its fields. Each line of an Ingress or a route says what the page of its Service says
+when the route's replaces it for all its rules (one with a `mergeType` adds to
+it instead), "Not applied on https, replaced there" when a listener has its
+own, and why a refused one is, in red, by the Gateways of that route alone.
+Policies that may not be read are named, as what they ask for is not known.
+The page of a policy says whether each Gateway took it, the listeners and the
+routes that have their own in its place, and its fields. Each line of an Ingress or a route says what the page of its Service says
 ("0 of 2 endpoints ready", "Service not found", "the Service has no port
 8080"), green or red, amber when only some ports of the Service answer, and
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no

@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Ref
@@ -81,6 +82,51 @@ class EnvoyGatewayModuleTest {
     assertEquals("one of the same name elsewhere", Triple("edge", facts, true), row(above(replaced.replace(" web/shop", ""))))
   }
 
+  /** Envoy Gateway names the whole route though the policy is for some of its rules, and stops at twenty routes: the route's own policies tell. */
+  @Test
+  fun theOwnPoliciesOfARouteTellWhetherThatOfItsGatewayApplies() {
+    val names = condition("Overridden", "True", message = "This policy is being overridden by other securityPolicies for these routes: [web/shop]")
+    val more = condition("Overridden", "True", message = "This policy is being overridden by other securityPolicies for these routes: [web/a web/b] and 5 more")
+    fun above(said: String) = policy("SecurityPolicy", "edge", "Gateway/main", key, listOf(accepted, said), namespace = "edge")
+    fun last(vararg policies: Obj) = EnvoyPolicies.ofRoute("HTTPRoute", route, policies.toList()).last().let { it.detail?.en().orEmpty().lines().drop(1) to it.ok }
+    val here = listOf("Not applied: this route has its own")
+    assertEquals(here to null, last(policy("SecurityPolicy", "shop", "HTTPRoute/shop", key), above(more)))
+    assertEquals(emptyList<String>() to true, last(policy("SecurityPolicy", "shop", "HTTPRoute/shop/pay", key), above(names)))
+    assertEquals(emptyList<String>() to true, last(policy("SecurityPolicy", "shop", "HTTPRoute/shop", """"mergeType":"StrategicMerge",$key"""), above(names)))
+    assertEquals("one of another kind", emptyList<String>() to true, last(policy("BackendTrafficPolicy", "shop", "HTTPRoute/shop", limit), above(more)))
+  }
+
+  @Test
+  fun aPolicyOnAListenerReplacesThatOfTheWholeGateway() {
+    val whole = policy("SecurityPolicy", "edge", "Gateway/main", key, namespace = "edge")
+    val https = policy("SecurityPolicy", "closed", "Gateway/main/https", key, namespace = "edge")
+    val merged = policy("SecurityPolicy", "added", "Gateway/main/https", """"mergeType":"StrategicMerge",$key""", namespace = "edge")
+    val open = json("""{"metadata":{"namespace":"web","name":"open"},"spec":{"parentRefs":[{"name":"main","namespace":"edge"}]}}""")
+    val facts = "SecurityPolicy · API key · from Gateway main"
+    fun rows(of: JsonObject, vararg policies: Obj) = EnvoyPolicies.ofRoute("HTTPRoute", of, policies.toList()).map(::told)
+    assertEquals(listOf(Triple("edge", "$facts\nNot applied on https, replaced there", null), Triple("closed", facts, true)), rows(route, whole, https))
+    // A route on every listener still meets it on the others.
+    assertEquals(listOf(Triple("edge", "$facts\nNot applied on https, replaced there", true), Triple("closed", "$facts · only https", true)), rows(open, whole, https))
+    assertEquals(listOf(Triple("edge", facts, true), Triple("added", facts, true)), rows(route, whole, merged))
+    val gateway = json("""{"metadata":{"namespace":"edge","name":"main"}}""")
+    assertEquals(listOf(Triple("edge", "SecurityPolicy · API key\nNot applied on https, replaced there", true), Triple("closed", "SecurityPolicy · API key · only https", true)), EnvoyPolicies.ofGateway(gateway, listOf(whole, https)).map(::told))
+  }
+
+  /** One policy for two routes on two Gateways: the refusal of the other one is not about this route. */
+  @Test
+  fun aRouteReadsTheAnswersOfItsOwnGateways() {
+    fun answer(namespace: String, name: String, said: String) = """{"ancestorRef":{"kind":"Gateway","namespace":"$namespace","name":"$name"},"conditions":[$said]}"""
+    val refused = condition("Accepted", "False", "Invalid", "no")
+    fun shared(vararg answers: String) =
+      Obj("SecurityPolicy", json("""{"metadata":{"namespace":"web","name":"both"},"spec":{"targetRefs":[{"kind":"HTTPRoute","name":"shop"},{"kind":"HTTPRoute","name":"blog"}],$key},"status":{"ancestors":[${answers.joinToString()}]}}"""))
+    fun row(policy: Obj) = told(EnvoyPolicies.ofRoute("HTTPRoute", route, listOf(policy)).single())
+    val taken = Triple("both", "SecurityPolicy · API key", true)
+    assertEquals(taken, row(shared(answer("edge", "main", accepted), answer("edge", "inside", refused))))
+    assertEquals("one of the same name elsewhere", taken, row(shared(answer("edge", "main", accepted), answer("lab", "main", refused))))
+    assertEquals(false, row(shared(answer("edge", "main", refused))).third)
+    assertEquals(Triple("both", "SecurityPolicy · API key · no status", null), row(shared(answer("edge", "inside", refused))))
+  }
+
   @Test
   fun aPolicyOnAnotherListenerIsNotThatOfTheRoute() {
     val http = policy("SecurityPolicy", "plain", "Gateway/main/http", key, namespace = "edge")
@@ -116,7 +162,7 @@ class EnvoyGatewayModuleTest {
   @Test
   fun aGatewayCountsTheRoutesThatHaveTheirOwn() {
     val gateway = json("""{"metadata":{"namespace":"edge","name":"main"}}""")
-    val replaced = condition("Overridden", "True", message = "This policy is being overridden by other backendTrafficPolicies for these routes: [web/blog web/shop]")
+    val replaced = condition("Overridden", "True", message = "This policy is being overridden by other backendTrafficPolicies for these routes: [web/blog web/shop] and 3 more")
     val policies =
       listOf(
         policy("BackendTrafficPolicy", "edge", "Gateway/main", limit, listOf(accepted, replaced), namespace = "edge"),
@@ -124,7 +170,7 @@ class EnvoyGatewayModuleTest {
         policy("ClientTrafficPolicy", "other", "Gateway/inside", """"http3":{}""", namespace = "edge"),
       )
     assertEquals(
-      listOf(Triple("edge", "BackendTrafficPolicy · connection\nNot applied to 2 routes that have their own", true), Triple("clients", "ClientTrafficPolicy · http3 · only https", true)),
+      listOf(Triple("edge", "BackendTrafficPolicy · connection\nNot applied to 5 routes that have their own", true), Triple("clients", "ClientTrafficPolicy · http3 · only https", true)),
       EnvoyPolicies.ofGateway(gateway, policies).map(::told),
     )
   }
@@ -135,7 +181,15 @@ class EnvoyGatewayModuleTest {
     val page = EnvoyPolicies.page("BackendTrafficPolicy", policy("BackendTrafficPolicy", "edge", "Gateway/main", limit, listOf(accepted, replaced), namespace = "edge").json)
     assertEquals("Accepted", page.headline?.en())
     assertNull(page.problem)
-    assertEquals(listOf("Gateway" to "main/https: accepted", "Not applied to" to "web/blog, web/shop"), page.rows.map { (label, value) -> label.en() to value.en() })
+    fun rows(of: KindPage) = of.rows.map { (label, value) -> label.en() to value.en() }
+    assertEquals(listOf("Gateway" to "main/https: accepted", "Not applied on listener" to "https", "Not applied to" to "web/blog, web/shop"), rows(page))
+    // As later versions of Envoy Gateway word it.
+    val later = condition("Overridden", "True", message = "This policy is being overridden by other backendTrafficPolicies for these gateway listeners: [edge/main/http edge/main/https] and these routes: [web/blog web/shop] and 5 more and these route rules: [web/cart/pay]")
+    val merged = condition("Merged", "True", message = "This policy is being merged by other backendTrafficPolicies for these routes: [web/news]")
+    assertEquals(
+      listOf("Not applied on listener" to "http, https", "Not applied to" to "web/blog, web/shop, web/cart/pay and 5 more", "Merged with that of" to "web/news"),
+      rows(EnvoyPolicies.page("BackendTrafficPolicy", policy("BackendTrafficPolicy", "edge", "Gateway/main", limit, listOf(accepted, later, merged), namespace = "edge").json)).drop(1),
+    )
     assertEquals(listOf("Target" to Ref("Gateway", "edge", "main", GatewayPages.GROUP)), page.links.map { (label, ref) -> label.en() to ref })
     assertTrue("its fields stay listed", page.values.any { it.key == "connection" && "bufferLimit" in it.value.orEmpty() })
     val silent = EnvoyPolicies.page("SecurityPolicy", policy("SecurityPolicy", "typo", "HTTPRoute/shpo", key, said = null).json)
