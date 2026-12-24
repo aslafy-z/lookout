@@ -206,7 +206,7 @@ class PolicyPagesTest {
   @Test
   fun aNamespaceCountsItsPodsAndWhatItHoldsAndSumsItsLimits() {
     val held = mapOf("Deployment" to 2, "ReplicaSet" to 2, "ConfigMap" to 1, "HorizontalPodAutoscaler" to 1, "PodDisruptionBudget" to 2, "Service" to 0)
-    val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), HeldKinds(held), items("limitranges.json"))
+    val page = Namespaces.page(json("namespace-active.json"), pods("pods-lab.json"), HeldKinds(held, failing = mapOf("Deployment" to 1)), items("limitranges.json"))
     assertNull(page.health)
     val en = page.en()
     assertEquals("Active", en.headline)
@@ -218,10 +218,8 @@ class PolicyPagesTest {
       ),
       en.rows,
     )
-    assertEquals(listOf("Pod", "Deployment", "PodDisruptionBudget", "ReplicaSet", "ConfigMap", "HorizontalPodAutoscaler"), en.entries.map { it.title })
-    assertEquals("4 objects", en.entries.first().detail)
-    assertEquals(listOf("ns:hp-lab kind:pod ", "ns:hp-lab kind:deploy "), page.entries.take(2).map { it.search })
-    assertEquals(RowTap.OPEN, page.entries.first().tap)
+    assertEquals(listOf("Pod", "Deployment", "PodDisruptionBudget", "ReplicaSet", "ConfigMap", "HorizontalPodAutoscaler"), page.holds.map { it.kind })
+    assertEquals(listOf(HeldKind("Pod", 4, 0, "ns:hp-lab kind:pod "), HeldKind("Deployment", 2, 1, "ns:hp-lab kind:deploy ")), page.holds.take(2))
   }
 
   @Test
@@ -230,7 +228,7 @@ class PolicyPagesTest {
     val page = Namespaces.page(json("namespace-active.json"), null, HeldKinds(held), emptyList())
     // No "0/0 pods ready", no count of objects that leaves the pods out: the Pods section says why.
     assertEquals(emptyList<Stat>(), page.en().stats)
-    assertEquals(listOf("Deployment", "ConfigMap"), page.en().entries.map { it.title })
+    assertEquals(listOf("Deployment", "ConfigMap"), page.holds.map { it.kind })
   }
 
   @Test
