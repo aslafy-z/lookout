@@ -79,8 +79,12 @@ data class ArgoSyncProgress(
  */
 data class ArgoFollow(val refresh: ArgoRefreshAsk? = null, val followed: Instant? = null, val askedHere: Boolean = false)
 
-/** What the top of an app's page tells: its operation ([sync]), else the refresh asked from it, [refresh] where it stands. */
-data class ArgoTold(val sync: ArgoSyncProgress?, val refresh: ArgoRefreshState?, val ask: ArgoRefreshAsk?, val askedHere: Boolean)
+/**
+ * What the top of an app's page tells: its operation ([sync]), else the refresh asked from it,
+ * [refresh] where it stands. [health] is the one a sync that succeeded left the app in, null
+ * until Argo CD has said it.
+ */
+data class ArgoTold(val sync: ArgoSyncProgress?, val refresh: ArgoRefreshState?, val ask: ArgoRefreshAsk?, val askedHere: Boolean, val health: String? = null)
 
 /** How far a refresh or a sync of an Argo CD app has come. */
 object ArgoProgress {

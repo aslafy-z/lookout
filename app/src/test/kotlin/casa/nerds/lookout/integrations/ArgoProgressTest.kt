@@ -19,12 +19,12 @@ class ArgoProgressTest {
   private val old = "1111111111111111111111111111111111111111"
   private val new = "2222222222222222222222222222222222222222"
 
-  private fun app(annotations: String = "", reconciledAt: String = "2026-12-08T14:59:00Z", sync: String = "Synced", revision: String = old, operation: String? = null, state: String? = null, resources: String = LIVE, policy: String? = null) =
+  private fun app(annotations: String = "", reconciledAt: String = "2026-12-08T14:59:00Z", sync: String = "Synced", revision: String = old, operation: String? = null, state: String? = null, resources: String = LIVE, policy: String? = null, health: String = "Healthy", healthSince: String? = null) =
     json.decodeFromString(
       ArgoApp.serializer(),
       """{"metadata":{"name":"demo","namespace":"argocd","annotations":{$annotations}},
         ${operation?.let { """"operation":$it,""" }.orEmpty()}${policy?.let { """"spec":{"syncPolicy":$it},""" }.orEmpty()}
-        "status":{"reconciledAt":"$reconciledAt","sync":{"status":"$sync","revision":"$revision"},"health":{"status":"Healthy"},
+        "status":{"reconciledAt":"$reconciledAt","sync":{"status":"$sync","revision":"$revision"},"health":{"status":"$health"${healthSince?.let { ""","lastTransitionTime":"$it"""" }.orEmpty()}},
           "resources":[$resources]${state?.let { ""","operationState":$it""" }.orEmpty()}}}""",
     )
 
@@ -184,6 +184,28 @@ class ArgoProgressTest {
     val running = ArgoProgress.told(app(operation = "{}", state = PRESYNC), ArgoFollow(), asked)!!
     assertEquals(ArgoOpStage.RUNNING, running.sync?.stage)
     assertFalse(running.askedHere)
+  }
+
+  @Test
+  fun aSyncThatSucceededTellsTheHealthItLeavesOnceComparedAgain() {
+    fun health(app: ArgoApp) = ArgoProgress.told(app, ArgoFollow(followed = Instant.parse("2026-12-08T14:56:28Z"), askedHere = true), asked)!!.health
+    // The sync ended at 14:57:13, the app was compared at 14:59.
+    assertEquals("Healthy", health(app(state = DONE)))
+    assertEquals("Degraded", health(app(state = DONE, health = "Degraded")))
+    // Not compared since it ended: the health is the one before the sync, unless what it applied is on its way.
+    val before = "2026-12-08T14:56:20Z"
+    assertNull(health(app(reconciledAt = before, state = DONE)))
+    assertNull(health(app(reconciledAt = before, state = DONE, health = "Degraded")))
+    assertEquals("Progressing", health(app(reconciledAt = before, state = DONE, health = "Progressing")))
+    assertNull("a sync that runs left nothing yet", ArgoProgress.told(app(operation = "{}", state = PRESYNC, health = "Progressing"), ArgoFollow(), asked)!!.health)
+  }
+
+  @Test
+  fun anAppOnItsWayIsWatchedAsAListWatchesIt() {
+    assertTrue(ArgoProgress.inFlight(app(state = DONE, health = "Progressing"), null, asked))
+    assertTrue(ArgoProgress.inFlight(app(state = DONE, health = "Progressing", healthSince = "2026-12-08T14:57:14Z"), null, asked))
+    assertFalse("past the grace it is trouble, which each read of the page tells", ArgoProgress.inFlight(app(state = DONE, health = "Progressing", healthSince = "2026-12-08T14:20:00Z"), null, asked))
+    assertFalse(ArgoProgress.inFlight(app(state = DONE, health = "Degraded"), null, asked))
   }
 
   @Test
