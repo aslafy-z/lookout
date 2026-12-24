@@ -77,8 +77,8 @@ class NoticeTest {
       val n = kind.toNotice()
       assertTrue(kind.name, n.title.en().isNotBlank())
       assertTrue(kind.name, n.fixes.isNotEmpty())
-      // Retry is offered exactly when asking again may pass.
-      assertEquals(kind.name, Fix.RETRY in n.fixes, n.recovery == Recovery.AUTOMATIC)
+      // Retry is offered when asking again may pass, or when what is wrong is mended out of Lookout.
+      assertEquals(kind.name, Fix.RETRY in n.fixes, n.recovery == Recovery.AUTOMATIC || kind in setOf(FailureKind.CLOCK_LATE, FailureKind.SERVER_EXPIRED, FailureKind.TLS))
       // What a shared read tries again soon (Resource) passes by itself; a failure of no known kind waits for its own poll.
       assertEquals(kind.name, kind.passes, n.recovery == Recovery.AUTOMATIC && kind != FailureKind.OTHER)
     }
@@ -102,6 +102,10 @@ class NoticeTest {
     assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), FailureKind.REFUSED.toNotice().fixes)
     assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), FailureKind.NO_NAME.toNotice().fixes)
     assertEquals(listOf(Fix.SIGN_IN), FailureKind.SIGN_IN.toNotice().fixes)
+    // What no setting of Lookout mends: the clock of the device, the server's certificate, a proxy on the way.
+    assertEquals(listOf(Fix.DATE_SETTINGS, Fix.RETRY), FailureKind.CLOCK_LATE.toNotice().fixes)
+    assertEquals(listOf(Fix.RETRY), FailureKind.SERVER_EXPIRED.toNotice().fixes)
+    assertEquals(listOf(Fix.RETRY), FailureKind.TLS.toNotice().fixes)
     assertEquals(listOf(Fix.TALOS_SETTINGS), FailureKind.TALOS_CREDENTIALS.toNotice().fixes)
     FailureKind.FORBIDDEN.toNotice().let {
       assertEquals(Tone.NEUTRAL, it.tone)

@@ -238,7 +238,7 @@ private fun ImportProfile(text: String, cluster: StoredCluster, close: () -> Uni
   val imports = rememberConfigImports { notice = it }
   Text(text, style = MaterialTheme.typography.bodyMedium)
   AddConfigButtons(
-    onFile = imports.pickKubeconfig,
+    onFile = { imports.pick(null) },
     onPaste = { imports.paste(null) },
     onScan = {
       close()

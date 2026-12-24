@@ -29,8 +29,8 @@ sealed interface LinkTarget {
   data class Explain(val kind: String, val group: String? = null, val version: String? = null, val field: String? = null) : LinkTarget
 }
 
-/** A parsed link: its page, and the cluster it asks for (a context name or a server address) when it names one. */
-data class DeepLink(val target: LinkTarget, val cluster: String? = null)
+/** A parsed link: its page, and the cluster it asks for (a context name or a server address) when it names one, with the address of its [server] when it tells it apart. */
+data class DeepLink(val target: LinkTarget, val cluster: String? = null, val server: String? = null)
 
 /** The tab a linked page belongs to, and the screens to put over it, the linked page last. */
 data class LinkRoute(val tab: TopLevel, val stack: List<NavKey>)
@@ -50,7 +50,8 @@ sealed interface LinkPlan {
 }
 
 /**
- * The `lookout://` links: `lookout://<page>/<names…>?cluster=<context or server>`. A link names a
+ * The `lookout://` links: `lookout://<page>/<names…>?cluster=<context or server>`, with `&server=`
+ * where two clusters share a context name. A link names a
  * page and nothing else: no link carries an action, so following one only ever navigates.
  */
 object Links {
@@ -93,11 +94,11 @@ object Links {
         "explain" -> if (names.size in 1..2) kindOf(names[0]).let { (kind, group) -> named(kind, group).let { (k, g) -> LinkTarget.Explain(k, g, names.getOrNull(1), query["field"]?.takeIf { it.isNotBlank() }) } } else null
         else -> null
       } ?: return null
-    return DeepLink(target, query["cluster"]?.takeIf { it.isNotBlank() })
+    return DeepLink(target, query["cluster"]?.takeIf { it.isNotBlank() }, query["server"]?.takeIf { it.isNotBlank() })
   }
 
-  /** The link to [target] in the cluster stored as [cluster], as [parse] reads it back. */
-  fun text(target: LinkTarget, cluster: String? = null): String {
+  /** The link to [target] in the cluster stored as [cluster], at [server] when that name is not enough, as [parse] reads it back. */
+  fun text(target: LinkTarget, cluster: String? = null, server: String? = null): String {
     val path =
       when (target) {
         LinkTarget.Now -> "now"
@@ -111,7 +112,7 @@ object Links {
         is LinkTarget.Kind -> "kind/" + encode(target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""))
         is LinkTarget.Explain -> listOfNotNull("explain", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.version).joinToString("/") { encode(it) }
       }
-    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, cluster?.let { "cluster=" + encode(it) })
+    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, cluster?.let { "cluster=" + encode(it) }, server?.let { "server=" + encode(it) })
     return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
   }
 
@@ -148,10 +149,12 @@ object Links {
 
   /**
    * The stored cluster [wanted] names: by its context, else by its server address (with or
-   * without `https://`). When several match, the one in use wins, so no switch is asked for.
+   * without `https://`). With [at], a server address, one at another server is not the one
+   * named. When several match, the one in use wins, so no switch is asked for.
    */
-  fun cluster(wanted: String, clusters: List<StoredCluster>, selected: StoredCluster?): StoredCluster? {
-    val matches = clusters.filter { it.context == wanted }.ifEmpty { clusters.filter { c -> c.server != null && server(c.server) == server(wanted) } }
+  fun cluster(wanted: String, clusters: List<StoredCluster>, selected: StoredCluster?, at: String? = null): StoredCluster? {
+    val named = clusters.filter { it.context == wanted }.ifEmpty { clusters.filter { c -> c.server != null && server(c.server) == server(wanted) } }
+    val matches = named.filter { c -> at == null || c.server != null && server(c.server) == server(at) }
     return matches.firstOrNull { it.key == selected?.key } ?: matches.firstOrNull()
   }
 
@@ -159,7 +162,7 @@ object Links {
   fun plan(text: String, clusters: List<StoredCluster>, selected: StoredCluster?): LinkPlan {
     val link = parse(text) ?: return LinkPlan.Unknown(shown(text))
     val route = route(link.target)
-    val named = link.cluster?.let { cluster(it, clusters, selected) ?: return LinkPlan.NoCluster(shown(it)) }
+    val named = link.cluster?.let { cluster(it, clusters, selected, link.server) ?: return LinkPlan.NoCluster(shown(listOfNotNull(it, link.server).joinToString(" · "))) }
     return when {
       named != null && named.key != selected?.key -> LinkPlan.Ask(named, route)
       // Without a cluster in use every page is empty: Now says how to add one.

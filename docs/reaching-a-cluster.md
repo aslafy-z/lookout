@@ -26,7 +26,7 @@ and how to move the config onto it.
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
 | Any other `exec` | Refused, the cluster says why: a device cannot run the program. For a program not named kubelogin, it links to [An identity for the device](#an-identity-for-the-device) |
 | `auth-provider` | `gcp` is read as `gke-gcloud-auth-plugin`. `oidc` is refused with the way out, the kubelogin `exec` plugin; `azure` too, with `kubelogin convert-kubeconfig`; any other is refused |
-| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the device. Embed them with `kubectl config view --minify --flatten`, or scan the codes of `scripts/lookout-qr.sh`, which flattens |
+| `certificate-authority`, `client-certificate`, `client-key` (paths) | Refused: the files are not on the device. Embed them with `kubectl config view --flatten` (it stops at a file that is missing; `--minify --context <name>` before it leaves the other contexts out), or scan the codes of `scripts/lookout-qr.sh`, which flattens |
 | `tokenFile` | Refused: the file is not on the device, and flattening does not copy it. Put the token under `token` |
 | `username` and `password` | Refused: Kubernetes no longer takes them |
 | `DATA+OMITTED`, `REDACTED` | Refused: `kubectl config view` without `--flatten` or `--raw` left the data out |

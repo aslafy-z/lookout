@@ -77,7 +77,7 @@ object EndpointSlices {
         (p.at("name")?.text()?.takeIf { it.isNotEmpty() }?.let { txt(R.string.label_port_named, it) } ?: txt(R.string.label_port)) to raw(on)
       }
     return KindPage(
-      listOfNotNull(stat("$ready/${points.size}", R.string.stat_ready, ready < points.size), terminating.takeIf { it > 0 }?.let { stat("$it", R.string.stat_terminating, true) }),
+      listOfNotNull(terminating.takeIf { it > 0 }?.let { stat("$it", R.string.stat_terminating, true) }),
       listOfNotNull(obj.at("addressType")?.text()?.let { row(R.string.label_address_type, it) }) + ports + listOfNotNull(obj.at("metadata", "labels", MANAGED_BY)?.text()?.let { row(R.string.label_managed_by, it) }),
       txt(R.string.object_endpoints),
       entries,

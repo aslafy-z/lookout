@@ -276,7 +276,7 @@ class MonitoringPagesTest {
     val am = json("vmalertmanager-main")
     val selection = MonitoringPages.vmAlertmanagerSelection(am, listOf(json("vmalertmanagerconfig-vm-team-web")), null)
     val page = MonitoringPages.of(Monitoring.VM, "VMAlertmanager", am, MonitoringContext(selections = listOf(selection)), now)!!.en()
-    assertEquals(listOf(Stat("1", "replicas"), Stat("v0.34.1", "version"), Stat("120h", "retention"), Stat("none", "storage")), page.stats)
+    assertEquals(listOf(Stat("1", "replica"), Stat("v0.34.1", "version"), Stat("120h", "retention"), Stat("none", "storage")), page.stats)
     assertEquals("none: lost when a pod restarts", page.rows.first { it.first == "Storage" }.second)
     // selectAllByDefault with no selector takes every VMAlertmanagerConfig of its namespace.
     assertEquals(listOf(EntryEn("VMAlertmanagerConfig", "1 selected", search = "kind:vmalertmanagerconfig ")), page.entries)

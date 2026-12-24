@@ -292,7 +292,8 @@ in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
-failed (`failedStat`), as the glyphs of the rows under it. The
+failed (`failedStat`), as the glyphs of the rows under it. The label of a
+count follows it, "1 backend", "2 backends" (`countStat`). The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 
@@ -1084,7 +1085,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
   and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
-  passed is a green note; a change the API server turned down (a 4xx but
+  passed is a green note, or a gray one that asks for another count while a
+  scale or a range is still where it was; a change the API server turned down (a 4xx but
   401, 403, 408 and 429) or a guard of Lookout refused is "Change
   rejected" or "Not sent" in red: the admission's own sentence (what
   follows "denied request:") and "Nothing was changed.", the server's
@@ -1315,10 +1317,12 @@ address may be wrong), and VPN settings beside Retry when Lookout goes
 through no VPN and the server may need one (a private address, a name that
 does not resolve; `ReadFailure.vpnOff`), which its sentence says;
 credentials, a client or server certificate, a sign-in or a handshake
-refused are **red** until a person imports a new config or signs in, with
-Cluster settings, Sign in or Talos settings and no Retry; a role that may
-not read something is **gray**, a fact of the credentials rather than a
-fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
+refused are **red** until a person mends them, with Cluster settings, Sign
+in or Talos settings and no Retry, but for what no setting of Lookout
+mends: the clock of the device has Date settings and Retry, a server
+certificate that expired and a failed handshake have Retry alone; a role
+that may not read something is **gray**, a fact of the credentials rather
+than a fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the

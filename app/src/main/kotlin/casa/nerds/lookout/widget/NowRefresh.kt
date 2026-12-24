@@ -56,7 +56,8 @@ import kotlinx.coroutines.withTimeout
  * Talos, etcd and the volumes the kubelets measure are not asked, as they cost a call per
  * machine, nor the alerting rules: the snapshot keeps what Now last read of them, so the widget
  * counts what Now counts. The admission webhooks are read, and wait out their grace from one
- * read to the next as Now's do; so are the APIs of Services that do not answer.
+ * read to the next as Now's do; so are the APIs of Services that do not answer
+ * and the namespaces whose deletion does not end.
  */
 object NowRefresh {
   /** A cluster that has not answered all of its reads by then counts as unreachable. */
@@ -75,7 +76,7 @@ object NowRefresh {
     val standing = clusters.associate { c -> c.key to statuses[c.key].let { s -> if (s?.trouble == null) s else RefreshSchedule.standing(s, app.nowSnapshots.read(c.key)?.savedAt) } }
     val due = clusters.filter { RefreshSchedule.due(standing[it.key], now, interval) }
     if (due.isEmpty()) NowWidgets.draw(app)
-    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
+    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> if (app.clusters.clusters.value.any { it.key == cluster.key }) statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
   }
 
   private val _reading = MutableStateFlow(emptySet<String>())
@@ -138,11 +139,11 @@ object NowRefresh {
     return try {
       withTimeout(READ_TIMEOUT) {
         val data = app.data(cluster)
-        val generation = data.generation.value
+        val epoch = app.nowSnapshots.epoch(cluster.key)
         val previous = app.nowSnapshots.read(cluster.key)
         val reads = reads(data, app.integrations.knownFor(cluster.key))
-        // The cache was cleared meanwhile (another Act as identity): these reads are not saved over the forget.
-        if (data.generation.value == generation) app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()))
+        // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
+        val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
       }
       null
     } catch (e: TimeoutCancellationException) {
@@ -204,7 +205,7 @@ object NowRefresh {
       }
     // A module of several integrations is read once, under the first one found.
     val modules = IntegrationModules.all.map { m -> async { m.kinds.firstOrNull { on(it) != null }?.let { listed(it, data.moduleTrouble.getValue(m.kind)) }?.let { m.kind to it } } }
-    // Not an integration: a failed read keeps what the last snapshot said of the webhooks, and of the APIs below.
+    // Not an integration: a failed read keeps what the last snapshot said of the webhooks, and of the APIs and the namespaces below.
     val admission =
       async {
         val at = System.currentTimeMillis()
@@ -216,6 +217,12 @@ object NowRefresh {
         val at = System.currentTimeMillis()
         data.refresh(data.apisDown, priority = Priority.BACKGROUND)
         runCatching { data.apisDown.fresh(at) }.getOrNull()
+      }
+    val namespaces =
+      async {
+        val at = System.currentTimeMillis()
+        data.refresh(data.stuckNamespaces, priority = Priority.BACKGROUND)
+        runCatching { data.stuckNamespaces.fresh(at) }.getOrNull()
       }
     val detailed = whole.awaitAll().filterNotNull().associateBy { it.metadata.name to it.metadata.namespace }
     val warned = warnings.await()
@@ -233,6 +240,7 @@ object NowRefresh {
       firing = told.values.firstNotNullOfOrNull { it.firing },
       admission = admission.await(),
       apis = apis.await(),
+      namespaces = namespaces.await(),
       modules = told.mapValues { it.value.trouble },
       tiles = told.mapNotNull { (kind, read) -> read.tile?.let { kind to it } }.toMap(),
       failed = failed,

@@ -131,6 +131,8 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
               else -> stringResource(R.string.import_replaces_some_kube, plan.known.joinToString(", "))
             }
           )
+          // Asked for on the page of a cluster, for that cluster.
+          clusters.firstOrNull { it.key == incoming.cluster && !plan.takes(it) }?.let { Caution(txt(R.string.import_misses, clusterName(it), it.address ?: it.context)) }
           preview.note?.let { Consequence(it.text()) }
           preview.routes?.let { Consequence(it.text()) }
           // Held as they were when the sheet came: once added, the stored ones are the same as these.
@@ -170,7 +172,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
             add {
               app.awsProfiles.import(preview.config)
               asking?.let {
-                if (it.key !in app.cloudToAsk.value) app.cloudToAsk.value += it.key
+                app.cloudToAsk.value = it.key
                 onClose()
               }
               preview.config.names

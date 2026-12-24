@@ -258,7 +258,7 @@ object Budgets {
         stat("$allowed", R.string.stat_allowed, blocked),
         stat("$healthy", R.string.stat_healthy, healthy < needed),
         stat("$needed", R.string.stat_must_stay_healthy),
-        stat("$expected", R.string.stat_pods_covered),
+        countStat(expected, R.plurals.stat_pods_covered),
       )
     val why =
       when {
@@ -320,10 +320,6 @@ object Namespaces {
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val holding =
-      (ns.at("status", "conditions") as? JsonArray).orEmpty()
-        .filter { it.at("status")?.text() == "True" && it.at("type")?.text() in HOLDING }
-        .mapNotNull { it.at("message")?.text()?.ifEmpty { null } }
     val gaps = gaps(held)
     val stats =
       pods?.let {
@@ -334,7 +330,7 @@ object Namespaces {
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
           failedStat(failing, R.string.stat_failing),
-          stat("${held.counts.values.sum() + it.size}" + if (gaps == null) "" else "+", R.string.stat_objects),
+          (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
         )
       }.orEmpty()
     val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)
@@ -349,10 +345,18 @@ object Namespaces {
       rows,
       holds = holds,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = holding.takeIf { terminating && it.isNotEmpty() }?.joinToString("; ")?.let(::raw),
+      problem = if (terminating) holding(ns)?.let(::raw) else null,
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
+
+  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
+  fun holding(ns: JsonObject): String? =
+    ns.list("status", "conditions")
+      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
+      .mapNotNull { it.text("message")?.ifEmpty { null } }
+      .takeIf { it.isNotEmpty() }
+      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
