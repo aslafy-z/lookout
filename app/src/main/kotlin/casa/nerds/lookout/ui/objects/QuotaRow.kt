@@ -90,7 +90,7 @@ private fun ShareRow(s: QuotaShare, navigate: (NavKey) -> Unit) {
   ListRow(onClick = { navigate(ObjectKey(w.kind, w.namespace, w.name)) }, modifier = Modifier.bleed(), edge = BLEED) {
     NameLine(w.name) { OpensChevron() }
     Text(
-      listOf(s.amount, pluralStringResource(R.plurals.fleet_pods, s.pods, s.pods), w.kind).joinToString(" · "),
+      listOfNotNull(s.amount, s.pods?.let { pluralStringResource(R.plurals.fleet_pods, it, it) }, w.kind).joinToString(" · "),
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
