@@ -416,6 +416,7 @@
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_token_title">Kubeconfig token</string>
     <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
     <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
     <plurals name="now_kubeconfig_certificate_soon">
@@ -685,6 +686,7 @@
     <string name="way_part_identity">who it acts as</string>
     <string name="cluster_proxy">Proxy</string>
     <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_token">Token</string>
     <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_color">Color</string>
@@ -2271,6 +2273,8 @@
     <string name="write_argo_auto_sync_on_effect">Argo CD syncs the application by itself again, with the settings it had. A rollback made since is undone.</string>
     <string name="write_argo_auto_sync_is_on">Auto-sync is on already</string>
     <string name="write_argo_auto_sync_is_off">Auto-sync is off already</string>
+    <string name="write_argo_auto_sync_set">ApplicationSet %1$s made this application, and may undo the change at once.</string>
+    <string name="write_argo_auto_sync_of_set">ApplicationSet %1$s made this application and would undo the change: turn auto-sync off in the set.</string>
     <string name="write_argo_auto_sync_not_kept">The auto-sync settings this application had are not kept anywhere: set them in its YAML</string>
     <string name="write_argo_rollback_title">Roll this application back?</string>
     <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, without hooks. It then stays out of sync with its target revision.</string>
@@ -2289,8 +2293,23 @@
     <string name="write_flux_reconcile_title">Reconcile now?</string>
     <string name="write_flux_suspend_title">Suspend this object?</string>
     <string name="write_flux_resume_title">Resume this object?</string>
-    <string name="write_flux_reconcile_effect">Flux reconciles it now, without waiting for its interval. Force makes a HelmRelease upgrade even when nothing changed.</string>
+    <string name="write_flux_reconcile_effect">Flux applies what its source holds now, without waiting for its interval.</string>
+    <string name="write_flux_reconcile_effect_release">Flux upgrades the release if anything changed, without waiting for its interval. Force upgrades it even when nothing did.</string>
+    <string name="write_flux_reconcile_effect_source">Flux fetches it now, without waiting for its interval.</string>
+    <string name="write_flux_retry">Retry</string>
+    <string name="write_flux_retry_title">Try this release again?</string>
+    <string name="write_flux_retry_effect">Flux gave up after its last retry. This clears the failures it counted, then it tries again.</string>
+    <string name="write_flux_going">Reconciling…</string>
+    <string name="write_flux_late">Asked, but Flux has not taken it yet. Its controller may be busy or stopped.</string>
+    <string name="write_flux_fetched">Fetched %1$s</string>
+    <string name="write_flux_ready_at">Ready at %1$s</string>
+    <string name="write_flux_reconciled">Reconciled</string>
+    <string name="write_flux_source_suspended">%1$s %2$s is suspended: Flux fetches nothing from it. Resume it, or go on without fetching.</string>
+    <string name="write_flux_source_failed">%1$s %2$s could not be fetched: %3$s</string>
+    <string name="write_flux_source_late">%1$s %2$s is still being fetched, so nothing was reconciled. Flux applies a new revision by itself once it has it. To reconcile what it had before, go on without fetching.</string>
+    <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
+    <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>
     <string name="write_flux_resume_effect">Flux reconciles it again, starting now.</string>
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
@@ -2788,7 +2807,6 @@
     <string name="word_no">no</string>
     <string name="word_on">on</string>
     <string name="word_off">off</string>
-    <string name="word_ok">ok</string>
     <string name="word_none">none</string>
     <string name="word_never">never</string>
     <string name="word_busy">busy</string>
@@ -3002,6 +3020,7 @@
     <string name="label_address">Address</string>
     <string name="label_tls">TLS</string>
     <string name="label_last_success">Last success</string>
+    <string name="label_schedule">Schedule</string>
     <string name="label_time_zone">Time zone</string>
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
@@ -3073,6 +3092,7 @@
     <string name="label_notifiers">Notifiers</string>
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
+    <string name="list_flux_failed">Objects that failed</string>
     <string name="label_attempted_revision">Attempted revision</string>
     <string name="label_interval">Interval</string>
     <string name="label_prune">Prune</string>
@@ -4443,12 +4463,13 @@
         <item quantity="one">%1$d backup failed in the last day, %2$s</item>
         <item quantity="other">%1$d backups failed in the last day, the last %2$s</item>
     </plurals>
-    <!-- Velero: cron schedules in words -->
+    <!-- Cron schedules in words -->
     <string name="cron_every">Every %1$s</string>
     <string name="cron_hourly">Every hour at :%1$s</string>
     <string name="cron_every_hours">Every %1$s h at :%2$s</string>
     <string name="cron_daily">Every day at %1$s %2$s</string>
     <string name="cron_weekly">Every %1$s at %2$s %3$s</string>
+    <string name="cron_weekdays">Monday to Friday at %1$s %2$s</string>
     <string name="cron_monthly">On day %1$d of every month at %2$s %3$s</string>
     <string name="cron_sunday">Sunday</string>
     <string name="cron_monday">Monday</string>

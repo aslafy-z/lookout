@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.annotationsPatch
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
@@ -173,7 +174,13 @@ object ArgoWrites {
 
     override suspend fun send(api: WriteApi): Sent {
       val path = pathOf(api, namespace, name)
-      return api.patch(path, autoSync(on, api.get(path)))
+      val current = api.get(path)
+      val block = automated(current)
+      val inPlace = block != null && ("enabled" in block || automated(api.wouldBe(path, ENABLED_OFF))?.text("enabled") == "false")
+      val body = autoSync(on, current, inPlace)
+      val set = madeBy(current) ?: return api.patch(path, body)
+      checkTxt(on || inPlace) { txt(R.string.write_argo_auto_sync_of_set, set) }
+      return api.patch(path, body).copy(caution = txt(R.string.write_argo_auto_sync_set, set))
     }
   }
 
@@ -212,8 +219,8 @@ object ArgoWrites {
     val revision = if (app.spec.sources.isEmpty()) app.spec.source?.targetRevision else null
     // While an operation runs no other can start: the one change left is to stop it.
     val main = if (app.busy) Terminate(namespace, name) else Sync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
-    // An app that has only ever been synced by hand is not offered a policy of its own.
-    val auto = if (app.autoSync || app.autoSyncOff) AutoSync(namespace, name, on = !app.autoSync) else null
+    // An app that has only ever been synced by hand is not offered a policy of its own; an operation goes on whatever the policy.
+    val auto = if (app.autoSync && !app.busy || app.autoSyncOff) AutoSync(namespace, name, on = !app.autoSync) else null
     return listOfNotNull(main, Refresh(namespace, name, hard = false), Refresh(namespace, name, hard = true), auto)
   }
 
@@ -248,23 +255,33 @@ object ArgoWrites {
   /** Where the `automated` block of an app waits while Lookout has auto-sync off. */
   const val AUTO_SYNC_KEPT = "lookout.nerds.casa/auto-sync"
 
+  /** What tells whether the Argo CD of the cluster knows `enabled` (since 3.1): its CRD drops the field otherwise. */
+  private const val ENABLED_OFF = """{"spec":{"syncPolicy":{"automated":{"enabled":false}}}}"""
+
+  private fun automated(app: JsonObject): JsonObject? = app.at("spec", "syncPolicy", "automated") as? JsonObject
+
+  /** The name of the ApplicationSet that made [app], null for an app of its own. */
+  private fun madeBy(app: JsonObject): String? = app.list("metadata", "ownerReferences").firstOrNull { it.text("kind") == ArgoSets.KIND }?.text("name")
+
   /**
    * Turns auto-sync [on] or off on [current], the Application as it is now, so that what its
-   * `automated` block sets (prune, self-heal) comes back with it. A block that holds `enabled`
-   * is changed in place. Any other is moved to an annotation: an Argo CD that does not know
-   * `enabled` (before 3.1) drops it and goes on syncing.
+   * `automated` block sets (prune, self-heal) comes back with it: the block is changed [inPlace]
+   * where its `enabled` is known, else moved to an annotation. Refused off while an operation
+   * runs, which would go on.
    */
-  fun autoSync(on: Boolean, current: JsonObject): String {
-    val automated = current.at("spec", "syncPolicy", "automated") as? JsonObject
+  fun autoSync(on: Boolean, current: JsonObject, inPlace: Boolean): String {
+    val automated = automated(current)
     val active = automated != null && automated.text("enabled") != "false"
-    val inPlace = automated != null && "enabled" in automated
     checkTxt(active != on) { txt(if (on) R.string.write_argo_auto_sync_is_on else R.string.write_argo_auto_sync_is_off) }
-    val kept = current.text("metadata", "annotations", AUTO_SYNC_KEPT)?.let { runCatching { KubeClient.json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    checkTxt(on || current["operation"] == null) { txt(R.string.write_argo_operation_running) }
+    val annotation = current.text("metadata", "annotations", AUTO_SYNC_KEPT)
+    val kept = annotation?.let { runCatching { KubeClient.json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
     checkTxt(!on || inPlace || kept != null) { txt(R.string.write_argo_auto_sync_not_kept) }
     return buildJsonObject {
       putJsonObject("metadata") {
         current.text("metadata", "resourceVersion")?.let { put("resourceVersion", it) }
-        if (!inPlace) putJsonObject("annotations") { put(AUTO_SYNC_KEPT, if (on) JsonNull else JsonPrimitive(automated.toString())) }
+        // Settings kept from another time go once the block tells its own.
+        if (!inPlace || annotation != null) putJsonObject("annotations") { put(AUTO_SYNC_KEPT, if (on || inPlace) JsonNull else JsonPrimitive(automated.toString())) }
       }
       putJsonObject("spec") {
         putJsonObject("syncPolicy") {

@@ -166,7 +166,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
           opened = null
           onAutoSyncOff()
         }
-        HistorySheet(entry, reason, turnOff.takeIf { a.autoSync && !readOnly }, now, onDismiss = { opened = null }) {
+        HistorySheet(entry, reason, turnOff.takeIf { a.autoSync && !a.busy && !readOnly }, now, onDismiss = { opened = null }) {
           opened = null
           onRollback(entry)
         }

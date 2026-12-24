@@ -223,7 +223,8 @@ route to its Service, the default backend last, a chip to the Secret of each
 certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
-its pod is there, its last runs, jobs, each by how it ended)
+its pod is there, its schedule, in words too when it has a common shape
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
@@ -355,7 +356,9 @@ groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
 sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look); the kinds of Velero: a Backup (its phase in
+those that need a look; one that failed lists the objects its message
+names, each opening its page, and a revision opens its commit in the
+browser where the forge is one Lookout knows); the kinds of Velero: a Backup (its phase in
 words, items backed up of the total, errors and warnings, how long it
 took, when it expires, the namespaces, resources and labels it takes, its
 storage and snapshot locations, snapshots, plugin operations and hooks,

@@ -214,8 +214,10 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
               Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
               Selectable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                  (sent.ahead + sent).forEach { one ->
+                    Text("${one.method} ${one.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+                    one.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+                  }
                 }
               }
             }
