@@ -628,6 +628,8 @@
     <string name="demo_remove_text">The demo leaves the list of clusters, with its pins and recents. Explore it again from Settings.</string>
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
+    <string name="cluster_new_config">New kubeconfig</string>
+    <string name="cluster_new_config_text">The same context takes the new credentials and keeps its settings.</string>
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
