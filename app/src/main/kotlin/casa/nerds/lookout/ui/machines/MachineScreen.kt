@@ -199,6 +199,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val retryPods = rememberPull(data?.pods)
   val pods by produceState<List<PodSummary>?>(null, allPods.value, key.name) { value = allPods.value?.let { all -> withContext(Dispatchers.Default) { Fleet.podsOn(key.name, all) } } }
 
+  val cordoned = kubeNode?.spec?.unschedulable == true
+  // Whether the pods of every namespace are in that list: a machine is switched off on what is left on it.
+  val podAccess = loaded(data?.access.takeIf { cordoned }).value
+
   // The machine as its row in Machines judges it, from the same reads.
   val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
   val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
@@ -306,7 +310,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     ofNode.copy(title = txt(R.string.machine_dead), body = body)
                   }
                   ofNode != null -> {
-                    val left = pods?.takeIf { kubeNode?.spec?.unschedulable == true }?.let { Fleet.leftToDrain(it, whole = true) }
+                    val left = if (cordoned && podAccess != null && allPods.error == null) pods?.let { Fleet.leftToDrain(it, whole = podAccess.everyNamespace) } else null
                     ofNode.copy(body = ofNode.body ?: left)
                   }
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)

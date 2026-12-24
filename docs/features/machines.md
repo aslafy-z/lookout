@@ -168,7 +168,8 @@ machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
 as `kubectl` does (with "cordoned" when it is, and under it the reason and
 message of the kubelet when it is not ready, or how many pods are left to
-drain on a cordoned one: static pods and those of DaemonSets stay), and a machine that runs
+drain on a cordoned one: static pods and those of DaemonSets stay, and with
+credentials held to some namespaces the count is a least), and a machine that runs
 Talos has its Talos version under the headline, from the machine when a
 talosconfig is paired, else from the image its Node names. Any other
 node says there how it was installed: the distribution and the kubelet's
