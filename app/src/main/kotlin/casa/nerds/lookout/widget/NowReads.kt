@@ -51,6 +51,8 @@ data class NowReads(
   val tiles: Map<IntegrationKind, ModuleTile> = emptyMap(),
   /** The admission checks and how their Services answer; null when the read failed, which keeps the last snapshot's webhooks. */
   val admission: AdmissionRead? = null,
+  /** The APIs of Services that do not answer; null when the read failed, which keeps what the last snapshot said of them. */
+  val apis: List<AttentionItem>? = null,
   /** What each integration module told, of those in use whose read answered. */
   val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
   val failed: Set<IntegrationKind> = emptySet(),

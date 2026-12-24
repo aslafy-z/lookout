@@ -204,6 +204,18 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }
+
+  /**
+   * An API of a Service that does not answer ([service], `namespace/name`), by its APIService
+   * [name], with the others of that Service that do not either ([others]) and what the API server
+   * says of it. Its kinds are out of reach, and a namespace deleted meanwhile stays: its deletion
+   * asks every API what it holds there.
+   */
+  @Serializable
+  data class ApiDown(val name: String, val others: List<String>, val service: String, val message: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
 }
 
 /** An object an item of a module opens. */

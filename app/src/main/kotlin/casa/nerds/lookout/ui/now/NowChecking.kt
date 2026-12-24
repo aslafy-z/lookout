@@ -81,6 +81,7 @@ data class NowChecking(
         is TalosItem -> NowPart.OfTalos(item.read)
         is AttentionItem.OfModule -> NowPart.OfModule(item.integration)
         is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
+        is AttentionItem.ApiDown -> NowPart.OfCluster.APIS
       }
   }
 }

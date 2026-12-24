@@ -124,6 +124,8 @@ sealed interface NowUiState {
     /** When each webhook configuration listed or waiting was first read down, by `kind|name`, as the read at [webhooksAt] left it. */
     val webhooksSince: Map<String, Long> = emptyMap(),
     val webhooksAt: Long? = null,
+    /** The APIs of Services that do not answer. */
+    val apis: List<AttentionItem> = emptyList(),
     /** Alert rules that are not evaluated, which makes a count of zero alerts meaningless. */
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
