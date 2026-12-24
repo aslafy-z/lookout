@@ -23,6 +23,7 @@ object ReasonClass {
   const val NOT_READY = "not-ready"
   const val PRESSURE = "pressure"
   const val CORDONED = "cordoned"
+  const val CLOSED = "closed"
   const val STUCK_DELETION = "stuck-deletion"
   const val STUCK_STARTING = "stuck-starting"
   const val EVICTED = "evicted"
@@ -116,6 +117,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
       is AttentionItem.NodePressure -> ItemId("Node", "", node, ReasonClass.PRESSURE)
       is AttentionItem.NodeCordoned -> ItemId("Node", "", node, ReasonClass.CORDONED)
+      is AttentionItem.NodeClosed -> ItemId("Node", "", node, ReasonClass.CLOSED)
       is AttentionItem.StuckDeletion -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_DELETION)
       is AttentionItem.StuckStarting -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.STUCK_STARTING)
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
@@ -163,6 +165,7 @@ val AttentionItem.trouble: String
       // Nodes short of the same things go together, and one more pressure is a change.
       is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
+      is AttentionItem.NodeClosed -> ReasonClass.CLOSED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.StuckStarting -> ReasonClass.STUCK_STARTING
       is AttentionItem.NotReadyWorkload -> ReasonClass.PODS_NOT_READY

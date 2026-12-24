@@ -27,6 +27,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.NodeNotReady -> MachineKey(null, node.metadata.name)
     is AttentionItem.NodePressure -> MachineKey(null, node)
     is AttentionItem.NodeCordoned -> MachineKey(null, node)
+    is AttentionItem.NodeClosed -> MachineKey(null, node)
     is AttentionItem.StuckDeletion -> ObjectKey("Pod", workload.namespace, pods.first())
     is AttentionItem.StuckStarting -> ObjectKey("Pod", workload.namespace, pods.first())
     is AttentionItem.NotReadyWorkload -> if (pods.size == 1) ObjectKey("Pod", workload.namespace, pods.first()) else ObjectKey(workload.kind, workload.namespace, workload.name)

@@ -43,6 +43,8 @@ class ObjectEditsTest {
     assertEquals(listOf(ObjectEdits.Kind.DATA) + meta, ObjectEdits.kinds("", "ConfigMap"))
     assertEquals(listOf(ObjectEdits.Kind.DATA) + meta, ObjectEdits.kinds("", "Secret"))
     assertEquals(meta, ObjectEdits.kinds("", "Node"))
+    assertEquals(meta, ObjectEdits.kinds("", "Pod"))
+    assertEquals(listOf(ObjectEdits.Kind.RESOURCES) + meta, ObjectEdits.kinds("", "Pod", resizes = true))
     assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("batch", "CronJob"))
     assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("example.com", "Deployment"))
     assertEquals(listOf(ObjectEdits.Kind.FIELD) + meta, ObjectEdits.kinds("external-secrets.io", "Secret"))
@@ -218,6 +220,34 @@ class ObjectEditsTest {
     val patch = ObjectEdits.patch(deployment, ObjectEdit.Image("web", "nginx:1.28"), "41")
     assertTrue(patch.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"nginx:1.28"}]}}}}""", patch.body)
+  }
+
+  private fun pod(qos: String, phase: String = "Running", annotations: String = "", spec: String = "", web: String = """"resources":{"requests":{"memory":"128Mi"}},""") =
+    obj(
+      """
+      {"apiVersion":"v1","kind":"Pod","metadata":{"name":"shop-1","namespace":"web","resourceVersion":"41","annotations":{$annotations}},
+       "spec":{$spec
+         "initContainers":[{"name":"migrate","image":"shop-migrate:1.4"},{"name":"proxy","image":"envoy:1.31","restartPolicy":"Always"}],
+         "containers":[{"name":"web","image":"nginx:1.27","resources":{"requests":{"memory":"128Mi"},"limits":{"memory":"128Mi"}}}]},
+       "status":{"phase":"$phase","qosClass":"$qos","containerStatuses":[{"name":"web",$web"state":{"running":{"startedAt":"2026-12-24T10:00:00Z"}}}]}}
+      """
+    )
+
+  @Test
+  fun aRunningPodTakesOtherRequestsAndLimits() {
+    val more = ObjectEdit.Resources("web", "memory", limit = true, "256Mi")
+    val running = pod("Burstable")
+    assertEquals("a container that ran before the others is over", listOf("web", "proxy"), ObjectEdits.containers(running).map { it.name })
+    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(running, more, "41").body)
+    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":"256Mi"},"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(pod("Guaranteed"), more, "41").body)
+    assertEquals("A running pod keeps its requests and limits. Give another value.", refusal(running, more.copy(quantity = null)))
+    assertNull(ObjectEdits.resizeBlocked(running))
+    assertEquals("This pod has none, and takes none as it runs", ObjectEdits.resizeBlocked(pod("BestEffort"))?.en())
+    assertEquals("The pod has ended", ObjectEdits.resizeBlocked(pod("Burstable", phase = "Failed"))?.en())
+    assertEquals("A static pod: the file on its machine sets them", ObjectEdits.resizeBlocked(pod("Burstable", annotations = """"kubernetes.io/config.mirror":"a""""))?.en())
+    assertEquals("A Windows pod takes no others as it runs", ObjectEdits.resizeBlocked(pod("Burstable", spec = """"os":{"name":"windows"},"""))?.en())
+    assertEquals("a kubelet that does not say what the container has", "Its machine cannot change them as it runs", ObjectEdits.resizeBlocked(pod("Burstable", web = ""))?.en())
+    assertNull(ObjectEdits.resizeBlocked(deployment))
   }
 
   @Test

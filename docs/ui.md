@@ -477,7 +477,9 @@ From top to bottom, each part only when the page has it:
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
      the card starts them at the cause and holds the whole under Technical details.
      What Lookout found out of it (the machine that holds the volume a pod waits
-     for, and what frees it) is then what the card says, never cut, and the
+     for, and what frees it; "Memory at its limit: 511Mi of 512Mi" for a container
+     that is not ready and was killed for memory before, from 95 % of its limit, by the read of Resources) is then
+     what the card says, never cut, and the
      cluster's words are under the details alone. It
      never repeats its title nor the age beside it, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no

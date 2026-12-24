@@ -15,7 +15,12 @@ case "${1:-}" in
     # The runner has KVM, closed to its user.
     sudo chmod 666 /dev/kvm
     mkdir -p "$ANDROID_AVD_HOME"
-    yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
+    # A download that ends early leaves nothing installed, and sdkmanager may still say it went well.
+    for _ in 1 2 3; do
+      yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
+      if [ -x "$ANDROID_HOME/emulator/emulator" ] && [ -f "$ANDROID_HOME/${IMAGE//;//}/package.xml" ]; then break; fi
+      sleep 10
+    done
     echo no | avdmanager create avd --name test --package "$IMAGE" --device "${EMULATOR_DEVICE:-pixel_6}"
     # An image with the Play Store lets in only the key it finds as it starts.
     [ -f "$HOME/.android/adbkey" ] || adb keygen "$HOME/.android/adbkey"
