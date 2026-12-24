@@ -83,7 +83,10 @@ jobs:
           name: app-debug
           path: apk
 
-      - run: pip install --break-system-packages pillow==12.0.0
+      # The Pillow of PyPI comes without libimagequant, which the palette of the films needs.
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq python3-pil
+          python3 -c 'from PIL import features; assert features.check("libimagequant")'
 
       - name: Start an emulator
         run: |

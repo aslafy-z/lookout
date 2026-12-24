@@ -85,6 +85,8 @@ def widget():
     """The home screen with the Now widget, and where to tap it; nothing when no widget is there."""
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
+    # A key puts the focus ring on the first view of the launcher: a tap on the bare wallpaper takes it off.
+    adb("shell", "input", "tap", "540", "1180")
     for look in range(20):
         if look == 6:
             # A launcher adds a widget to its second page.
