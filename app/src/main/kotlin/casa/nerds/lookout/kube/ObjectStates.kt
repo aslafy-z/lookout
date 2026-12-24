@@ -37,6 +37,7 @@ object ObjectStates {
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
+      InstanceHealth.LOOK -> ObjectState(headline, said?.let(::raw), PageHealth.WARN)
       InstanceHealth.PENDING -> ObjectState(headline, said?.let(::raw), PageHealth.PENDING)
       InstanceHealth.OK, null -> ObjectState(headline, null, null)
     }
