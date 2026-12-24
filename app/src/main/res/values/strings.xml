@@ -2338,7 +2338,8 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
-    <string name="actions_credentials_reason">These credentials may only read in this namespace: no changes, no shell, no port forward.</string>
+    <string name="actions_credentials_reason">These credentials may only read here: no changes, no shell, no port forward.</string>
+    <string name="actions_rights_reason">These credentials may not do what is dimmed.</string>
     <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
