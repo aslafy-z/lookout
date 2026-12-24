@@ -202,8 +202,9 @@ with "Give it more room" under the bar of one that fills, which opens the
 form of its size, or the object to change when an operator made the claim
 (a database), or says why its class lets none grow; a claim that asks for
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
-get there, and that it waits for a pod, is read every 10 s meanwhile, and
-its fill anew once it has grown,
+get there, and that it waits for a pod, offers "Ask for another size"
+under its bar, is read every 10 s meanwhile, and its fill anew once it has
+grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a

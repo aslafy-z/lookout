@@ -191,9 +191,13 @@ own tool does:
   - Requests and limits (same kinds): the CPU or memory request or limit of
     one container, set or removed.
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
-    asks for (`spec.resources.requests.storage`), prefilled with it. It only
-    grows: a smaller or equal size is refused, compared in bytes (`22G` is
-    more than `20Gi`), and so is a claim that is not bound. The claim's
+    asks for (`spec.resources.requests.storage`), prefilled with it, under
+    larger sizes to pick (half as much again, twice, three and five times)
+    and what is used of the volume. It only grows: a smaller or equal size is
+    refused, compared in bytes (`22G` is more than `20Gi`), and so is a claim
+    that is not bound. While the volume has less than the claim asks for, a
+    size the storage cannot give is taken back: any size over what the volume
+    has is sent, and a cluster too old for it refuses the dry run. The claim's
     StorageClass is read with the page: when it does not set
     `allowVolumeExpansion`, or the claim was bound by hand without one, the
     line says so and stays off; a class that cannot be read leaves the dry
