@@ -1692,6 +1692,10 @@
         <item quantity="one">%1$d object failed</item>
         <item quantity="other">%1$d objects failed</item>
     </plurals>
+    <plurals name="argo_last_sync_changed">
+        <item quantity="one">%1$d object changed</item>
+        <item quantity="other">%1$d objects changed</item>
+    </plurals>
     <string name="argo_hook">%1$s hook</string>
     <string name="argo_history_id">#%1$d</string>
     <string name="argo_history_current">current</string>

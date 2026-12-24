@@ -36,7 +36,7 @@ class LastSyncTest {
 
   private fun show(phase: String, message: String) {
     val op = ArgoOperation(phase = phase, message = message, startedAt = "2026-12-24T14:50:00Z", finishedAt = "2026-12-24T14:55:00Z")
-    rule.setContent { LookoutTheme(dark = true) { Box(Modifier.width(360.dp)) { LastSync(op, failed = 0, now) {} } } }
+    rule.setContent { LookoutTheme(dark = true) { Box(Modifier.width(360.dp)) { LastSync(op, emptyMap(), now) {} } } }
   }
 
   /** Whether [text], on screen, ends before its last word. */
