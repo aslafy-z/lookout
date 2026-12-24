@@ -209,7 +209,9 @@ private fun FoundPage(vm: FirstRunViewModel) {
   ) {
     PageTitle(pluralStringResource(R.plurals.first_run_found, vm.found.size, vm.found.size), stringResource(R.string.settings_add_text))
     vm.note?.let { ImportNotice(it.text()) }
-    FlatRows(vm.found) { cluster -> FoundRow(cluster) { editing = cluster } }
+    val shared = sharedOf(vm.found)
+    FlatRows(vm.found) { cluster -> FoundRow(cluster, shared = shared) { editing = cluster } }
+    if (shared.isNotEmpty()) Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { SharedCautions(shared) }
     Hairline()
     // The way past an exec plugin Lookout does not know, under the rows it keeps out.
     if (vm.found.any { it.execProgram != null }) PhoneIdentityLink()

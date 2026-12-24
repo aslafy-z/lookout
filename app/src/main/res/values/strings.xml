@@ -677,6 +677,8 @@
     <string name="cluster_tls_server_name">TLS server name</string>
     <string name="way_unchecked">The server\'s certificate is not checked: anyone on the way can read what is sent, credentials included.</string>
     <string name="way_issuer_unchecked">The issuer\'s certificate is not checked: anyone on the way can read the sign-in.</string>
+    <string name="way_unchecked_tag">Certificate not checked</string>
+    <string name="way_issuer_unchecked_tag">Issuer not checked</string>
     <string name="way_proxy">Goes through the proxy %1$s</string>
     <string name="way_acts_as">Acts as %1$s</string>
     <string name="way_changes">Not as stored on this device: %1$s.</string>
