@@ -98,9 +98,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** Pods of one workload asked to go that are still there; [since] is when the first of them was asked to go. */
+  /**
+   * Pods of one workload asked to go that are still there; [since] is when the first of them was
+   * asked to go. [lost] are the machines they are on when none of those is ready: only a kubelet
+   * that answers ends a pod.
+   */
   @Serializable
-  data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String, val removal: NodeRemoval? = null) : AttentionItem {
+  data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String, val removal: NodeRemoval? = null, val lost: List<String> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -108,10 +112,11 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload placed on a node [since] longer than [Attention.STARTING_GRACE] ago whose
    * containers have not started: [reason] is where they wait ("ContainerCreating", "Init:0/2"),
-   * [warning] the last warning event about one of them ("FailedAttachVolume: …"), if any.
+   * [warning] the last warning event about one of them ("FailedAttachVolume: …"), if any, [lost]
+   * the machines they are on when none of those is ready.
    */
   @Serializable
-  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null) : AttentionItem {
+  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val lost: List<String> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
