@@ -52,6 +52,8 @@ is followed (10 min at most).
 
 The Resources of a machine's page have a **Disk** line, in use of what it
 holds, and an **Image disk** line where the images have a disk of their own.
+Each turns amber from the share at which Now tells it: 80 % for the disk that
+holds the images, 85 % for a main disk without them.
 Its kubelet measures them (one `stats/summary` through the API server, every
 5 min while the page is open); credentials without `nodes/proxy` do not see
 the lines.
@@ -232,8 +234,9 @@ shown only when it has something:
   are in the order the kubelet evicts them, and "First to be evicted on top"
   says so: those that use more than they ask for, in amber, then the lowest
   priority, then the most over. Under Disk, what fills the disk comes first,
-  the largest part on top, each with its bar: images, pods, and "Volumes,
-  logs, system", which the kubelet does not split. That one names the claims
+  the largest part on top, each with its bar: images, pods (the layers their
+  containers write included), and "Volumes, logs, system", which the kubelet
+  does not split. That one names the claims
   kept on the disk (a local path) and, with Talos, opens the files of `/var`.
   The images are not in it where they have a disk of their own. The uses are one read of the
   kubelet's `stats/summary` through the API server, every 5 min while the
