@@ -10,8 +10,8 @@ import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
-import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
@@ -934,7 +934,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofConfigMap(raw, modulePage)
         "Secret" -> ofPage(KindPages.secret(raw))
-        "Ingress" -> ofPage(KindPages.ingress(raw, Backends.read(client, KindPages.ingress(raw).entries.mapNotNull { it.target }, versionOf)))
+        "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
     val links = family.links

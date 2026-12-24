@@ -23,12 +23,12 @@ fun objectKeyOf(group: String, kind: String, namespace: String?, name: String, c
 fun integrationScreen(key: ObjectKey): IntegrationScreen? = IntegrationModules.screenOf(key)
 
 /**
- * Whether the page of [key] reads a Secret as it opens: a core Secret, or a screen of an
- * integration that reads one, however it was reached. Such a page waits for a tap.
+ * Whether the page of [key] reads a Secret as it opens: a core Secret, an Ingress (those of its
+ * certificates), or a screen of an integration that reads one, however it was reached. Such a page waits for a tap.
  */
 fun readsSecret(key: NavKey): Boolean =
   when (key) {
     is IntegrationScreen -> key.readsSecret
-    is ObjectKey -> (key.kind == "Secret" && key.group.isNullOrEmpty()) || integrationScreen(key)?.readsSecret == true
+    is ObjectKey -> key.builtIn == "Secret" || key.builtIn == "Ingress" || integrationScreen(key)?.readsSecret == true
     else -> false
   }

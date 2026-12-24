@@ -2878,6 +2878,16 @@
     <string name="backend_no_port">the Service has no port %1$s</string>
     <!-- The address of an Ingress while its status has none. -->
     <string name="ingress_no_address">No controller gave it one</string>
+    <string name="ingress_no_class">No class %1$s in this cluster</string>
+    <string name="ingress_class_missing">not in this cluster</string>
+    <string name="tls_certificate_of">Certificate of %1$s: %2$s</string>
+    <string name="tls_ends_in">ends in %1$s</string>
+    <string name="tls_ended">ended %1$s</string>
+    <string name="tls_other_names">made for %1$s</string>
+    <string name="tls_no_secret">no Secret %1$s</string>
+    <string name="tls_no_certificate">no certificate in the Secret %1$s</string>
+    <string name="tls_refused">Secret not readable with these credentials</string>
+    <string name="tls_of_controller">the certificate of the controller</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2918,6 +2928,7 @@
     <string name="list_keys">Keys</string>
     <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
+    <string name="list_certificates">Certificates</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
     <string name="object_cron_failing">The run under way is failing</string>
