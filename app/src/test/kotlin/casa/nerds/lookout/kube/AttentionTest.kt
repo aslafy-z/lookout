@@ -362,6 +362,19 @@ class AttentionTest {
   }
 
   @Test
+  fun aGroupWhosePodsAreAllOnOneMachineNamesIt() {
+    fun machine(nodes: List<KubeNode>, vararg on: String): String? {
+      val lines = on.mapIndexed { i, node -> line("app$i-0", "app$i", "ContainerCreating", node) }
+      val table = """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${lines.joinToString(",")}]}"""
+      return (AttentionGroups.entries(Attention.items(PodTable.parse(table).map { it.asPod() }, nodes, now)).single() as AttentionEntry.Group).machine
+    }
+    val two = listOf(node("n1"), node("n2"))
+    assertEquals("n1", machine(two, "n1", "n1", "n1"))
+    assertEquals("one is elsewhere", null, machine(two, "n1", "n1", "n2"))
+    assertEquals("pods have nowhere else to go", null, machine(listOf(node("n1"), node("n2", cordoned = true)), "n1", "n1", "n1"))
+  }
+
+  @Test
   fun aMachineBeingTakenAwayIsNotAlsoSaidToBeNotReady() {
     val table =
       """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${line("db-0", "db", "Terminating", "dead", "2026-12-04T13:00:00Z")}]}"""

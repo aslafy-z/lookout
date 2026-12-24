@@ -1120,7 +1120,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
   val namespaces = group.namespaces
   val where =
     if (namespaces.isEmpty()) group.items.joinToString(limit = SHOWN_IN_GROUP) { it.id.name }
-    else stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))
+    else listOfNotNull(group.machine?.let { stringResource(R.string.now_group_on, it) }, stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))).joinToString(" · ")
   val state = stringResource(if (open) R.string.now_group_open else R.string.now_group_closed)
   val checking = LocalNowChecking.current
   CompositionLocalProvider(LocalChecked provides checkedShare(group.items.any(checking::of))) { GroupLines(group, title, where, state, divider, onSnooze, open, onToggle) }
