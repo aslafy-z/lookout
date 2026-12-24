@@ -307,7 +307,8 @@ that open them, first the machine an alert of a node exporter names only by
 its `instance`, or the custom resource it is about: the Certificate of the
 alerts of cert-manager, and what kube-state-metrics is set to read of a kind
 (`customresource_kind`). The pod of the exporter that measured another
-object is not among them. Then the silences that hold it back (comment, author, end, matchers),
+object is not among them. Then a chart of what its rule measures (see "The
+chart of an alert"), the silences that hold it back (comment, author, end, matchers),
 the alerts that inhibit it, each opening its own page (one Alertmanager no
 longer lists shows as its fingerprint), every label with its copies, and
 the annotations not told above. Logs, for an alert about a pod or a workload,
@@ -318,6 +319,27 @@ has its lines. Runbook (`runbook_url`) and
 Generator open in the browser; the copy menu of `alertname` has both
 addresses. Silence, on an alert or a group, and Longer and
 Expire, on a silence, are described under Actions.
+
+### The chart of an alert
+
+With a metrics store in use, the page of an alert charts the left side of
+the comparison that makes it fire, from an hour before it started (or a
+quarter of the time since, when that is more) until now, with a line where
+it started. What it is compared with is a level across the chart when it is
+a number, "fires when > 0.9", else a second line ("fires when != 3" for the
+replicas of a workload). The left side alone has a history: the whole
+expression answers only while the alert fires. What `and` and `unless` hold
+back is drawn without them; a rule that compares nothing (`absent`) or
+several things (`or`) has no chart.
+
+The expression comes from the address of the alert (`g0.expr`, as
+Prometheus and the ruler of Mimir write it), else from the rules that
+vmalert, a Prometheus or a Mimir say they evaluate (`/api/v1/rules`), by the
+name of the alert and the labels of the rule. The store is asked for the
+labels of every series first, on one point each, then for the one the alert
+is about: none of its labels contradicts the alert's
+(`integrations/AlertExpr.kt`). The names in the expression tell bytes and
+seconds from plain numbers (`Measure`).
 
 ## Silences
 

@@ -57,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import casa.nerds.lookout.integrations.MetricWindow
 import java.time.Duration
+import java.math.BigDecimal
+import java.math.MathContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -120,6 +122,9 @@ const val OFF_SCALE = 2.0
  * color for a line past its level. With a [label] the legend names it, with its latest value.
  */
 class ChartLine(val points: List<Point>, val color: Color, val label: String? = null)
+
+/** An instant told on a chart: a line across its height, which the legend names with [label]. */
+data class ChartMark(val at: Instant, val label: String)
 
 /** Draws a selection across a chart, in time: the panel shows every chart over the window it spans. */
 val LocalChartZoom = compositionLocalOf<((Instant, Instant) -> Unit)?> { null }
@@ -231,10 +236,10 @@ suspend fun PointerInputScope.chartGestures(scrub: (Float?) -> Unit, select: (Fl
  * read against, over a value axis in [unit]. A level far above the data is told in the legend
  * instead of drawn ([chartScale]). The axis reaches [ceiling] when the values have a known end.
  * A long press reads the first line at that time; a drag from it across the chart selects a
- * span, which [LocalChartZoom] shows.
+ * span, which [LocalChartZoom] shows. A [mark] tells one instant apart.
  */
 @Composable
-fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null) {
+fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), summary: String? = null, ceiling: Double? = null, mark: ChartMark? = null) {
   val drawn = lines.map { line -> line to line.points.filter { !it.value.isNaN() } }
   val all = drawn.filter { it.second.size >= 2 }.flatMap { it.second.map { p -> p.value } }
   val grid = MaterialTheme.colorScheme.outlineVariant
@@ -255,7 +260,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     val described =
       (drawn.filter { it.second.size >= 2 }.map { (line, points) ->
         stringResource(R.string.metrics_described, listOfNotNull(title, line.label).joinToString(" "), phrase, format(points.first().value), format(points.last().value), format(points.maxOf { it.value }))
-      } + levels.map { it.label })
+      } + levels.map { it.label } + listOfNotNull(mark?.label))
         .joinToString(", ")
     val min = all.min().coerceAtMost(0.0)
     val scale = chartScale(max, levels, ceiling)
@@ -321,7 +326,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         .pointerInput(cursor, minDrag) {
           chartGestures(
             scrub = { x -> cursor.value = x?.let(currentTimeAt) },
-            select = { a, b -> selected = a?.let { it to (b ?: it) } },
+            // Where nothing takes a span, holding still selects none.
+            select = { a, b -> selected = a?.takeIf { currentZoom != null }?.let { it to (b ?: it) } },
             zoom = { a, b -> currentZoom?.let { if (abs(b - a) >= minDrag) it(currentTimeAt(minOf(a, b)), currentTimeAt(maxOf(a, b))) } },
           )
         }
@@ -331,6 +337,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
       scale.drawn.forEach { level -> level.value?.let { drawLevel(level.dashed, levelColor, y(it), axis.gutter) } }
       val width = size.width - axis.gutter
       fun x(t: Instant) = axis.gutter + (width * ((t.toEpochMilli() - from.toEpochMilli()) / span)).toFloat()
+      mark?.takeIf { !it.at.isBefore(from) && !it.at.isAfter(to) }?.let { x(it.at).let { mx -> drawLine(levelColor, Offset(mx, 0f), Offset(mx, size.height), strokeWidth = 1.5.dp.toPx(), pathEffect = markDashes()) } }
       drawn.forEach { (line, points) ->
         if (points.size < 2) return@forEach
         val path = Path()
@@ -351,7 +358,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
   // Without a line drawn there is nothing for a legend to name.
   // A line with nothing to draw (a series the store does not have) is not named either.
   val named = if (all.isEmpty() || to == null) emptyList() else drawn.filter { it.first.label != null && it.second.size >= 2 }
-  if (named.isNotEmpty() || levels.isNotEmpty()) {
+  if (named.isNotEmpty() || levels.isNotEmpty() || mark != null) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, points) ->
         // At the cursor, the value there, or "–" where the line has no point near it.
@@ -367,6 +374,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
           else -> LegendEntry(level.label) { drawLevel(level.dashed, levelColor, size.height / 2, 0f) }
         }
       }
+      mark?.let { LegendEntry(it.label) { drawLine(levelColor, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 1.5.dp.toPx(), pathEffect = markDashes()) } }
     }
   }
 }
@@ -468,6 +476,9 @@ private val BAR_HEIGHT = 56.dp
 /** What a drawn chart takes besides its plot: the line over it, and its value beside the title. */
 private val READING_EXTRA = 20.dp
 
+/** How the line of a [ChartMark] is dashed, finer than a level. */
+private fun DrawScope.markDashes() = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))
+
 private fun DrawScope.drawLevel(dashed: Boolean, color: Color, y: Float, from: Float) {
   if (dashed) {
     drawLine(color, Offset(from, y), Offset(size.width, y), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
@@ -511,6 +522,29 @@ fun coresFormat(): (Double) -> String {
 fun percent(v: Double): String = "${v.roundToInt()} %"
 
 fun celsius(v: Double): String = "${v.roundToInt()} °C"
+
+/** A number of no known unit in three figures: "0.034", "12.5", "1.24 M". */
+fun figures(v: Double): String {
+  if (!v.isFinite()) return "$v"
+  val (size, name) = when {
+    abs(v) >= 1e9 -> 1e9 to " G"
+    abs(v) >= 1e6 -> 1e6 to " M"
+    abs(v) >= 1e3 -> 1e3 to " k"
+    else -> 1.0 to ""
+  }
+  return BigDecimal(v / size).round(MathContext(3)).stripTrailingZeros().toPlainString() + name
+}
+
+/** A length of time in its largest unit, in three figures: "0.25 s", "15 min", "20.8 d". */
+fun seconds(v: Double): String {
+  val (size, name) = when {
+    abs(v) >= 86_400 -> 86_400.0 to "d"
+    abs(v) >= 3600 -> 3600.0 to "h"
+    abs(v) >= 60 -> 60.0 to "min"
+    else -> 1.0 to "s"
+  }
+  return "${figures(v / size)} $name"
+}
 
 fun bytesPerSecond(v: Double): String =
   when {
