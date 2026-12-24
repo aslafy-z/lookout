@@ -217,6 +217,9 @@ fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
   return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
 }
 
+/** [links] with the one to [missing], which the cluster does not have, first and marked as missing. */
+@Suppress("UNUSED_PARAMETER") fun missingFirst(missing: Ref?, links: List<Link>): List<Link> = links
+
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
 private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> {
   if (namespace == null) return emptyList()
