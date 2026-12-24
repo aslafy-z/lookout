@@ -16,8 +16,9 @@ data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration
  * [said] of it (by the kubelet of a container that cannot start, by the container itself as it
  * ended), and whether it has a log to read ([hasLog]). [memory] says that the last run was killed
  * for memory, and the limit it had: the kernel kills without a word, so its log does not tell.
+ * [image] says why its image cannot be pulled, in Lookout's words where it has some for what was [said].
  */
-data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null) {
+data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null, val image: Txt? = null) {
   companion object {
     private const val KILLED_FOR_MEMORY = "OOMKilled"
 
