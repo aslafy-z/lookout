@@ -8,8 +8,8 @@ import casa.nerds.lookout.kube.WriteAction
 
 /**
  * What a change sent to the API server makes stale beyond the page that sent it, which reads its
- * object again itself: the shared lists that Now, Machines and a machine's page show ([of]), and
- * what Now holds of an integration ([module]).
+ * object again itself: the shared lists that Now, Machines and a machine's page show ([of]), the
+ * list Now watches for that kind ([watch]), and what Now holds of an integration ([module]).
  */
 object AfterWrite {
   enum class Shared {
@@ -50,7 +50,15 @@ object AfterWrite {
     }
 
   /** The list Now watches for the trouble of the object [action] changes, null when it watches none of its kind. */
-  @Suppress("UNUSED_PARAMETER") fun watch(action: WriteAction): ClusterWatch? = null
+  fun watch(action: WriteAction): ClusterWatch? =
+    when (action) {
+      is WriteAction.AutoscalerRange -> ClusterWatch.AUTOSCALERS
+      is WriteAction.CronSuspend -> ClusterWatch.RUNS
+      is WriteAction.Edit -> ClusterWatch.of(resource(action.path))
+      is WriteAction.EditYaml -> ClusterWatch.of(resource(action.path))
+      is WriteAction.Delete -> ClusterWatch.of(resource(action.path))
+      else -> null
+    }
 
   /** The integration whose objects [action] changes, null for none that Now follows. */
   fun module(action: WriteAction): IntegrationKind? =
@@ -72,6 +80,9 @@ object AfterWrite {
       "apps/deployments", "apps/statefulsets", "apps/daemonsets", "apps/replicasets" -> POD_MAKERS
       "batch/jobs" -> setOf(Shared.PODS, Shared.JOBS)
       "batch/cronjobs" -> setOf(Shared.CRON_JOBS, Shared.JOBS)
+      "/persistentvolumeclaims" -> setOf(Shared.CLAIMS)
+      "admissionregistration.k8s.io/validatingwebhookconfigurations",
+      "admissionregistration.k8s.io/mutatingwebhookconfigurations" -> setOf(Shared.ADMISSION)
       else -> emptySet()
     }
 
