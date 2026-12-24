@@ -51,6 +51,28 @@ class CausesTest {
   }
 
   @Test
+  fun aPodThatCannotStartSaysWhatStoppedIt() {
+    val sandbox = "FailedCreatePodSandBox: Failed to create pod sandbox: rpc error: code = Unknown desc = "
+    val plugin = "plugin type=\"cilium-cni\" name=\"cilium\" failed (add): unable to connect to Cilium agent"
+    assertEquals("FailedCreatePodSandBox: $plugin", Causes.of(sandbox + "failed to setup network for sandbox \"${"4f".repeat(32)}\": " + plugin))
+    val crio = "failed to create pod network sandbox k8s_web-1_shop_6f1d_0(9c41): error adding pod shop_web-1 to CNI network \"multus-cni-network\": "
+    assertEquals("as CRI-O writes it", "FailedCreatePodSandBox: $plugin", Causes.of(sandbox + crio + plugin))
+    assertEquals("FailedCreatePodSandBox: failed to get sandbox image \"pause:3.10\"", Causes.of(sandbox + "failed to get sandbox image \"pause:3.10\""))
+  }
+
+  @Test
+  fun aVolumeSaysWhatItsDriverAnswered() {
+    val volume = "volume \"pvc-6a1d0f7e\" : "
+    assertEquals("FailedMount: rbd: map failed: timed out", Causes.of("FailedMount: MountVolume.MountDevice failed for ${volume}rpc error: code = Internal desc = rbd: map failed: timed out"))
+    assertEquals("FailedAttachVolume: too many volumes", Causes.of("FailedAttachVolume: AttachVolume.Attach failed for ${volume}rpc error: code = ResourceExhausted desc = too many volumes"))
+    assertEquals("FailedMount: secret \"web-tls\" not found", Causes.of("FailedMount: MountVolume.SetUp failed for volume \"tls\" : secret \"web-tls\" not found"))
+    for (step in listOf("", "Failed to provision volume with StorageClass \"fast\": ", "Volume provisioning failed with infeasible error. Retries will be delayed. "))
+      assertEquals("ProvisioningFailed: no space left", Causes.of("ProvisioningFailed: ${step}rpc error: code = ResourceExhausted desc = no space left"))
+    val attached = "FailedAttachVolume: Multi-Attach error for volume \"pvc-6a1d0f7e\""
+    assertEquals("nothing before the cause", attached, Causes.of(attached))
+  }
+
+  @Test
   fun anOrderThatSaysNoMoreKeepsItsState() = assertEquals("order is in \"invalid\" state:", Causes.of(order.replace("errored", "invalid")))
 
   @Test
