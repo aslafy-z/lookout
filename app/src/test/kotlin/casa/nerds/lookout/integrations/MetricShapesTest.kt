@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -65,5 +66,23 @@ class MetricShapesTest {
     assertEquals(true, fill.warn)
     // Used without a capacity at the same time is not a percent.
     assertEquals(emptyList<Point>(), MetricShapes.volumeFills(listOf("a"), listOf(series("a", 1.0)), emptyList()).single().percent)
+  }
+
+  private fun held(container: String, vararg values: Double) = Series(mapOf("container" to container), points(*values))
+
+  @Test
+  fun aContainerItsCpuLimitStopsAQuarterOfTheTimeIsToldWithItsShareOfTheWindow() {
+    // Idle, it has no period: no share either.
+    val held = MetricShapes.cpuHeld(listOf(held("app", 0.2, 0.5, Double.NaN, 0.44)))!!
+    assertEquals(0.38, held.share, 1e-9)
+    assertEquals("Held back by its CPU limit 38 % of the time", held.said.en())
+    assertEquals("app is held back by its CPU limit 90 % of the time", MetricShapes.cpuHeld(listOf(held("proxy", 0.3), held("app", 0.9)))!!.said.en())
+  }
+
+  @Test
+  fun aLimitThatIsSeldomReachedIsNotTold() {
+    assertEquals(null, MetricShapes.cpuHeld(listOf(held("app", 0.1, 0.39))))
+    assertEquals(null, MetricShapes.cpuHeld(listOf(held("app", Double.NaN))))
+    assertEquals("the store has not these series", null, MetricShapes.cpuHeld(emptyList()))
   }
 }

@@ -1396,6 +1396,8 @@
     <string name="metrics_limit">limit %1$s</string>
     <string name="metrics_no_limit">no limit</string>
     <string name="metrics_no_limit_some">no limit on %1$d of %2$d containers</string>
+    <string name="metrics_cpu_held">Held back by its CPU limit %1$d %% of the time</string>
+    <string name="metrics_cpu_held_by">%1$s is held back by its CPU limit %2$d %% of the time</string>
     <string name="metrics_network">Network</string>
     <string name="metrics_receive">receive</string>
     <string name="metrics_transmit">transmit</string>
