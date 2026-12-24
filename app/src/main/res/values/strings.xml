@@ -1274,6 +1274,11 @@
     <string name="object_gone_here_deleted">Last read at %1$s.</string>
     <string name="object_gone_actions">It is no longer in the cluster: nothing can change it.</string>
     <string name="link_replaced_by">replaced by</string>
+    <string name="link_made_room">made room for</string>
+    <string name="pod_end_room">It made room on %1$s for a pod of a higher priority</string>
+    <string name="pod_end_room_for">It made room on %1$s for %2$s, of a higher priority</string>
+    <string name="pod_end_critical">It made room on its machine for a critical pod</string>
+    <string name="pod_end_taint">Its machine got a taint that it does not tolerate</string>
     <string name="link_others">all</string>
     <string name="link_cover">backup</string>
     <string name="list_covers">Backups that cover it</string>
