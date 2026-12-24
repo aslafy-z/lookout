@@ -325,7 +325,8 @@ tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
 issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
-(primary, instances, last backup, WAL archiving) and Backups; Gateways
+(primary, instances, WAL archiving, what plans their backups, the last one
+that succeeded and those kept) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each

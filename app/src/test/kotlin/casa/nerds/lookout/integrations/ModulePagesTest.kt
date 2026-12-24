@@ -194,6 +194,18 @@ class ModulePagesTest {
   }
 
   @Test
+  fun aDatabaseListsItsBackups() {
+    val base = "/apis/postgresql.cnpg.io/v1/namespaces/media"
+    fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
+    val cluster = obj("""{"metadata":{"name":"pg","namespace":"media"},"spec":{"instances":1},"status":{"currentPrimary":"pg-1","readyInstances":1}}""")
+    lists["$base/backups"] = listOf(obj("""{"metadata":{"name":"pg-20261224","namespace":"media"},"status":{"phase":"completed","stoppedAt":"2026-12-24T02:00:00Z"}}"""))
+    forbidden += "$base/scheduledbackups"
+    val page = page("postgresql.cnpg.io", "Cluster", cluster)
+    assertEquals(listOf(Ref("Backup", "media", "pg-20261224", "postgresql.cnpg.io")), opened(page))
+    assertTrue("only its own backups are asked for", asked.any { it.endsWith("$base/backups?labelSelector=cnpg.io/cluster=pg") })
+  }
+
+  @Test
   fun anObjectNoModuleKnowsHasNoPageAndAsksNothing() {
     val obj = Json.parseToJsonElement("""{"metadata":{"name":"x","namespace":"a"},"spec":{}}""").jsonObject
     assertNull(page("example.com", "Backup", obj))

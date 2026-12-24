@@ -596,7 +596,10 @@ own tool does:
   `helm`, or the Flux HelmRelease when there is one.
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
-  risky. Grow volumes gives the volumes of every instance more room
+  risky. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  method, the plugin and the target of the ScheduledBackup that ran last; of a
+  cluster without one, with the plugin that archives its WAL, its volume
+  snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room
   (`spec.storage.size`, or `spec.walStorage.size` where the WAL has its own):
   1.5, 2, 3 or 5 times the size, any other one by editing the field. It is
   refused when the Cluster leaves the volumes in use as they are, and when the
