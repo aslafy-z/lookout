@@ -164,7 +164,9 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (the revision and when it came, containers with images and
+workloads (the revision and when it came; for a day, and while its rollout
+does not end, what it changed of the one before, "image 1.4 → 1.5 · env
+LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back), ReplicaSets (the

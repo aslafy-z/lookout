@@ -3179,6 +3179,7 @@
     <!-- Kind pages: the label of a row -->
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
+    <string name="label_revision_changed">Changed</string>
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
