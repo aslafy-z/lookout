@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
@@ -16,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
@@ -146,17 +148,20 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     when (action) {
       is WriteAction.Restart -> {
         val type = type(action.kind, RESTARTABLE)
+        val deployment = if (action.kind == "Deployment") get(type.path(action.namespace, action.name)) else null
         // A paused Deployment takes the change and replaces no pod until it is resumed: refused, as kubectl refuses it.
-        if (action.kind == "Deployment") WorkloadWrites.checkRestart(get(type.path(action.namespace, action.name)))
+        if (deployment != null) WorkloadWrites.checkRestart(deployment)
         // What `kubectl rollout restart` does: a new pod template annotation starts a rollout.
         val body = """{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"${Instant.now()}"}}}}}"""
-        send("PATCH", type.path(action.namespace, action.name), body, STRATEGIC_MERGE, dryRun)
+        val sent = send("PATCH", type.path(action.namespace, action.name), body, STRATEGIC_MERGE, dryRun)
+        if (dryRun && deployment != null) sent.copy(caution = rolloutRoom(action.namespace, deployment, deployment.at("spec", "template", "spec"))) else sent
       }
       is WriteAction.Scale -> {
         val path = type(action.kind, SCALABLE).path(action.namespace, action.name)
         // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
-        scale("$path/scale", action.from, action.to, dryRun)
+        val sent = scale("$path/scale", action.from, action.to, dryRun)
+        if (dryRun && action.to > action.from) sent.copy(caution = scaleRoom(action.namespace, path, action.from, action.to)) else sent
       }
       is WriteAction.AutoscalerRange -> {
         checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
@@ -184,14 +189,18 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RunCronJob -> {
         checkTxt(action.job.isNotEmpty()) { txt(R.string.write_job_no_name) }
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
-        send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
+        val sent = send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
+        val job = cronJob.at("spec", "jobTemplate", "spec")
+        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), job.text("parallelism")?.toIntOrNull() ?: 1)) else sent
       }
       is WriteAction.Rollback -> {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
         if (action.kind == "Deployment") {
           val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let { if (dryRun) it.copy(caution = lacking(action.namespace, now, replicaSet)) else it }
+          send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
+            if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, replicaSet), rolloutRoom(action.namespace, now, replicaSet.at("spec", "template", "spec")))) else it
+          }
         } else {
           val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
           val now = get(path)
@@ -251,8 +260,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       } catch (e: KubeApiException) {
         throw if (e.code == CONFLICT || (patch.json && e.code == UNPROCESSABLE && moved(path, before))) changed(e) else e
       }
-    val lines = withContext(Dispatchers.Default) { diff(before, KubeClient.json.decodeFromString(JsonObject.serializer(), answer)) }
-    return Sent("PATCH", path, patch.shown, lines)
+    val after = withContext(Dispatchers.Default) { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }
+    val lines = withContext(Dispatchers.Default) { diff(before, after) }
+    return Sent("PATCH", path, patch.shown, lines, caution = if (dryRun) editRoom(before, after) else null)
   }
 
   /**
@@ -285,6 +295,48 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     fun needed(of: JsonObject?) = TemplateRefs.needed(of?.at("spec", "template", "spec") as? JsonObject, namespace)
     val gone = coroutineScope { (needed(then) - needed(now).toSet()).map { ref -> async { ref.takeIf { missing(ResourceTypes.forKind(it.kind)!!.path(namespace, it.name)) } } }.awaitAll().filterNotNull() }
     return if (gone.isEmpty()) null else plural(R.plurals.write_rollback_lacks, gone.size, gone.joinToString { "${it.kind} ${it.name}" })
+  }
+
+  /** The ResourceQuotas of [namespace]; none when they cannot be read, as they only add to what a dry run tells. */
+  private suspend fun quotas(namespace: String): List<JsonObject> =
+    try {
+      get("/api/v1/namespaces/$namespace/resourcequotas").list("items").mapNotNull { it as? JsonObject }
+    } catch (_: IOException) {
+      emptyList()
+    }
+
+  /** What the quotas of [namespace] have no room for when the workload at [path] goes [from] so many pods [to] more, those it is still short of included. */
+  private suspend fun scaleRoom(namespace: String, path: String, from: Int, to: Int): Txt? {
+    val quotas = quotas(namespace).ifEmpty { return null }
+    val workload =
+      try {
+        get(path)
+      } catch (_: IOException) {
+        return null
+      }
+    return QuotaRoom.added(quotas, workload.at("spec", "template", "spec"), to - made(workload, from))
+  }
+
+  /** How many of the [wanted] pods of [workload] there are. */
+  private fun made(workload: JsonObject, wanted: Int): Int = minOf(wanted, workload.text("status", "replicas")?.toIntOrNull() ?: 0)
+
+  /** That a rollout of [deployment] to pods of [podSpec] waits for room in the quotas of [namespace]; null when it goes on. */
+  private suspend fun rolloutRoom(namespace: String, deployment: JsonObject, podSpec: JsonElement?): Txt? =
+    if (QuotaRoom.startsFirst(deployment)) QuotaRoom.rollout(quotas(namespace), podSpec) else null
+
+  /** The same for a workload edited from [before] to [after]: for the pods the edit adds, else for the rollout its new pod template starts. */
+  private suspend fun editRoom(before: JsonObject, after: JsonObject): Txt? {
+    val kind = after.text("kind")
+    val namespace = after.text("metadata", "namespace")
+    if (kind !in SCALABLE || namespace == null) return null
+    val template = after.at("spec", "template")
+    val wanted = QuotaRoom.replicas(after)
+    val was = QuotaRoom.replicas(before)
+    return when {
+      wanted > was -> QuotaRoom.added(quotas(namespace), template.at("spec"), wanted - made(after, was))
+      kind == "Deployment" && template != before.at("spec", "template") -> rolloutRoom(namespace, after, template.at("spec"))
+      else -> null
+    }
   }
 
   /** Whether the API server says that there is nothing at [path]: asked without what the object holds, which may be secret. */

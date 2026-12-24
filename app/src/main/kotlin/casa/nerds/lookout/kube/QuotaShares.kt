@@ -24,14 +24,20 @@ object QuotaShares {
 
   /** What [pod] takes of [resource], as the API server counts it for a quota: nothing of what is no resource of a pod. */
   private fun taken(pod: KubePod, resource: String): Double =
+    if (resource == "pods") 1.0 else capped(resource)?.let { amount(pod, it.resource, if (it.limit) ResourceBounds::limits else ResourceBounds::requests) } ?: 0.0
+
+  /** A [resource] of pods that a quota caps, by their limits ([limit]) or by their requests. */
+  internal data class Capped(val resource: String, val limit: Boolean)
+
+  /** What of pods a quota caps under the name [resource]; null when it is none of theirs. */
+  internal fun capped(resource: String): Capped? =
     when {
-      resource == "pods" -> 1.0
       // Storage is asked for by claims.
-      resource == "requests.storage" -> 0.0
-      resource.startsWith("limits.") -> amount(pod, resource.removePrefix("limits."), ResourceBounds::limits)
-      resource.startsWith("requests.") -> amount(pod, resource.removePrefix("requests."), ResourceBounds::requests)
-      resource in BARE || resource.startsWith("hugepages-") -> amount(pod, resource, ResourceBounds::requests)
-      else -> 0.0
+      resource == "requests.storage" -> null
+      resource.startsWith("limits.") -> Capped(resource.removePrefix("limits."), limit = true)
+      resource.startsWith("requests.") -> Capped(resource.removePrefix("requests."), limit = false)
+      resource in BARE || resource.startsWith("hugepages-") -> Capped(resource, limit = false)
+      else -> null
     }
 
   /**
