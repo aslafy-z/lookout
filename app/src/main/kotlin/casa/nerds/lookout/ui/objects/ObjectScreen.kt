@@ -445,7 +445,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           summary = told
         }
         // From the card of an object in trouble to its resources that need a look, or to the limit that kills it; the log of what crashed is in the action bar.
-        val atLimit = remember(d) { d.killedAtLimit() }?.takeIf { !readOnly && mayPatch && gone == null }
+        val atLimit = remember(d) { d.killedAtLimit() }?.takeIf { !readOnly && mayPatch }
         val ways =
           buildMap<Fix, () -> Unit> {
             if (madeOf != null && madeOf.look > 0) put(Fix.RESOURCES) { openResources(ManagedFilter.LOOK) }
