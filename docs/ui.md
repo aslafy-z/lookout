@@ -1969,8 +1969,10 @@ machine's page has it only when at least one admission webhook or policy
 applies to the object (none: no tab, never an "Admission 0"), counting
 them. While webhooks that apply for certain have no ready endpoint, a
 glyph stands before the words (`PageTabItem.alert`), selected or not, so
-they are told without opening the tab: a last tab is the first one the edge
-of a phone cuts, and words after its own would be out of sight. How many are
+they are told without opening the tab, at the normal font on a phone of
+411 dp: a last tab is the first one the edge cuts, and words after its own
+would be out of sight. Where the row scrolls (a large font, a narrower phone)
+the tab may start past the edge. How many are
 down is for the rows, and for a screen reader ("Admission 3, 1 down"). The
 glyph follows rule 3: red when one of them
 fails closed (the writes it catches fail), amber when they all fail open
