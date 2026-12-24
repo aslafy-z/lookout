@@ -155,7 +155,7 @@ class LookoutApplication : Application() {
       e,
       online = online(),
       signIn = cluster?.oidcIssuer != null || cluster?.cloud != null,
-      certificateEnded = cluster?.certificate?.let { it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
+      certificateEnded = cluster?.ends?.let { !it.token && it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
       onVpn = if (cluster == null || cluster.demo) null else onVpn(),
       server = cluster?.server,
     )

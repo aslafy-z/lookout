@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.oidc.jwt
 import java.time.Instant
 import java.util.Base64
 import okhttp3.tls.HeldCertificate
@@ -81,5 +82,41 @@ class CertificateEndTest {
     assertEquals(Reason.EXPIRING, soon.trouble)
     assertEquals(Reason.FAILING, over.trouble)
     assertEquals(soon.id, over.id)
+  }
+
+  /** A token of [days] days that ends at [end]. */
+  private fun token(days: Long, end: Long) = CertificateEnd.of(Auth.Token(jwt("""{"iat":${end - days * day},"exp":$end,"sub":"system:serviceaccount:kube-system:lookout"}""")))
+
+  @Test
+  fun aTokenIsFlaggedInTheLastQuarterOfItsLifeTwoWeeksAtMost() {
+    val at = 1_800_000_000L
+    val month = token(30, at)!!
+    assertEquals(CertificateEnd.Left.Fine, month.left(at - 8 * day))
+    assertEquals(CertificateEnd.Left.Soon(7), month.left(at - 7 * day))
+    assertEquals(CertificateEnd.Left.Over, month.left(at))
+    assertEquals(CertificateEnd.Left.Soon(14), token(365, at)!!.left(at - 14 * day))
+    assertEquals(CertificateEnd.Left.Fine, token(365, at)!!.left(at - 15 * day))
+    // One of a day says when it is over and nothing before.
+    assertEquals(CertificateEnd.Left.Fine, token(1, at)!!.left(at - 3600))
+    // Without the time it was made, as for a certificate.
+    assertEquals(CertificateEnd(at, 14, token = true), CertificateEnd.of(Auth.Token(jwt("""{"exp":$at}"""))))
+  }
+
+  @Test
+  fun aTokenThatTellsNoEndIsSilent() {
+    assertNull(CertificateEnd.of(Auth.Token("opaque")))
+    assertNull(CertificateEnd.of(Auth.Token(jwt("""{"sub":"system:serviceaccount:kube-system:lookout"}"""))))
+    assertNull(CertificateEnd.of(null))
+  }
+
+  @Test
+  fun nowSaysThatItIsTheTokenThatEnds() {
+    val at = 1_800_000_000L
+    assertEquals(AttentionItem.KubeconfigCertificate(at, ended = false, token = true), Attention.kubeconfigCertificate(token(30, at), at - day).single())
+    // Told ahead for twice as long as it is flagged, not for its whole life.
+    fun ahead(days: Long) = QuietNow.kubeconfigCertificate(token(30, at), Instant.ofEpochSecond(at - days * day))
+    assertNull(ahead(16))
+    assertEquals(ComingUp.KubeconfigCertificate(Instant.ofEpochSecond(at), token = true), ahead(15))
+    assertNull(ahead(7))
   }
 }

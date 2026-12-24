@@ -53,11 +53,13 @@ name and that proxy when the kubeconfig sets them, the proxy's password
 masked, and until when the kubeconfig's client certificate is valid,
 read from the file and never asked of the server, flagged as a warning in
 its last 14 days and as a failure once it is over (the line of the
-talosconfig certificate on the Talos page); **New kubeconfig**, with File,
+talosconfig certificate on the Talos page), or the same of its token when it
+is a JWT that tells its end, in the last quarter of its life (14 days at
+most); **New kubeconfig**, with File,
 Paste and Scan, once only a new one opens the cluster (credentials or a
 client certificate refused or over, a server's certificate the config does
-not trust, a stored file that does not read) or its certificate is in its
-last 14 days; its versions (Kubernetes, and
+not trust, a stored file that does not read) or its certificate or token is
+in its last days; its versions (Kubernetes, and
 Talos when a talosconfig reaches a control plane), its integrations with their
 switches and Rescan (a row whose integration adds a view, Argo CD apps,
 Ceph or Alerts, opens it), Talos, Clear cache, and Remove, which drops

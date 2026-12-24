@@ -183,11 +183,11 @@ sealed interface AttentionItem {
   }
 
   /**
-   * The client certificate of the kubeconfig Lookout reads the cluster with, in its last days
-   * or [ended]: once over, the API server refuses it.
+   * The client certificate, or the [token], of the kubeconfig Lookout reads the cluster with, in
+   * its last days or [ended]: once over, the API server refuses it.
    */
   @Serializable
-  data class KubeconfigCertificate(val expires: Long, val ended: Boolean) : AttentionItem {
+  data class KubeconfigCertificate(val expires: Long, val ended: Boolean, val token: Boolean = false) : AttentionItem {
     override val severity: Severity
       get() = if (ended) Severity.FAIL else Severity.WARN
   }
@@ -618,13 +618,13 @@ object Attention {
   private fun failedAt(pod: KubePod): Instant? =
     (pod.status.containerStatuses + pod.status.initContainerStatuses).mapNotNull { c -> c.state.terminated?.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }.maxOrNull() ?: pod.startedAt
 
-  /** The kubeconfig's client certificate [end] as an item at [now] (seconds) when it is in its last days or over; none otherwise. */
+  /** The [end] of the kubeconfig's client certificate or token as an item at [now] (seconds) when it is in its last days or over; none otherwise. */
   fun kubeconfigCertificate(end: CertificateEnd?, now: Long): List<AttentionItem> =
     when (end?.left(now)) {
       null,
       CertificateEnd.Left.Fine -> emptyList()
-      CertificateEnd.Left.Over -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = true))
-      is CertificateEnd.Left.Soon -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = false))
+      CertificateEnd.Left.Over -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = true, token = end.token))
+      is CertificateEnd.Left.Soon -> listOf(AttentionItem.KubeconfigCertificate(end.expires, ended = false, token = end.token))
     }
 
   /** The namespace and the name of [obj]. */

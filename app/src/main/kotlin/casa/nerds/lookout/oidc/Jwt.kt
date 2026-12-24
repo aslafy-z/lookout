@@ -8,8 +8,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** What Lookout reads of an ID token. */
-data class IdClaims(val subject: String?, val email: String?, val expiresAt: Long?, val nonce: String?) {
+/** What Lookout reads of a token; the times are in seconds since the epoch. */
+data class IdClaims(val subject: String?, val email: String?, val expiresAt: Long?, val nonce: String?, val issuedAt: Long? = null) {
   /** Who the token names, for a person: the email when the token has one. */
   val who: String?
     get() = email ?: subject
@@ -35,7 +35,7 @@ object Jwt {
       } ?: return null
     fun text(name: String) = (payload[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
     // A NumericDate may be written with a fraction.
-    val exp = (payload["exp"] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }
-    return IdClaims(subject = text("sub"), email = text("email"), expiresAt = exp, nonce = text("nonce"))
+    fun date(name: String) = (payload[name] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toDoubleOrNull()?.toLong() }
+    return IdClaims(subject = text("sub"), email = text("email"), expiresAt = date("exp"), nonce = text("nonce"), issuedAt = date("iat"))
   }
 }

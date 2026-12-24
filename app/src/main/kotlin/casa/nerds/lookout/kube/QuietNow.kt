@@ -9,8 +9,8 @@ sealed interface ComingUp {
   /** A Certificate of [group] that ends at [ends], planned to be renewed at [renews]. */
   data class Certificate(val namespace: String, val name: String, val ends: Instant, val renews: Instant?, val group: String) : ComingUp
 
-  /** The client certificate of the kubeconfig, which nothing renews. */
-  data class KubeconfigCertificate(val ends: Instant) : ComingUp
+  /** The client certificate, or the [token], of the kubeconfig, which nothing renews. */
+  data class KubeconfigCertificate(val ends: Instant, val token: Boolean = false) : ComingUp
 
   /**
    * A run planned at [at] of the object [kind] [name], which [group] places when its kind is not
@@ -62,12 +62,16 @@ object QuietNow {
   /** "Changed lately" keeps this many lines whatever "Coming up" lists. */
   const val LATELY_LEAST = 2
 
-  /** The kubeconfig's client certificate when it ends within [CERTIFICATE_AHEAD] and is not an item of Now yet. */
+  /**
+   * The kubeconfig's client certificate or token when it ends within [CERTIFICATE_AHEAD] and is not an item of Now
+   * yet. One that lives less is told ahead for a shorter time, as it is flagged: never its whole life.
+   */
   fun kubeconfigCertificate(end: CertificateEnd?, now: Instant): ComingUp.KubeconfigCertificate? {
     end ?: return null
     if (end.left(now.epochSecond) != CertificateEnd.Left.Fine) return null
     val ends = Instant.ofEpochSecond(end.expires)
-    return ComingUp.KubeconfigCertificate(ends).takeIf { Duration.between(now, ends) <= CERTIFICATE_AHEAD }
+    val ahead = CERTIFICATE_AHEAD.multipliedBy(end.soonDays.toLong()).dividedBy(CertificateEnd.KUBECONFIG_SOON_DAYS.toLong())
+    return ComingUp.KubeconfigCertificate(ends, end.token).takeIf { Duration.between(now, ends) <= ahead }
   }
 
   /** The claims of [use] from [VOLUME_AHEAD] % full that are not an item of Now ([Attention.volumes]), the fullest first. */
