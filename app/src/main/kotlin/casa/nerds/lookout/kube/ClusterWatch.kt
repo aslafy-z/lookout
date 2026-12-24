@@ -15,7 +15,7 @@ enum class ClusterWatch(val resource: String, val read: suspend (KubeClient) -> 
   AUTOSCALERS("autoscaling/horizontalpodautoscalers", { StuckAutoscalers.read(it) }),
   /** The certificate requests that wait for an approval. */
   REQUESTS("certificates.k8s.io/certificatesigningrequests", { SigningRequests.read(it) }),
-  /** The CronJobs that no longer run. */
+  /** The CronJobs that no longer run, or whose runs do not end. */
   RUNS("batch/cronjobs", { MissedRuns.read(it) });
 
   companion object {

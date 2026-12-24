@@ -114,6 +114,23 @@ class JobsTest {
   }
 
   @Test
+  fun aFailedJobSaysWhy() {
+    fun why(reason: String, spec: String = "{}", type: String = "Failed") = Jobs.why(json("""{"spec":$spec,"status":{"failed":3,"conditions":[{"type":"$type","status":"True","reason":"$reason","message":"as its controller says"}]}}"""))?.en()
+    assertEquals("Stopped at its time limit, 10 min", why("DeadlineExceeded", """{"activeDeadlineSeconds":600}"""))
+    assertEquals("3 pods failed, no try is left", why("BackoffLimitExceeded"))
+    assertEquals("as its controller says", why("PodFailurePolicy"))
+    assertNull(why("CompletionsReached", type = "Complete"))
+  }
+
+  @Test
+  fun aJobSaysItsTimeLimitAndWhenItIsRemoved() {
+    fun rows(status: String) = KindPages.job(json("""{"spec":{"activeDeadlineSeconds":600,"ttlSecondsAfterFinished":3600},"status":$status}"""), now).rows.associate { (label, value) -> label.en() to value.en() }
+    assertEquals("10 min" to "1 h after it ends", rows("{}").let { it["Time limit"] to it["Removed"] })
+    val ended = rows("""{"completionTime":"${now.minusSeconds(1_200L)}","conditions":[{"type":"Complete","status":"True"}]}""")["Removed"].orEmpty()
+    assertEquals(ended, true, ended.startsWith("in 40 min"))
+  }
+
+  @Test
   fun theRunsOfACronJobAreToldByHowTheyEnded() {
     fun job(name: String, status: String) = json("""{"metadata":{"name":"$name"},"spec":{},"status":$status}""")
     val jobs =
@@ -125,6 +142,8 @@ class JobsTest {
     val obj = json("""{"spec":{"schedule":"0 2 * * *"},"status":{"active":[{"name":"again"}],"lastScheduleTime":"2026-12-22T02:00:00Z","lastSuccessfulTime":"2026-12-21T02:05:00Z"}}""")
     val page = KindPages.cronJob(obj, jobs, now).en()
     assertEquals(listOf("failed" to false, "pending" to null, "succeeded" to true), page.entries.map { it.detail to it.ok })
+    val timed = json("""{"metadata":{"name":"last"},"spec":{},"status":{"startTime":"${now.minusSeconds(10_800L)}","conditions":[{"type":"Failed","status":"True","lastTransitionTime":"${now.minusSeconds(10_080L)}"}]}}""")
+    assertEquals("failed · 3 h ago · took 12 min", KindPages.cronJob(obj, listOf(timed), now).en().entries.single().detail)
     assertEquals("a run is under way: the last success is as old as it should be", false, page.stats.first { it.label == "last run" }.warn)
   }
 }

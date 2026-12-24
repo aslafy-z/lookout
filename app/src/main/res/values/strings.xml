@@ -267,6 +267,10 @@
     <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
     <string name="cron_never_ran">Never ran, the first run was due %1$s</string>
     <string name="cron_held">%1$s has run for %2$s and lets no other run start</string>
+    <string name="now_group_endless_runs">%1$d CronJobs have runs that do not end</string>
+    <string name="cron_piled">%1$d runs at once, the first has run for %2$s</string>
+    <string name="cron_replaced">No run completed for %1$s, the next one replaced each</string>
+    <string name="cron_never_completed">No run ever completed, the next one replaced each</string>
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
@@ -3122,6 +3126,13 @@
     <string name="object_job_retrying">Waiting to try again</string>
     <string name="object_job_waiting">Waiting for a pod</string>
     <string name="list_jobs">Jobs (%1$d)</string>
+    <string name="job_took">took %1$s</string>
+    <string name="job_past_limit">Stopped at its time limit, %1$s</string>
+    <plurals name="job_out_of_tries">
+        <item quantity="one">%1$d pod failed, no try is left</item>
+        <item quantity="other">%1$d pods failed, no try is left</item>
+    </plurals>
+    <string name="job_removed_after">%1$s after it ends</string>
     <string name="list_names">Names</string>
     <string name="list_instances">Instances</string>
     <string name="list_listeners">Listeners</string>
@@ -3243,6 +3254,8 @@
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
     <string name="label_retries_allowed">Retries allowed</string>
+    <string name="label_time_limit">Time limit</string>
+    <string name="label_job_removed">Removed</string>
     <string name="label_started">Started</string>
     <string name="label_finished">Finished</string>
     <string name="label_image">Image</string>
