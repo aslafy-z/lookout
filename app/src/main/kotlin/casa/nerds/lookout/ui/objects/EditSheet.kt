@@ -64,6 +64,7 @@ import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SecretText
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
 import casa.nerds.lookout.ui.components.SheetTitle
