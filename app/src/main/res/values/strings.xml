@@ -179,6 +179,12 @@
     </plurals>
     <string name="now_rules_title">Alerts not evaluated</string>
     <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
+    <string name="now_alerts_lost_title">Alerts not sent</string>
+    <string name="now_alerts_unsent">%1$s does not answer: no alert is sent</string>
+    <plurals name="now_alerts_lost">
+        <item quantity="one">%1$d alert fires in %2$s and never reached Alertmanager</item>
+        <item quantity="other">%1$d alerts fire in %2$s and none reached Alertmanager</item>
+    </plurals>
     <plurals name="load_unread">
         <item quantity="one">%1$d entry could not be read</item>
         <item quantity="other">%1$d entries could not be read</item>
@@ -3376,6 +3382,16 @@
     <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
+    <string name="label_probe_startup">Startup probe</string>
+    <string name="label_probe_readiness">Readiness probe</string>
+    <string name="label_probe_liveness">Liveness probe</string>
+    <string name="probe_after">after %1$d s</string>
+    <string name="probe_every">every %1$d s</string>
+    <string name="probe_timeout">timeout %1$d s</string>
+    <plurals name="probe_tries">
+        <item quantity="one">%1$d try</item>
+        <item quantity="other">%1$d tries</item>
+    </plurals>
     <string name="label_ports">Ports</string>
     <string name="label_created">Created</string>
     <string name="label_phase">Phase</string>
@@ -3444,6 +3460,7 @@
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
     <string name="list_flux_failed">Objects that failed</string>
+    <string name="list_flux_history">Last changes</string>
     <string name="stat_revision">revision</string>
     <string name="stat_fetched">fetched</string>
     <string name="label_flux_bucket">Bucket</string>
@@ -5668,6 +5685,8 @@
     <string name="adm_kind_validating_policy">Validating policy</string>
     <string name="adm_blocks">No ready endpoint: the writes it catches fail</string>
     <string name="adm_skipped">No ready endpoint: writes go through unchecked</string>
+    <string name="adm_ca_blocks">Its CA certificate has expired: the writes it catches fail</string>
+    <string name="adm_ca_skipped">Its CA certificate has expired: writes go through unchecked</string>
     <string name="adm_fails_closed">Writes fail while it is down</string>
     <string name="adm_fails_open">Skipped while it is down</string>
     <string name="adm_by_url">Called at a URL: not checked</string>
@@ -5687,6 +5706,8 @@
     <string name="write_adm_pods">Its new pods are turned away while these are down: none is created.</string>
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_ca_closed">Writes it catches fail: the CA certificate it trusts for %1$s has expired</string>
+    <string name="now_webhook_ca_open">Writes go through unchecked: the CA certificate it trusts for %1$s has expired</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
     <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s</string>
@@ -5722,6 +5743,14 @@
         <item quantity="one">%1$d webhook has no ready endpoint and fails closed: the writes it catches fail</item>
         <item quantity="other">%1$d webhooks have no ready endpoint and fail closed: the writes they catch fail</item>
     </plurals>
+    <plurals name="adm_page_ca_blocking">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired and fails closed: the writes it catches fail</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired and fail closed: the writes they catch fail</item>
+    </plurals>
+    <plurals name="adm_page_ca_skipped">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired: the writes it catches go through unchecked</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired: the writes they catch go through unchecked</item>
+    </plurals>
     <plurals name="adm_page_skipped">
         <item quantity="one">%1$d webhook has no ready endpoint: the writes it catches go through unchecked</item>
         <item quantity="other">%1$d webhooks have no ready endpoint: the writes they catch go through unchecked</item>
@@ -5755,6 +5784,7 @@
     <string name="adm_binding_of">Binds %1$s</string>
     <string name="adm_bound_by">bound by %1$s</string>
     <string name="link_policy">policy</string>
+    <string name="link_webhook">webhook</string>
     <plurals name="adm_down">
         <item quantity="one">%1$d down</item>
         <item quantity="other">%1$d down</item>

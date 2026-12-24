@@ -1,11 +1,15 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,6 +30,20 @@ class AdmissionPagesTest {
       ApiKind(ResourceType("ConfigMap", "", "v1", "configmaps", true), "configmap", listOf("cm")),
       ApiKind(ResourceType("Deployment", "apps", "v1", "deployments", true), "deployment", listOf("deploy")),
     )
+
+  @Test
+  fun aConfigurationThatTrustsACaThatHasEndedSaysSo() {
+    val end = Instant.now().minus(Duration.ofDays(3))
+    val ca = Base64.getEncoder().encodeToString(HeldCertificate.Builder().certificateAuthority(0).validityInterval(end.minus(Duration.ofDays(365)).toEpochMilli(), end.toEpochMilli()).build().certificatePem().toByteArray())
+    fun hook(name: String, extra: String) = """{"name": "$name", "clientConfig": {"service": {"namespace": "guard", "name": "guard-svc"}$extra}, "rules": []}"""
+    val guard = """{"metadata": {"name": "guard"}, "webhooks": [${hook("pods.guard.dev", ""","caBundle":"$ca"""")}, ${hook("claims.guard.dev", "")}]}"""
+    fun page(ready: Int) = AdmissionPages.config(Json.parseToJsonElement(guard).jsonObject, AdmissionRead(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(ready, 1))), kinds).en()
+    val expired = "1 webhook trusts a CA certificate that has expired and fails closed: the writes it catches fail"
+    assertEquals(expired, page(ready = 1).problem)
+    assertEquals(listOf("Its CA certificate has expired: the writes it catches fail", "1 of 1 endpoints ready · Writes fail while it is down"), page(ready = 1).entries.map { it.detail })
+    assertEquals("$expired\n1 webhook has no ready endpoint and fails closed: the writes it catches fail", page(ready = 0).problem)
+    assertTrue(page(ready = 1).entries[0].lines.orEmpty().contains("caBundle: ended ${end.toString().take(10)}"))
+  }
 
   @Test
   fun aConfigurationWhoseServiceIsDownIsBrokenWhenItFailsClosed() {
@@ -121,7 +139,7 @@ class AdmissionPagesTest {
 
   @Test
   fun aCheckOnAnObjectSaysWhatItIsAndHowItStands() {
-    val kyverno = items("kyverno").flatMap(Admission::webhooks)
+    val kyverno = items("kyverno").flatMap { Admission.webhooks(it) }
     val read = AdmissionRead(kyverno, mapOf(kyvernoSvc to AdmissionBackend(0, 1)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
     val pod = AdmissionTarget("", "v1", "pods", true, "shop", "web-0")
     val rows = read.view(pod).rows
@@ -146,7 +164,7 @@ class AdmissionPagesTest {
 
   @Test
   fun theTabCountsTheWebhooksThatAreDownAndApplyForCertain() {
-    val kyverno = items("kyverno").flatMap(Admission::webhooks)
+    val kyverno = items("kyverno").flatMap { Admission.webhooks(it) }
     val down = AdmissionRead(kyverno, mapOf(kyvernoSvc to AdmissionBackend(0, 2)), mapOf("shop" to mapOf("kubernetes.io/metadata.name" to "shop")))
     val pod = AdmissionTarget("", "v1", "pods", true, "shop", "web-0")
     val cm = AdmissionTarget("", "v1", "configmaps", true, "shop", "settings")

@@ -917,10 +917,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, holds, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Webhook -> {
-      val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
+      val silent = (item.services - item.expired.toSet()).takeIf { it.isNotEmpty() }?.let { stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, it.joinToString()) }
+      val expired = item.expired.takeIf { it.isNotEmpty() }?.let { stringResource(if (item.failClosed) R.string.now_webhook_ca_closed else R.string.now_webhook_ca_open, it.joinToString()) }
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
       // What becomes of writes first, which the row's lines cut last; the page lists the webhooks.
-      val detail = listOfNotNull(down, skipped).joinToString("\n")
+      val detail = listOfNotNull(silent, expired, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.WaitingRequest -> {
@@ -976,10 +977,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.AlertRules -> {
+      val lost = item.lost
       val detail =
-        if (item.total == 0) stringResource(R.string.now_rules_down, item.engine)
-        else pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
-      SimpleRow(health, nested, where, stringResource(R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+        when {
+          item.down -> stringResource(R.string.now_alerts_unsent, item.engine)
+          lost != null -> pluralStringResource(R.plurals.now_alerts_lost, lost, lost, item.engine)
+          item.total == 0 -> stringResource(R.string.now_rules_down, item.engine)
+          else -> pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
+        }
+      SimpleRow(health, nested, where, stringResource(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.

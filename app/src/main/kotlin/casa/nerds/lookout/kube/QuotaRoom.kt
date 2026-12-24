@@ -26,6 +26,12 @@ object QuotaRoom {
     else plural(R.plurals.write_quota_room, stop.fits, use.quota, stop.fits, pods, use.resource, use.used, use.hard)
   }
 
+  /** The pods a Job of [spec] starts at once: as many as may run together, and no more than it has to complete. */
+  fun atOnce(spec: JsonElement?): Int {
+    val together = spec.text("parallelism")?.toIntOrNull() ?: 1
+    return minOf(together, spec.text("completions")?.toIntOrNull() ?: together)
+  }
+
   /** That a rollout to pods of [podSpec], which [startsFirst], waits for room in the [quotas]; null when they have some. */
   fun rollout(quotas: List<JsonObject>, podSpec: JsonElement?): Txt? = added(quotas, podSpec, 1)?.let { joined(" ", it, txt(R.string.write_quota_waits)) }
 

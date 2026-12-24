@@ -412,7 +412,7 @@ object KindPages {
         more =
           listOfNotNull(
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
-          ),
+          ) + ContainerProbes.rows(c),
       )
     }
 

@@ -210,7 +210,7 @@ first, one row each with its state, restarts and how its last run ended
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
 a minute of the deletion),
-a tap unfolding the full image and ports, Logs on any
+a tap unfolding the full image, its ports and its probes, Logs on any
 container that ran (the run that ended when it waits to start again),
 init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
@@ -299,8 +299,11 @@ in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
 workloads whose pods take the most of it, each opening its page
 (`QuotaShares`: counted from the pod specs as the API server counts them,
-pods that ended left out; none for claims and objects, nor for a quota with
-scopes, which counts some of the pods alone), and what it holds by
+pods that ended left out; a cap on storage, of one class or of all, names
+the five claims that ask for the most, each with how many pods use it, and a
+cap on how many claims there are, those that no pod uses; none for the
+counts of other objects, nor for a quota with scopes, which counts some of
+the pods alone), and what it holds by
 kind in the grid of Browse, with how many of a kind have a problem in
 red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
@@ -340,7 +343,7 @@ A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
 ResourceQuota (the bars of its namespace's page, with their workloads from
-one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+one read of the namespace's pods, and of its claims when it caps them, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), an IngressClass (its controller, its parameters, whether
@@ -498,7 +501,10 @@ one row per object it applied with the problem Lookout's search index
 sees on it, or "Missing", and a row on the Overview counting them and
 those that need a look; one that failed lists the objects its message
 names, each opening its page, and a revision opens its commit in the
-browser where the forge is one Lookout knows), and what they are made from
+browser where the forge is one Lookout knows; with Flux 2.7 or later, "Last
+changes" lists the last sets of manifests it applied, up to 5, each with
+its revision, when it came and how it ended when not well, and opens what
+differs from the one before on that forge), and what they are made from
 (GitRepository, OCIRepository, Bucket, HelmRepository, HelmChart: the
 address without a password in it, the branch, tag or range followed, the
 revision held and since when, and the Kustomizations and HelmReleases of
@@ -690,14 +696,18 @@ its Service is down, and "May apply" when matchConditions decide (CEL is
 not evaluated) or the namespace could not be read; the row opens the
 configuration or the policy. A webhook whose Service has no ready
 endpoint is red when it fails closed (the writes it catches fail) and
-amber when it fails open (they go through unchecked). The page of a
-Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob also
+amber when it fails open (they go through unchecked); so is one whose
+`caBundle` holds only CA certificates that have expired, whatever its
+endpoints. The page of a Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob also
 matches its pods (their template's labels, CREATE): a webhook that fails closed with
 no ready endpoint and catches them for certain is listed under "On its
 pods", red, since new pods are turned away and a rollout or a restart
 stalls (the runs of a CronJob start no pod), even when no check applies
 to the workload's own writes; it counts once in the tab's label and
-gives it the glyph. A workload scaled to 0, a CronJob suspended, or a Job
+gives it the glyph. When the card of a workload short of pods names the
+webhook or the ValidatingAdmissionPolicy that turned them away ("admission
+webhook … denied the request", "failed calling webhook …"), its page links
+that configuration or policy, whether it answers or not. A workload scaled to 0, a CronJob suspended, or a Job
 suspended or ended, creates no pod: nothing is told. A webhook called
 by URL, or whose Service is an ExternalName (the API server calls that
 name, which no endpoint slice tells), is not checked, nor one whose
@@ -712,7 +722,9 @@ configurations with webhooks down, and a write sheet the checks its write
 goes through. A workload, a Job or a CronJob lists its containers, init containers and
 sidecars first, one row each with the image as people write it
 (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-unfolds the full image and ports. Over the containers, as on the page of
+unfolds the full image, the ports and the probes: what is asked, how often,
+how long it waits for an answer and after how many failures it acts, without
+the headers of a request. Over the containers, as on the page of
 a pod, **Resources** says what the pods that run use now, together, of
 what they ask for and may use: a line for CPU and for memory ("420m / 2",
 "420m, asks 1" without a limit) with a bar that ends at the limit, amber

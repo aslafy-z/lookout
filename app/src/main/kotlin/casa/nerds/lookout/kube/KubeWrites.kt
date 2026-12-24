@@ -195,20 +195,20 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
         val sent = send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
         val job = cronJob.at("spec", "jobTemplate", "spec")
-        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), job.text("parallelism")?.toIntOrNull() ?: 1)) else sent
+        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job))) else sent
       }
       is WriteAction.Rollback -> {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
         if (action.kind == "Deployment") {
           val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
+          rollBack(path, now, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
             if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, replicaSet), rolledBack(action.namespace, now, replicaSet))) else it
           }
         } else {
           val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, revision["data"] as? JsonObject), bounds(action.namespace, revision.at("data", "spec", "template", "spec")))) else it }
+          rollBack(path, now, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, revision["data"] as? JsonObject), bounds(action.namespace, revision.at("data", "spec", "template", "spec")))) else it }
         }
       }
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
@@ -335,6 +335,13 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   /** Why a LimitRange of [namespace] refuses the pods of [podSpec]; null when none does. */
   private suspend fun bounds(namespace: String, podSpec: JsonElement?): Txt? = LimitBounds.refusal(listed(namespace, "limitranges"), podSpec)
+
+  /** Sends the patch [body] that takes the workload [now] at [path] back to a revision; its check has what that changes. */
+  private suspend fun rollBack(path: String, now: JsonObject, body: String, contentType: String, dryRun: Boolean): Sent {
+    val answer = exchange("PATCH", path, body, contentType, dryRun)
+    if (!dryRun) return Sent("PATCH", path, body)
+    return withContext(Dispatchers.Default) { Sent("PATCH", path, body, ObjectEdits.diff(now, KubeClient.json.decodeFromString(JsonObject.serializer(), answer))) }
+  }
 
   /** What stops the Deployment [now] rolled back to the pods of [then]: a LimitRange that refuses them, else a quota that has no room for one. */
   private suspend fun rolledBack(namespace: String, now: JsonObject, then: JsonObject): Txt? {

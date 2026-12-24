@@ -230,7 +230,7 @@ object Argo {
   }
 
   /** The page that compares two commits of the Git repository at [address]; null as [commit]'s. */
-  private fun compare(address: String, from: String, to: String): String? {
+  fun compare(address: String, from: String, to: String): String? {
     if (!COMMIT.matches(from) || !COMMIT.matches(to)) return null
     val (host, path) = forge(address) ?: return null
     val between = if (host == CODEBERG || GITHUB_LIKE.any(host::startsWith)) "compare" else if (host.startsWith(GITLAB)) "-/compare" else return null
