@@ -206,6 +206,12 @@ interface IntegrationModule<R> {
    */
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: R?): List<ModuleLink> = emptyList()
 
+  /**
+   * What of this integration is to make the object [name] of [namespace], a [kind] of no API group
+   * that the cluster lacks, as far as [read], what the module holds, tells it.
+   */
+  fun makers(kind: String, namespace: String, name: String, read: R?): List<ModuleLink> = emptyList()
+
   /** The backups among what the module holds ([read], null before its first read) that cover [of] at [now], in any order. */
   fun covers(of: Covered, read: R?, now: Instant): List<Cover> = emptyList()
 
@@ -412,6 +418,12 @@ object IntegrationModules {
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> = all.flatMap { marked(it, obj, group, on, read(it.kind)) }
 
   private fun <R> marked(module: IntegrationModule<R>, obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: ModuleRead?): List<ModuleLink> = module.marked(obj, group, on, read?.of(module))
+
+  /** What is to make the object [name] of [namespace], a [kind] of no API group that the cluster lacks, of every module that is [on]; [read] gives what a module holds now. */
+  fun makers(kind: String, namespace: String, name: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> =
+    all.filter { on(it.kind) }.flatMap { makers(it, kind, namespace, name, read(it.kind)) }
+
+  private fun <R> makers(module: IntegrationModule<R>, kind: String, namespace: String, name: String, read: ModuleRead?): List<ModuleLink> = module.makers(kind, namespace, name, read?.of(module))
 
   /** The backups that cover [of] at [now], the newest first, of every module that is [on]; [read] gives what a module holds now. */
   fun covers(of: Covered, now: Instant, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<Cover> =

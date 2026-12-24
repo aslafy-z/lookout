@@ -84,4 +84,39 @@ class ModuleLinksTest {
     assertTrue(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("site-tls") })
     assertFalse(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("other") })
   }
+
+  /** What is to make the Secret [name] of `storage`, by what cert-manager and CloudNativePG hold. */
+  private fun makers(name: String, kind: String = "Secret", namespace: String = "storage", on: Boolean = true): List<Pair<String, Any>> {
+    fun json(text: String) = KubeClient.json.decodeFromString(JsonObject.serializer(), text)
+    val certificates = CertManagerLists(listOf(json("""{"metadata":{"namespace":"storage","name":"site"},"spec":{"secretName":"site-tls"}}""")))
+    val databases = Databases(listOf(json("""{"metadata":{"namespace":"storage","name":"db"},"spec":{}}""")))
+    val read = { of: IntegrationKind ->
+      when (of) {
+        IntegrationKind.CERT_MANAGER -> ModuleRead.of(CertManagerModule, certificates, now)
+        CloudNativePgModule.kind -> ModuleRead.of(CloudNativePgModule, databases, now)
+        else -> null
+      }
+    }
+    return IntegrationModules.makers(kind, namespace, name, { on }, read).map { it.said.en() to it.target }
+  }
+
+  @Test
+  fun aSecretTheClusterLacksLinksToTheCertificateThatIsToFillIt() {
+    assertEquals(listOf("certificate" to ObjectKey("Certificate", "storage", "site", "cert-manager.io")), makers("site-tls"))
+  }
+
+  @Test
+  fun aSecretTheClusterLacksLinksToTheDatabaseThatIsToWriteIt() {
+    val db = "PostgreSQL cluster" to ObjectKey("Cluster", "storage", "db", "postgresql.cnpg.io")
+    for (name in listOf("db-app", "db-superuser", "db-ca", "db-server", "db-replication")) assertEquals(name, listOf(db), makers(name))
+  }
+
+  @Test
+  fun anotherObjectTheClusterLacksHasNoMaker() {
+    assertTrue(makers("settings").isEmpty())
+    assertTrue("the Secret of another database", makers("db-app-old").isEmpty())
+    assertTrue(makers("site-tls", kind = "ConfigMap").isEmpty())
+    assertTrue(makers("site-tls", namespace = "media").isEmpty())
+    assertTrue("integrations turned off", makers("site-tls", on = false).isEmpty())
+  }
 }
