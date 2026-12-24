@@ -1,11 +1,14 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -22,6 +25,68 @@ class VolumeSnapshotsTest {
   private val ready = """{"readyToUse":true,"restoreSize":"20Gi","creationTime":"2026-12-24T09:00:00Z","boundVolumeSnapshotContentName":"snapcontent-1"}"""
 
   private val refused = """{"readyToUse":false,"error":{"time":"2026-12-24T11:00:00Z","message":"rpc error: the pool is full"}}"""
+
+  private val library = json("""{"spec":{"accessModes":["ReadWriteMany"],"storageClassName":"fast","volumeMode":"Filesystem","volumeName":"pv-1","resources":{"requests":{"storage":"50Gi"}}}}""")
+
+  private fun claimed(name: String, size: String, more: String, modes: String = """["ReadWriteOnce"]"""): JsonObject =
+    json(
+      """{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"$name","namespace":"media"},"spec":{"accessModes":$modes$more,
+        "resources":{"requests":{"storage":"$size"}},"dataSource":{"apiGroup":"snapshot.storage.k8s.io","kind":"VolumeSnapshot","name":"before-upgrade"}}}"""
+    )
+
+  @Test
+  fun aClaimIsMadeFromASnapshotAsTheOneItWasTakenFrom() {
+    val draft = VolumeSnapshots.claim(snapshot(ready), SavedFrom(library))!!
+    assertEquals("New claim from it", draft.label.en())
+    assertEquals(claimed("library-restored", "50Gi", ""","storageClassName":"fast","volumeMode":"Filesystem"""", """["ReadWriteMany"]"""), draft.obj)
+    assertEquals(listOf("No pod uses library-restored until a workload names it."), draft.notes.map { it.en() })
+    // A claim cannot be smaller than what it is filled from.
+    val grown = snapshot(ready.replace("20Gi", "80Gi"))
+    assertEquals("80Gi", VolumeSnapshots.claim(grown, SavedFrom(library))!!.obj.text("spec", "resources", "requests", "storage"))
+  }
+
+  @Test
+  fun aClaimThatIsGoneGivesItsNameBack() {
+    val draft = VolumeSnapshots.claim(snapshot(ready), SavedFrom(null, gone = true))!!
+    assertEquals(claimed("library", "20Gi", ""), draft.obj)
+    assertEquals(
+      listOf("library is gone: this one takes its name, so the pods that wait for it find it.", "The storage class is left to the default one: it must be of the driver that took the snapshot."),
+      draft.notes.map { it.en() },
+    )
+    // Not read is not gone.
+    assertEquals("library-restored", VolumeSnapshots.claim(snapshot(ready), SavedFrom(null))!!.obj.text("metadata", "name"))
+    val given = VolumeSnapshots.claim(snapshot(ready, """{"volumeSnapshotContentName":"snapcontent-1"}"""), SavedFrom(null))!!
+    assertEquals("before-upgrade-restored", given.obj.text("metadata", "name"))
+  }
+
+  @Test
+  fun aSnapshotWithoutASizeAsksForIt() {
+    val draft = VolumeSnapshots.claim(snapshot("""{"readyToUse":true,"restoreSize":"0"}"""), SavedFrom(null, gone = true))!!
+    assertEquals("", draft.obj.text("spec", "resources", "requests", "storage"))
+    assertEquals("Set its size: the snapshot does not tell it.", draft.notes.last().en())
+  }
+
+  @Test
+  fun thePageReadsTheClaimItWasTakenFromOnceItIsReady() = runBlocking {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    fun name() = runBlocking { VolumeSnapshots.read(kube, snapshot(ready)) }.next!!.obj.text("metadata", "name")
+    server.enqueue(MockResponse(body = library.toString()))
+    assertEquals("library-restored", name())
+    assertEquals("/api/v1/namespaces/media/persistentvolumeclaims/library", server.takeRequest().target)
+    server.enqueue(MockResponse(code = 404, body = """{"kind":"Status","code":404,"reason":"NotFound","details":{"name":"library","kind":"persistentvolumeclaims"}}"""))
+    assertEquals("library", name())
+    server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden","details":{"name":"library","kind":"persistentvolumeclaims"}}"""))
+    assertEquals("a refusal does not say it is gone", "library-restored", name())
+    assertNull(VolumeSnapshots.read(kube, snapshot(refused)).next)
+    assertEquals("nothing is read for one that cannot be used", 3, server.requestCount)
+  }
+
+  @Test
+  fun aSnapshotThatCannotBeUsedMakesNoClaim() {
+    assertNull(VolumeSnapshots.claim(snapshot(refused), SavedFrom(library)))
+    assertNull(VolumeSnapshots.claim(snapshot(null), SavedFrom(library)))
+  }
 
   @Test
   fun aSnapshotThatCanBeUsedSaysItsSizeAndWhenItWasTaken() {

@@ -1,8 +1,16 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.FilterChip
+import casa.nerds.lookout.ui.components.TextButton
+import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.VeleroFetched
 import casa.nerds.lookout.integrations.VeleroFile
 import casa.nerds.lookout.integrations.VeleroFiles
+import casa.nerds.lookout.integrations.VeleroWrites
+import casa.nerds.lookout.ui.components.ActionBar
+import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,14 +46,19 @@ import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.VeleroFileKey
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.InsetField
+import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.reason
+import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.logs.LogLine
 import casa.nerds.lookout.ui.logs.DockTitle
 import casa.nerds.lookout.ui.logs.LogPane
+import casa.nerds.lookout.ui.objects.ConfirmWrite
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.components.text
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
@@ -54,10 +67,11 @@ import kotlinx.coroutines.withContext
  * A file Velero keeps of a backup or a restore, as the page of that object last read it: a log in
  * the log view (filter, errors, copy, share), what a backup holds by kind and namespace with its
  * volumes, or the errors and warnings of a run. Nothing is read here: the page asks Velero for
- * the file, through the write path, and this screen shows what that read.
+ * the file, through the write path, and this screen shows what that read. From what a backup
+ * holds, one namespace or one kind of it is put back, and the page of its Restore opens.
  */
 @Composable
-fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
+fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val file = key.file
   val files by
@@ -85,7 +99,7 @@ fun VeleroFileScreen(key: VeleroFileKey, onBack: () -> Unit) {
     when {
       fetched == null -> Text(stringResource(R.string.velero_file_gone), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
       file.target in VeleroFiles.LOGS -> VeleroLog(file, fetched, Modifier.weight(1f), head = if (docked) { { DockTitle(title, about) } } else null)
-      file.target == VeleroFiles.BACKUP_RESOURCE_LIST -> VeleroContents(fetched, files[file.copy(target = VeleroFiles.BACKUP_VOLUME_INFOS)], Modifier.weight(1f))
+      file.target == VeleroFiles.BACKUP_RESOURCE_LIST -> VeleroContents(file, fetched, files[file.copy(target = VeleroFiles.BACKUP_VOLUME_INFOS)], Modifier.weight(1f), navigate)
       else -> VeleroResults(fetched, Modifier.weight(1f))
     }
   }
@@ -115,51 +129,97 @@ private fun VeleroLog(file: VeleroFile, fetched: VeleroFetched, modifier: Modifi
   }
 }
 
-/** What a backup holds, by kind then namespace, with a filter over kinds, namespaces and names, then its volumes. */
+/**
+ * What a backup holds, by kind then namespace, with a filter over kinds, namespaces and names,
+ * then its volumes. A namespace picked in the chips cuts it to that one, which can then be put
+ * back whole, or one kind of it.
+ */
 @Composable
-private fun VeleroContents(fetched: VeleroFetched, volumes: VeleroFetched?, modifier: Modifier) {
+private fun VeleroContents(file: VeleroFile, fetched: VeleroFetched, volumes: VeleroFetched?, modifier: Modifier, navigate: (NavKey) -> Unit) {
   var filter by rememberSaveable { mutableStateOf("") }
-  val all = remember(fetched) { runCatching { VeleroFiles.resourceList(fetched.text) }.getOrDefault(emptyList()) }
+  var only by rememberSaveable { mutableStateOf<String?>(null) }
+  var asking by remember { mutableStateOf<VeleroWrites.Restore?>(null) }
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  // The cluster this list was read from: a restore goes there and nowhere else.
+  val cluster = remember { app.clusters.selected.value }
+  val off = rememberActionsOff(cluster = cluster)
+  val everything = remember(fetched) { runCatching { VeleroFiles.resourceList(fetched.text) }.getOrDefault(emptyList()) }
+  val namespaces = remember(everything) { VeleroFiles.namespaces(everything) }
+  val all = remember(everything, only) { only?.let { VeleroFiles.within(everything, it) } ?: everything }
   val kinds = remember(all, filter) { VeleroFiles.filter(all, filter) }
   val disks = remember(volumes) { volumes?.let { runCatching { VeleroFiles.volumes(it.text) }.getOrNull() }.orEmpty() }
-  Column(modifier.padding(horizontal = 16.dp)) {
-    InsetField(filter, { filter = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.velero_contents_filter))
-    LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
-      item { SectionTitle(pluralStringResource(R.plurals.velero_contents_objects, all.sumOf { it.count }, all.sumOf { it.count })) }
-      items(kinds, key = { "${it.apiVersion}/${it.kind}" }) { kind ->
-        Column(Modifier.padding(vertical = 8.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Selectable(Modifier.weight(1f)) { Text(kind.kind, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            Text(pluralStringResource(R.plurals.velero_contents_count, kind.count, kind.count, kind.apiVersion), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          kind.namespaces.forEach { (ns, names) ->
-            Text(
-              if (ns.isEmpty()) stringResource(R.string.velero_contents_cluster, names.size) else stringResource(R.string.velero_contents_namespace, ns, names.size),
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(top = 4.dp),
-            )
-            Selectable { Text(names.joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-          }
-        }
-        Hairline()
+  val restore = { namespace: String, resource: String? -> asking = VeleroWrites.Restore(file.namespace, file.owner, "", only = namespace, resource = resource).askedAt(Instant.now()) }
+  Column(modifier) {
+    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+      InsetField(filter, { filter = it }, Modifier.fillMaxWidth(), placeholder = stringResource(R.string.velero_contents_filter))
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(namespaces, key = { it }) { ns -> FilterChip(selected = only == ns, onClick = { only = ns.takeIf { it != only } }, label = { Text(ns, fontFamily = Mono) }) }
       }
-      if (disks.isNotEmpty()) {
-        item { SectionTitle(stringResource(R.string.velero_contents_volumes)) }
-        items(disks, key = { "volume/${it.claim}" }) { v ->
-          Column(Modifier.padding(vertical = 8.dp)) {
-            Selectable { Text(v.claim, fontFamily = Mono, style = MaterialTheme.typography.titleSmall) }
-            Selectable {
-              Text(
-                listOfNotNull(v.method, v.result, if (v.moved) stringResource(R.string.velero_contents_moved) else null, v.skipped?.let { stringResource(R.string.velero_contents_skipped, it) }, v.snapshot).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (v.result == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
+      LazyColumn(if (only == null) Modifier.weight(1f).navigationBarsPadding() else Modifier.weight(1f)) {
+        item { SectionTitle(pluralStringResource(R.plurals.velero_contents_objects, all.sumOf { it.count }, all.sumOf { it.count })) }
+        items(kinds, key = { "${it.apiVersion}/${it.kind}" }) { kind ->
+          KindOfBackup(kind)
+          only?.let { ns -> RestoreKind(kind.kind, enabled = off == null) { restore(ns, VeleroFiles.resource(kind, cluster?.let(app::data)?.catalog?.last?.value?.value)) } }
           Hairline()
         }
+        if (disks.isNotEmpty()) {
+          item { SectionTitle(stringResource(R.string.velero_contents_volumes)) }
+          items(disks, key = { "volume/${it.claim}" }) { v ->
+            VolumeOfBackup(v)
+            Hairline()
+          }
+        }
       }
+    }
+    only?.let { ns -> ActionBar(listOf(PageAction(stringResource(R.string.velero_contents_restore, ns), ActionRole.CHANGE, enabled = off == null) { restore(ns, null) }), reason = off?.reason()) }
+  }
+  asking?.let { action ->
+    if (cluster == null) return@let
+    ConfirmWrite(action, null, app.data(cluster)::write, cluster) { done ->
+      asking = null
+      if (done != null) navigate(action.made.key)
+    }
+  }
+}
+
+/** The objects of one kind a backup holds, by namespace. */
+@Composable
+private fun KindOfBackup(kind: VeleroFiles.KindContents) {
+  Column(Modifier.padding(vertical = 8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Selectable(Modifier.weight(1f)) { Text(kind.kind, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+      Text(pluralStringResource(R.plurals.velero_contents_count, kind.count, kind.count, kind.apiVersion), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    kind.namespaces.forEach { (ns, names) ->
+      Text(
+        if (ns.isEmpty()) stringResource(R.string.velero_contents_cluster, names.size) else stringResource(R.string.velero_contents_namespace, ns, names.size),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+      )
+      Selectable { Text(names.joinToString("\n"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+    }
+  }
+}
+
+/** Puts back every object of [kind] in the namespace picked, or says why that kind does not come back alone. */
+@Composable
+private fun RestoreKind(kind: String, enabled: Boolean, onRestore: () -> Unit) {
+  if (VeleroWrites.standsAlone(kind)) TextButton(onClick = onRestore, enabled = enabled) { Text(stringResource(R.string.velero_contents_restore, kind)) }
+  else Text(stringResource(R.string.velero_contents_with_files), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+}
+
+/** A volume of a backup: its claim, and how its files were copied. */
+@Composable
+private fun VolumeOfBackup(v: VeleroFiles.Volume) {
+  Column(Modifier.padding(vertical = 8.dp)) {
+    Selectable { Text(v.claim, fontFamily = Mono, style = MaterialTheme.typography.titleSmall) }
+    Selectable {
+      Text(
+        listOfNotNull(v.method, v.result, if (v.moved) stringResource(R.string.velero_contents_moved) else null, v.skipped?.let { stringResource(R.string.velero_contents_skipped, it) }, v.snapshot).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (v.result == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

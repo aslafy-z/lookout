@@ -10,11 +10,11 @@ import org.junit.Test
 
 class ClaimSizeEditTest {
 
-  private fun claim(phase: String = "Bound", storage: String = "20Gi") =
+  private fun claim(phase: String = "Bound", storage: String = "20Gi", has: String = storage) =
     KubeClient.json.decodeFromString(
       JsonObject.serializer(),
       """{"apiVersion":"v1","kind":"PersistentVolumeClaim","metadata":{"name":"data-db-0","namespace":"shop","resourceVersion":"7"},
-         "spec":{"storageClassName":"fast","resources":{"requests":{"storage":"$storage"}}},"status":{"phase":"$phase","capacity":{"storage":"$storage"}}}""",
+         "spec":{"storageClassName":"fast","resources":{"requests":{"storage":"$storage"}}},"status":{"phase":"$phase","capacity":{"storage":"$has"}}}""",
     )
 
   private fun refusal(o: JsonObject, edit: ObjectEdit) = ObjectEdits.refusal(o, edit)?.en()
@@ -34,6 +34,22 @@ class ClaimSizeEditTest {
     assertEquals("A claim never shrinks: give more than 20Gi.", refusal(claim(), ObjectEdit.Size("10Gi")))
     assertEquals("A claim never shrinks: give more than 20Gi.", refusal(claim(), ObjectEdit.Size("21G")))
     assertEquals("The claim asks for 20Gi already.", refusal(claim(), ObjectEdit.Size("20480Mi")))
+  }
+
+  @Test
+  fun aSizeTheStorageCannotGiveIsTakenBackDownToWhatTheVolumeHas() {
+    val stuck = claim(storage = "1000Gi", has = "10Gi")
+    assertNull(refusal(stuck, ObjectEdit.Size("20Gi")))
+    assertNull(refusal(stuck, ObjectEdit.Size("2000Gi")))
+    assertEquals("The volume has 10Gi already: ask for more.", refusal(stuck, ObjectEdit.Size("10Gi")))
+    assertEquals("The claim asks for 1000Gi already.", refusal(stuck, ObjectEdit.Size("1000Gi")))
+    assertEquals("the sizes offered start from what it has", listOf("15Gi", "20Gi", "30Gi", "50Gi"), ObjectEdits.sizes(stuck))
+  }
+
+  @Test
+  fun largerSizesAreOffered() {
+    assertEquals(listOf("30Gi", "40Gi", "60Gi", "100Gi"), ObjectEdits.sizes(claim()))
+    assertEquals("the size asked for is not offered again", listOf("15Gi", "30Gi", "50Gi"), ObjectEdits.sizes(claim(storage = "20Gi", has = "10Gi")))
   }
 
   @Test

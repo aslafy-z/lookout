@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.VolumeSizes.larger
 import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.annotationsPatch
@@ -21,13 +22,12 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -180,6 +180,32 @@ object CloudNativePgWrites {
     }
   }
 
+  /** The end of the fence of [fenced], instances of the Cluster at [path] where a person stopped PostgreSQL. */
+  data class LiftFence(val path: String, override val namespace: String, override val name: String, val fenced: List<String>) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
+    override val movesPods
+      get() = true
+
+    override val label
+      get() = R.string.write_lift_fence
+
+    override val title
+      get() = R.string.write_lift_fence_title
+
+    override val effect
+      get() = R.string.write_lift_fence_effect
+
+    override val parts
+      get() = listOf(WritePart.Names(txt(R.string.write_lift_fence_names, fenced.joinToString())))
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, liftFence(api.get(path), fenced))
+  }
+
   /** What a person can do to the Cluster [obj] served at [path], given its state. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
@@ -190,10 +216,12 @@ object CloudNativePgWrites {
     val healthy = (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     // Only a healthy replica can take over, and only while no other change of primary is under way.
     val candidates = if (settled) healthy - primary else emptyList()
+    val fenced = CloudNativePgPages.fenced(obj)
     val sizes = Volume.entries.mapNotNull { v -> obj.text("spec", v.field, "size")?.takeIf { larger(it).isNotEmpty() }?.let { v to it } }.toMap()
     return listOfNotNull(
       Restart(path, namespace, name),
       candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
+      if (fenced.isEmpty()) null else LiftFence(path, namespace, name, fenced),
       // A schedule may back it up by a way its own fields do not tell: one that succeeded shows there is one.
       if (CloudNativePgBackups.way(obj) == null && obj.condition("LastBackupSucceeded")?.isTrue() != true) null else BackupNow(namespace, name, backup = ""),
       if (sizes.isEmpty()) null else Grow(path, namespace, name, sizes),
@@ -226,18 +254,6 @@ object CloudNativePgWrites {
 
   /** The fields a ScheduledBackup hands to each Backup it makes. */
   private val HOW = setOf("target", "method", "pluginConfiguration", "online", "onlineConfiguration")
-
-  /** The sizes offered over [size], in its unit: half as much again, twice, three and five times. None for a size that does not read. */
-  fun larger(size: String): List<String> {
-    val (number, unit) = SIZE.matchEntire(size)?.destructured ?: return emptyList()
-    val now = number.toBigDecimal()
-    if (now.signum() == 0) return emptyList()
-    return STEPS.map { step -> (now * step).setScale(if (now < BigDecimal.TEN) 1 else 0, RoundingMode.CEILING).stripTrailingZeros().toPlainString() + unit }
-  }
-
-  private val SIZE = Regex("""(\d+(?:\.\d+)?)([A-Za-z]*)""")
-
-  private val STEPS = listOf("1.5", "2", "3", "5").map(::BigDecimal)
 
   /** Asks for [to] as the size of the [volume]s of [current], the Cluster as it is now; refused as its operator refuses or ignores it. */
   fun grow(current: JsonObject, volume: Volume, to: String): String {
@@ -286,6 +302,17 @@ object CloudNativePgWrites {
         put("targetPrimaryTimestamp", MICROS.format(now))
         put("phase", "Switchover in progress")
         put("phaseReason", "Switching over to $instance")
+      }
+    }.toString()
+  }
+
+  /** What `kubectl cnpg fencing off` sends of [current], the Cluster as it is now; refused when others than [fenced] are. */
+  fun liftFence(current: JsonObject, fenced: List<String>): String {
+    checkTxt(CloudNativePgPages.fenced(current) == fenced) { txt(R.string.write_lift_fence_changed) }
+    return buildJsonObject {
+      putJsonObject("metadata") {
+        current.text("metadata", "resourceVersion")?.let { put("resourceVersion", it) }
+        putJsonObject("annotations") { put(CloudNativePgPages.FENCED, JsonNull) }
       }
     }.toString()
   }

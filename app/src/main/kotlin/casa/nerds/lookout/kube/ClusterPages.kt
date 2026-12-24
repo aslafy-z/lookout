@@ -43,9 +43,11 @@ object ClusterPages {
     return KindPage(rows = listOfNotNull((named + selected).takeIf { it.isNotEmpty() }?.let { row(R.string.label_applies_to, it.joinToString(" · ")) }))
   }
 
+  /** Whether the claims that name no class get the StorageClass [obj]. */
+  fun isDefaultClass(obj: JsonObject): Boolean = DEFAULT_CLASS.any { obj.at("metadata", "annotations").text(it) == "true" }
+
   /** What becomes of the volumes of a StorageClass; a field it leaves out reads as the API server takes it. */
   private fun storageClass(obj: JsonObject): KindPage {
-    val annotations = obj.at("metadata", "annotations")
     return KindPage(
       rows =
         listOfNotNull(
@@ -53,7 +55,7 @@ object ClusterPages {
           row(R.string.label_reclaim_policy, obj.text("reclaimPolicy") ?: "Delete"),
           row(R.string.label_volume_binding, obj.text("volumeBindingMode") ?: "Immediate"),
           row(R.string.label_volumes_grow, yesNo(obj.text("allowVolumeExpansion") == "true")),
-          row(R.string.label_default_class, yesNo(DEFAULT_CLASS.any { annotations.text(it) == "true" })),
+          row(R.string.label_default_class, yesNo(isDefaultClass(obj))),
         )
     )
   }

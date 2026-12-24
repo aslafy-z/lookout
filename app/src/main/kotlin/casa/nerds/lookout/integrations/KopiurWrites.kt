@@ -2,6 +2,10 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.ClusterPages
+import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
@@ -10,9 +14,11 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -120,8 +126,12 @@ object KopiurWrites {
     override suspend fun send(api: WriteApi): Sent = api.patch(path, KopiurWrites.run(kind, at, full))
   }
 
-  /** Restores the Snapshot [name], taken from the claim [claim], into the new claim [target], as the Restore [restore]; both named when the person asks. */
-  data class Restore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String) : ModuleWrite {
+  /**
+   * Restores the Snapshot [name], which holds [bytes], taken from the claim [claim], into the new
+   * claim [target], as the Restore [restore]; both named when the person asks. When that claim is
+   * gone it is made again under its own name, as [lost] says.
+   */
+  data class Restore(override val namespace: String, override val name: String, val restore: String, val claim: String, val target: String, val bytes: Long? = null, val lost: Lost? = null) : ModuleWrite {
     override val module
       get() = IntegrationKind.KOPIUR
 
@@ -129,16 +139,24 @@ object KopiurWrites {
       get() = R.string.write_velero_restore
 
     override val title
-      get() = R.string.write_kopiur_restore_title
+      get() = if (lost == null) R.string.write_kopiur_restore_title else R.string.write_kopiur_restore_lost_title
 
     override val effect
-      get() = R.string.write_kopiur_restore_effect
+      get() = if (lost == null) R.string.write_kopiur_restore_effect else R.string.write_kopiur_restore_lost_effect
 
     override val detail
       get() = R.string.write_kopiur_restore_detail
 
     override val parts
-      get() = listOf(WritePart.Names(txt(R.string.write_kopiur_restore_names, restore, target)))
+      get() =
+        listOfNotNull(
+          WritePart.Names(txt(R.string.write_kopiur_restore_names, restore, if (lost == null) target else claim)),
+          lost?.let { l ->
+            val held = bytes?.let { txt(R.string.write_kopiur_size_held, KindPages.bytes(it.toString())) } ?: txt(R.string.write_kopiur_size)
+            WritePart.Pick(held, sizes(bytes), l.size) { copy(lost = l.copy(size = it)) }
+          },
+          lost?.let { l -> l.storageClass?.takeIf { l.classes.size > 1 }?.let { picked -> WritePart.Pick(txt(R.string.write_kopiur_class), l.classes, picked) { copy(lost = l.copy(storageClass = it)) } } },
+        )
 
     override val made
       get() = Made(ObjectKey("Restore", namespace, restore, KopiurPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
@@ -146,11 +164,42 @@ object KopiurWrites {
     override fun askedAt(now: Instant) = copy(restore = restoreName(name, now), target = restoredClaim(claim, now))
 
     override suspend fun send(api: WriteApi): Sent {
-      val source = api.get(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(namespace, claim))
+      val source =
+        try {
+          api.get(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(namespace, claim))
+        } catch (e: KubeApiException) {
+          if (e.code != NOT_FOUND) throw e
+          null
+        }
+      if ((source == null) != (lost != null)) throw ClaimMoved(claim, if (source == null) classes(api) else null)
+      val made = if (source != null) like(source, target) else NewClaim(claim, lost!!.size, listOf("ReadWriteOnce"), lost.storageClass)
       val version = api.version(KopiurPages.GROUP, "Restore")
-      return api.create(collection(version, "restores", namespace), KopiurWrites.restore(namespace, name, restore, target, source, version))
+      return api.create(collection(version, "restores", namespace), KopiurWrites.restore(namespace, name, restore, made, version))
     }
+
+    override fun instead(e: Throwable): ModuleWrite? = if (e is ClaimMoved) copy(lost = e.classes?.let { Lost(it, sizes(bytes).first(), it.firstOrNull()) }) else null
+
+    /** The StorageClasses a claim can be made of, the default one first; none when these credentials cannot list them. */
+    private suspend fun classes(api: WriteApi): List<String> =
+      try {
+        api.get("/apis/storage.k8s.io/v1/storageclasses").list("items").filterIsInstance<JsonObject>().sortedByDescending(ClusterPages::isDefaultClass).mapNotNull { it.text("metadata", "name") }
+      } catch (_: KubeApiException) {
+        emptyList()
+      }
   }
+
+  /** What a claim that is gone is made again with: a [size], and one of the [classes] ([storageClass]), null for the one the cluster gives. */
+  data class Lost(val classes: List<String>, val size: String, val storageClass: String?)
+
+  /** The claim [claim] is gone, of which one of [classes] can be made, or it is there again ([classes] null). */
+  private class ClaimMoved(claim: String, val classes: List<String>?) : TxtException(txt(if (classes != null) R.string.write_kopiur_claim_gone else R.string.write_kopiur_claim_back, claim))
+
+  /** The sizes offered to a claim for a snapshot that holds [bytes]: those with half as much again, as what it holds may be told compressed. */
+  fun sizes(bytes: Long?): List<String> = SIZES.filter { (ContainerResources.quantity(it) ?: 0.0) >= (bytes ?: 0L) * 1.5 }.take(5).ifEmpty { listOf(SIZES.last()) }
+
+  private val SIZES = listOf("1Gi", "2Gi", "5Gi", "10Gi", "20Gi", "50Gi", "100Gi", "200Gi", "500Gi", "1Ti", "2Ti", "5Ti", "10Ti", "20Ti", "50Ti")
+
+  private const val NOT_FOUND = 404
 
   const val RUN_REQUESTED = "${KopiurPages.GROUP}/run-requested"
   const val RUN_MODE = "${KopiurPages.GROUP}/run-mode"
@@ -168,7 +217,7 @@ object KopiurWrites {
       // A schedule that picks its policies by labels runs several: the plugin runs one policy.
       "SnapshotSchedule" -> listOfNotNull(obj.text("spec", "policyRef", "name")?.let { BackupNow(namespace, it, snapshot = "") }, suspend)
       "SnapshotPolicy" -> listOfNotNull(BackupNow(namespace, name, snapshot = ""), suspend)
-      "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> Restore(namespace, name, restore = "", claim = claim, target = "") })
+      "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> Restore(namespace, name, restore = "", claim = claim, target = "", bytes = obj.text("status", "stats", "sizeBytes")?.toLongOrNull()) })
       "Maintenance" -> if (obj.text("status", "manualRun", "phase") == "Running") emptyList() else listOf(Run(path, namespace, name, kind, full = false, at = ""))
       "RepositoryReplication", "SnapshotReplication" -> listOfNotNull(Run(path, namespace, name, kind, full = false, at = "").takeIf { obj.text("status", "manualRun", "phase") != "Running" }, suspend)
       "Repository", "ClusterRepository" -> listOfNotNull(suspend)
@@ -252,17 +301,23 @@ object KopiurWrites {
   /** The time a run is asked at, as the plugin writes it: RFC 3339 in UTC, to the second. */
   fun runAt(now: Instant): String = DateTimeFormatter.ISO_INSTANT.format(now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS))
 
+  /** A claim Kopiur makes for a restore. */
+  data class NewClaim(val name: String, val size: String, val modes: List<String>, val storageClass: String?)
+
+  /** The new claim [target], sized, made and stored like the claim [source]. */
+  private fun like(source: JsonObject, target: String): NewClaim {
+    val size = source.text("status", "capacity", "storage") ?: source.text("spec", "resources", "requests", "storage")
+    checkTxt(size != null) { txt(R.string.write_kopiur_no_capacity) }
+    return NewClaim(target, size.orEmpty(), source.list("spec", "accessModes").mapNotNull { it.text() }, source.text("spec", "storageClassName"))
+  }
+
   /**
    * The Restore [name] of the Snapshot [snapshot] of [namespace] at [version] into the new claim
-   * [target], sized, made and stored like the claim [source] it was taken from: what `kubectl
-   * kopiur restore --from-snapshot --create-pvc` sends. Kopiur makes the claim and leaves it when
-   * the Restore is deleted; nothing that exists is written over.
+   * [made]: what `kubectl kopiur restore --from-snapshot --create-pvc` sends. Kopiur makes the
+   * claim and leaves it when the Restore is deleted; nothing that exists is written over.
    */
-  fun restore(namespace: String, snapshot: String, name: String, target: String, source: JsonObject, version: String): String {
-    checkTxt(name.isNotEmpty() && target.isNotEmpty()) { txt(R.string.write_velero_no_name) }
-    val capacity = source.text("status", "capacity", "storage") ?: source.text("spec", "resources", "requests", "storage")
-    checkTxt(capacity != null) { txt(R.string.write_kopiur_no_capacity) }
-    val modes = (source.at("spec", "accessModes") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+  fun restore(namespace: String, snapshot: String, name: String, made: NewClaim, version: String): String {
+    checkTxt(name.isNotEmpty() && made.name.isNotEmpty()) { txt(R.string.write_velero_no_name) }
     return buildJsonObject {
       put("apiVersion", "${KopiurPages.GROUP}/$version")
       put("kind", "Restore")
@@ -274,10 +329,10 @@ object KopiurWrites {
         putJsonObject("source") { putJsonObject("snapshotRef") { put("name", snapshot) } }
         putJsonObject("target") {
           putJsonObject("pvc") {
-            put("name", target)
-            put("capacity", capacity)
-            if (modes.isNotEmpty()) putJsonArray("accessModes") { modes.forEach { add(JsonPrimitive(it)) } }
-            source.text("spec", "storageClassName")?.let { put("storageClassName", it) }
+            put("name", made.name)
+            put("capacity", made.size)
+            if (made.modes.isNotEmpty()) putJsonArray("accessModes") { made.modes.forEach { add(JsonPrimitive(it)) } }
+            made.storageClass?.let { put("storageClassName", it) }
           }
         }
       }

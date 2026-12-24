@@ -157,7 +157,8 @@ then.
 - **Gone pods.** A pod or a workload that is no longer in the cluster,
   opened from an event, an alert, a recent or a pin, gets a page that says
   so and a Logs action that opens its history; without a log store the page
-  says its logs went with it. Logs asked for a workload with no running
+  says its logs went with it. The backups that cover it are listed under it
+  ([objects](objects.md)). Logs asked for a workload with no running
   pod open on its history too.
 - **When the store does not answer**, one line says why: no running pod
   behind its Service, unreachable from the API server, overloaded, the

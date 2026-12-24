@@ -65,6 +65,8 @@ data class FleetMachine(
   val nodePods: List<String> = emptyList(),
   /** The names of the critical alerts about the machine itself, the oldest first; none without an Alertmanager. */
   val criticalAlerts: List<String> = emptyList(),
+  /** When a reboot was sent to it from here, while it is on its way back. */
+  val rebooting: Instant? = null,
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -87,7 +89,7 @@ data class FleetMachine(
     get() = down || criticalAlerts.isNotEmpty() || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
+    get() = if (rebooting != null) MachineRank.REBOOTING else MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
 }
 
 /**
@@ -103,6 +105,9 @@ enum class MachineRank {
 
   /** It is up and something about the machine itself needs a look. */
   LOOK,
+
+  /** It is on its way back from a reboot asked here: whatever else is said of it is expected. */
+  REBOOTING,
   FINE;
 
   companion object {
@@ -288,6 +293,9 @@ object Fleet {
       origin = NodeOrigin.of(n, kubeadm),
     )
   }
+
+  /** [machines] with those on their way back from a reboot asked here: [reboots] is when each was sent (epoch milliseconds), by its address. */
+  fun withReboots(machines: List<FleetMachine>, reboots: Map<String, Long>): List<FleetMachine> = machines.map { m -> m.copy(rebooting = reboots[m.address]?.let(Instant::ofEpochMilli)) }
 
   /**
    * Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person

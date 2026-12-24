@@ -173,6 +173,8 @@ sealed interface NowUiState {
     val savedOwners: Map<WorkloadRef, Owner> = emptyMap(),
     /** What the integrations have under way without trouble: listed after every item, in no count. Never saved: it is told live. */
     val underWay: Map<IntegrationKind, List<AttentionItem.OfModule>> = emptyMap(),
+    /** The machines on their way back from a reboot asked here, as [ClusterData.rebooting] has them. Never saved: it is told live. */
+    val reboots: Map<String, Long> = emptyMap(),
   ) : NowUiState {
     /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
     val comingUp: Shown<ComingUp>
@@ -194,7 +196,7 @@ sealed interface NowUiState {
       get() = if (problem != null && core != null) savedAt ?: readAt else null
 
     val items: List<AttentionItem>?
-      get() = core?.let { Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, claims, volumes, webhooks, ClusterWatch.items(watches), kubeconfigCertificate, IntegrationModules.items(modules)) }
+      get() = core?.let { TalosItems.rebooting(Attention.listed(it, alerts, alertRules, etcdTrouble, talos, fleet, claims, volumes, webhooks, ClusterWatch.items(watches), kubeconfigCertificate, IntegrationModules.items(modules)), reboots) }
   }
 }
 
@@ -300,6 +302,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
             }
             launch { followEtcd(data, { etcd = it }, ::update) }
             launch { followTalosServices(data, ::update) }
+            launch { data.rebooting.collect { reboots -> update { it.copy(reboots = reboots) } } }
             launch { followTalosAnswers(data, ::update) }
             launch { followFleetHealth(data, ::update) }
             // The shared lists poll themselves while shown; a pull reads them all ahead of the rest.

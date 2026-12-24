@@ -1,8 +1,11 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KubeClient
@@ -11,6 +14,7 @@ import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.QuotaUse
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RowHealth
@@ -21,6 +25,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -155,6 +160,14 @@ class ObjectPageModelTest {
     // A read that fails later does not bring the doubt back.
     assertSame(kept, kept.failedWith(ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))))
     assertEquals("a page that never showed it says so alone", gone, ObjectUiState.Loading.goneWith(gone))
+  }
+
+  @Test
+  fun aPageWhoseObjectIsGoneLeadsToTheNewestBackupThatCoversIt() {
+    fun backup(name: String) = Entry(name, target = Ref("Backup", "velero", name, "velero.io"))
+    val gone = ObjectUiState.Gone(null, null, logged = false, covers = EntryList("covers", raw("Backups"), listOf(backup("today"), backup("monday"))))
+    assertEquals(Link(txt(R.string.link_cover), "today", ObjectKey("Backup", "velero", "today", "velero.io")), gone.cover)
+    assertNull(ObjectUiState.Gone(null, null, logged = false).cover)
   }
 
   @Test
