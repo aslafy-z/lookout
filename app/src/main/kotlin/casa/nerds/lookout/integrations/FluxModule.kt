@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -185,6 +186,10 @@ object FluxModule : IntegrationModule<FluxLists> {
       FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, FluxWrites.Of.RELEASE)
       else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? = FluxDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = FluxDeletes.read(kube, kind, path)
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? =
     when {
