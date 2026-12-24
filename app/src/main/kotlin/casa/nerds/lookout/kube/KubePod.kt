@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -114,9 +115,30 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val startedAt: Instant?
     get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
+  /**
+   * About when its containers started to fail, to compare pods in trouble by; it is told nowhere. The API says when a
+   * container last ended, not since when it does: this is as long before as the kubelet takes over that many restarts,
+   * and not before the pod was made. A pod that ran well for weeks is so in trouble since its first crash.
+   */
+  val failingSince: Instant?
+    get() {
+      fun instant(text: String?) = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      val made = instant(metadata.creationTimestamp)
+      val last = (status.containerStatuses + status.initContainerStatuses).mapNotNull { instant((it.state.terminated ?: it.lastState.terminated)?.finishedAt) }.maxOrNull() ?: return made
+      val first = last - pauses(restarts)
+      return if (made == null || made < first) first else made
+    }
+
   companion object {
     val FAILING_WAIT_REASONS =
       setOf("CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError", "CreateContainerError", "RunContainerError", "InvalidImageName")
+
+    /** The restarts the kubelet makes 10 s, 20 s, 40 s, 80 s and 160 s apart, before one every 5 min. */
+    private const val GROWING = 5
+
+    /** How long the kubelet waits in all over [restarts] of a container that keeps failing. */
+    private fun pauses(restarts: Int): Duration =
+      Duration.ofSeconds(10L * ((1 shl restarts.coerceIn(0, GROWING)) - 1)) + Duration.ofMinutes(5L * (restarts - GROWING).coerceAtLeast(0))
   }
 }
 
