@@ -34,6 +34,9 @@ object EventFold {
   /** The last warning event of each pod, "Reason: message", by the pod's namespace and name. */
   fun lastPodWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "Pod")
 
+  /** The last warning event of each Service, as [lastPodWarnings] gives those of the pods. */
+  fun lastServiceWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "Service")
+
   /** The last warning event of each PersistentVolumeClaim, as [lastPodWarnings] gives those of the pods. */
   fun lastClaimWarnings(events: Collection<KubeEvent>): Map<Pair<String, String>, String> = lastWarnings(events, "PersistentVolumeClaim")
 

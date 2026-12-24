@@ -921,6 +921,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val use = if (item.signer == SigningRequests.KUBELET_SERVING) stringResource(R.string.now_request_kubelet) else null
       SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.NoAddress -> {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.service_no_address), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val lasts = ago(instant(item.since), now)
       val said =
@@ -1053,6 +1056,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
+    ReasonClass.ADDRESS -> stringResource(R.string.now_group_no_address, n)
     ReasonClass.AUTOSCALER ->
       stringResource(
         when (group.trouble) {

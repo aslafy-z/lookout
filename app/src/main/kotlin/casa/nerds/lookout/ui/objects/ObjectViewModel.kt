@@ -99,6 +99,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Leases
+import casa.nerds.lookout.kube.LoadBalancers
 import casa.nerds.lookout.kube.CsiNodes
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
@@ -1387,6 +1388,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = state.headline ?: headline
         problem = state.problem
         health = state.health
+      }
+      if (problem == null && LoadBalancers.isStuck(raw, java.time.Instant.now())) {
+        problem = listOfNotNull(txt(R.string.service_no_address), LoadBalancers.why(client, raw)?.let { raw(it) }).joined("\n")
+        health = PageHealth.WARN
       }
       // The table of every endpoint is on the page of its slice: the Service lists its pods, its slices, and the endpoints not ready that are none of these pods.
       val listed = picksPods.mapTo(HashSet()) { it.metadata.name }

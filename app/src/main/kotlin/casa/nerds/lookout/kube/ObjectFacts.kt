@@ -120,6 +120,7 @@ object ObjectFacts {
       (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
     outside.forEach { add(row(R.string.label_external, it)) }
+    if (outside.isEmpty() && LoadBalancers.lacks(obj)) add(row(R.string.label_external, txt(R.string.fact_no_address_yet)))
     spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
       val o = p as? JsonObject ?: return@forEach

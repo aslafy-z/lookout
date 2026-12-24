@@ -273,6 +273,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A Service that asks for a load balancer and has no address, with what [said] why. */
+  @Serializable
+  data class NoAddress(val namespace: String, val name: String, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * An autoscaler that has not set the replicas of its workload as it should [since]: its metrics are
    * not read ([unread]), it cannot scale, or it asks for more than its maximum, [most]. [message] is what
@@ -719,6 +726,7 @@ object Attention {
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
+        is AttentionItem.NoAddress -> listOf(Subject("Service", namespace, name))
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))

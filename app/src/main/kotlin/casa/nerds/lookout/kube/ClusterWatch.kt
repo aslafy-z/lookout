@@ -15,6 +15,8 @@ enum class ClusterWatch(val resource: String, val read: suspend (KubeClient) -> 
   NAMESPACES("/namespaces", { StuckNamespaces.read(it) }),
   /** The autoscalers that no longer scale. */
   AUTOSCALERS("autoscaling/horizontalpodautoscalers", { StuckAutoscalers.read(it) }),
+  /** The Services that nothing gives the outside address they ask for. */
+  ADDRESSES("/services", { LoadBalancers.read(it) }),
   /** The certificate requests that wait for an approval. */
   REQUESTS("certificates.k8s.io/certificatesigningrequests", { SigningRequests.read(it) }),
   /** The CronJobs that no longer run, or whose runs do not end. */
