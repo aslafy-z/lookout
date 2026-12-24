@@ -275,7 +275,9 @@ ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
-API server takes it), a PersistentVolume (its capacity, its claim and its
+API server takes it), an IngressClass (its controller, its parameters, whether
+it is the default class), a PriorityClass (its number, whether its pods evict
+those of a lower one, whether it is the default class), a PersistentVolume (its capacity, its claim and its
 class, what becomes of its files when the claim is deleted, where it is: the
 driver and its handle, the server and path, or the path on a node, and the
 nodes that can mount it when not all can; a released one says that its claim

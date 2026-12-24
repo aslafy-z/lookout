@@ -4415,6 +4415,8 @@
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
+    <string name="label_priority">Priority</string>
+    <string name="label_evicts">Evicts pods of a lower priority</string>
     <string name="label_aggregates">Rules of roles with</string>
     <string name="label_api_groups">API groups</string>
     <string name="label_only_named">Only named</string>
