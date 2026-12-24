@@ -106,7 +106,7 @@ object NowWidgetViews {
     val savedAt = model.savedAt
     if (savedAt == null) views.setViewVisibility(R.id.widget_age, View.GONE)
     else {
-      // Content kept from before a read that failed carries the stale glyph of Now's strip, in the tone of the cause.
+      // Content kept from before a read that failed or was missed carries the stale glyph of Now's strip, in the tone of the cause.
       // Being read again, it is Now's "refreshing…": no cause to tell, nothing went wrong yet.
       val title = model.staleWhy?.resolve(res)
       views.setTextViewText(

@@ -232,7 +232,10 @@ package `casa.nerds.lookout`).
   so one that does not answer for its 60 s holds back no other's row; a
   drawing made meanwhile shows it as being read (`NowRefresh.reading`). Runs that overlap
   (the periodic job and the one after a setup) leave a cluster one is
-  reading to it, and a run stopped on the way draws once more.
+  reading to it, and a run stopped on the way draws once more. The job does
+  not run at all without a network, so the widget also asks Android for a
+  drawing every 3 h (`updatePeriodMillis`, no request to any cluster), which
+  marks content that missed its reads (`RefreshSchedule.old`).
 - A change to a Talos machine is held to the machine its page names
   (`data/TalosTarget.kt`): the one that answers at the address is asked for
   its name before anything is sent. The Talos API sends a call that names no

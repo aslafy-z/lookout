@@ -62,9 +62,9 @@ data class ClusterReport(
   val notice: Notice?
     get() = trouble?.toNotice()?.let { n -> savedAt?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n }
 
-  /** The tone of the stale glyph for content kept from before a read that failed; null while it is read again, or when nothing is kept. */
+  /** The tone of the stale glyph for content kept from before a read that failed or was missed; null while it is read again, or when nothing is kept. */
   val stale: Tone?
-    get() = if (checking || savedAt == null) null else notice?.tone
+    get() = if (checking || savedAt == null) null else notice?.tone ?: Tone.CAUTION.takeIf { old }
 
   /**
    * This cluster on the line of a widget that reports on several: its count, or why it was not
@@ -106,13 +106,13 @@ sealed interface NowWidgetModel {
     /**
      * The headline when nothing needs a person, as Now words it for each cluster, the most
      * cautious first: a limited access, then an access not known yet or a first read under way
-     * ("Checking…"), then quiet. One of several that was not read, or not this time, may hide
+     * ("Checking…"), then quiet. One of several that was not read, or not of late, may hide
      * trouble: the line under the headline says which, and why. A lone one says it beside its age.
      */
     @get:StringRes
     val quiet: Int
       get() {
-        if (single == null && clusters.any { !it.checking && (it.savedAt == null || it.trouble != null) }) return R.string.widget_not_all_read
+        if (single == null && clusters.any { !it.checking && (it.savedAt == null || it.trouble != null || it.old) }) return R.string.widget_not_all_read
         val told = clusters.map { c -> c.summary?.let(NowRefusals::quiet) ?: R.string.now_checking }
         return QUIET_ORDER.firstOrNull { it in told } ?: R.string.now_quiet
       }
@@ -132,9 +132,12 @@ sealed interface NowWidgetModel {
     val stale: Tone?
       get() = clusters.mapNotNull { it.stale }.maxOrNull()
 
-    /** What is told beside the age: why a lone cluster was not read. */
+    /** What is told beside the age: why a lone cluster was not read, or that no read ran since. */
     val staleWhy: Txt?
-      get() = single?.takeUnless { it.checking }?.notice?.title
+      get() {
+        val waiting = clusters.filterNot { it.checking }
+        return single?.let { waiting.singleOrNull()?.notice?.title } ?: txt(R.string.widget_missed).takeIf { waiting.any { it.old && it.trouble == null } }
+      }
 
     /** Worst first across the clusters: within a severity, one of each cluster in turn. */
     val items: List<WidgetItem>

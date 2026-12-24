@@ -3936,6 +3936,7 @@
     <string name="widget_description">What needs you in your clusters, read in the background</string>
     <string name="widget_as_of">As of %1$s</string>
     <string name="widget_as_of_trouble">As of %1$s · %2$s</string>
+    <string name="widget_missed">not read since</string>
     <plurals name="widget_failing">
         <item quantity="one">%1$d failing</item>
         <item quantity="other">%1$d failing</item>
