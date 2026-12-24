@@ -2879,7 +2879,6 @@
     <string name="stat_instances_ready">instances ready</string>
     <string name="stat_primary">primary</string>
     <string name="stat_last_backup">last backup</string>
-    <string name="stat_phase">phase</string>
     <string name="stat_method">method</string>
     <string name="stat_accepted">accepted</string>
     <string name="stat_programmed">programmed</string>
