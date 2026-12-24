@@ -169,6 +169,7 @@
         <item quantity="other">%1$d pods wait for it</item>
     </plurals>
     <string name="now_node_cordoned">Node cordoned for %1$s</string>
+    <string name="now_node_closed">Closed to new pods for %1$s: startup taint %2$s</string>
     <plurals name="now_stuck_deletion_detail">
         <item quantity="one">Terminating for %2$s</item>
         <item quantity="other">%1$d pods terminating, the first for %2$s</item>
@@ -244,6 +245,7 @@
     <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
     <string name="now_group_disk">%1$d nodes with a disk nearly full</string>
+    <string name="now_group_node_closed">%1$d nodes closed to new pods by a startup taint</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <plurals name="now_not_ready_detail">
         <item quantity="one">Not ready for %2$s</item>

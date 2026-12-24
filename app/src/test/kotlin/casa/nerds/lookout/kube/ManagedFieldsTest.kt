@@ -27,9 +27,9 @@ class ManagedFieldsTest {
   }
 
   @Test
-  fun aNodeKeepsOnlyWhenItWasCordoned() {
+  fun aNodeKeepsOnlyWhenItWasCordonedAndTainted() {
     val node = json.decodeFromString(KubeNode.serializer(), """{"metadata":{"name":"n1","managedFields":$fields},"spec":{"unschedulable":true,"taints":[{"key":"node.kubernetes.io/unschedulable","effect":"NoSchedule"}]}}""")
-    assertEquals("2026-12-04T10:00:00Z", node.metadata.unschedulableSince)
+    assertEquals(NodeWrites("2026-12-04T10:00:00Z", taints = "2026-12-04T10:00:01Z"), node.metadata.writes)
     assertEquals(Instant.parse("2026-12-04T10:00:00Z"), node.cordonedSince)
     // What Now saves on disk reads back the same.
     assertEquals(node, json.decodeFromString(KubeNode.serializer(), json.encodeToString(KubeNode.serializer(), node)))

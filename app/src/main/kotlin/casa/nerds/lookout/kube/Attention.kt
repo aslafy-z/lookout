@@ -98,6 +98,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A ready node that [taint], a startup taint, keeps closed to new pods [since] longer than [Attention.TAINT_GRACE]: what was to take it away never started. */
+  @Serializable
+  data class NodeClosed(val node: String, val taint: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /**
    * Pods of one workload asked to go that are still there; [since] is when the first of them was
    * asked to go. [lost] are the machines they are on when none of those is ready: only a kubelet
@@ -395,6 +402,9 @@ object Attention {
   /** A node cordoned for less than this is maintenance under way. */
   val CORDON_GRACE: Duration = Duration.ofHours(1)
 
+  /** A node ready for less than this may still be setting up. */
+  val TAINT_GRACE: Duration = Duration.ofMinutes(10)
+
   /** A pod gone within this of the end of its grace period is a slow stop, not a stuck one. */
   val DELETION_GRACE: Duration = Duration.ofMinutes(10)
 
@@ -512,13 +522,18 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
+    val closed =
+      nodes
+        .filter { it.isReady && it.pressures.isEmpty() && !it.spec.unschedulable }
+        .mapNotNull { n -> n.closedSince?.takeIf { Duration.between(it, now) > TAINT_GRACE }?.let { AttentionItem.NodeClosed(n.metadata.name, n.startupTaint.orEmpty(), it.toString()) } }
+        .sortedBy { it.node }
     // Each run of a CronJob is refused as the one before it.
     val shortOfPods =
       shortWorkloads(replicas, pods, workloadWarnings, now).distinctBy { item ->
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + closed + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
   }
 
   /**
@@ -769,6 +784,7 @@ object Attention {
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
+        is AttentionItem.NodeClosed -> listOf(Subject("Node", "", node))
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })

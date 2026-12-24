@@ -271,6 +271,11 @@ that work under way stays out:
   a time on it, by when `spec.unschedulable` was written (managed fields).
   A cordon the cluster does not date is not listed, nor is a node already
   listed as NotReady or under pressure;
+- nodes ready for over 10 min that a startup taint still closes to new pods:
+  the cloud provider, the network, a storage driver
+  (`node.cilium.io/agent-not-ready`), a cluster autoscaler or a readiness
+  rule (`readiness.k8s.io/`) is to take it away once started. It is dated by
+  the taint or, without a time on it, by when the taints were last written;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
   event of one of them (FailedAttachVolume, FailedMount), and the machine
