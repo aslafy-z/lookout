@@ -234,6 +234,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A workload with [count] pods made in a day and evicted by their machines ([Evictions]): it runs
+   * between two of them, and the next goes the same way.
+   */
+  @Serializable
+  data class EvictedAgain(val workload: WorkloadRef, val count: Int) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * An autoscaler that has not set the replicas of its workload [since]: its metrics are not read
    * ([unread]), or it cannot scale; [message] is what the cluster says of it, "Reason: message".
    */
@@ -609,6 +619,7 @@ object Attention {
         is AttentionItem.StuckStarting -> subjects(workload, pods)
         is AttentionItem.NotReadyWorkload -> subjects(workload, pods)
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
+        is AttentionItem.EvictedAgain -> subjects(workload, emptyList())
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))

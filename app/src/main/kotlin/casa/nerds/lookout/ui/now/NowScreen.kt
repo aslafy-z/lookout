@@ -855,6 +855,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.EvictedAgain ->
+      SimpleRow(health, nested, where, item.workload.name, pluralStringResource(R.plurals.evicted_in_day, item.count, item.count), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.ShortWorkload -> {
       val since = ago(instant(item.since), now)
       // How many pods a Job wants is not told by its list.
@@ -1010,6 +1012,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
+    ReasonClass.EVICTED -> stringResource(R.string.now_group_evicted, n)
     ReasonClass.CLAIM ->
       stringResource(
         when (group.trouble) {
