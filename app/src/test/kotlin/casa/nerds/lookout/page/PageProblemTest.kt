@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -57,6 +58,29 @@ class PageProblemTest {
   fun theStateIsNotSaidTwice() {
     assertEquals("Unready resources: route", PageProblem.card(raw("Creating"), raw("Creating: Unready resources: route"), PageHealth.WARN)!!.body!!.en())
     assertEquals("Creating a route", PageProblem.card(raw("Creating"), raw("Creating a route"), PageHealth.WARN)!!.body!!.en())
+  }
+
+  @Test
+  fun theAgeIsSaidOnceBesideTheTitle() {
+    val since = Instant.parse("2026-12-24T22:23:00Z")
+    val lasts = txt(R.string.object_not_ready_for, "11 min")
+    val probe = "Readiness probe failed: Get \"http://10.0.0.7:10428/health\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    val card = PageProblem.card(raw("0 of 1 containers ready"), listOf(lasts, raw(probe)).joined("\n"), PageHealth.WARN, since)!!
+    assertEquals(probe, card.body!!.en())
+    assertEquals(probe, card.detail!!.en())
+    assertNull("nothing left to say", PageProblem.card(raw("0 of 1 containers ready"), lasts, PageHealth.WARN, since)!!.body)
+    assertEquals("the title has no age", "Not ready for 11 min", PageProblem.card(raw("0 of 1 ready"), lasts, PageHealth.WARN)!!.body!!.en())
+  }
+
+  @Test
+  fun theDetailsShowOnlyWhenTheySayMore() {
+    val card = PageProblem.card(null, raw(hpa), PageHealth.FAIL)!!
+    assertTrue("cut on the card", card.hasMore(cut = true))
+    assertFalse("all of it is on the card", card.hasMore(cut = false))
+    val wrapped = PageProblem.card(null, raw("ReconcileError: $hpa"), PageHealth.FAIL)!!
+    assertTrue("the card starts at the cause", wrapped.hasMore(cut = false))
+    assertTrue("Lookout's words on the card, the cluster's under them", PageProblem.card(null, raw(hpa), PageHealth.FAIL, found = raw("Attached to n1"))!!.hasMore(cut = false))
+    assertFalse(PageProblem.card(null, raw("Not attached"), PageHealth.FAIL)!!.hasMore(cut = true))
   }
 
   @Test

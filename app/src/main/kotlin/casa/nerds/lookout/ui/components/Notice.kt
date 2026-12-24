@@ -252,10 +252,14 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
   val ink = if (boxed) Ink(colors.content, colors.secondary, colors.content) else Ink(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, colors.glyph)
   var open by rememberSaveable { mutableStateOf(frame != Frame.STRIP) }
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
-  val places = fixPlaces(shown, details = n.detail != null)
+  var whole by rememberSaveable { mutableStateOf(false) }
+  // Known once the words are laid out.
+  var cut by remember(n.body, n.detail) { mutableStateOf(true) }
+  val details = n.hasMore(cut)
+  val places = fixPlaces(shown, details)
   val first = places.folded.firstOrNull()
   val besides = frame == Frame.STRIP && !open && !stacked && first != null
-  val footer = n.detail != null || shown.isNotEmpty() || n.parts.isNotEmpty()
+  val footer = details || shown.isNotEmpty() || n.parts.isNotEmpty()
   val inset = if (boxed) 12.dp else 0.dp
   val content: @Composable () -> Unit = {
     Column {
@@ -271,8 +275,20 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
           Headline(n, now, ink, folded = !open)
           // What is wrong with an object is read first on its page, and copied from there.
           val state = n.scope == Scope.STATE
-          if (open) n.reason()?.let { Selectable(enabled = state) { Text(it, style = if (state) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = ink.body, maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) } }
-          else FoldedReason(n, now, ink.body)
+          if (!open) FoldedReason(n, now, ink.body)
+          else if (!(n.excerpt && details && whole))
+            n.reason()?.let {
+              Selectable(enabled = state) {
+                Text(
+                  it,
+                  style = if (state) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                  color = ink.body,
+                  maxLines = if (n.excerpt) EXCERPT_LINES else Int.MAX_VALUE,
+                  overflow = TextOverflow.Ellipsis,
+                  onTextLayout = { laid -> cut = laid.hasVisualOverflow },
+                )
+              }
+            }
         }
         // What unfolds is there to see: the chevron says the strip opens.
         if (frame == Frame.STRIP) FoldChevron(open, describe = false, tint = ink.body)
@@ -285,7 +301,7 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
           Modifier.heightIn(max = most).then(if (frame == Frame.STRIP) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = inset + WORDS, end = if (boxed) 4.dp else 0.dp, bottom = if (boxed) 4.dp else 0.dp),
         ) {
           if (n.parts.isNotEmpty()) Box(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Parts(n, ink, boxed) }
-          Footer(n, places, run, ink)
+          Footer(n, n.detail?.takeIf { details }?.text(), whole, { whole = !whole }, places, run, ink)
         }
       }
     }
@@ -349,14 +365,12 @@ internal fun fixPlaces(shown: List<Fix>, details: Boolean): FixPlaces =
   FixPlaces(folded = shown.take(1), row = if (details) shown.take(ROW_FIXES) else shown, details = if (details) shown.drop(ROW_FIXES) else emptyList())
 
 /**
- * Technical details, folded, with the fixes of [places] at the end of their row and the rest
- * under the details once they are open. What the server or the client said is in Mono,
- * selectable, with Copy.
+ * Technical details ([detail], none when the notice shows all there is), folded until [open], with the
+ * fixes of [places] at the end of their row and the rest under the details once they are open. What the
+ * server or the client said is in Mono, selectable, with Copy.
  */
 @Composable
-private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink: Ink) {
-  val detail = n.detail?.text()
-  var open by rememberSaveable { mutableStateOf(false) }
+private fun Footer(n: Notice, detail: String?, open: Boolean, onToggle: () -> Unit, places: FixPlaces, run: Map<Fix, () -> Unit>, ink: Ink) {
   val label = stringResource(R.string.notice_details)
   if (detail == null && places.row.isEmpty()) return
   // The fixes are one item: at the end of the toggle's line while they fit, else together on the
@@ -369,7 +383,7 @@ private fun Footer(n: Notice, places: FixPlaces, run: Map<Fix, () -> Unit>, ink:
     if (detail != null) {
       Row(
         // No room after the chevron: on a 411 dp phone the toggle and two fixes then share one line.
-        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold)) { open = !open }.heightIn(min = 48.dp),
+        Modifier.clip(Corners.inset).clickable(onClickLabel = stringResource(if (open) R.string.details_fold else R.string.details_unfold), onClick = onToggle).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
@@ -407,7 +421,7 @@ private fun Parts(n: Notice, ink: Ink, boxed: Boolean) {
 }
 
 /** The lines an excerpt of the cluster's words shows before it is cut: the whole is under Technical details. */
-private const val EXCERPT_LINES = 3
+private const val EXCERPT_LINES = 4
 
 /** The fixes on the Technical details row; more wait under the details. */
 private const val ROW_FIXES = 2

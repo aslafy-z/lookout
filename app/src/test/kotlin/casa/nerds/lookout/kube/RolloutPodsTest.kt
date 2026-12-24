@@ -84,7 +84,7 @@ class RolloutPodsTest {
   fun aNewPodThatIsNotReadyYetSaysWhatTheKubeletLastSaidOfIt() {
     val refused = warning("db-2", "Unhealthy", "Readiness probe failed: dial tcp 10.0.0.7:5432: connect: connection refused", "2026-12-24T19:59:10Z")
     val answered = warning("db-2", "Unhealthy", "Readiness probe failed: HTTP probe failed with statuscode: 500")
-    assertEquals("Unhealthy: Readiness probe failed: HTTP probe failed with statuscode: 500", unready(listOf(answered, refused), pod("db-1", "db-old"), new("db-2")))
+    assertEquals("Readiness probe failed: HTTP probe failed with statuscode: 500", unready(listOf(answered, refused), pod("db-1", "db-old"), new("db-2")))
     assertEquals("FailedMount: configmap \"db-conf\" not found", unready(listOf(warning("db-2", "FailedMount", "configmap \"db-conf\" not found")), new("db-2", waiting = "ContainerCreating")))
   }
 
@@ -101,10 +101,10 @@ class RolloutPodsTest {
 
   @Test
   fun theBlockSaysWhyWhileItRollsAndOnceItFailed() {
-    val why = RolloutPods(null, failing = false, unready = raw("Unhealthy: Readiness probe failed: timeout"))
+    val why = RolloutPods(null, failing = false, unready = raw("Readiness probe failed: timeout"))
     val rolling = Rollout(RolloutPhase.RUNNING, raw(""), 0, 3)
-    assertEquals(listOf("Unhealthy: Readiness probe failed: timeout"), why.on(rolling).notes.map { it.en() })
-    assertEquals(listOf("Unhealthy: Readiness probe failed: timeout"), why.on(rolling.copy(phase = RolloutPhase.FAILED)).notes.map { it.en() })
+    assertEquals(listOf("Readiness probe failed: timeout"), why.on(rolling).notes.map { it.en() })
+    assertEquals(listOf("Readiness probe failed: timeout"), why.on(rolling.copy(phase = RolloutPhase.FAILED)).notes.map { it.en() })
     assertEquals(emptyList<String>(), why.on(rolling.copy(phase = RolloutPhase.COMPLETE)).notes.map { it.en() })
   }
 
