@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Carried
 import casa.nerds.lookout.kube.Carrier
+import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.R
 import androidx.lifecycle.ViewModel
@@ -316,6 +317,19 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       }
       .flowOn(Dispatchers.Default)
 
+  /** What takes a host or runs an image is read while the query names one: the index holds neither. */
+  private val carried: Flow<CarriedRead?> =
+    combine(clusterData, query.map { kindWord(Search.parse(it))?.let(Carriers::asked)?.keys.orEmpty() }.distinctUntilChanged()) { data, asked -> data to asked }
+      .distinctUntilChanged()
+      .flatMapLatest { (data, asked) ->
+        if (data == null || asked.isEmpty()) flowOf(null)
+        else
+          combine(asked.map { what -> data.carriers(what).state.map { what to it } }) { reads ->
+            CarriedRead(reads.associate { (what, l) -> what to l.value }, reads.firstNotNullOfOrNull { it.second.error }?.sentence)
+          }
+      }
+      .flowOn(Dispatchers.Default)
+
   private val talos: Flow<Boolean> = clusterData.flatMapLatest { it?.talosPaired ?: flowOf(false) }.distinctUntilChanged()
 
   /**
@@ -327,11 +341,11 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
       .distinctUntilChanged()
       .flatMapLatest { data -> data?.talosCatalog?.state?.map { TalosTypes(it.value, it.error?.sentence) } ?: flowOf(null) }
 
-  private val extras = combine(catalog, custom, talos, talosTypes, uses) { c, l, t, types, u -> Extras(c, l, t, types, u) }
+  private val extras = combine(combine(catalog, custom, talos, talosTypes, uses) { c, l, t, types, u -> Extras(c, l, t, types, u) }, carried) { x, c -> x.copy(carried = c) }
 
   private class ShortReads(val replicas: List<ReplicaCount> = emptyList(), val warnings: Map<WorkloadRef, WorkloadWarning> = emptyMap())
 
-  private class Extras(val catalog: ApiCatalog?, val custom: CustomList?, val talos: Boolean, val talosTypes: TalosTypes?, val uses: UsesRead?)
+  private data class Extras(val catalog: ApiCatalog?, val custom: CustomList?, val talos: Boolean, val talosTypes: TalosTypes?, val uses: UsesRead?, val carried: CarriedRead? = null)
 
   /** How many matches to show, for the query they were asked for. */
   private val shown = MutableStateFlow("" to PAGE)
@@ -348,7 +362,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
 
   val state: StateFlow<SearchUiState> =
     combine(index, asked, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), (q, used, touchedAt), (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale, used, touchedAt).copy(key = key)
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale, used, touchedAt, x.carried).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
@@ -417,7 +431,8 @@ private const val BAR = 8
 /**
  * What the screen shows for [q] typed over the index [idx] (null while it is read): the matches
  * up to [limit], what is [used] often before its likes, the completions of an unfinished `ns:`, `on:`, `pool:`, `kind:`, `of:`, `uses:` or label, and
- * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names.
+ * what browsing offers while nothing is typed. [uses] is the read of the pods a `uses:` names, [carried]
+ * that of what takes the host or runs the image it names.
  */
 internal fun searchUiState(
   cluster: String?,
@@ -435,7 +450,7 @@ internal fun searchUiState(
   stale: Notice? = null,
   used: Uses = Uses.NONE,
   cursor: Int? = null,
-  @Suppress("UNUSED_PARAMETER") carried: CarriedRead? = null,
+  carried: CarriedRead? = null,
 ): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
@@ -511,10 +526,21 @@ internal fun searchUiState(
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
   // So does a word that names a kind the API server does not serve, whose objects are in the index.
   val unserved = kindWord(parsed)?.takeIf { parsed.kind == null }?.let(Search::kindFor)?.takeIf(IntegrationModules::unserved)
-  val first = named + unserved?.let { Search.search(idx.orEmpty(), parsed.copy(text = "", kind = it)) }.orEmpty()
+  // A host or an image is in no name: what takes the one or runs the other comes first, as the index has it.
+  val alone = kindWord(parsed).takeIf { !talosScope }.orEmpty()
+  val carries = Carriers.asked(alone)
+  val carriers =
+    if (alone.isEmpty()) emptyList()
+    else {
+      val found = Carriers.local(alone, idx.orEmpty()) + carries.flatMap { (what, asking) -> Carriers.find(carried?.lists?.get(what).orEmpty(), what, asking) }
+      val held = if (found.isEmpty()) emptyMap() else idx.orEmpty().associateBy(::rowKey)
+      found.map { hit -> held[rowKey(hit.obj)]?.let { hit.copy(obj = it) } ?: hit }.filter { Search.search(listOf(it.obj), asked.copy(text = "")).isNotEmpty() }
+    }
+  val readingCarried = carried?.error == null && carries.keys.any { carried?.lists?.get(it) == null }
+  val first = carriers + named + unserved?.let { Search.search(idx.orEmpty(), parsed.copy(text = "", kind = it)) }.orEmpty()
   val often: (IndexedObject) -> Double = { used.of(it.kind, it.namespace, it.name) }
   val listed = first.mapTo(HashSet()) { rowKey(it.obj) }
-  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users, often)).filter { rowKey(it.obj) !in listed }
+  val ofKind = if (talosScope) emptyList() else first + (if (source == null || asked.isEmpty) emptyList() else Search.search(source, asked, uses?.users, often)).filter { rowKey(it.obj) !in listed && !(it.close && carriers.isNotEmpty()) }
   // A bare word that names a kind may be a part of a name (`node exporter`): what holds every word follows.
   val byWords = parsed.words?.let { w -> ofKind.mapTo(HashSet()) { rowKey(it.obj) }.let { shown -> Search.search(idx.orEmpty(), parsed.copy(text = w, kind = null), uses?.users, often).filter { rowKey(it.obj) !in shown } } }.orEmpty()
   val all = ofKind + byWords
@@ -528,7 +554,7 @@ internal fun searchUiState(
   val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
   // Worked out only when nothing is found, so a search that finds something costs nothing more.
-  val lacking = all.isEmpty() && !talosScope && source != null && notFound == null && !readingUsers && touched == null && valueChoices.isEmpty() && kindChoices.isEmpty()
+  val lacking = all.isEmpty() && !talosScope && source != null && notFound == null && !readingUsers && !readingCarried && touched == null && valueChoices.isEmpty() && kindChoices.isEmpty()
   val emptied = if (lacking && idx != null) TouchedFilter.emptying(q, idx, kept) else emptyList()
   // The kind one word names. With a `kind:`, the list is of that kind alone and has no row for it.
   val kindNamed =
@@ -564,7 +590,7 @@ internal fun searchUiState(
   val notRead = covered(unread)
   return SearchUiState(
     cluster = cluster,
-    indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers,
+    indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers || (readingCarried && all.isEmpty()),
     indexed = idx?.size ?: 0,
     query = q,
     kindFilter = asked.kind.takeIf { byWords.isEmpty() },
@@ -597,7 +623,7 @@ internal fun searchUiState(
     notSearched = notSearched,
     notRead = notRead,
     kindNotSearched = ((asked.kind != null && parsed.words == null) || refersUnlisted.isNotEmpty()) && (notSearched + notRead).isNotEmpty(),
-    problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: p,
+    problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: carried?.error ?: p,
     stale = stale.takeIf { !talosScope },
   )
 }

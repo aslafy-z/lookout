@@ -36,7 +36,17 @@ env, envFrom and image pull secrets, from the pod specs of its namespace,
 read while such a search shows. `is:failing` keeps the pods with a
 problem, the workloads of those pods, and the workloads Now lists as
 short of pods with no pod to blame (their counts and the warning events
-are read while such a search shows). An owner or an object the cluster
+are read while such a search shows). A host or a URL
+(`https://shop.example.com/cart`, read as its host) lists the Ingresses
+and the HTTPRoutes, GRPCRoutes and TLSRoutes that take it, by name, then by
+a wildcard, then those that hold it as a part (`example.com`); an image
+(`web:1.25`, `library/web`, a word with `:` or `/` in it) lists the
+Deployments, StatefulSets, DaemonSets and CronJobs that run it, their init
+containers aside. The row says which host or image. The index holds
+neither: they are read while such a search shows (`Carriers`), whole for
+the hosts, from the Table view for the images. The name of a Service
+inside the cluster (`redis.cache.svc.cluster.local:6379`) finds it in the
+index, and the pod it names before it. An owner or an object the cluster
 does not have lists nothing and says so. ReplicaSets are indexed for
 `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
 `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
