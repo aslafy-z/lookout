@@ -45,14 +45,14 @@ object ConditionReadings {
   private fun verdict(c: Condition): Verdict {
     val yes = c.status == "True"
     return when {
-      c.neutral || c.type in FACTS -> Verdict.FINE
+      c.neutral || c.type.substringAfterLast('/') in FACTS || (!yes && c.reason in AT_REST) -> Verdict.FINE
+      c.type in PASSING -> if (yes) Verdict.WAITING else Verdict.FINE
+      c.type in ALARMS -> if (yes) Verdict.LOOK else Verdict.FINE
       !yes && c.status != "False" -> Verdict.WAITING
       c.type in UNDER_WAY -> if (yes) Verdict.WAITING else if (c.type == "Issuing" && c.reason == "Failed") Verdict.LOOK else Verdict.FINE
-      c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else Verdict.LOOK
+      c.type == "Progressing" -> if (yes) Verdict.FINE else if (c.reason == PAST_DEADLINE) Verdict.BROKEN else if (c.reason?.let(STOPPED::containsMatchIn) == true) Verdict.LOOK else Verdict.FINE
       // Crossplane, told by a person to leave the object alone.
       c.type == "Synced" && c.reason == "ReconcilePaused" -> Verdict.LOOK
-      // Off while its workload is at 0, which the person asked for.
-      c.type == "ScalingActive" && c.reason == Autoscalers.DISABLED -> Verdict.FINE
       // The kubelet tries again as room frees up, unless the machine can never hold it.
       c.type == "PodResizePending" -> if (!yes) Verdict.FINE else if (c.reason == "Infeasible") Verdict.LOOK else Verdict.WAITING
       c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
@@ -87,7 +87,7 @@ object ConditionReadings {
   private val MAIN = setOf("Ready", "Available", "Healthy", "Synced", "Established")
 
   /** Named after a problem that stops the object, not one it lives with. */
-  private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure")
+  private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure", "NotReady")
 
   /** True while a controller works on it, False once it is done. */
   private val UNDER_WAY = setOf("Reconciling", "Issuing", "Resizing")
@@ -95,8 +95,28 @@ object ConditionReadings {
   /** Named after what the object waits for: fine when False. */
   private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")
 
-  /** Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at its limit, how a CRD of the Kubernetes groups was approved. */
-  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant")
+  /**
+   * What an object goes through, True while it does: False, or Unknown as nobody ever asked for it, is an object
+   * at rest. An autoscaler paused by a person, a cluster that adds or replaces machines, a volume being restored.
+   */
+  private val PASSING =
+    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun")
+
+  /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
+  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused")
+
+  /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
+  private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
+
+  /** What the reason of a rollout that stopped holds. An operator that has nothing left to roll out writes Progressing=False too (AsExpected). */
+  private val STOPPED = Regex("Fail|Error|Abort|Exceeded|Invalid")
+
+  /**
+   * Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at
+   * its limit, how a CRD of the Kubernetes groups was approved, the addresses of a pool (counted in the message), how
+   * the last update was made.
+   */
+  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant", "IPsTotal", "IPsAvailable", "IPsUsed", "RecreateUpdateUsed", "LiveMigratable")
 
   /** What a type means when True and when False. Any other type shows as written: a rule that makes words says things that are not true. */
   private val WORDS =
