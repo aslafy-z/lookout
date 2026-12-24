@@ -56,6 +56,7 @@ import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
@@ -66,8 +67,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.ui.theme.Corners
 
-/** The pod a forward goes to and the ports it offers; [pod] is null when no pod is ready to take it. */
-private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>)
+/** The pod a forward goes to, whether it is [ready], and the ports it offers; [pod] is null when none can take it. */
+private data class ForwardChoices(val pod: String?, val ports: List<ForwardPort>, val ready: Boolean = true)
 
 /** Whether a forward can be asked from the page of an object of [kind] with [pods] under it. */
 fun forwardable(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.isNotEmpty()
@@ -78,11 +79,9 @@ fun forwardInMenu(kind: String, group: String?): Boolean = !(group.isNullOrEmpty
 /** Whether a forward can start now: a Service finds its pod when asked, a pod or workload needs a container that runs. */
 fun canForward(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.any { it.runningContainers.isNotEmpty() }
 
-private fun KubePod.ready(): Boolean = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "True" }
-
 /**
  * Reads what can be forwarded for the object [name] of [kind]: the ports of the pod itself, of
- * the first ready pod of [pods] for a workload, or of a Service led to a ready pod behind it.
+ * the pod of [pods] a workload's forward takes ([ForwardPorts.taken]), or of a Service led to a ready pod behind it.
  */
 private suspend fun choices(data: ClusterData, kind: String, namespace: String, name: String, pods: List<KubePod>): ForwardChoices =
   data.call(Priority.USER) { kube ->
@@ -93,8 +92,9 @@ private suspend fun choices(data: ClusterData, kind: String, namespace: String, 
       val ports = ForwardPorts.ofService(service, behind)
       ForwardChoices(ports.firstOrNull()?.pod, ports)
     } else {
-      val pod = if (kind == "Pod") name else pods.filter { it.ready() }.minByOrNull { it.metadata.name }?.metadata?.name
-      ForwardChoices(pod, pod?.let { ForwardPorts.ofPod(kube.raw("$base/pods/$it")) }.orEmpty())
+      val pod = if (kind == "Pod") name else ForwardPorts.taken(pods)?.metadata?.name
+      val read = pod?.let { kube.raw("$base/pods/$it") }
+      ForwardChoices(pod, read?.let(ForwardPorts::ofPod).orEmpty(), ready = read == null || ForwardPorts.ready(read))
     }
   }
 
@@ -154,7 +154,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
       }
       when {
         choices == null -> error?.let { ReadFailed(it) } ?: Reading(stringResource(R.string.forward_loading))
-        pod == null -> Text(stringResource(R.string.forward_no_pod), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        pod == null -> Text(stringResource(if (kind == "Service") R.string.forward_no_pod else R.string.forward_no_running), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(choices.ports, key = { "${it.servicePort}-${it.port}-${it.name}" }) { choice ->
@@ -183,6 +183,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           if (kind != "Pod" && port != null) {
             Selectable { Text(stringResource(R.string.forward_to_pod, pod, port), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           }
+          if (!choices.ready) Text(stringResource(R.string.forward_not_ready), style = MaterialTheme.typography.bodySmall, color = LookoutTheme.colors.healthWarn)
           Text(stringResource(R.string.forward_browser), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("http", "https").forEach { choice -> FilterChip(selected = scheme == choice, onClick = { scheme = choice }, label = { Text(choice, fontFamily = Mono) }) }

@@ -722,7 +722,9 @@ down and unfolds it. Every kind also shows age, owner, conditions (one read for
 every kind, Argo CD apps too: a row for each that asks for a look, worst
 first, with what it means in plain words, for how long, its type and
 reason as `kubectl` takes them and its message; one line names the
-others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it; the
+others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it;
+what an object at rest writes, such as an autoscaler of KEDA with no load
+(Active=False) or a Longhorn volume that restores nothing, asks for no look; the
 card comes right under the state when a condition is news the state
 does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or

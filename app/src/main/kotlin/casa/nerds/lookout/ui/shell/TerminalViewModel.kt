@@ -113,8 +113,15 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     stop(null)
     val next = from.copy(target = from.target.copy(container = name))
     place = next
-    shell = DEBUG_SHELL
-    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = DEBUG_SHELL, noShell = false) }
+    shell = PLAIN_SHELL
+    _state.update { it.copy(unlocked = app.shell.covers(next), container = name, shell = PLAIN_SHELL, noShell = false) }
+    connect()
+  }
+
+  /** Runs plain `sh` in the same container from here on: its image lacks what was asked for. */
+  fun useSh() {
+    shell = PLAIN_SHELL
+    _state.update { it.copy(shell = PLAIN_SHELL, noShell = false) }
     connect()
   }
 
@@ -226,8 +233,8 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     const val TICK_MS = 5_000L
     const val RESIZE_SETTLE_MS = 150L
 
-    /** What runs in a debug container: its image is one Lookout chose for its shell. */
-    val DEBUG_SHELL = listOf("sh")
+    /** What runs in a debug container, as its image is one Lookout chose for its shell, and where the shell asked for is missing. */
+    val PLAIN_SHELL = ShellChoice.command(ShellChoice.PLAIN, terminal = true)
 
     /** Back to the main screen, with the cursor where it was when the program left it. */
     const val LEAVE_ALT_SCREEN = "\u001b[?1049l"

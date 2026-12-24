@@ -783,17 +783,22 @@ the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container or
 sidecar, from the Shell button or a container's row, over the API server's exec
-WebSocket. The connect sheet names the target, shows the exact argv, and
+WebSocket. The button starts on the container the pod names in
+`kubectl.kubernetes.io/default-container`, else on the first of its spec, as
+`kubectl exec` does, passing over one that does not run. The connect sheet
+names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
-and the container's state. There is no dry run, and Argo CD neither sees nor
-reverts what a command does.
+and the container's state. There is no dry run, and no manifest knows what a
+command changes. The sheet says so, and that more than a minute away from
+Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
 with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A long press on the text selects it, Copy all
+the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
@@ -807,8 +812,10 @@ Line by line is the other mode: every line typed runs as a command of its own
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
-When the image has no shell (the runtime answers "executable file not found",
-or the command ends at once with 126 or 127), the screen says so and offers a
+When the image lacks the shell or the command asked for (the runtime answers
+"executable file not found", or the command ends at once with 126 or 127),
+the screen says so and offers plain `sh`, unless that is what was missing.
+Then, and as the second choice before, it offers a
 debug container: an ephemeral container added to the pod through
 `pods/ephemeralcontainers`, next to the container and sharing its processes.
 It runs `busybox:stable` (the image can be changed on the sheet and is
@@ -829,7 +836,11 @@ running container or sidecar when the pod runs more than one), Debug
 container on a running container's unfolded row, next to Open a shell, and
 Add a debug container in the menu of a pod's shell screen. When one already
 runs in the pod, the page's action and the rows read Open the debug
-container and open it again with one unlock. Adding one is a change: a
+container and open it again with one unlock. In a pod on a node none of whose
+containers runs, the debug container goes next to none, and the action leaves
+the menu for the bar when they crash or their image cannot be pulled:
+it shares the pod's network, to test a name or a port from, and no processes.
+Adding one is a change: a
 read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
@@ -994,7 +1005,8 @@ port typed in; a Service offers its ports, each led to its target port in
 the first ready pod behind it (a Service that selects no pods, an
 ExternalName among them, or declares no TCP port keeps the action dimmed and
 says why); a workload offers the ports of its first
-ready pod. The local port is the pod's own number when it is free and above
+ready pod, else of the first that runs, as `kubectl` does. The sheet says when
+the pod is not ready. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the

@@ -30,4 +30,13 @@ class NoShellTest {
     assertFalse(NoShell.terminal(exit = 137, problem = null, typed = false))
     assertFalse(NoShell.terminal(exit = null, problem = "The connection dropped", typed = false))
   }
+
+  @Test
+  fun plainShIsWorthATryAfterAnythingElse() {
+    assertTrue(NoShell.trySh(listOf("bash")))
+    assertTrue(NoShell.trySh(listOf("bash", "-c")))
+    assertTrue(NoShell.trySh(listOf("/usr/bin/zsh", "-l")))
+    assertFalse(NoShell.trySh(listOf("sh")))
+    assertFalse(NoShell.trySh(listOf("/bin/sh", "-c")))
+  }
 }

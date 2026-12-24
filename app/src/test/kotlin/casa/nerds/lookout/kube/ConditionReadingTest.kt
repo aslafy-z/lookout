@@ -85,6 +85,38 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun anObjectAtRestAsksForNothing() {
+    // An autoscaler of KEDA with no load, never paused; a volume of Longhorn; a cluster of Cluster API; a Knative revision nobody calls.
+    assertEquals(Verdict.FINE, read("Active", "False", "ScalerNotActive").verdict)
+    assertEquals(Verdict.FINE, read("Active", "False", "NoTraffic").verdict)
+    for (type in listOf("Fallback", "Paused", "Restore", "TooManySnapshots", "WaitForBackingImage", "ScalingUp", "RollingOut", "Deleting", "Remediating")) {
+      assertEquals(type, Verdict.FINE, read(type, "False").verdict)
+      assertEquals(type, Verdict.FINE, read(type, "Unknown").verdict)
+    }
+    // A queue its owner stopped is another matter, under the same name.
+    assertEquals(Verdict.LOOK, read("Active", "False", "Stopped").verdict)
+    // An operator with nothing left to roll out, a rollout given up.
+    assertEquals(Verdict.FINE, read("Progressing", "False", "AsExpected").verdict)
+    assertEquals(Verdict.LOOK, read("Progressing", "False", "RolloutAborted").verdict)
+    assertEquals(Verdict.LOOK, read("Progressing", "False", "ReplicaSetCreateError").verdict)
+    // A pool of addresses counts them in the message of a condition it never decides.
+    assertEquals(Verdict.FINE, read("cilium.io/IPsAvailable", "Unknown", "noreason").verdict)
+  }
+
+  @Test
+  fun whatIsOutOfTheOrdinaryIsToldOnceThere() {
+    assertEquals(Verdict.LOOK, read("Fallback", "True", "FallbackExists").verdict)
+    assertEquals(Verdict.LOOK, read("TooManySnapshots", "True").verdict)
+    assertEquals(Verdict.WAITING, read("Paused", "True", "ScaledObjectPaused").verdict)
+    assertEquals(Verdict.WAITING, read("ScalingUp", "True").verdict)
+    assertEquals(Verdict.BROKEN, read("NotReady", "True").verdict)
+    for (type in listOf("cilium.io/PoolConflict", "InvalidSpec", "Denied", "BackingImageIncompatible")) {
+      assertEquals(type, Verdict.LOOK, read(type, "True").verdict)
+      assertEquals(type, Verdict.FINE, read(type, "False").verdict)
+    }
+  }
+
+  @Test
   fun aNodeNamesItsConditionsAfterProblems() {
     fun verdicts(apiVersion: String, vararg conditions: Pair<String, String>) =
       ObjectFacts.conditions(
