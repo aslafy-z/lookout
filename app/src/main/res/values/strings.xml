@@ -541,6 +541,15 @@
     <string name="object_show_fewer">Show fewer</string>
     <string name="object_endpoints">Endpoints</string>
     <string name="object_details">Details</string>
+    <string name="object_spec">Spec</string>
+    <plurals name="object_fields">
+        <item quantity="one">%1$d field</item>
+        <item quantity="other">%1$d fields</item>
+    </plurals>
+    <plurals name="object_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="details">Details</string>
     <string name="details_fold">Fold the details</string>
     <string name="details_unfold">Unfold the details</string>
@@ -633,7 +642,7 @@
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
     <string name="cluster_new_config">New kubeconfig</string>
-    <string name="cluster_new_config_text">The same context takes the new credentials and keeps its settings.</string>
+    <string name="cluster_new_config_text">For the same context and server: the new credentials are used, the settings stay. Another server is added as a cluster of its own.</string>
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
@@ -2584,17 +2593,8 @@
     <string name="talos_meta_id">ID</string>
     <string name="talos_meta_version">Version</string>
     <string name="talos_meta_updated">Updated</string>
-    <string name="talos_spec">Spec</string>
     <string name="talos_spec_masked">Hidden until shown: it is a credential.</string>
     <string name="talos_spec_no_rows">No fields to list. See the YAML.</string>
-    <plurals name="talos_spec_fields">
-        <item quantity="one">%1$d field</item>
-        <item quantity="other">%1$d fields</item>
-    </plurals>
-    <plurals name="talos_spec_items">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
-    </plurals>
     <string name="talos_type_refused">Lookout does not read this type: the cluster does not list it.</string>
     <string name="talos_locked_note">A type that holds secrets asks for your screen lock each time it opens. What it shows stays on this screen, and goes when you leave it.</string>
     <string name="talos_locked_no_lock">Set a screen lock on this device to open types that hold secrets.</string>
@@ -2814,6 +2814,11 @@
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
+    <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
+    <string name="backend_missing">Service not found</string>
+    <string name="backend_no_port">the Service has no port %1$s</string>
+    <!-- The address of an Ingress while its status has none. -->
+    <string name="ingress_no_address">No controller gave it one</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2837,6 +2842,7 @@
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
+    <string name="link_quota">quota</string>
     <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
@@ -2850,6 +2856,7 @@
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
+    <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
@@ -4068,17 +4075,15 @@
     <string name="list_incoming">Incoming</string>
     <string name="list_outgoing">Outgoing</string>
     <string name="list_network_policies">Network policies</string>
-    <string name="netpol_allows_from">Allows %1$s from %2$s</string>
-    <string name="netpol_allows_to">Allows %1$s to %2$s</string>
-    <string name="netpol_denies_from">Denies %1$s from %2$s</string>
-    <string name="netpol_denies_to">Denies %1$s to %2$s</string>
-    <string name="netpol_logs_from">Logs %1$s from %2$s</string>
-    <string name="netpol_logs_to">Logs %1$s to %2$s</string>
-    <string name="netpol_passes_from">Passes %1$s from %2$s to the next tier</string>
-    <string name="netpol_passes_to">Passes %1$s to %2$s to the next tier</string>
-    <string name="netpol_all_traffic">all traffic</string>
-    <string name="netpol_all_protocol">all %1$s traffic</string>
-    <string name="netpol_port">port %1$s</string>
+    <string name="netpol_allows_from">From %1$s</string>
+    <string name="netpol_allows_to">To %1$s</string>
+    <string name="netpol_denies_from">Denied from %1$s</string>
+    <string name="netpol_denies_to">Denied to %1$s</string>
+    <string name="netpol_logs_from">Logged from %1$s</string>
+    <string name="netpol_logs_to">Logged to %1$s</string>
+    <string name="netpol_passes_from">Left to the next tier, from %1$s</string>
+    <string name="netpol_passes_to">Left to the next tier, to %1$s</string>
+    <string name="netpol_any_port">%1$s, on any port</string>
     <string name="netpol_anywhere">anywhere</string>
     <string name="netpol_pods_in">pods %1$s in namespace %2$s</string>
     <string name="netpol_all_pods_in">all pods in namespace %1$s</string>
@@ -4118,7 +4123,6 @@
     <!-- The page of a HorizontalPodAutoscaler -->
     <string name="hpa_cannot_scale">Cannot scale</string>
     <string name="hpa_off">Off while the workload is at 0</string>
-    <string name="hpa_metrics_off">not read while the workload is at 0</string>
     <plurals name="hpa_metrics_unread">
         <item quantity="one">%1$d replica, metrics not read</item>
         <item quantity="other">%1$d replicas, metrics not read</item>
@@ -4139,9 +4143,6 @@
     <string name="hpa_metric_per_pod">per pod</string>
     <string name="hpa_metric_container">container %1$s</string>
     <string name="hpa_metric_external">outside the cluster</string>
-    <string name="hpa_no_because">no, %1$s</string>
-    <string name="hpa_metrics_read">read</string>
-    <string name="hpa_metrics_not_read">not read, %1$s</string>
     <string name="hpa_held_at_min">held at its minimum</string>
     <string name="hpa_held_at_max">held at its maximum</string>
     <string name="hpa_behavior_off">never</string>
@@ -4157,7 +4158,6 @@
     <string name="stat_desired">desired</string>
     <string name="stat_min">min</string>
     <string name="stat_max">max</string>
-    <string name="label_can_scale">Can scale</string>
     <string name="label_metrics">Metrics</string>
     <string name="label_range">Range</string>
     <string name="label_last_scale">Last scale</string>
@@ -4206,6 +4206,17 @@
     <string name="quota_full">Nearly full: the API server refuses what asks for more</string>
     <string name="quota_from">quota %1$s</string>
 
+    <!-- The line under the state of an object that is fine, for what its page lists that is not -->
+    <plurals name="page_part_pods">
+        <item quantity="one">%1$d pod fails</item>
+        <item quantity="other">%1$d pods fail</item>
+    </plurals>
+    <string name="page_part_quotas">nearly at the quota: %1$s</string>
+    <plurals name="page_part_more">
+        <item quantity="one">%1$d more needs a look</item>
+        <item quantity="other">%1$d more need a look</item>
+    </plurals>
+
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
@@ -4229,6 +4240,14 @@
     <string name="label_applies_to">Applies to</string>
     <string name="label_provisioner">Provisioner</string>
     <string name="label_reclaim_policy">Reclaim policy</string>
+    <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
+    <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
+    <string name="label_claim">Claim</string>
+    <string name="volume_claim_deleted">%1$s, deleted</string>
+    <string name="volume_kept_for">kept for %1$s</string>
+    <string name="label_driver">Driver</string>
+    <string name="label_volume_handle">Volume handle</string>
+    <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
@@ -4240,6 +4259,22 @@
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>
+    <string name="binding_everywhere">in every namespace</string>
+    <string name="binding_in">in %1$s</string>
+    <plurals name="binding_in_more">
+        <item quantity="one">in %1$s and %2$d more</item>
+        <item quantity="other">in %1$s and %2$d more</item>
+    </plurals>
+    <string name="binding_as_account">as every account</string>
+    <string name="binding_as_account_of">as every account of %1$s</string>
+    <string name="label_bindings">Bindings</string>
+    <string name="bindings_unread">not all read: %1$s</string>
+    <string name="list_roles">Roles</string>
+    <string name="account_no_role">No role given to it</string>
+    <string name="list_run_as_it">Pods that run as it</string>
+    <string name="account_no_pod">No pod runs as it</string>
+    <string name="label_token_mounted">Token mounted</string>
+    <string name="link_account">account</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
@@ -4349,7 +4384,6 @@
     <string name="label_velero_failure">Failure</string>
     <string name="label_velero_completed">Completed</string>
     <string name="label_velero_expires">Expires</string>
-    <string name="label_velero_schedule">Schedule</string>
     <string name="label_velero_location">Storage location</string>
     <string name="label_velero_namespaces">Namespaces</string>
     <string name="label_velero_excluded_namespaces">Namespaces left out</string>

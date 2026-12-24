@@ -80,7 +80,7 @@ object Autoscalers {
 
   /**
    * The page of [hpa]: how many replicas it holds against its range, its metrics against their
-   * targets, its conditions in plain words, its last scale and how it may move. At its maximum
+   * targets, whether it is held at an end of its range, its last scale and how it may move. At its maximum
    * with a metric past its target the headline needs a look: it cannot add the replicas it wants.
    */
   fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
@@ -91,7 +91,6 @@ object Autoscalers {
     val current = status.int("currentReplicas")
     val desired = status.int("desiredReplicas")
     val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
-    val able = conditions["AbleToScale"]
     val active = conditions["ScalingActive"]
     val limited = conditions["ScalingLimited"]
     val reading = active?.at("status")?.text() != "False"
@@ -109,10 +108,10 @@ object Autoscalers {
       )
     val rows =
       listOfNotNull(
-        row(R.string.label_can_scale, able?.let { if (it.at("status")?.text() == "False") txt(R.string.hpa_no_because, reason(it)) else txt(R.string.word_yes) } ?: txt(R.string.word_pending)),
-        row(R.string.label_metrics, active?.let { if (reading) txt(R.string.hpa_metrics_read) else if (it.at("reason")?.text() == DISABLED) txt(R.string.hpa_metrics_off) else txt(R.string.hpa_metrics_not_read, reason(it)) } ?: txt(R.string.word_pending)),
-        limited?.takeIf { it.at("status")?.text() == "True" }?.let {
-          row(R.string.label_range, txt(when (it.at("reason")?.text()) { "TooFewReplicas" -> R.string.hpa_held_at_min; else -> R.string.hpa_held_at_max }))
+        // The headline says that it cannot scale, that its metrics are not read or that it is at its maximum.
+        row(R.string.label_metrics, txt(R.string.word_pending)).takeIf { active == null },
+        limited?.takeIf { it.at("status")?.text() == "True" && current < max }?.let {
+          row(R.string.label_range, txt(if (it.at("reason")?.text() == "TooFewReplicas") R.string.hpa_held_at_min else R.string.hpa_held_at_max))
         },
         status?.at("lastScaleTime")?.text()?.let { t -> runCatching { Instant.parse(t) }.getOrNull()?.let { row(R.string.label_last_scale, ObjectFacts.ago(it, now)) } },
         behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
@@ -197,8 +196,6 @@ object Autoscalers {
 
   private fun said(c: JsonElement?): Txt? = listOfNotNull(c?.at("reason")?.text(), c?.at("message")?.text()?.ifEmpty { null }).joinToString(": ").ifEmpty { null }?.let(::raw)
 
-  private fun reason(c: JsonElement): Txt = raw(c.at("reason")?.text() ?: c.at("message")?.text().orEmpty())
-
   /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
   private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
 
@@ -207,6 +204,12 @@ object Autoscalers {
   private fun same(read: JsonElement, type: String, field: String, name: String): Boolean = read.at("type")?.text() == type && read.at(field)?.let { nameOf(it, type) } == name
 
   private val FIELDS = mapOf("Resource" to "resource", "ContainerResource" to "containerResource", "Pods" to "pods", "Object" to "object", "External" to "external")
+}
+
+/** The pod [p] in a list of a page: its phase or its problem, green once all its containers are ready. */
+internal fun podEntry(p: KubePod): Entry {
+  val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
+  return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
 }
 
 /** PodDisruptionBudgets: their page, and which ones cover the pods of a workload. */
@@ -271,12 +274,7 @@ object Budgets {
         row(R.string.label_selector, LabelSelectors.query(spec?.at("selector"))?.let(::raw) ?: txt(if (spec?.at("selector") is JsonObject) R.string.pdb_every_pod else R.string.pdb_no_selector)),
         spec?.at("unhealthyPodEvictionPolicy")?.text()?.let { row(R.string.label_unhealthy_pods, it) },
       )
-    val entries =
-      pods.sortedBy { it.metadata.name }.map { p ->
-        val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
-        Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
-      }
-    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, health = PageHealth.WARN.takeIf { blocked })
+    return KindPage(stats, rows, txt(R.string.list_pods_covered), pods.sortedBy { it.metadata.name }.map(::podEntry), headline, health = PageHealth.WARN.takeIf { blocked })
   }
 }
 

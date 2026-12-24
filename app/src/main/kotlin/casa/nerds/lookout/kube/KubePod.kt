@@ -191,6 +191,7 @@ data class PodSpec(
   val overhead: Map<String, String> = emptyMap(),
   val volumes: List<Volume> = emptyList(),
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
+  val serviceAccountName: String? = null,
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>
