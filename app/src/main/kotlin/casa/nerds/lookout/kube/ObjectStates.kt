@@ -176,6 +176,14 @@ object ObjectStates {
     return ObjectState(said, failure?.let(::raw) ?: txt(R.string.object_claim_growth_refused).takeIf { growth.refused } ?: filling?.problem, health)
   }
 
+  /** What happens to the data of a claim that goes, by the reclaim [policy] of its volume; null when that is not known. */
+  fun fate(policy: String?): Txt? =
+    when (policy) {
+      "Delete" -> txt(R.string.claim_data_goes)
+      "Retain" -> txt(R.string.claim_data_stays)
+      else -> null
+    }
+
   /** How far ahead a CronJob's next run is looked for. */
   private val RUN_WITHIN: Duration = Duration.ofDays(31)
 }

@@ -32,8 +32,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
       runCatching {
           call(Priority.USER) { kube ->
             val volume = ((kube.raw(path)["spec"] as? JsonObject)?.get("volumeName") as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
-            val policy = volume?.let { runCatching { ((kube.raw("/api/v1/persistentvolumes/$it")["spec"] as? JsonObject)?.get("persistentVolumeReclaimPolicy") as? JsonPrimitive)?.contentOrNull }.getOrNull() }
-            ClaimScope(volume, policy, claimUsers(name) { kube.listPods(namespace).items })
+            ClaimScope(volume, ClaimReads.policy(kube, volume), claimUsers(name) { kube.listPods(namespace).items })
           }
         }
         .getOrNull()

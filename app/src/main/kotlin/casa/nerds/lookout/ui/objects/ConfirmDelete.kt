@@ -274,7 +274,13 @@ internal fun ValueRow(name: String, value: String?, fontFamily: FontFamily? = nu
 private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): String {
   val stays = sent.stays ?: return context.getString(R.string.delete_done, action.name)
   val pod = action.kind == "Pod" && action.group.isNullOrEmpty()
-  return if (stays.isEmpty()) context.getString(if (pod) R.string.delete_stays else R.string.delete_stays_cleanup, action.name) else context.resources.getQuantityString(R.plurals.delete_stays_held, stays.size, action.name, stays.joinToString())
+  return when (InUse.of(stays)) {
+    InUse.CLAIM -> context.getString(R.string.delete_stays_mounted, action.name)
+    InUse.VOLUME -> context.getString(R.string.delete_stays_claimed, action.name)
+    null ->
+      if (stays.isEmpty()) context.getString(if (pod) R.string.delete_stays else R.string.delete_stays_cleanup, action.name)
+      else context.resources.getQuantityString(R.plurals.delete_stays_held, stays.size, action.name, stays.joinToString())
+  }
 }
 
 /** The title of a delete's sheet, for the screen lock prompt and the sheets that name it. */
