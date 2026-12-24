@@ -44,6 +44,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A CronJob that started no run when one was [due]. Its last run started at [since], null when
+   * it never had one; [holding] is that run when it has not ended and lets no other start.
+   */
+  @Serializable
+  data class MissedRuns(val namespace: String, val name: String, val since: String?, val due: String, val holding: String?) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
    * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
@@ -104,7 +114,7 @@ sealed interface AttentionItem {
   }
 
   /**
-   * A Deployment, StatefulSet or DaemonSet with [available] of the [desired] pods it wants and
+   * A Deployment, StatefulSet, DaemonSet or Job with [available] of the [desired] pods it wants and
    * none of its pods in trouble to tell why: [cause] is what the cluster says keeps it short
    * (a quota exceeded, an admission webhook that denies, a missing ServiceAccount, a rollout
    * past its deadline), [since] when it began to say so. None available is broken.
@@ -132,6 +142,17 @@ sealed interface AttentionItem {
   data class LostClaim(val namespace: String, val name: String) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
+  }
+
+  /**
+   * A PersistentVolumeClaim being deleted [since] longer than [Attention.LEAVING_GRACE], held by
+   * its [finalizers]: until it goes, its data can still be saved. [policy] is the reclaim policy
+   * of its volume, null when it has none or it could not be read.
+   */
+  @Serializable
+  data class LeavingClaim(val namespace: String, val name: String, val since: String, val finalizers: List<String>, val policy: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
   }
 
   /**
@@ -318,6 +339,9 @@ object Attention {
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
+  /** A claim deleted while a pod mounts it goes with that pod, within this on a rollout: past it, it was forgotten. */
+  val LEAVING_GRACE: Duration = Duration.ofHours(1)
+
   /** A volume this full, in percent of its bytes, needs a look. */
   const val VOLUME_WARN = 85
 
@@ -339,7 +363,7 @@ object Attention {
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
    * failing pods of those Jobs count as failed runs of their CronJob. [warnings] holds the last
    * warning event of each pod, by its namespace and name, told on a pod that does not start.
-   * [replicas] and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
+   * [replicas], with the Jobs that run ([JobHistory.counts]), and [workloadWarnings] find the workloads short of pods ([shortWorkloads]).
    * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]), and
    * [failedJobs] the ones that failed ([JobHistory.failed]), told where no pod of theirs is.
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
@@ -397,7 +421,13 @@ object Attention {
         .filter { it.isReady && it.pressures.isEmpty() }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortWorkloads(replicas, pods, workloadWarnings, now) + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
+    // Each run of a CronJob is refused as the one before it.
+    val shortOfPods =
+      shortWorkloads(replicas, pods, workloadWarnings, now).distinctBy { item ->
+        val workload = (item as AttentionItem.ShortWorkload).workload
+        cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
+      }
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
   }
 
   /**
@@ -407,12 +437,13 @@ object Attention {
    * keeps it short must be said: a Deployment says it in its conditions, its ReplicaSet failing
    * to create pods (ReplicaFailure) for over [SHORT_GRACE] or its rollout past its deadline
    * (ProgressDeadlineExceeded, a grace of its own); a StatefulSet, a DaemonSet or a ReplicaSet
-   * of its own in its last warning event ([warnings]), begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
+   * of its own in its last warning event ([warnings]), as does a Job whose pods are refused, begun over [SHORT_GRACE] ago and seen within [WARNING_STALE].
    * Short with nothing said is a rollout or a scale-up under way, and is not listed.
    */
   fun shortWorkloads(counts: List<ReplicaCount>, pods: List<KubePod>, warnings: Map<WorkloadRef, WorkloadWarning>, now: Instant): List<AttentionItem> {
     if (counts.none { it.wants }) return emptyList()
-    val blamed = blamed(pods)
+    // The pods of a Job come and go: one that runs says that they are not refused.
+    val blamed = blamed(pods) + pods.filter { it.status.phase == "Running" && it.workload.kind == "Job" }.map { it.workload }
     return counts
       .filter { it.wants && it.workload !in blamed }
       .mapNotNull { c -> shortfall(c, warnings[c.workload], now)?.let { (cause, since) -> AttentionItem.ShortWorkload(c.workload, c.available, c.desired, cause, since.toString(), c.updated.takeIf { !c.short }) } }
@@ -488,8 +519,9 @@ object Attention {
     claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
 
   /**
-   * The claims of [claims] that lost their volume, then those Pending for over [CLAIM_GRACE] that
-   * nothing will bind as things are, the oldest first. A claim of a class that binds at the
+   * The claims of [claims] that lost their volume, then those being deleted for over
+   * [LEAVING_GRACE], then those Pending for over [CLAIM_GRACE] that nothing will bind as things
+   * are, the oldest first. A claim of a class that binds at the
    * first consumer is waiting as planned until a pod that mounts it is scheduled (the scheduler
    * then names the node on the claim).
    * With [classes] null (they could not be read) only such a claim with its node named is listed.
@@ -498,9 +530,17 @@ object Attention {
     val limit = now.minus(CLAIM_GRACE)
     val byName = classes?.associateBy { it.metadata.name }
     val lost = claims.filter { it.status.phase == "Lost" }.map { AttentionItem.LostClaim(it.metadata.namespace, it.metadata.name) }
-    return lost + claims
+    val leaving =
+      claims
+        .mapNotNull { c ->
+          val asked = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
+          if (asked == null || c.status.phase == "Lost") null else asked to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, asked.toString(), c.metadata.finalizers)
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+    return lost + leaving + claims
       .mapNotNull { c ->
-        if (c.status.phase != "Pending") return@mapNotNull null
+        if (c.status.phase != "Pending" || c.metadata.deletionTimestamp != null) return@mapNotNull null
         val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null
         val name = c.spec.storageClassName?.takeIf { it.isNotEmpty() }
         val nodeChosen = SELECTED_NODE in c.metadata.annotations
@@ -594,6 +634,7 @@ object Attention {
         is AttentionItem.ShortWorkload -> subjects(workload, emptyList())
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
@@ -602,6 +643,7 @@ object Attention {
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()

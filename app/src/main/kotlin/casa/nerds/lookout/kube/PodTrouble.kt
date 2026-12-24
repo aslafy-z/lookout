@@ -36,11 +36,11 @@ object PodTrouble {
   /**
    * What to read first of [pod], which fails: that it was killed for memory, else the line of the
    * [log] that says why it crashed, else what was said of it. Of a container that cannot start,
-   * what the kubelet says: how it ended and a log it has are of a run before.
+   * what the kubelet says, in words for an image it cannot pull: how it ended and a log it has are of a run before.
    */
   fun cause(pod: KubePod, log: String?): Txt? {
     val failure = PodFailure.of(pod)
-    if (!ranAndFailed(pod)) return failure.said?.let(::raw)
+    if (!ranAndFailed(pod)) return failure.image ?: failure.said?.let(::raw)
     return failure.memory ?: (log ?: failure.said)?.let(::raw)
   }
 

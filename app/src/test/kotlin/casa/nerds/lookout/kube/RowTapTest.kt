@@ -27,7 +27,7 @@ class RowTapTest {
   @Test
   fun theRoutesOfAnIngressOpenTheirService() {
     val page =
-      KindPages.ingress(
+      IngressPages.page(
         json("""{"metadata": {"name": "tv", "namespace": "media"}, "spec": {"rules": [{"host": "tv.example.com", "http": {"paths": [{"path": "/", "backend": {"service": {"name": "jellyfin", "port": {"number": 8096}}}}]}}]}}""")
       )
     assertEquals(listOf(RowTap.OPEN), page.entries.map { it.tap })

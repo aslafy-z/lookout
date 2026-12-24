@@ -51,10 +51,12 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.beforeReboot
 import casa.nerds.lookout.data.progress
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -99,9 +101,9 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   val drainState by (drain?.state ?: remember { MutableStateFlow(DrainState()) }).collectAsState()
   var job by remember { mutableStateOf<Job?>(null) }
   val running = job?.isActive == true
-  // The notification of its drain comes back here, and leaves once it did.
+  // The notification of a reboot, or of the drain before it, comes back here, and leaves once it did.
   DisposableEffect(Unit) {
-    val close = drainNode?.let { app.drains.sheet(cluster.key, it) }
+    val close = if (op is TalosOp.Reboot) app.drains.sheet(cluster.key, machine) else null
     onDispose { close?.invoke() }
   }
   val askNotifications = rememberNotificationsAsk()
@@ -110,7 +112,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       TalosOpSteps(
         object : TalosOpDoors {
           override suspend fun unlock(): Proof {
-            if (drain != null && drainFirst) askNotifications()
+            if ((drain != null && drainFirst) || op is TalosOp.Reboot) askNotifications()
             return requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
           }
 
@@ -126,13 +128,20 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
 
           override suspend fun quorum() = quorum(data, op, machine)
 
-          override suspend fun send(proof: Confirmed) = data.talosWrites.send(op, machine, proof)
+          override suspend fun send(proof: Confirmed): Txt {
+            val answer = data.talosWrites.send(op, machine, proof)
+            // Followed for as long as it takes, this sheet and the page under it closed or not.
+            if (op is TalosOp.Reboot) app.drains.reboot(app.appScope, cluster.key, machine) { data.talosEnd(op)?.let { TalosAfter.told(op, machine, it) } }
+            return answer
+          }
         },
         guarded,
       )
     }
   val attempt by steps.state.collectAsState()
   val title = stringResource(titleOf(op))
+  // The image a reboot installs on its way, when an upgrade waits for one.
+  val staged = loaded(if (op is TalosOp.Reboot) remember { data.talosHealth(op.node) } else null).value?.stagedUpgrade
 
   LaunchedEffect(Unit) { steps.readQuorum() }
   LaunchedEffect(drainFirst, withBare) {
@@ -163,7 +172,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           if (drain != null && drainFirst) {
             // Told out of the app once the drain started, and until the machine answered.
             val far = combine(steps.state, drain.state) { a, d -> d.progress(withBare).takeIf { a.drainStarted && !a.unlocking } }
-            app.drains.during(cluster.key, drainNode.orEmpty(), far, stop, { steps.state.value.result?.let(ActionNotices::done) ?: drained()?.notice }) { steps.run(true, withBare, allDown, again) }
+            app.drains.during(cluster.key, drainNode.orEmpty(), far, stop, { drained()?.notice }) { steps.run(true, withBare, allDown, again) }
           } else steps.run(false, withBare, allDown, again)
         } finally {
           // Tells the sheet that the attempt ended: a job's own state is not observed.
@@ -199,6 +208,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
+          staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
             when (val v = attempt.verdict) {
               null -> Reading(stringResource(R.string.talos_op_quorum_reading))

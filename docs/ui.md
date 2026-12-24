@@ -666,7 +666,8 @@ A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer, only rows whose page waits for a tap) shows the page of the cluster in use, which
 says why and where its access is fixed; Now then says "Cluster not read"
 and leaves the why to that page. A page that reads a Secret is never
-shown at rest, a Secret's or a Helm release's (which reads the Secret
+shown at rest, a Secret's, an Ingress's (which reads those of its
+certificates) or a Helm release's (which reads the Secret
 that stores it): it would be read without a tap.
 
 The page shown keeps its place while it is still a row of the list, and
@@ -2184,6 +2185,14 @@ it a list of `PageAction` and never lays out action buttons itself.
   reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
+  On an object's page, credentials that may only read in its namespace turn
+  the changes off too (`rememberChangesOff`, "These credentials may only read
+  in this namespace: ..."), told before read-only. That comes from the
+  SelfSubjectRulesReview of the namespace, asked every 5 min while a page of
+  it shows, and holds only when no rule allows more than reading: one right
+  to change leaves every action on, and its sheet tells what the API server
+  refuses. A copy (Duplicate, Create again) stays on, as it may go to another
+  namespace.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind. The one
@@ -2440,7 +2449,7 @@ A status next to a link is a second copy of what the screen behind it says.
 
 What moves and is as expected is told on Now while it lasts, so a person
 who started it sees it go, without it reading as trouble. Today that is
-Argo CD (`Attention.argoUnderWay`, `kube/Attention.kt`): an app whose sync
+a machine rebooted from the app, and Argo CD (`Attention.argoUnderWay`, `kube/Attention.kt`): an app whose sync
 is asked, runs or terminates, and an app Progressing once its sync is done.
 
 - **After every item, in no count.** The rows follow the items and "N
@@ -2451,6 +2460,11 @@ is asked, runs or terminates, and an app Progressing once its sync is done.
   4 of 15 · wave 1 · 23 s", "Argo CD app · Progressing · 2 min 05 s". No
   amber, no fill, no snooze. A tap opens the app, whose page tells the sync
   in full.
+- **A reboot asked here.** "Rebooting for 1 min 05 s, asked here" replaces
+  what is wrong with that machine (`TalosItems.rebooting`), in Machines too,
+  with the blue ring, for as long as the reboot is followed
+  (`TalosFollows.rebooting`). A reboot asked elsewhere is not known: its
+  machine is told as it is.
 - **Grouped like items.** Three apps or more under way the same way make
   one row ("3 Argo CD apps syncing", "3 Argo CD apps Progressing"), opened
   in place.

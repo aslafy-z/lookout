@@ -52,6 +52,13 @@ object TalosRoster {
   /** Of a member's [addresses], the one the `node` header takes: the first IPv4 one, else the first. */
   fun address(addresses: List<String>): String? = addresses.firstOrNull { ':' !in it } ?: addresses.firstOrNull()
 
+  /**
+   * Where the machine a Node is named [name] after answers, as [roster] tells: its hostname is that
+   * name, or starts with it before its domain. Null when none is, or when several could be.
+   */
+  fun addressOf(name: String, roster: List<RosterMachine>): String? =
+    (roster.filter { it.hostname == name }.ifEmpty { roster.filter { it.hostname?.substringBefore('.') == name } }).singleOrNull()?.address
+
   /** A talosconfig node without the port it may carry. */
   private fun host(node: String): String = TalosClient.splitEndpoint(node.trim()).first
 

@@ -202,8 +202,9 @@ with "Give it more room" under the bar of one that fills, which opens the
 form of its size, or the object to change when an operator made the claim
 (a database), or says why its class lets none grow; a claim that asks for
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
-get there, and that it waits for a pod, is read every 10 s meanwhile, and
-its fill anew once it has grown,
+get there, and that it waits for a pod, offers "Ask for another size"
+under its bar, is read every 10 s meanwhile, and its fill anew once it has
+grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a
@@ -219,8 +220,12 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one with a `tls.crt` says the names
 that certificate holds for and when it ends, amber in its last 14 days, or
 the last quarter of a shorter life, and red once over), Ingresses (each
-route to its Service, the default backend last, a chip to the Secret of each
-certificate, and an Address row that says when no controller gave it one) and
+route to its Service, the default backend last; a line per TLS host, which
+opens its Secret and says when its certificate ends, or in red that it is
+over, missing or made for other names: of the Secrets read for it, only the
+names and the end of `tls.crt` are kept; a chip to its class, or "No class
+nginx in this cluster" while it has no address; and an Address row that says
+when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words too when it has a common shape
@@ -295,6 +300,18 @@ image pull secrets as chips, and says when its pods get no token. Both read
 the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
+
+A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
+with how: environment, single file (a `subPath` mount), volume or image pull.
+The kubelet writes a change in the volumes of a pod that runs and nowhere
+else, so a workload with containers that read it as they started, before its
+last change, comes first in amber with how many of its pods did; it opens on
+the page that restarts it. The last change is the time its managed fields
+give, so one that wrote only a label with the same tool counts too. Pods that
+ended are left out, and a Secret of another type than `Opaque` that no pod
+reads (a certificate of an Ingress, a release of Helm) has no such list. When
+the pods cannot be read, the section says why, as on the pages of a claim, a
+ServiceAccount, a namespace, a VPA and a monitoring operator's object.
 
 A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
 condition nor phase: they are Ready or Not ready by `readyToUse`, with the
@@ -679,7 +696,8 @@ YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
-says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
+says why one crashed, what the kubelet said of one that cannot start, in words for an image it
+cannot pull, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while

@@ -81,6 +81,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberChangesOff
 import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
@@ -264,8 +265,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           debugging = null
           forwarding = false
         }
-        // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
-        val off = rememberActionsOff()
+        // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
+        val off = rememberChangesOff(key.namespace)
+        // A copy may go to another namespace, where they may do more.
+        val copyOff = rememberActionsOff()
         val readOnly = off != null || gone != null
         val again = if (gone != null) createAgain(key, d.edits?.obj) else null
         // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
@@ -282,12 +285,18 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val grow =
-          d.edits?.takeIf { claim && gone == null && ClaimGrowth.of(it.obj) == null }?.let { edits ->
+          d.edits?.takeIf { claim && gone == null }?.let { edits ->
+            val growing = ClaimGrowth.of(edits.obj) != null
+            val setBy = ClaimGrowth.setBy(edits.obj)
             val size = {
               sizing = true
               editing = true
             }
-            ClaimGrowth.setBy(edits.obj)?.let { o -> Grow("${o.kind} ${o.name}", null) { navigate(ObjectKey(o.kind, key.namespace, o.name, o.group)) } } ?: Grow(null, ObjectEdits.sizeBlocked(edits.expansion), size.takeIf { !readOnly })
+            when {
+              setBy == null -> Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, size.takeIf { !readOnly })
+              growing -> null
+              else -> Grow("${setBy.kind} ${setBy.name}", null) { navigate(ObjectKey(setBy.kind, key.namespace, setBy.name, setBy.group)) }
+            }
           }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) last.told(ActionNotices.info(txt(R.string.oidc_no_browser))) }
@@ -357,8 +366,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
-            if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = off == null) { recreating = true }
-            else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = !readOnly, menu = true) { creating = true } },
+            if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
+            else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
             if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
@@ -775,12 +784,13 @@ private fun LazyListScope.kindOverview(
   }
   // The object was read but not the pods it shows, most often for credentials that may not list them: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    // A budget lists the pods it covers, a claim those that mount it, an account those that run as it, under their own title.
+    // A budget lists the pods it covers, a claim those that mount it, an account those that run as it, a ConfigMap those that read it, under their own title.
     val title =
       when (d.key.kind) {
         "PodDisruptionBudget" -> R.string.list_pods_covered
         "PersistentVolumeClaim" -> R.string.list_mounted_by
         "ServiceAccount" -> R.string.list_run_as_it
+        "ConfigMap", "Secret" -> R.string.list_read_by
         else -> R.string.object_pods_unread
       }
     // A namespace's own page names itself.

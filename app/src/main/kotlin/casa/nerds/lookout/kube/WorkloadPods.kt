@@ -22,26 +22,10 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
       }
 
     /**
-     * The pods [list] reads, or their refusal, for a page whose pods are a part of it (a
-     * namespace, a claim, a VPA, a monitoring operator's object). Credentials the cluster
-     * refused, or none that reached it (a 401, a 403 for `system:anonymous`, a client
-     * certificate refused), fail the read of the page, as on a workload's; any other failure
-     * reads as none.
-     */
-    suspend fun readOrNone(list: suspend () -> List<KubePod>): WorkloadPods =
-      try {
-        read(list)
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        if (ReadFailure.of(e).kind in CREDENTIALS) throw e
-        WorkloadPods(emptyList(), null)
-      }
-
-    /**
      * The pods [list] reads, or why they were not read, for a page that says enough without them
-     * (a Service, whose slices tell what answers). Credentials the cluster refused fail the read
-     * of the page, as in [readOrNone].
+     * (a Service, a namespace, a claim, a VPA, a monitoring operator's object). Credentials the
+     * cluster refused, or none that reached it (a 401, a 403 for `system:anonymous`, a client
+     * certificate refused), fail the read of the page, as on a workload's.
      */
     suspend fun readOrFailure(list: suspend () -> List<KubePod>): WorkloadPods =
       try {

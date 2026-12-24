@@ -45,7 +45,10 @@ the screen of a type on one machine (a shortcut of its System tab, or the
 type picker behind "all types") has **On every machine** in its bar,
 where the cluster has more than one Talos machine; Search (`is:talos`) and
 the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
-DiskPressure, PIDPressure) needs a look and says which.
+DiskPressure, PIDPressure) needs a look and says which. A machine rebooted
+from the app takes the blue ring and says "Rebooting for 1 min, asked here"
+in place of NotReady, a silent Talos API and its services, for as long as it
+is followed (10 min at most).
 
 ## Machines, large clusters
 
@@ -187,7 +190,14 @@ distribution and version. Tabs, each
 shown only when it has something:
 
 - **Overview**: the state of the machine, worst first (a critical alert about
-  it comes before a load that only asks for a look), then **Resources**, a line each: CPU, memory, pods and what is
+  it comes before a load that only asks for a look). What Talos tells of the
+  machine itself is there as on Now and the Machines tab, a line each under the
+  card or the headline: its unhealthy services by name, a stage that is not
+  running, what keeps it from being ready, a clock out of sync, an upgrade
+  staged. When the API server reads but neither the kubelet nor the Talos API
+  answers, the endpoint is asked too: when it answers, the card says that the
+  machine is off, or cut from the network, else that the way from this device
+  may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
   counted (a GPU, an extended resource), used now of what the machine has,
   with a dashed mark where the requests of its pods stand (their specs,
   read every 5 minutes); a tap adds the share in words, what the pods may
@@ -224,7 +234,8 @@ The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
 Node shell, Debug shell, Reboot and Edit are in the menu. While the kubelet
 does not answer (the Ready condition is Unknown) and Talos does, Restart
 kubelet then Reboot lead the changes and Cordon and Drain go in the menu:
-Kubernetes can ask the machine nothing until its kubelet is back. A machine
+Kubernetes can ask the machine nothing until its kubelet is back. They go
+back to the menu while the last read of the Talos API failed. A machine
 without Talos has Cordon, Drain and Node shell as buttons and Edit in the
 menu. A node that does not run Talos, or a cluster without a talosconfig,
 gets the same page without System and the Talos actions. A Talos machine
@@ -249,7 +260,8 @@ once, control planes first. A row has the machine's role and etcd
 membership (a control plane etcd does not list is flagged), its Talos
 version and address, its load, unhealthy services and the fleet's health
 findings, and opens the machine's page on its Talos address, which stands
-on Talos alone. Now says "Talos answers. Machines and etcd are still
+on Talos alone. A page opened by the machine's name alone (a link, a pin, a
+line of Now) finds that address in the same list, by hostname. Now says "Talos answers. Machines and etcd are still
 available." in a gray note under the failure while the Talos API answers,
 which opens Machines, and its etcd tile opens through the talosconfig's endpoint.
 etcd's member list answers only with a leader: without one (quorum lost)

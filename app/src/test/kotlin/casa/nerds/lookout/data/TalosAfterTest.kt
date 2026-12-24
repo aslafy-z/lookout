@@ -1,6 +1,11 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.NodeCondition
+import casa.nerds.lookout.kube.NodeSpec
+import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosService
@@ -96,6 +101,27 @@ class TalosAfterTest {
   }
 
   @Test
+  fun aRebootedMachineIsBackOnceItsNodeIsReady() = runTest {
+    val running = info(TalosService("kubelet", "Running", true, ""))
+    // As it was before the reboot, still Ready from then, not Ready, not read, then back on a new boot.
+    val before = node(ready = true, boot = "a")
+    val nodes = ArrayDeque(listOf(before, before, node(ready = false, boot = "a"), Loaded<KubeNode>(error = ReadFailure.of(IllegalStateException("unavailable"))), node(ready = true, cordoned = true, boot = "b")))
+    val f = follow(ArrayDeque(listOf(running, null)), { nodes.removeFirst() }) { running }
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
+    // Once Talos has settled after its silence, its Node is asked for until it is Ready again.
+    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(6 * TalosAfter.STEP), cordoned = true), f.follows.end(cp3))
+  }
+
+  @Test
+  fun aMachineWhoseNodeStaysNotReadyHasNotSettled() = runTest {
+    val f = follow(ArrayDeque(listOf(null)), { node(ready = false) }) { info(TalosService("kubelet", "Running", true, "")) }
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)) + TalosAfter.STEP)
+    assertEquals(Followed.End.LATE, f.follows.end(cp3)?.end)
+  }
+
+  @Test
   fun aRebootThatDoesNotEndWellIsTold() = runTest {
     val reboot = TalosOp.Reboot(cp3)
     val past = TalosAfter.limit(reboot) + TalosAfter.STEP
@@ -138,6 +164,8 @@ class TalosAfterTest {
     assertEquals(ActionNotices.done(txt(R.string.talos_op_runs_again, "kubelet", "12 s")), TalosAfter.told(restart, "cp-3", Followed(Followed.End.SETTLED, twelve)))
     assertEquals(ActionNotices.done(txt(R.string.talos_op_back, "cp-3", "2 min")), TalosAfter.told(TalosOp.Reboot(cp3), "cp-3", Followed(Followed.End.SETTLED, Duration.ofSeconds(140))))
     assertEquals(Tone.CAUTION, TalosAfter.told(restart, "cp-3", Followed(Followed.End.LATE, twelve)).tone)
+    val cordoned = TalosAfter.told(TalosOp.Reboot(cp3), "cp-3", Followed(Followed.End.SETTLED, twelve, cordoned = true))
+    assertEquals(ActionNotices.unsettled(txt(R.string.talos_op_back_cordoned, "cp-3", "12 s")), cordoned)
   }
 
   @Test
@@ -159,6 +187,44 @@ class TalosAfterTest {
     assertEquals(4, f.machineReads)
   }
 
+  @Test
+  fun aMachineRebootsForAsLongAsItIsFollowed() = runTest {
+    val running = info(TalosService("kubelet", "Running", true, ""))
+    val f = follow(ArrayDeque(listOf(null, null, running)))
+    val sent = testScheduler.currentTime
+    f.follows.after(TalosOp.Reboot(cp3))
+    assertEquals(mapOf(cp3 to sent), f.follows.rebooting.value)
+    advanceTimeBy(TalosAfter.STEP * 2 + 1)
+    assertEquals(mapOf(cp3 to sent), f.follows.rebooting.value)
+    advanceTimeBy(TalosAfter.STEP)
+    assertEquals("it is back", emptyMap<String, Long>(), f.follows.rebooting.value)
+  }
+
+  @Test
+  fun aMachineThatDoesNotComeBackRebootsNoLonger() = runTest {
+    val f = follow(ArrayDeque())
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)) - 1)
+    assertEquals(setOf(cp3), f.follows.rebooting.value.keys)
+    advanceTimeBy(TalosAfter.STEP + 1)
+    assertEquals(emptySet<String>(), f.follows.rebooting.value.keys)
+  }
+
+  @Test
+  fun onlyARebootMakesAMachineReboot() = runTest {
+    val f = follow(ArrayDeque())
+    f.follows.after(TalosOp.ServiceRestart("10.5.0.5", "kubelet"))
+    f.follows.after(TalosOp.Reboot(cp3))
+    runCurrent()
+    val first = f.follows.rebooting.value
+    assertEquals(setOf(cp3), first.keys)
+    // Sent again: the follow of the first is over, the machine still reboots.
+    advanceTimeBy(TalosAfter.STEP)
+    f.follows.after(TalosOp.Reboot(cp3))
+    runCurrent()
+    assertEquals(mapOf(cp3 to first.getValue(cp3) + TalosAfter.STEP), f.follows.rebooting.value)
+  }
+
   private class Follow(val follows: TalosFollows) {
     var machineReads = 0
 
@@ -166,7 +232,7 @@ class TalosAfterTest {
     var listed = 0
   }
 
-  private fun TestScope.follow(answers: ArrayDeque<TalosNodeInfo?>, otherwise: () -> TalosNodeInfo? = { null }): Follow {
+  private fun TestScope.follow(answers: ArrayDeque<TalosNodeInfo?>, node: () -> Loaded<KubeNode>? = { null }, otherwise: () -> TalosNodeInfo? = { null }): Follow {
     lateinit var f: Follow
     val machine =
       Resource(backgroundScope, FetchQueue()) {
@@ -184,11 +250,15 @@ class TalosAfterTest {
             listOf(machine, etcd)
           },
           { machine },
+          { node() },
           clock = { testScheduler.currentTime },
         )
       )
     return f
   }
+
+  private fun node(ready: Boolean, cordoned: Boolean = false, boot: String = "") =
+    Loaded(KubeNode(spec = NodeSpec(unschedulable = cordoned), status = NodeStatus(conditions = listOf(NodeCondition(type = "Ready", status = if (ready) "True" else "Unknown")), nodeInfo = NodeSystemInfo(bootID = boot))))
 
   private fun info(vararg services: TalosService) = TalosNodeInfo("cp-3", "v1.14.0", "amd64", "container", runsEtcd = true, services = services.toList())
 }

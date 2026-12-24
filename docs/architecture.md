@@ -80,8 +80,10 @@ package `casa.nerds.lookout`).
   where shown, else by the next screen that shows it), in `ClusterData`, so
   every screen that shows it gets it, not only the one that sent it.
   `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
-  (nodes, pods, the workloads short of pods, the CronJobs and their runs) and
-  the integration whose read it touches, which a `ModuleWrite` names itself;
+  (nodes, pods, the workloads short of pods, the CronJobs and their runs, the
+  claims without a volume, the admission webhooks), the `ClusterWatch` that
+  lists its kind, and the integration whose read it touches, which a
+  `ModuleWrite` names itself;
   `data/TalosAfter.kt` the keyed reads a Talos change touches (its
   machine's, etcd's), and follows the machine until it settled.
 - A page knows whether it shows what is current from the data layer, not
@@ -220,7 +222,7 @@ package `casa.nerds.lookout`).
   webhooks' Services (a webhook down is listed after 5 minutes, counted
   from the snapshot's last admission read), and the lists of
   `ClusterWatch` (the APIServices, the namespaces being deleted, the
-  autoscalers, the certificate requests), which Now follows too: a list to
+  autoscalers, the certificate requests, the CronJobs), which Now follows too: a list to
   watch is one entry there.
   No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave
@@ -473,7 +475,9 @@ package `casa.nerds.lookout`).
   does: an activity that is destroyed ends it. The sheet also counts itself
   as open there (`Drains.sheet`): the notification of an ended drain goes
   through `LinkActivity`, which comes back to that sheet, or follows the
-  link to the node when it is gone.
+  link to the node when it is gone. A reboot is held the same way from the
+  moment the machine took it (`Drains.reboot`), but runs in the app's scope,
+  as nothing on screen has to last until the machine is back.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through

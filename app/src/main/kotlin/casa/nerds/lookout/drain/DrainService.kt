@@ -50,7 +50,8 @@ internal fun EndedDrain.link(stored: List<StoredCluster>): String? =
  * Keeps the process and the processor awake while a drain runs, so it goes on when the person
  * leaves the app or the screen goes off. Each drain has an ongoing notification with how far it
  * is, a tap that comes back to its sheet, and Stop. The drains themselves run in their sheets and
- * are listed in [LookoutApplication.drains]; the service ends with the last one.
+ * are listed in [LookoutApplication.drains], with the reboots that are followed; the service ends
+ * with the last one.
  */
 class DrainService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -118,8 +119,9 @@ class DrainService : Service() {
   }
 
   private fun notification(drain: RunningDrain): Notification {
+    val progress = drain.progress ?: return rebooting(drain)
     val stop = Intent(this, DrainService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, drain.id)
-    val (gone, total, held) = drain.progress
+    val (gone, total, held) = progress
     return builder(this)
       .setOngoing(true)
       .setCategory(Notification.CATEGORY_PROGRESS)
@@ -128,11 +130,25 @@ class DrainService : Service() {
       .setSubText(clusterName(this, drain.clusterKey))
       .setProgress(total, gone, false)
       .addAction(Notification.Action.Builder(null, getString(R.string.drain_stop), PendingIntent.getService(this, drain.id, stop, FLAGS)).build())
-      .apply {
-        // Shown at once: a node being emptied is said without the ten seconds Android may wait.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-      }
+      .atOnce()
       .build()
+  }
+
+  /** A machine on its way back from a reboot: nothing is left to stop. */
+  private fun rebooting(reboot: RunningDrain): Notification =
+    builder(this)
+      .setOngoing(true)
+      .setCategory(Notification.CATEGORY_PROGRESS)
+      .setContentTitle(getString(R.string.reboot_notify_title, reboot.node))
+      .setContentText(getString(R.string.reboot_notify_text))
+      .setSubText(clusterName(this, reboot.clusterKey))
+      .setProgress(0, 0, true)
+      .atOnce()
+      .build()
+
+  /** Shown at once: a node being emptied is said without the ten seconds Android may wait. */
+  private fun Notification.Builder.atOnce() = apply {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
   }
 
   companion object {

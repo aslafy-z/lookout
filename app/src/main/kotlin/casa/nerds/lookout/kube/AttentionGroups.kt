@@ -53,8 +53,10 @@ object Reason {
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val LOST = "lost"
+  const val LEAVING = "leaving"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
+  const val MISSED = "missed"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
@@ -73,7 +75,8 @@ object Reason {
   const val SKIPPED = "skipped"
   const val GENERATOR = "generator"
 
-  private val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName")
+  /** Every way the kubelet says that a container has no image to start from. */
+  val IMAGE_REASONS = setOf("ImagePullBackOff", "ErrImagePull", "InvalidImageName", "ErrImageNeverPull", "ImageInspectError", "RegistryUnavailable", "SignatureValidationFailed")
   private val CONFIG_REASONS = setOf("CreateContainerConfigError", "CreateContainerError", "RunContainerError")
 
   /** A crash loop reads CrashLoopBackOff, Error or OOMKilled from one poll to the next: one reason. */
@@ -91,6 +94,8 @@ val AttentionItem.id: ItemId
       is AttentionItem.FailingWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.FAILING)
       is AttentionItem.FailedJob -> ItemId("Job", namespace, name, ReasonClass.FAILING)
       is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
+      // The same card: one whose runs fail is told by that alone.
+      is AttentionItem.MissedRuns -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
       is AttentionItem.NodePressure -> ItemId("Node", "", node, ReasonClass.PRESSURE)
@@ -101,6 +106,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.LeavingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is TalosItem -> id
@@ -127,6 +133,7 @@ val AttentionItem.trouble: String
       is AttentionItem.FailingWorkload -> Reason.ofFailure(reason)
       is AttentionItem.FailedJob -> Reason.JOB
       is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
+      is AttentionItem.MissedRuns -> Reason.MISSED
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
@@ -139,6 +146,7 @@ val AttentionItem.trouble: String
       is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
       is AttentionItem.LostClaim -> Reason.LOST
+      is AttentionItem.LeavingClaim -> Reason.LEAVING
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING

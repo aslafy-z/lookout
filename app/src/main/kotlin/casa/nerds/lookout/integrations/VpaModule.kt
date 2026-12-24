@@ -75,7 +75,7 @@ object VpaModule : IntegrationModule<VpaLists> {
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
     val namespace = of.namespace
     if (of.group != Vpas.GROUP || of.kind != Vpas.KIND || namespace == null) return@coroutineScope null
-    val pods = async { WorkloadPods.readOrNone { kube.listPods(namespace).items } }
+    val pods = async { WorkloadPods.readOrFailure { kube.listPods(namespace).items } }
     val autoscalers = async { orNone { kube.raw("/apis/autoscaling/v2/namespaces/$namespace/horizontalpodautoscalers") } }
     val vpa = of.json()
     val target = Vpas.target(vpa)

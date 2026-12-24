@@ -176,6 +176,21 @@ class FleetHealthTest {
   }
 
   @Test
+  fun thePageOfAMachineTellsWhatIsFoundOnItAlone() {
+    val health = healthy.copy(stage = "booting", statusSince = ago(12), stagedUpgrade = "ghcr.io/siderolabs/installer:v1.14.7")
+    assertEquals(listOf(FleetFinding.Stage("w1", "booting", ago(12)), FleetFinding.StagedUpgrade("w1", "ghcr.io/siderolabs/installer:v1.14.7")), FleetHealth.of("w1", "10.0.0.1", health))
+    assertEquals(emptyList<FleetFinding>(), FleetHealth.of("w1", "10.0.0.1", healthy))
+    assertEquals(emptyList<FleetFinding>(), FleetHealth.of("w1", null, null))
+  }
+
+  @Test
+  fun aStagedInstallerTellsTheVersionItInstalls() {
+    assertEquals("v1.14.7", FleetHealth.installs("ghcr.io/siderolabs/installer:v1.14.7"))
+    assertEquals("v1.14.7", FleetHealth.installs("registry.example.com:5000/installer/376567988ad3:v1.14.7"))
+    for (untagged in listOf("registry.example.com:5000/installer", "ghcr.io/siderolabs/installer@sha256:0a1b")) assertEquals(untagged, FleetHealth.installs(untagged))
+  }
+
+  @Test
   fun nowListsAClockOutOfSyncAfterItsGrace() {
     fun items(since: Instant?, disabled: Boolean = false) =
       FleetHealth.attention(listOf(machine("w1", health = healthy.copy(timeSynced = false, timeSyncDisabled = disabled, timeSince = since))), now)

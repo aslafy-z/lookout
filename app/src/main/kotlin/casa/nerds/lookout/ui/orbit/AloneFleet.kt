@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,10 +58,11 @@ internal fun LazyListScope.aloneFleet(machines: List<TalosAlone>, rows: Boolean,
 private val TalosAlone.page: MachineKey
   get() = MachineKey(machine.address, name)
 
-/** It fails while the API is silent, warns on what needs a look, and is a ring until it answered. */
+/** It is under way while it reboots, asked here, fails while the API is silent, warns on what needs a look, and is a ring until it answered. */
 private val TalosAlone.health: Health
   get() =
     when {
+      rebooting != null -> Health.PENDING
       talos.error != null -> Health.FAIL
       trouble -> Health.WARN
       talos.version == null -> Health.PENDING
@@ -75,9 +75,10 @@ private fun why(m: TalosAlone): Why? {
   val t = m.talos
   val finding = m.findings.firstOrNull { it.level == FindingLevel.WARN }
   return when {
+    m.rebooting != null -> rebooting(m.rebooting)
     t.error != null -> Why(t.error.text(), failing = true)
     m.machine.etcdMember == false && m.controlPlane == true -> Why(stringResource(R.string.fleet_not_etcd_member))
-    t.unhealthyServices.isNotEmpty() -> Why(pluralStringResource(R.plurals.fleet_services_unhealthy, t.unhealthyServices.size, t.unhealthyServices.size))
+    t.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, t.unhealthyServices.joinToString(", ")))
     finding != null -> Why(finding.line(Instant.now()).text())
     t.load1 != null && LoadLevel.of(t.load1, t.cpus) != LoadLevel.OK -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(t.load1), t.cpus))
     else -> null
@@ -117,9 +118,13 @@ private fun AloneRow(m: TalosAlone, navigate: (NavKey) -> Unit) {
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
-      t.error?.let { TalosSilent(it, standsAlone = true) }
-      FindingLines(m.findings)
-      ServiceChips(t.unhealthyServices)
+      if (m.rebooting != null) {
+        Text(rebooting(m.rebooting).text, style = MaterialTheme.typography.bodySmall)
+      } else {
+        t.error?.let { TalosSilent(it, standsAlone = true) }
+        FindingLines(m.findings)
+        ServiceChips(t.unhealthyServices)
+      }
     }
   }
 }

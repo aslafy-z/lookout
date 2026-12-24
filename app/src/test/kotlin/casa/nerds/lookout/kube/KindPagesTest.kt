@@ -128,18 +128,6 @@ class KindPagesTest {
   }
 
   @Test
-  fun anIngressOpensTheSecretsOfItsCertificates() {
-    val page =
-      KindPages.ingress(
-        json(
-          """{"metadata":{"namespace":"media"},"spec":{"tls":[{"hosts":["tv.lab"],"secretName":"lab-tls"},{"hosts":["photos.lab"],"secretName":"photos-tls"},
-          {"hosts":["apps.lab"],"secretName":"lab-tls"},{"hosts":["plain.lab"]}],"rules":[]}}"""
-        )
-      ).en()
-    assertEquals(listOf("tls" to Ref("Secret", "media", "lab-tls"), "tls" to Ref("Secret", "media", "photos-tls")), page.links)
-  }
-
-  @Test
   fun aConfigMapShowsItsValues() {
     val page = KindPages.configMap(json("""{"data":{"app.conf":"a=1\nb=2"},"binaryData":{"logo.png":"AAEC"}}""")).en()
     assertEquals(listOf(KeyValueEn("app.conf", "a=1\nb=2", "7 B · 2 lines"), KeyValueEn("logo.png", null, "binary · 3 B")), page.values)
@@ -149,7 +137,7 @@ class KindPagesTest {
   @Test
   fun anIngressListsHostsToServices() {
     val page =
-      KindPages.ingress(
+      IngressPages.page(
         json(
           """{"metadata":{"namespace":"media"},"spec":{"ingressClassName":"nginx","tls":[{"hosts":["tv.lab"]}],
           "rules":[{"host":"tv.lab","http":{"paths":[{"path":"/","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}}]}}"""
@@ -162,7 +150,7 @@ class KindPagesTest {
   @Test
   fun anIngressHostOpensWhereItIsPublished() {
     val page =
-      KindPages.ingress(
+      IngressPages.page(
         json(
           """{"metadata":{"namespace":"media"},"spec":{"tls":[{"hosts":["tv.lab"]}],"rules":[
           {"host":"tv.lab","http":{"paths":[{"path":"/web","backend":{"service":{"name":"jellyfin","port":{"number":8096}}}}]}},

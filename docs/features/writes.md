@@ -167,7 +167,11 @@ own tool does:
   the notice says whether the object is gone, still within its grace
   period, or held by finalizers (named), and its page says Deleted with
   Back once it is gone. An object being deleted says so as its headline,
-  for how long and which finalizers hold it; its Delete is dimmed.
+  for how long and which finalizers hold it; its Delete is dimmed. The two
+  finalizers Kubernetes takes off on its own are told by what they wait
+  for, not named: a claim goes once no pod mounts it, a volume once its
+  claim is gone. The page of such a claim says whether its data is deleted
+  with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
   `kubectl delete --grace-period=0 --force`. The sheet warns that the
@@ -191,9 +195,13 @@ own tool does:
   - Requests and limits (same kinds): the CPU or memory request or limit of
     one container, set or removed.
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
-    asks for (`spec.resources.requests.storage`), prefilled with it. It only
-    grows: a smaller or equal size is refused, compared in bytes (`22G` is
-    more than `20Gi`), and so is a claim that is not bound. The claim's
+    asks for (`spec.resources.requests.storage`), prefilled with it, under
+    larger sizes to pick (half as much again, twice, three and five times)
+    and what is used of the volume. It only grows: a smaller or equal size is
+    refused, compared in bytes (`22G` is more than `20Gi`), and so is a claim
+    that is not bound. While the volume has less than the claim asks for, a
+    size the storage cannot give is taken back: any size over what the volume
+    has is sent, and a cluster too old for it refuses the dry run. The claim's
     StorageClass is read with the page: when it does not set
     `allowVolumeExpansion`, or the claim was bound by hand without one, the
     line says so and stays off; a class that cannot be read leaves the dry
@@ -813,7 +821,8 @@ roles that may ask (`os:admin`, `os:operator`).
   the drain's plan and dry run, the drain runs after the screen lock as from
   Drain, and the reboot is sent only once every pod to evict is gone.
   A drain that is stopped, or left with pods held or failed, sends no
-  reboot.
+  reboot. When an upgrade is staged on the machine, the sheet says in amber
+  that this reboot installs it, with its version.
 - **Hand off leadership** in the bar of the etcd screen
   (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
   forfeit-leadership`), sent to the leader's machine; the answer names the
@@ -826,11 +835,16 @@ every screen: its row in Machines, its page and its System tab, and etcd
 `etcd`, a reboot or a leadership handed over. Then the machine is followed:
 read every 3 s, with what shows it, until the restarted service runs again
 without a failing health check (2 min at most), or until the rebooted
-machine went away and answers again with every service settled (10 min at
-most, the node and pod lists read once more at the end). The action bar of the
+machine went away and answers again with every service settled and its Node
+Ready (10 min at most, the node and pod lists read once more at the end). The action bar of the
 machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
+its node is still cordoned, with Uncordon in the bar beside it, when
 the machine or the service has not settled in that time, or when a machine told
-to reboot answered all along. The end of a debug
+to reboot answered all along. A reboot is followed after the person leaves
+the page or the app too, by the service that holds a drain: its notification
+says "Rebooting cp-3" until the machine is back, and one more says how it
+ended, in the words of the page, unless that page is on screen. A tap on that
+one opens the page of the machine. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

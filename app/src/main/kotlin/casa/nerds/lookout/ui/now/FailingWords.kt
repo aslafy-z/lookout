@@ -44,6 +44,7 @@ internal object FailingWords {
   fun cause(item: AttentionItem.FailingWorkload, failure: PodFailure, log: String?): Cause? =
     killed(item, failure)?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: log?.takeIf { crashed(item) }?.let { Cause(raw(it), Cause.From.LOG) }
+      ?: failure.image?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: failure.said?.let { Cause(raw(it), Cause.From.KUBELET) }
 
   private fun killed(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt? = failure.memory?.takeIf { crashed(item) }
@@ -69,7 +70,7 @@ internal data class Cause(val text: Txt, val from: From) {
     /** What was said of it, by the kubelet or by the container as it ended. */
     KUBELET,
 
-    /** Lookout's words for how it ended. */
+    /** Lookout's words for how it ended, or for why its image cannot be pulled. */
     LOOKOUT,
   }
 }

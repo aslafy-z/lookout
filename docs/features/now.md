@@ -60,7 +60,9 @@ Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
 failing workloads (the one that broke last comes first, told in full: what is wrong, when the
 kubelet tries again, the line of its log that says why or, for a container that cannot
-start, what the kubelet says, how the last run ended and after how long,
+start, what the kubelet says (of an image it cannot pull, in words: not in
+its registry, credentials refused, a limit reached, no build for the
+processor, a registry that does not answer), how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
 that opens the app), CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
@@ -147,6 +149,14 @@ It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas, nor one held
 at its maximum.
+It lists a CronJob that started no run when one was due, 10 minutes later,
+in amber, the first missed first: since when it has not run and when the
+first missed run was due, or the run that has not ended and lets no other
+start (`Forbid`), once that run has lasted 6 hours. Nothing is said of a
+suspended one, of the runs due before its last edit, of a schedule Lookout
+does not read (`@every`), nor of one whose last run is at none of its times,
+as its controller is then in a zone the cluster does not tell. One that never
+ran is listed after two missed runs. The page of the CronJob says the same.
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that
@@ -209,9 +219,16 @@ that work under way stays out:
   ago and seen in the last 30 min. None available is red, fewer than wanted amber; the
   item opens the workload. The counts come from the Table view of the
   four kinds, read every 2 min while Now shows, and the conditions of a
-  short Deployment from the Deployment itself;
+  short Deployment from the Deployment itself. A Job that has not ended
+  and whose pods are refused (its FailedCreate events) is told the same
+  way, in red, unless a pod of it runs; the runs of one CronJob are one
+  item, the oldest;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
+- PersistentVolumeClaims being deleted for over 1 h, in amber: a claim
+  deleted while a pod mounts it goes with its last pod, and until then its
+  data can still be saved. The item says what it waits for and, from the
+  reclaim policy of its volume, whether its data is deleted with it;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that
@@ -379,7 +396,11 @@ its own while Now or the list of apps shows (eight at most), the rest of
 the list read every 30 s. A sync that ends leaves the list; one that fails
 or lasts past 30 min becomes an item. The list of Argo CD apps tells the
 same on each row, under the name, and its "In progress" chip keeps the
-apps with an operation under way or Progressing. While nothing needs a person ("Nothing needs you"), the room under
+apps with an operation under way or Progressing. A machine rebooted from
+the app is told the same way for as long as it is followed (10 min at
+most): "Rebooting for 1 min 05 s, asked here" stands for its NotReady node,
+its Talos services, its clock and its stage, with the critical alerts about
+it; past that, what is wrong with it is an item again. While nothing needs a person ("Nothing needs you"), the room under
 the tiles tells what comes next, from the lists Now reads, in two
 sections of at most five lines, six for both, each line opening the page of what it
 names: "Coming up" (the soonest first; cert-manager Certificates that end within 30 days and

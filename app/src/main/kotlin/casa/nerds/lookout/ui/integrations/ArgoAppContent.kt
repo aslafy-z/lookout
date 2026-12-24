@@ -1,6 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
-import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberChangesOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.integrations.ArgoConditions
@@ -156,7 +156,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       v.history.firstOrNull { it.id == opened }?.let { entry ->
         val reason =
           when {
-            readOnly -> (rememberActionsOff() ?: ActionsOff.READ_ONLY).reason()
+            readOnly -> (rememberChangesOff(a.metadata.namespace) ?: ActionsOff.READ_ONLY).reason()
             a.autoSync -> stringResource(R.string.argo_rollback_hint)
             a.busy -> stringResource(R.string.argo_rollback_busy)
             block?.manual == false -> stringResource(wordsOf(block))

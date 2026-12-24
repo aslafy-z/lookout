@@ -37,33 +37,22 @@ class WorkloadPodsTest {
   }
 
   @Test
-  fun aPageWhosePodsAreAPartTellsARefusalAndReadsAnotherFailureAsNone() {
-    val refused = runBlocking { WorkloadPods.readOrNone { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
+  fun aPageWhosePodsAreAPartTellsARefusalAndAnyOtherFailure() {
+    val refused = runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
     assertNull(refused.pods)
     assertEquals(FailureKind.FORBIDDEN, refused.refused?.kind)
-    val failed = runBlocking { WorkloadPods.readOrNone { throw KubeApiException(500, "etcdserver: request timed out") } }
-    assertEquals(emptyList<KubePod>(), failed.pods)
-    assertNull(failed.refused)
-    assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrNone { throw kotlinx.coroutines.CancellationException("left the page") } } }
-  }
-
-  @Test
-  fun aPageThatSaysEnoughWithoutItsPodsKeepsWhyTheyWereNotRead() {
     val failed = runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(500, "etcdserver: request timed out") } }
     assertNull("not known, which is not none", failed.pods)
     assertNotNull(failed.refused)
-    val refused = runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(403, "pods is forbidden: User \"jo\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } }
-    assertEquals(FailureKind.FORBIDDEN, refused.refused?.kind)
-    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(401, "Unauthorized") } } }
     assertThrows(kotlinx.coroutines.CancellationException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw kotlinx.coroutines.CancellationException("left the page") } } }
   }
 
   @Test
   fun aPageWhosePodsAreAPartFailsWhenTheClusterRefusesTheCredentials() {
     // Credentials refused, or none reached the API server: the page tells that, as a workload's does, not a namespace without pods.
-    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(401, "Unauthorized") } } }
-    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrNone { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } } }
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(401, "Unauthorized") } } }
+    assertThrows(KubeApiException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw KubeApiException(403, "pods is forbidden: User \"system:anonymous\" cannot list resource \"pods\" in API group \"\" in the namespace \"shop\"") } } }
     // A client certificate the API server refused at the handshake.
-    assertThrows(javax.net.ssl.SSLHandshakeException::class.java) { runBlocking { WorkloadPods.readOrNone { throw javax.net.ssl.SSLHandshakeException("Received fatal alert: certificate_expired") } } }
+    assertThrows(javax.net.ssl.SSLHandshakeException::class.java) { runBlocking { WorkloadPods.readOrFailure { throw javax.net.ssl.SSLHandshakeException("Received fatal alert: certificate_expired") } } }
   }
 }

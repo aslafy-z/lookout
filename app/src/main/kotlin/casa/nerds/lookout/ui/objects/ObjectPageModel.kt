@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.Owned
+import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RowHealth
@@ -148,5 +149,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
       run != null -> run to listOfNotNull(listOfNotNull(words, named).joined(" · "), cause)
       else -> named to listOfNotNull(words, cause)
     }
-  return PageProblem.card(title, rest.joined("\n"), health, since, said = cause)
+  // A pull error put in words is one the kubelet wrote, which the details keep whole.
+  val said = PodFailure.of(failing).let { f -> f.said.takeIf { f.image != null } }?.let(::raw) ?: cause
+  return PageProblem.card(title, rest.joined("\n"), health, since, said = said)
 }

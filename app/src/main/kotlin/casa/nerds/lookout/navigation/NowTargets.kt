@@ -19,6 +19,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.Alert -> instances.singleOrNull()?.let { AlertKey(it.fingerprint) } ?: AlertsKey
     is AttentionItem.FailedJob -> ObjectKey("Job", namespace, name)
     is AttentionItem.FailingCronJob -> ObjectKey("CronJob", namespace, name)
+    is AttentionItem.MissedRuns -> ObjectKey("CronJob", namespace, name)
     is AttentionItem.NodeNotReady -> MachineKey(null, node.metadata.name)
     is AttentionItem.NodePressure -> MachineKey(null, node)
     is AttentionItem.NodeCordoned -> MachineKey(null, node)
@@ -28,6 +29,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.ShortWorkload -> ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.PendingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.LostClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
+    is AttentionItem.LeavingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.VolumeFilling -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is TalosItem -> target()
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)

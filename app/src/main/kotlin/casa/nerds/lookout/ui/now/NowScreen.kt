@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
@@ -130,6 +132,7 @@ import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.MissedRuns
 import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
@@ -575,11 +578,11 @@ private fun NowContent(
     underWay.forEachIndexed { at, entry ->
       val below = at > 0 || entries.isNotEmpty() || snoozed > 0
       when (entry) {
-        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, emptyList(), null, now, nested = false, divider = below, open = false, logsOff, navigate) {} }
+        is AttentionEntry.One -> item(key = entry.item.id.key) { ItemRow(entry.item, null, s.alertsOn[entry.item.id.key].orEmpty(), null, now, nested = false, divider = below, open = false, logsOff, navigate) {} }
         is AttentionEntry.Group -> {
           val open = entry.key in expanded
           item(key = "group|${entry.key}") { GroupRow(entry, groupTitle(entry), open, divider = below, onSnooze = null) { expanded = if (open) expanded - entry.key else expanded + entry.key } }
-          if (open) items(entry.items, key = { it.id.key }) { item -> ItemRow(item, null, emptyList(), null, now, nested = true, divider = true, open = false, logsOff, navigate) {} }
+          if (open) items(entry.items, key = { it.id.key }) { item -> ItemRow(item, null, s.alertsOn[item.id.key].orEmpty(), null, now, nested = true, divider = true, open = false, logsOff, navigate) {} }
         }
       }
     }
@@ -825,6 +828,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeNotReady ->
     {
       val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
@@ -854,7 +858,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.ShortWorkload -> {
-      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now))
+      val since = ago(instant(item.since), now)
+      // How many pods a Job wants is not told by its list.
+      val detail =
+        if (item.workload.kind == "Job") stringResource(R.string.now_job_no_pod, since)
+        else stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, since)
       SimpleRow(health, nested, where, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
         open()
       }
@@ -873,6 +881,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.LostClaim -> {
       SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.LeavingClaim -> {
+      val said = listOfNotNull(ObjectFacts.deleting(item.since, item.finalizers, now), ObjectStates.fate(item.policy)).map { it.text() }
+      SimpleRow(health, nested, where, item.name, said.joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.VolumeFilling -> {
       val fill = stringResource(R.string.now_volume_detail, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
       val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
@@ -881,11 +893,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
-    is TalosItem -> {
+    is TalosItem -> if (item.severity == Severity.UNDER_WAY) UnderWayRow(item, note, nested, open) { lasted -> item.message(lasted?.let(::raw)).text() } else {
       val lasted = instant(item.since)?.let { raw(ago(it, now)) }
       SimpleRow(health, nested, where, itemName(item), item.message(lasted).text(), note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
+    is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, note, nested, open) { lasted -> listOfNotNull(item.message.text(), lasted).joinToString(" · ") } else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
@@ -953,17 +965,18 @@ private fun healthOf(severity: Severity): Health =
   }
 
 /**
- * An object with something under way: its name, what it does and for how long, the time moving
- * each second. Gray, with no snooze: it asks nothing yet. A tap opens its page, which tells it
- * in full.
+ * An object with something under way: its name, [what] it does and for how long, the time moving
+ * each second, and the critical alerts about it ([note]). Gray, with no snooze: it asks nothing
+ * yet. A tap opens its page, which tells it in full.
  */
 @Composable
-private fun UnderWayRow(item: AttentionItem.OfModule, nested: Boolean, open: () -> Unit) {
+private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, open: () -> Unit, what: @Composable (String?) -> String) {
   val now = argoClock(running = true)
-  val line = listOfNotNull(item.message.text(), instant(item.event?.at)?.let { ArgoProgress.elapsed(Duration.between(it, now)) }).joinToString(" · ")
+  val since = if (item is AttentionItem.OfModule) item.event?.at else (item as? TalosItem)?.since
+  val line = what(instant(since)?.let { ArgoProgress.elapsed(Duration.between(it, now)) })
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
-    CompactRow(Health.PENDING, nested, item.name, line, open)
+    CompactRow(Health.PENDING, nested, itemName(item), line, open)
     return
   }
   Row(
@@ -971,9 +984,10 @@ private fun UnderWayRow(item: AttentionItem.OfModule, nested: Boolean, open: () 
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     RowLines(Health.PENDING) {
-      CheckedText(breakable(item.name), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(breakable(itemName(item)), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       whereOf(item)?.let { WhereLine(it.text()) }
       CheckedText(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -995,7 +1009,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }
-    ReasonClass.FAILED_RUNS -> stringResource(R.string.now_group_cronjobs, n)
+    ReasonClass.FAILED_RUNS -> stringResource(if (group.trouble == Reason.MISSED) R.string.now_group_missed_runs else R.string.now_group_cronjobs, n)
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
     ReasonClass.PRESSURE -> stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
@@ -1009,6 +1023,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         when (group.trouble) {
           Reason.NO_CLASS -> R.string.now_group_claims_no_class
           Reason.LOST -> R.string.now_group_claims_lost
+          Reason.LEAVING -> R.string.now_group_claims_leaving
           else -> R.string.now_group_claims
         },
         n,

@@ -113,6 +113,15 @@
     <string name="now_failing_after">%1$s after %2$s</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
+    <string name="pull_missing">%1$s is not in its registry</string>
+    <string name="pull_missing_or_private">%1$s does not exist, or its registry wants credentials</string>
+    <string name="pull_refused">The registry of %1$s refuses the pull: its credentials are missing, wrong or without the right</string>
+    <string name="pull_limited">The registry of %1$s limits how often it is pulled, and the limit is reached</string>
+    <string name="pull_silent">The registry of %1$s does not answer the machine</string>
+    <string name="pull_untrusted">The machine does not trust the certificate of the registry of %1$s</string>
+    <string name="pull_platform">%1$s has no build for the processor of the machine</string>
+    <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
+    <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
@@ -148,6 +157,7 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_claim_lost">The volume it was bound to no longer exists</string>
     <string name="now_group_claims_lost">%1$d claims lost their volume</string>
+    <string name="now_group_claims_leaving">%1$d claims being deleted, still mounted</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -178,6 +188,8 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
+    <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
+    <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
@@ -195,6 +207,7 @@
     </plurals>
     <string name="now_behind_detail">%1$d of %2$d updated for %3$s</string>
     <string name="now_short_detail">%1$d of %2$d available for %3$s</string>
+    <string name="now_job_no_pod">No pod for %1$s</string>
     <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
@@ -203,6 +216,10 @@
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
+    <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
+    <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
+    <string name="cron_never_ran">Never ran, the first run was due %1$s</string>
+    <string name="cron_held">%1$s has run for %2$s and lets no other run start</string>
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
@@ -1893,6 +1910,8 @@
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
+    <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
@@ -1900,6 +1919,10 @@
     <string name="delete_gone">Deleted</string>
     <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
     <string name="object_deleting">Being deleted for %1$s</string>
+    <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
+    <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="claim_data_goes">Its data is deleted with it</string>
+    <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
@@ -1912,6 +1935,7 @@
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_growing">Has %1$s, asks for %2$s. Until it has grown, any size over %1$s can still be asked.</string>
     <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
@@ -1919,6 +1943,7 @@
     <string name="edit_refused_size_quantity">%1$s is not a size. Write it as 20Gi or 500Gi.</string>
     <string name="edit_refused_size_same">The claim asks for %1$s already.</string>
     <string name="edit_refused_size_smaller">A claim never shrinks: give more than %1$s.</string>
+    <string name="edit_refused_size_has">The volume has %1$s already: ask for more.</string>
     <string name="edit_data">Data key</string>
     <string name="edit_field">Spec field</string>
     <string name="edit_field_reading">Reading the schema of this kind.</string>
@@ -2200,6 +2225,7 @@
     <string name="talos_restart_unlock">Unlock and restart</string>
     <string name="talos_reboot">Reboot</string>
     <string name="talos_reboot_title">Reboot this machine?</string>
+    <string name="talos_reboot_staged">An upgrade is staged: this reboot installs %1$s, and takes longer.</string>
     <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
@@ -2270,6 +2296,7 @@
     <string name="shell_key_up">Up</string>
     <string name="shell_key_right">Right</string>
     <string name="read_only_reason">Read-only cluster: no changes, no shell, no port forward. Turn it off in its settings.</string>
+    <string name="actions_credentials_reason">These credentials may only read in this namespace: no changes, no shell, no port forward.</string>
     <string name="actions_offline_reason">Offline: no changes, no shell, no port forward, no new logs until this device is back online.</string>
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
@@ -2412,7 +2439,9 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
-    <string name="drains_channel">Node drains</string>
+    <string name="drains_channel">Node drains and reboots</string>
+    <string name="reboot_notify_title">Rebooting %1$s</string>
+    <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
     <string name="drain_notify_text">%1$d of %2$d pods gone</string>
     <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
@@ -2527,6 +2556,10 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <string name="machine_dead">The machine does not answer</string>
+    <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
+    <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
+    <string name="machine_talos_silent_what">Its kubelet does, so the node is still Ready. Its logs, its files and a reboot wait for the Talos API.</string>
     <string name="machine_no_node">Not a Kubernetes node</string>
     <string name="machine_node_not_read">Kubernetes node not read</string>
     <string name="machine_kubernetes">Kubernetes</string>
@@ -2695,8 +2728,9 @@
         <item quantity="other">Critical alerts: %1$s</item>
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_rebooting">%1$d rebooting</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
-    <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>
+    <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
     <string name="fleet_link_state">link %1$s</string>
     <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
@@ -2872,6 +2906,7 @@
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
     <string name="claim_use_grow">Give it more room</string>
+    <string name="claim_use_grow_other">Ask for another size</string>
     <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
@@ -2894,6 +2929,16 @@
     <string name="backend_no_port">the Service has no port %1$s</string>
     <!-- The address of an Ingress while its status has none. -->
     <string name="ingress_no_address">No controller gave it one</string>
+    <string name="ingress_no_class">No class %1$s in this cluster</string>
+    <string name="ingress_class_missing">not in this cluster</string>
+    <string name="tls_certificate_of">Certificate of %1$s: %2$s</string>
+    <string name="tls_ends_in">ends in %1$s</string>
+    <string name="tls_ended">ended %1$s</string>
+    <string name="tls_other_names">made for %1$s</string>
+    <string name="tls_no_secret">no Secret %1$s</string>
+    <string name="tls_no_certificate">no certificate in the Secret %1$s</string>
+    <string name="tls_refused">Secret not readable with these credentials</string>
+    <string name="tls_of_controller">the certificate of the controller</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -2941,6 +2986,7 @@
     <string name="list_keys">Keys</string>
     <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
+    <string name="list_certificates">Certificates</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
     <string name="object_cron_failing">The run under way is failing</string>
@@ -3728,6 +3774,7 @@
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
     <string name="talos_op_back">%1$s is back after %2$s</string>
+    <string name="talos_op_back_cordoned">%1$s is back after %2$s, still cordoned: no new pod starts on it</string>
     <string name="talos_op_runs_again">%1$s runs again after %2$s</string>
     <string name="talos_op_late">%1$s has not settled after %2$s</string>
     <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>
@@ -4569,6 +4616,16 @@
     <string name="bindings_unread">not all read: %1$s</string>
     <string name="list_roles">Roles</string>
     <string name="account_no_role">No role given to it</string>
+    <string name="list_read_by">Read by</string>
+    <string name="reader_nobody">No pod reads it now</string>
+    <string name="reader_environment">environment</string>
+    <string name="reader_file">single file</string>
+    <string name="reader_volume">volume</string>
+    <string name="reader_pull">image pull</string>
+    <plurals name="reader_behind">
+        <item quantity="one">%1$d of %2$d pod started before the last change</item>
+        <item quantity="other">%1$d of %2$d pods started before the last change</item>
+    </plurals>
     <string name="list_run_as_it">Pods that run as it</string>
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>

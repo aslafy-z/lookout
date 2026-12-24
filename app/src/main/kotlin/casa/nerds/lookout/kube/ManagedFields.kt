@@ -20,16 +20,19 @@ object ManagedFields {
    * that owns it, the earliest when several do. A writer's time moves with every field it
    * writes, so the field is at least that old, never younger. Null when no entry owns it.
    */
-  fun since(managedFields: JsonElement?, vararg path: String): String? =
-    (managedFields as? JsonArray)
-      .orEmpty()
-      .mapNotNull { entry ->
-        if (entry !is JsonObject) return@mapNotNull null
-        var at = entry["fieldsV1"]
-        for (key in path) at = (at as? JsonObject)?.get("f:$key") ?: return@mapNotNull null
-        (entry["time"] as? JsonPrimitive)?.contentOrNull
-      }
-      .minOrNull()
+  fun since(managedFields: JsonElement?, vararg path: String): String? = times(managedFields, path).minOrNull()
+
+  /** When a writer of the field at [path], or of one under it, last wrote. Null when no entry owns it. */
+  fun last(managedFields: JsonElement?, vararg path: String): String? = times(managedFields, path).maxOrNull()
+
+  /** The time of each entry of [managedFields] that owns the field at [path]. */
+  private fun times(managedFields: JsonElement?, path: Array<out String>): List<String> =
+    (managedFields as? JsonArray).orEmpty().mapNotNull { entry ->
+      if (entry !is JsonObject) return@mapNotNull null
+      var at = entry["fieldsV1"]
+      for (key in path) at = (at as? JsonObject)?.get("f:$key") ?: return@mapNotNull null
+      (entry["time"] as? JsonPrimitive)?.contentOrNull
+    }
 
   /** Managed fields that say only that the field at [path] was written at [time]. */
   fun of(time: String, vararg path: String): JsonArray {
