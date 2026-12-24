@@ -4391,6 +4391,20 @@
     <string name="volume_claim_deleted">%1$s, deleted</string>
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
+    <string name="label_lease_holder">Held by</string>
+    <string name="label_lease_since">Held since</string>
+    <string name="label_lease_renewed">Renewed</string>
+    <string name="label_lease_lasts">Lasts</string>
+    <string name="label_lease_hands">Changed hands</string>
+    <string name="lease_lasts">%1$s without a renewal</string>
+    <plurals name="lease_hands">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <string name="lease_held">Held</string>
+    <string name="lease_nobody">Held by nobody</string>
+    <string name="lease_late">Not renewed</string>
+    <string name="lease_late_since">Not renewed for %1$s: its holder is gone or cannot reach the API server.</string>
     <string name="label_volume_handle">Volume handle</string>
     <string name="label_taken">Taken</string>
     <string name="label_deletion_policy">Deletion policy</string>

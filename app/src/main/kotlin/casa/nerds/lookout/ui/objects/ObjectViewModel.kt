@@ -87,6 +87,7 @@ import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
@@ -1362,6 +1363,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           !designed -> null
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
+          type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
             // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.

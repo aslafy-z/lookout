@@ -305,6 +305,12 @@ or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
+A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
+and how often it changed hands, with a chip to the pod that holds it when one
+of its namespace goes by that name (one or two reads of a pod). It needs a look
+once it was not renewed for its own duration and a minute more, as the clock of
+the device may differ. The list of leases names the holder of each.
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
