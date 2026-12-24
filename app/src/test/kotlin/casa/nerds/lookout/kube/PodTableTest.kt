@@ -132,6 +132,7 @@ class PodTableTest {
     assertEquals("a pod that came since", "Running", shown(*restarted, row("late", "a", "0", "3m"))["cni"])
     assertEquals("one that ended before", "Running", shown(*restarted, row("job", "a", "0", "2d", "Completed"))["cni"])
     assertEquals("another ran on: the machine never stopped", "CrashLoopBackOff", shown(*restarted, row("log", "a", "2 (40d ago)", "200d"))["cni"])
+    assertEquals("the first ones back, over ten minutes ago", "Running", shown(*restarted, row("first", "a", "2 (10m ago)", "200d"), row("early", "a", "0", "9m"))["cni"])
     assertEquals("two are no machine", "CrashLoopBackOff", shown(restarted[0], restarted[1])["cni"])
     assertEquals("one app, whose database is down", "CrashLoopBackOff", shown(row("api", "a", "4 (5m2s ago)", "9d"), restarted[1], restarted[2])["api"])
     assertEquals("the other machine did not restart", "CrashLoopBackOff", shown(*restarted, calm, row("loop", "b", "7 (1m ago)", "2h"))["loop"])

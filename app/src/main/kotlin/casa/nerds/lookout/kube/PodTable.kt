@@ -188,9 +188,12 @@ object PodTable {
   /** Pods of one machine that restarted lately from which it may be the machine that did. */
   private const val AT_ONCE = 3
 
+  /** How long the pods of a machine that restarted may take to come back, one after the other. */
+  private val SPREAD = java.time.Duration.ofMinutes(5)
+
   /**
    * [lines] with those of each machine that restarted within [PodSummary.LOOP_WINDOW] marked: [AT_ONCE] of its pods or more
-   * restarted since, and none that was there before them runs on without a restart. [ages] are their Age cells: a pod that
+   * restarted since, and none runs on from well before the first of them ([SPREAD]). [ages] are their Age cells: a pod that
    * came later has not restarted either. The pods of one namespace alone tell nothing of the machine: they may all miss the
    * same database.
    */
@@ -201,7 +204,9 @@ object PodTable {
       lines.zip(ages).groupBy { (line, _) -> line.node }.filter { (node, on) ->
         val since = on.mapNotNull { (line, _) -> lately(line) }
         val namespaces = on.mapNotNull { (line, _) -> line.namespace.takeIf { lately(line) != null } }.distinct()
-        node != null && since.size >= AT_ONCE && namespaces.size > 1 && on.none { (line, age) -> line.status == "Running" && lately(line) == null && age?.let(::span).let { it == null || it > since.max() } }
+        // For how long at least a pod has run, by its last restart, else by its age; null when neither is known.
+        fun up(line: PodSummary, age: String?) = line.lastRestart ?: age?.let(::span)
+        node != null && since.size >= AT_ONCE && namespaces.size > 1 && on.none { (line, age) -> line.status == "Running" && lately(line) == null && up(line, age).let { it == null || it > since.max() + SPREAD } }
       }
     return if (restarted.isEmpty()) lines else lines.map { if (it.node in restarted) it.copy(withMachine = true) else it }
   }
