@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plural
@@ -162,7 +163,7 @@ object ObjectFacts {
    * A moment as a page tells it: how long ago, or in how long, then the day and the hour on the
    * phone's clock, which is the clock of its logs and events. The YAML keeps it as the cluster writes it.
    */
-  fun moment(at: Instant, now: Instant): Txt = (if (at.isAfter(now)) txt(R.string.time_in, age(Duration.between(now, at))) else ago(at, now)) + " · " + clockOf(at, now)
+  fun moment(at: Instant, now: Instant): Txt = listOf(if (at.isAfter(now)) txt(R.string.time_in, age(Duration.between(now, at))) else ago(at, now), clockOf(at, now)).joined(" · ")
 
   /** A length of time in its largest unit, written the same in every language: "3 d", "5 h", "12 min", "40 s". */
   fun age(d: Duration): String =
