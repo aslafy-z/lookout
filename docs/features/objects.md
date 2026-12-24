@@ -153,7 +153,13 @@ fields of its spec (its own fields for a kind without one, such as a
 PriorityClass), its conditions, labels, events and YAML. A field is a row,
 as on the page of a Talos resource: what is nested folds and says how much
 it holds, and one named as a credential (`password`, `apiToken`) is hidden
-until Show. The rest of its status is in the YAML. Recent and pinned objects per cluster. Pins also show on
+until Show. The rest of its status is in the YAML. When its status tells an
+earlier generation than its spec (`observedGeneration`) five minutes after the
+last change, its operator is down or stuck: the page asks for a look and says
+that the state is from before the change. Nothing is said of an object that is
+suspended or paused, nor when its status was written since the change or a
+condition is of that generation: some controllers (Flux) write the generation
+of the status only when they succeed. Recent and pinned objects per cluster. Pins also show on
 Now, under the tiles, with the kind in short and a state each: red or
 amber as the worst item Now lists about the object (for a namespace, about
 anything in it), a gray dot when there is none, no mark for a kind Now does
