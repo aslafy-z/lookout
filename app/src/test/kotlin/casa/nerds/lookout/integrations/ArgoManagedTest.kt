@@ -97,7 +97,28 @@ class ArgoManagedTest {
     assertEquals(listOf("notify", "migrate"), m.shown(ManagedFilter.HOOKS).map { it.name })
     assertEquals(listOf("PreSync hook", "Succeeded"), m.rows.single { it.name == "migrate" }.states.map { it.en() })
     assertEquals(null, m.rows.firstOrNull { it.name == "gone" })
-    assertEquals(mapOf(ManagedFilter.ALL to 1, ManagedFilter.LOOK to 0, ManagedFilter.OUT_OF_SYNC to 0, ManagedFilter.SYNC_FAILED to 1, ManagedFilter.HOOKS to 2, ManagedFilter.ORPHANED to 0), m.counts)
+    assertEquals(mapOf(ManagedFilter.ALL to 1, ManagedFilter.LOOK to 0, ManagedFilter.OUT_OF_SYNC to 0, ManagedFilter.SYNC_FAILED to 1, ManagedFilter.CHANGED to 0, ManagedFilter.HOOKS to 2, ManagedFilter.ORPHANED to 0), m.counts)
+  }
+
+  @Test
+  fun whatTheLastSyncChangedIsAFilter() {
+    fun result(kind: String, name: String, message: String, more: String = "") = """{"kind":"$kind","namespace":"shop","name":"$name","status":"Synced","message":"$message"$more}"""
+    val names = listOf("made", "changed", "kept", "sent", "warned", "role", "role-kept")
+    val synced =
+      app(
+        """{"metadata":{"name":"shop"},"status":{"resources":[${names.joinToString(",") { """{"kind":"ConfigMap","namespace":"shop","name":"$it","status":"Synced"}""" }}],
+        "operationState":{"phase":"Succeeded","syncResult":{"resources":[
+          ${result("ConfigMap", "made", "configmap/made created")},
+          ${result("ConfigMap", "changed", "configmap/changed configured")},
+          ${result("ConfigMap", "kept", "configmap/kept unchanged")},
+          ${result("ConfigMap", "sent", "configmap/sent serverside-applied")},
+          ${result("ConfigMap", "warned", "configmap/warned configured. Warning: a field is deprecated")},
+          ${result("ConfigMap", "role", "role.rbac.authorization.k8s.io/role reconciled. role.rbac.authorization.k8s.io/role configured")},
+          ${result("ConfigMap", "role-kept", "role.rbac.authorization.k8s.io/role-kept reconciled. role.rbac.authorization.k8s.io/role-kept unchanged")},
+          ${result("Job", "migrate", "job.batch/migrate created", ""","hookType":"PreSync","hookPhase":"Succeeded"""")}]}}}}"""
+      )
+    val m = ArgoManaged.of(synced, Argo.view(synced))
+    assertEquals(setOf("made", "changed", "warned", "role"), m.shown(ManagedFilter.CHANGED).map { it.name }.toSet())
   }
 
   @Test
@@ -111,8 +132,8 @@ class ArgoManagedTest {
 
   @Test
   fun filtersCountTheirRowsAndOnlyThoseThatKeepOneGetAChip() {
-    assertEquals(mapOf(ManagedFilter.ALL to 6, ManagedFilter.LOOK to 3, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2, ManagedFilter.HOOKS to 1, ManagedFilter.ORPHANED to 0), managed.counts)
-    assertEquals(ManagedFilter.entries - ManagedFilter.ORPHANED, managed.filters)
+    assertEquals(mapOf(ManagedFilter.ALL to 6, ManagedFilter.LOOK to 3, ManagedFilter.OUT_OF_SYNC to 3, ManagedFilter.SYNC_FAILED to 2, ManagedFilter.CHANGED to 0, ManagedFilter.HOOKS to 1, ManagedFilter.ORPHANED to 0), managed.counts)
+    assertEquals(ManagedFilter.entries - ManagedFilter.ORPHANED - ManagedFilter.CHANGED, managed.filters)
     assertEquals(listOf(ManagedKind("", "ConfigMap") to 2, ManagedKind("apps", "Deployment") to 2, ManagedKind("", "Namespace") to 1, ManagedKind("", "Service") to 1), managed.kinds(ManagedFilter.ALL))
     assertEquals(listOf("web", "worker"), managed.shown(ManagedFilter.ALL, ManagedKind("apps", "Deployment")).map { it.name })
     val synced = app("""{"metadata":{"name":"ok"},"status":{"resources":[{"kind":"ConfigMap","namespace":"a","name":"b","status":"Synced"}]}}""")
