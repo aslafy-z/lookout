@@ -16,6 +16,7 @@ import casa.nerds.lookout.ui.now.NowRefusals
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
@@ -147,7 +148,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, named)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, apis, namespaces, autoscalers, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, ClusterWatch.items(watches), certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {

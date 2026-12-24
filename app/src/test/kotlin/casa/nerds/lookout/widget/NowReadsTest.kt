@@ -2,6 +2,7 @@ package casa.nerds.lookout.widget
 
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
@@ -148,16 +149,13 @@ class NowReadsTest {
     assertEquals(emptyList<AttentionItem>(), answered.webhooks)
     assertEquals(emptyMap<String, Long>(), answered.webhooksSince)
     assertEquals(now.toEpochMilli(), answered.webhooksAt)
-    val apis = listOf(AttentionItem.ApiDown("v1beta1.metrics.k8s.io", emptyList(), "kube-system/metrics-server", "no endpoint"))
-    assertEquals("the read of the APIs failed", apis, reads.snapshot(previous.copy(apis = apis), now).apis)
-    assertEquals(emptyList<AttentionItem>(), reads.copy(apis = emptyList()).snapshot(previous.copy(apis = apis), now).apis)
-    assertEquals(apis, reads.copy(apis = apis).snapshot(previous, now).apis)
-    val namespaces = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-12T10:00:00Z", null))
-    assertEquals("the read of the namespaces failed", namespaces, reads.snapshot(previous.copy(namespaces = namespaces), now).namespaces)
-    assertEquals(emptyList<AttentionItem>(), reads.copy(namespaces = emptyList()).snapshot(previous.copy(namespaces = namespaces), now).namespaces)
-    val autoscalers = listOf(AttentionItem.StuckAutoscaler("shop", "web", unread = true, "2026-12-12T10:00:00Z", null))
-    assertEquals("the read of the autoscalers failed", autoscalers, reads.snapshot(previous.copy(autoscalers = autoscalers), now).autoscalers)
-    assertEquals(emptyList<AttentionItem>(), reads.copy(autoscalers = emptyList()).snapshot(previous.copy(autoscalers = autoscalers), now).autoscalers)
+    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-12T10:00:00Z", null))
+    ClusterWatch.entries.forEach { watch ->
+      val held = previous.copy(watches = mapOf(watch to stuck))
+      assertEquals("the read of $watch failed", stuck, reads.snapshot(held, now).watches[watch])
+      assertEquals(emptyList<AttentionItem>(), reads.copy(watches = mapOf(watch to emptyList())).snapshot(held, now).watches[watch])
+      assertEquals(stuck, reads.copy(watches = mapOf(watch to stuck)).snapshot(previous, now).watches[watch])
+    }
     assertEquals(talos, snapshot.talos)
     assertEquals(etcd, snapshot.etcd)
     assertEquals(volumes, snapshot.volumes)
