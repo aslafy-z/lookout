@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
@@ -92,6 +93,20 @@ class DemoWalkTest {
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     rule.waitForIdle()
     rule.onNode(hasSetTextAction() and hasText("kind:node worker")).assertExists()
+  }
+
+  @Test
+  fun theTypesFoundStandOverTheObjects() {
+    open("Browse")
+    waitFor("Workloads")
+    rule.onNode(hasSetTextAction() and hasText(app.getString(R.string.search_placeholder))).performTextInput("certificate")
+    waitFor("lab-wildcard")
+    waitFor("TrustdCertificates")
+    // Read after the objects, the types come in over them, in sight.
+    waitFor(app.getString(R.string.search_types))
+    rule.onNodeWithText("Certificate").performClick()
+    rule.waitUntil(40_000) { rule.onAllNodes(hasSetTextAction() and hasText("kind:certificate ")).fetchSemanticsNodes().isNotEmpty() }
+    waitFor("lab-wildcard")
   }
 
   /** One page of each integration the demo holds, by what its own code writes there: the YAML tab next to the Overview is laid out too, and holds every field of the object. */

@@ -1200,8 +1200,12 @@
     <string name="search_not_read">Not searched: %1$s not read yet. Lookout asks again.</string>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_talos">Talos</string>
-    <string name="search_talos_where">%1$s · on every machine</string>
-    <string name="search_talos_where_filtered">%1$s · on every machine, rows with %2$s</string>
+    <string name="search_talos_filtered">%1$s · rows with %2$s</string>
+    <string name="search_api_talos">talos</string>
+    <string name="search_api_kube">kube</string>
+    <string name="search_api_kubernetes">Kubernetes</string>
+    <string name="search_types">Types</string>
+    <string name="search_objects">Objects</string>
     <string name="search_talos_more">%1$d more Talos types</string>
     <string name="search_talos_unpaired">No talosconfig is paired with this cluster.</string>
     <string name="search_open">Search</string>

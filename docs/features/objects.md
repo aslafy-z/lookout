@@ -94,13 +94,15 @@ their own list while Helm is found and on, under the kind `Release`:
 `helm` or `release` as a kind word (`helm shop`, `kind:release`), or alone
 to list them all first. With a talosconfig paired, the resource types of
 the Talos machines are found too. They live on the machines, not in the
-API server, so a row names a type, never one resource: "Talos" where an
+API server, so a row names a type, never one resource: "talos" where an
 object has its kind, the type, its group, and it opens that type on every
-machine. A word that names a type as `talosctl` reads it (`machinestatus`,
-`members`, an alias) lists it first; three letters or more list the types
-they start or hold after the objects, under a "Talos" header, five at
-most, then "N more Talos types". A type is a kind like the others:
-`kind:service` lists the Services, then the Talos type of that name.
+machine. What names a type stands over the objects, under a "Types" header:
+the Kubernetes kind the word names with how many objects it has (a tap
+lists them alone), then the Talos type it names as `talosctl` reads it
+(`machinestatus`, `members`, an alias), then, from three letters, the Talos
+types it starts or that hold it. They are five Talos types at most, three
+over objects, then "N more Talos types". A type is a kind like the others:
+`kind:service` lists the Talos type of that name, then the Services.
 `is:talos` keeps the types, the ones worth a shortcut first, and
 `is:kubernetes` the objects; the bar above the keyboard offers both where a
 search finds some of each. In an `is:talos` search the `kind:` or the first
