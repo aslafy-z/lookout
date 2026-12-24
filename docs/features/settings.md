@@ -17,7 +17,8 @@ whose name is stored for another server is added as a second cluster: the
 sheet names that server, and it starts read-only when the stored one is. Each context,
 on the sheet and in the first run, says in amber when the certificate of its
 server or of its OpenID Connect issuer is not checked, then the proxy it goes
-through and who it acts as. One stored already also names what is not as
+through and who it acts as. When several are not checked, each has a short tag
+and what it means stands once under them. One stored already also names what is not as
 stored: that check, the proxy, the CA, the TLS server name, the identity. A stored file
 Lookout can no longer open (the Keystore key that sealed it is gone, as
 after a restore from a backup, or it no longer reads as a kubeconfig) is
