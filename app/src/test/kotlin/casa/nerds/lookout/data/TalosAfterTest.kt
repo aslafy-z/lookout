@@ -187,6 +187,44 @@ class TalosAfterTest {
     assertEquals(4, f.machineReads)
   }
 
+  @Test
+  fun aMachineRebootsForAsLongAsItIsFollowed() = runTest {
+    val running = info(TalosService("kubelet", "Running", true, ""))
+    val f = follow(ArrayDeque(listOf(null, null, running)))
+    val sent = testScheduler.currentTime
+    f.follows.after(TalosOp.Reboot(cp3))
+    assertEquals(mapOf(cp3 to sent), f.follows.rebooting.value)
+    advanceTimeBy(TalosAfter.STEP * 2 + 1)
+    assertEquals(mapOf(cp3 to sent), f.follows.rebooting.value)
+    advanceTimeBy(TalosAfter.STEP)
+    assertEquals("it is back", emptyMap<String, Long>(), f.follows.rebooting.value)
+  }
+
+  @Test
+  fun aMachineThatDoesNotComeBackRebootsNoLonger() = runTest {
+    val f = follow(ArrayDeque())
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)) - 1)
+    assertEquals(setOf(cp3), f.follows.rebooting.value.keys)
+    advanceTimeBy(TalosAfter.STEP + 1)
+    assertEquals(emptySet<String>(), f.follows.rebooting.value.keys)
+  }
+
+  @Test
+  fun onlyARebootMakesAMachineReboot() = runTest {
+    val f = follow(ArrayDeque())
+    f.follows.after(TalosOp.ServiceRestart("10.5.0.5", "kubelet"))
+    f.follows.after(TalosOp.Reboot(cp3))
+    runCurrent()
+    val first = f.follows.rebooting.value
+    assertEquals(setOf(cp3), first.keys)
+    // Sent again: the follow of the first is over, the machine still reboots.
+    advanceTimeBy(TalosAfter.STEP)
+    f.follows.after(TalosOp.Reboot(cp3))
+    runCurrent()
+    assertEquals(mapOf(cp3 to first.getValue(cp3) + TalosAfter.STEP), f.follows.rebooting.value)
+  }
+
   private class Follow(val follows: TalosFollows) {
     var machineReads = 0
 

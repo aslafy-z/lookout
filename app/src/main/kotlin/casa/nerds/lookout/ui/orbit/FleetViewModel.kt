@@ -97,6 +97,8 @@ sealed interface FleetUiState {
     val folds: Map<String, Fold> = emptyMap(),
     /** What the Talos API told about each machine, by name: it may answer before the node list made the rows. */
     val talosByMachine: Map<String, FleetTalos> = emptyMap(),
+    /** The machines on their way back from a reboot asked here, as [ClusterData.rebooting] has them: kept for the rows made later. */
+    val reboots: Map<String, Long> = emptyMap(),
     /** The machines from the Talos API alone, while the node list cannot be read and a talosconfig is paired; null otherwise. */
     val alone: List<TalosAlone>? = null,
     /** The node list failed with nothing read: there is no row to wait for. */
@@ -120,8 +122,11 @@ sealed interface FleetUiState {
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
       val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).alerted(alerts.values) }
-      return copy(machines = podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows)
+      return copy(machines = Fleet.withReboots(podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows, reboots))
     }
+
+    /** The machines on their way back from a reboot asked here, on their rows and kept for the rows made later. */
+    fun withReboots(reboots: Map<String, Long>): Ready = copy(reboots = reboots, machines = machines?.let { Fleet.withReboots(it, reboots) }, alone = alone?.map { it.rebooted(reboots) })
 
     /** The critical alerts about each machine that [source] tells, [byHost], on its row and kept for the rows made later. */
     fun withAlerts(source: IntegrationKind, byHost: Map<String, List<String>>): Ready = (alerts + (source to byHost)).let { all -> copy(alerts = all, machines = machines?.map { it.alerted(all.values) }) }
@@ -129,7 +134,7 @@ sealed interface FleetUiState {
     /** The machines of [roster], each keeping what its Talos API told so far. */
     fun withRoster(roster: List<RosterMachine>): Ready {
       val before = alone.orEmpty().associateBy { it.machine.address }
-      return copy(alone = roster.map { m -> before[m.address]?.copy(machine = m) ?: TalosAlone(m) })
+      return copy(alone = roster.map { m -> (before[m.address]?.copy(machine = m) ?: TalosAlone(m)).rebooted(reboots) })
     }
 
     /** What the Talos API told about the machine at [address] of [alone], changed by [change]. */
@@ -193,20 +198,23 @@ data class FleetTalos(
   val linkHandshake: Instant? = null,
 )
 
-/** A machine known from the Talos API alone: what the roster tells of it, what its own API told, and what the fleet's health rules found. */
-data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetTalos(), val findings: List<FleetFinding> = emptyList()) {
+/** A machine known from the Talos API alone: what the roster tells of it, what its own API told, what the fleet's health rules found, and when a reboot was sent to it from here while it is on its way back. */
+data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetTalos(), val findings: List<FleetFinding> = emptyList(), val rebooting: Instant? = null) {
   val name: String
     get() = machine.hostname ?: talos.hostname ?: machine.address
 
   val controlPlane: Boolean?
     get() = machine.controlPlane ?: talos.runsEtcd
 
-  /** Whether it needs a look: silent, or with something the Talos API or the health rules flag. */
+  /** Whether it needs a look: silent, or with something the Talos API or the health rules flag; not while it reboots, asked here. */
   val trouble: Boolean
-    get() = talos.error != null || talos.unhealthyServices.isNotEmpty() || (machine.etcdMember == false && controlPlane == true) || findings.any { it.level == FindingLevel.WARN } || LoadLevel.of(talos.load1, talos.cpus) != LoadLevel.OK
+    get() = rebooting == null && (talos.error != null || talos.unhealthyServices.isNotEmpty() || (machine.etcdMember == false && controlPlane == true) || findings.any { it.level == FindingLevel.WARN } || LoadLevel.of(talos.load1, talos.cpus) != LoadLevel.OK)
 
   /** As the fleet's health rules read a machine; it has no kubelet to tell of. */
   fun subject() = FleetSubject(name, machine.address, talos.version, "", talos.health)
+
+  /** Itself, on its way back from a reboot asked here when [reboots] has its address. */
+  fun rebooted(reboots: Map<String, Long>) = copy(rebooting = reboots[machine.address]?.let(Instant::ofEpochMilli))
 
   /** Whether its own Talos API answered or failed: until then nothing says whether it needs a look. */
   val told: Boolean
@@ -220,7 +228,7 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
      */
     fun worstFirst(machines: List<TalosAlone>): List<TalosAlone> = if (machines.all { it.told }) machines.sortedWith(WORST_FIRST) else emptyList()
 
-    private val WORST_FIRST = compareByDescending<TalosAlone> { it.talos.error != null }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane == true }.thenBy { it.name }
+    private val WORST_FIRST = compareByDescending<TalosAlone> { it.talos.error != null && it.rebooting == null }.thenByDescending { it.trouble }.thenByDescending { it.controlPlane == true }.thenBy { it.name }
   }
 }
 
@@ -301,6 +309,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             follow(data, poolLabel, ::update)
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
+            launch { data.rebooting.collect { reboots -> update { it.withReboots(reboots) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             followAlerts(data, followed, ::update)
             val talos = data.hasTalos()

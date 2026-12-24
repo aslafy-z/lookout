@@ -112,6 +112,7 @@ val Entry.tap: RowTap
  * object, listed as those of a workload; [podsRefused] is why these, or the pods the page
  * compares its object with, are not known. [holds] is what a namespace holds, by kind. [plain] is
  * the page of a kind Lookout has none for, which lists its fields as they come ([PlainFields]).
+ * [next] is what can be made from the object.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -135,6 +136,7 @@ data class KindPage(
   val podsRefused: ReadFailure? = null,
   val holds: List<HeldKind> = emptyList(),
   val plain: Boolean = false,
+  val next: Drafted? = null,
 )
 
 object KindPages {

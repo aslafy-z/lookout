@@ -11,6 +11,7 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.Serializable
 
 /** The read of the Talos API an item comes from. */
@@ -123,6 +124,29 @@ sealed interface TalosItem : AttentionItem {
     override fun target() = MachineKey(node, machine)
   }
 
+  /** A machine on its way back from a reboot asked here, [since] when: it stands for what is wrong with the machine meanwhile. [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Rebooting(override val machine: String, val node: String?, override val since: String) : TalosItem {
+    override val severity: Severity
+      get() = Severity.UNDER_WAY
+
+    override val read
+      get() = TalosRead.SERVICES
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-rebooting")
+
+    override val trouble
+      get() = "talos-rebooting"
+
+    override val groupTitle
+      get() = R.string.now_group_talos_rebooting
+
+    override fun message(lasted: Txt?) = txt(R.string.now_talos_rebooting, lasted ?: "")
+
+    override fun target() = MachineKey(node, machine)
+  }
+
   /** Machines on different [versions] while nothing is being upgraded; [counts] are how many run each. */
   @Serializable
   data class Drift(val versions: List<String>, val counts: List<Int>) : TalosItem {
@@ -203,6 +227,28 @@ object TalosItems {
         item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it) } ?: item
         else -> item
       }
+    }
+  }
+
+  /**
+   * [items] with what is wrong with a machine on its way back from a reboot asked here (its Node
+   * not ready, a service, its clock, its stage) told as that reboot, once. [reboots] is when each
+   * was sent (epoch milliseconds), by the Talos address of the machine.
+   */
+  fun rebooting(items: List<AttentionItem>, reboots: Map<String, Long>): List<AttentionItem> {
+    if (reboots.isEmpty()) return items
+    val told = mutableSetOf<String>()
+    return items.mapNotNull { item ->
+      val (machine, address) =
+        when (item) {
+          is AttentionItem.NodeNotReady -> item.node.metadata.name to item.node.address
+          is TalosItem.Services -> item.machine to item.node
+          is TalosItem.Time -> item.machine to item.node
+          is TalosItem.Stage -> item.machine to item.node
+          else -> return@mapNotNull item
+        }
+      val sent = reboots[address] ?: return@mapNotNull item
+      if (told.add(machine)) TalosItem.Rebooting(machine, address, Instant.ofEpochMilli(sent).toString()) else null
     }
   }
 }

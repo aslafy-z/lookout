@@ -202,8 +202,9 @@ with "Give it more room" under the bar of one that fills, which opens the
 form of its size, or the object to change when an operator made the claim
 (a database), or says why its class lets none grow; a claim that asks for
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
-get there, and that it waits for a pod, is read every 10 s meanwhile, and
-its fill anew once it has grown,
+get there, and that it waits for a pod, offers "Ask for another size"
+under its bar, is read every 10 s meanwhile, and its fill anew once it has
+grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a
@@ -316,7 +317,8 @@ A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
 condition nor phase: they are Ready or Not ready by `readyToUse`, with the
 last error of the driver, on their page and in the list of their kind. The
 page of a snapshot adds its size, when it was taken, and chips to its
-claim, its content and its class; the page of a content adds its driver,
+claim, its content and its class, and once it is ready it offers a new
+claim filled from it, read from the claim it was taken from; the page of a content adds its driver,
 its handle and what becomes of the data when the VolumeSnapshot is deleted.
 A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the
