@@ -119,7 +119,7 @@ object NetworkPolicyPages {
         (r.peers.ifEmpty { listOf(null) }).map { peer ->
           val matched = (peer as? PolicyPeer.Pods)?.let { p -> pods.filter { reaches(p, it, policy.family, namespaces) } }
           val target = target(peer, matched)
-          peerLinks(peer).forEach { links.putIfAbsent(it, txt(R.string.link_namespace)) }
+          peerLinks(peer).forEach { links.putIfAbsent(it, txt(R.string.link_ns)) }
           Entry(
             portsTitle(r.ports, ports),
             sentence(r, peer, policy.family),

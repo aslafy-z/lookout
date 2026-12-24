@@ -522,7 +522,7 @@ object VeleroPages {
       links =
         listOfNotNull(
           location?.let { txt(R.string.link_velero_location) to Ref("BackupStorageLocation", ns, it, GROUP) },
-          spec.text("volumeNamespace")?.let { txt(R.string.link_namespace) to Ref("Namespace", null, it) },
+          spec.text("volumeNamespace")?.let { txt(R.string.link_ns) to Ref("Namespace", null, it) },
         ),
     )
   }

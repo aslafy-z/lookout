@@ -186,7 +186,7 @@ class AlertTargetsTest {
     val links = AlertTargets.objects(alert("alertname" to "Crash", "namespace" to "media", "pod" to "plex-0", "deployment" to "plex", "node" to "wasabi", "job_name" to "backup-1", "severity" to "warning"))
     assertEquals(
       listOf(
-        Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")),
+        Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")),
         Link(raw("deployment"), "plex", ObjectKey("Deployment", "media", "plex")),
         Link(raw("job"), "backup-1", ObjectKey("Job", "media", "backup-1")),
         Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0")),
@@ -234,7 +234,7 @@ class AlertTargetsTest {
     assertEquals(listOf(Link(raw("node"), "wasabi", ObjectKey("Node", null, "wasabi"))), AlertTargets.objects(alert("pod" to "plex-0", "node" to "wasabi")).map { it.copy(label = raw(it.label.en())) })
     // The object's own labels come before the exporter's.
     assertEquals(
-      listOf(Link(raw("namespace"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
+      listOf(Link(raw("ns"), "media", ObjectKey("Namespace", null, "media")), Link(raw("pod"), "plex-0", ObjectKey("Pod", "media", "plex-0"))),
       AlertTargets.objects(alert("pod" to "kube-state-metrics-0", "namespace" to "monitoring", "exported_pod" to "plex-0", "exported_namespace" to "media")).map { it.copy(label = raw(it.label.en())) },
     )
   }

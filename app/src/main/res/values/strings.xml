@@ -3213,7 +3213,6 @@
     <string name="label_hints">Hints</string>
     <string name="label_address_type">Address type</string>
     <string name="label_managed_by">Managed by</string>
-    <string name="stat_ready">ready</string>
     <string name="stat_terminating">terminating</string>
     <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
@@ -3250,7 +3249,6 @@
     <string name="intg_retrying_after">Last attempt failed (%1$s), trying again</string>
     <string name="intg_retrying">Last attempt failed, trying again</string>
     <string name="intg_no_reason">It reports no reason.</string>
-    <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
     <string name="link_statefulset">statefulset</string>
