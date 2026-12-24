@@ -162,7 +162,9 @@ The grammar, in the order a screen is checked against it:
    `ui/components/MetricChart.kt`). A volume's 100 % is always reached. The
    line over the chart tells the peak against one of them, the reference:
    "peak 1.9 cores, 24 % of capacity 8 cores · 6 h" (a machine's capacity,
-   a pod's limit, else its request); without one, "max 195 m · 1 h".
+   a pod's limit, else its request); without one, "max 195 m · 1 h". An
+   instant told apart (`ChartMark`: when an alert started) is a finely
+   dashed line up the chart, which the legend names.
    A chart places its points by their time in the window, so charts over
    one window line up. A span of time is chosen in one place, the range
    bar (`RangeBar`, `ui/components/TimeRange.kt`), the same above the

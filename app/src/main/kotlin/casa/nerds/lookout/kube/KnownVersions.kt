@@ -29,16 +29,6 @@ data class Known(val group: String, val kind: String, val versions: List<String>
 object KnownVersions {
   private val shared =
     listOf(
-      // v1 is v1beta1 promoted without a change of shape.
-      Known(GatewayPages.GROUP, "Gateway", listOf("v1", "v1beta1")),
-      Known(GatewayPages.GROUP, "GatewayClass", listOf("v1", "v1beta1")),
-      Known(GatewayPages.GROUP, "HTTPRoute", listOf("v1", "v1beta1")),
-      // As the experimental channel v1.7.0 serves them: its v1alpha2 and v1alpha3 routes have the fields of v1.
-      Known(GatewayPages.GROUP, "GRPCRoute", listOf("v1")),
-      Known(GatewayPages.GROUP, "TLSRoute", listOf("v1", "v1alpha3", "v1alpha2")),
-      Known(GatewayPages.GROUP, "TCPRoute", listOf("v1", "v1alpha2")),
-      Known(GatewayPages.GROUP, "UDPRoute", listOf("v1", "v1alpha2")),
-      Known(GatewayPages.GROUP, "ReferenceGrant", listOf("v1", "v1beta1")),
       Known(EndpointSlices.GROUP, "EndpointSlice", listOf("v1")),
       // v1beta1 nests a device's fields under `basic`; v1beta2 has the shape of v1 where Dra reads it.
       Known(Dra.GROUP, Dra.CLAIM, listOf("v1", "v1beta2")),

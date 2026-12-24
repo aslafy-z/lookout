@@ -10,6 +10,9 @@ import casa.nerds.lookout.integrations.SharedLists
 import casa.nerds.lookout.integrations.AlertSilences
 import casa.nerds.lookout.integrations.HelmPayloads
 import casa.nerds.lookout.integrations.VeleroDownloads
+import casa.nerds.lookout.kube.Carried
+import casa.nerds.lookout.kube.Carrier
+import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -30,7 +33,7 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
-import casa.nerds.lookout.integrations.RulesReply
+import casa.nerds.lookout.integrations.AlertRules
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
@@ -784,16 +787,16 @@ class ClusterData(
 
   /** What [engine] says of its alerting rules, null when all evaluate. */
   private suspend fun rulesOf(kube: KubeClient, engine: Integration): AttentionItem.AlertRules? {
-    val reply =
+    val groups =
       try {
-        kube.get(engine.service!!.proxyPath(engine.pathPrefix + "/api/v1/rules?type=alert"), RulesReply.serializer(), engine.headers)
+        AlertRules.groups(kube, engine)
       } catch (e: KubeApiException) {
         // A Mimir reached at its query frontend has no ruler behind that Service.
         if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return null
         // The proxy answers 502 to 504 when nothing behind the service takes the call.
         if (e.code in 502..504) return AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
       }
-    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, reply.data.groups) }
+    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, groups) }
   }
 
   /** The silences of the alerts, and their writes. */
@@ -880,7 +883,7 @@ class ClusterData(
     Resource(scope, queue, poll = SLOW_POLL, saved = heldLists?.metadata?.savedFor(key)) {
       val kube = kube()
       val kinds = ResourceTypes.searchable.filter { it.kind != "Pod" } + listOfNotNull(ResourceTypes.forKind("ReplicaSet")) + ResourceTypes.integrationSearchable
-      // Null for a kind the cluster does not serve (no Gateway API, say).
+      // Null for a kind the cluster does not serve (no HTTPRoute, say).
       suspend fun list(type: ResourceType, discovered: Deferred<Result<ApiCatalog>>): List<IndexedObject>? {
         // A built-in kind of an integration (HTTPRoute, the kinds of Velero) is read at the version Lookout knows that the cluster serves.
         val served = if (KnownVersions.of(type.group, type.kind) == null) type else type.copy(version = discovered.await().getOrThrow().version(type.group, type.kind) ?: return null)
@@ -1035,6 +1038,9 @@ class ClusterData(
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
+
+  /** The Ingresses and routes with their hosts, or the workloads with their images, read while a search names one ([Carriers]). */
+  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { Carriers.read(what, kube(), ::versionOf) }
 
   /** Which of the [pins] are gone ([PinReads.gone]), read while Now shows them. */
   fun gonePins(pins: Set<ObjectKey>): Resource<Set<ObjectKey>> =

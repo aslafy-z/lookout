@@ -28,6 +28,6 @@ fun IntegrationPage(screen: IntegrationScreen, onBack: () -> Unit, navigate: (Na
     CephKey -> CephScreen(onBack, navigate, openTab)
     HelmReleasesKey -> HelmReleasesScreen(onBack, navigate)
     is HelmReleaseKey -> HelmReleaseScreen(screen, onBack, navigate)
-    is VeleroFileKey -> VeleroFileScreen(screen, onBack)
+    is VeleroFileKey -> VeleroFileScreen(screen, onBack, navigate)
   }
 }

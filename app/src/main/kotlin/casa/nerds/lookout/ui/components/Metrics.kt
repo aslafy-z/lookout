@@ -353,6 +353,13 @@ private fun panelCursor(): Instant? {
   return at.takeIf { LocalChartWindow.current?.holds(it) == true }
 }
 
+/** One chart that stands in no panel, over a [window] of its own: its value follows a finger on it as it does in a panel. */
+@Composable
+internal fun LoneChart(window: MetricWindow, chart: @Composable () -> Unit) {
+  val cursor = remember(window) { mutableStateOf<Instant?>(null) }
+  CompositionLocalProvider(LocalChartCursor provides cursor, LocalChartWindow provides window, content = chart)
+}
+
 /** Whether a person picked the window shown: the reads of a window picked are waited for by the page. */
 private val LocalWindowPicked = compositionLocalOf { false }
 
@@ -686,7 +693,7 @@ private fun <T : Any> rememberMetric(key: String, seen: String? = null, fetch: s
  * answer at all is told once by the panel, and the card leaves until it does.
  */
 @Composable
-private fun <T : Any> MetricRead(
+internal fun <T : Any> MetricRead(
   key: String,
   title: String,
   fetch: suspend (Prom) -> T,
@@ -747,7 +754,7 @@ private fun MetricsStatus(text: String) {
 private val CHART_LINE = Modifier.padding(top = 8.dp)
 
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
-private const val PANEL_TIMEOUT = 8_000L
+internal const val PANEL_TIMEOUT = 8_000L
 
 /** Whether a metrics store or metrics-server answers, so screens can offer their metrics tab. */
 @Composable

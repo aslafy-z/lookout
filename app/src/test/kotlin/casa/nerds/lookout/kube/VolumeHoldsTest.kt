@@ -25,7 +25,7 @@ class VolumeHoldsTest {
       spec = PodSpec(nodeName = "n2"),
       status =
         PodStatus(
-          phase = "Pending",
+          phase = if (waiting == null) "Running" else "Pending",
           conditions = listOf(PodCondition("PodScheduled", "True", lastTransitionTime = "2026-12-04T13:00:00Z")),
           containerStatuses = listOf(ContainerStatus(name = "main", state = ContainerState(waiting = waiting?.let { StateWaiting(it) }, running = if (waiting == null) StateRunning() else null))),
         ),

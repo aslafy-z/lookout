@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.AlertLines
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RangeResponse
 import casa.nerds.lookout.kube.KubeClient
@@ -24,8 +25,8 @@ class DemoMetricsTest {
     )
   private val metrics = DemoMetrics(data)
 
-  private fun ask(query: String, start: String, end: String, step: Int = 60) =
-    Prom.parse(KubeClient.json.decodeFromString(RangeResponse.serializer(), metrics.range("https://demo/x?query=${java.net.URLEncoder.encode(query, "UTF-8")}&start=${java.time.Instant.parse(start).epochSecond}&end=${java.time.Instant.parse(end).epochSecond}&step=$step".toHttpUrl())))
+  private fun ask(query: String, start: String, end: String, step: Int = 60, from: DemoMetrics = metrics) =
+    Prom.parse(KubeClient.json.decodeFromString(RangeResponse.serializer(), from.range("https://demo/x?query=${java.net.URLEncoder.encode(query, "UTF-8")}&start=${java.time.Instant.parse(start).epochSecond}&end=${java.time.Instant.parse(end).epochSecond}&step=$step".toHttpUrl())))
 
   @Test
   fun aMachineMeetsWhatMetricsServerSaidAtTheCapture() {
@@ -74,5 +75,29 @@ class DemoMetricsTest {
     val pods = ask(Prom.cpu("media", Prom.podMatcher(listOf("jellyfin-1"))), "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").single()
     assertEquals(0.02, pods.points.last().value, 0.005)
     assertTrue(ask("up", "2026-12-07T16:00:00Z", "2026-12-07T16:30:00Z").isEmpty())
+  }
+
+  @Test
+  fun theClaimAnAlertIsAboutPassesItsRuleWhenTheAlertStarts() {
+    fun volume(claim: String, used: Int) = """{"name": "data", "usedBytes": $used, "capacityBytes": 1000, "pvcRef": {"name": "$claim", "namespace": "databases"}}"""
+    val filling =
+      DemoMetrics(
+        DemoData.parse(
+          """
+          {
+            "capturedAt": "2026-12-07T16:30:00Z", "version": {}, "aggregated": {}, "documents": {}, "podTable": {}, "logs": {}, "history": {}, "services": {},
+            "kubelets": {"worker-1": {"/stats/summary": {"pods": [{"volume": [${volume("pg-main-1", 962)}, ${volume("pg-main-2", 270)}]}]}}},
+            "lists": {"v1/nodes": [{"metadata": {"name": "worker-1"}}]}
+          }
+          """
+        )
+      )
+    val alert = mapOf("alertname" to "KubePersistentVolumeFillingUp", "namespace" to "databases", "persistentvolumeclaim" to "pg-main-1")
+    val query = "kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes"
+    assertEquals(2, ask(query, "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z", from = filling).size)
+    val points = ask(AlertLines.only(query, alert - "alertname"), "2026-12-07T14:30:00Z", "2026-12-07T16:30:00Z", from = filling).single().points
+    assertEquals(0.038, points.last().value, 1e-6)
+    val passed = points.first { it.value < 0.05 }.time
+    assertEquals("49 min before the capture", java.time.Instant.parse("2026-12-07T15:41:00Z"), passed)
   }
 }

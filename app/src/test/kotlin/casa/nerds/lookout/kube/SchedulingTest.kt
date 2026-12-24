@@ -2,6 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SchedulingTest {
@@ -20,6 +22,18 @@ class SchedulingTest {
     )
     assertEquals("0 of 3 nodes fit: 2 are cordoned, 1 has the taint pool=gpu", said("0/3 nodes are available: 1 node(s) had taint {pool: gpu}, that the pod didn't tolerate, 2 node(s) were unschedulable."))
     assertEquals("0 of 1 node fits: 1 cannot reach its volume", said("0/1 nodes are available: 1 node(s) had volume node affinity conflict."))
+  }
+
+  @Test
+  fun aTaintKubernetesPutsByItselfIsTheStateOfTheNode() {
+    fun taint(key: String) = said("0/1 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/$key: }. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.")
+    assertEquals("0 of 1 node fits: 1 is short of disk", taint("disk-pressure"))
+    assertEquals("0 of 1 node fits: 1 is short of memory", taint("memory-pressure"))
+    assertEquals("0 of 1 node fits: 1 does not answer", taint("unreachable"))
+    assertEquals("0 of 1 node fits: 1 is cordoned", taint("unschedulable"))
+    val message = "0/3 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/disk-pressure: }, 2 Insufficient cpu."
+    assertTrue(Scheduling.waitsFor(message, "DiskPressure"))
+    assertFalse(Scheduling.waitsFor(message, "MemoryPressure"))
   }
 
   @Test

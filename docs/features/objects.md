@@ -36,7 +36,17 @@ env, envFrom and image pull secrets, from the pod specs of its namespace,
 read while such a search shows. `is:failing` keeps the pods with a
 problem, the workloads of those pods, and the workloads Now lists as
 short of pods with no pod to blame (their counts and the warning events
-are read while such a search shows). An owner or an object the cluster
+are read while such a search shows). A host or a URL
+(`https://shop.example.com/cart`, read as its host) lists the Ingresses
+and the HTTPRoutes, GRPCRoutes and TLSRoutes that take it, by name, then by
+a wildcard, then those that hold it as a part (`example.com`); an image
+(`web:1.25`, `library/web`, a word with `:` or `/` in it) lists the
+Deployments, StatefulSets, DaemonSets and CronJobs that run it, their init
+containers aside. The row says which host or image. The index holds
+neither: they are read while such a search shows (`Carriers`), whole for
+the hosts, from the Table view for the images. The name of a Service
+inside the cluster (`redis.cache.svc.cluster.local:6379`) finds it in the
+index, and the pod it names before it. An owner or an object the cluster
 does not have lists nothing and says so. ReplicaSets are indexed for
 `of:` and show only where a search asks for them (`of:`, `kind:rs`, or
 `is:failing` for a ReplicaSet of its own that fails). `ns:`, `on:`,
@@ -127,7 +137,11 @@ lists, all machines together: once it has stood for half a second, a type
 in sight is read on each machine, in the read that view shows. There is no
 count while a machine has not answered, past 12 machines, nor for a type
 that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
-search that finds nothing counts them. A search that finds nothing says
+search that finds nothing counts them. A search that a filter empties
+says which: a row per filter whose absence finds something ("Without
+ns:shop", with how many objects), and over it the closest values when the
+one written (`ns:shpo`) is none of this cluster. The closest are listed
+while a filter is typed too. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
 where Lookout has no page of its own: its Ready condition or phase, the
 fields of its spec (its own fields for a kind without one, such as a
@@ -169,7 +183,10 @@ hold it, with the amber glyph once Now lists it as stuck, and no line
 under it; one a ReplicaSet replaced (its node shut down or evicted it, its
 phase is Failed) says why it ended and is no trouble of its workload, of
 Now or of a machine: its row comes last on the workload's page, in gray,
-"Stopped by a node shutdown · Fri 21:00", with no glyph; an init
+"Stopped by a node shutdown · Fri 21:00", with no glyph; one its node
+evicted and that no object owns is failing instead, on Now too ("Evicted,
+nothing brings it back", then what the node was short of), and its page tells
+how to make it again; an init
 container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
@@ -210,7 +227,7 @@ shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a
 kubelet that did not answer and a volume type without stats are said the
 same way. A metrics store, when there is one, keeps the fill over time on
-the Metrics tab), ConfigMaps (keys and values, each
+the Metrics tab; the backups that cover it, below), ConfigMaps (keys and values, each
 copyable; a value longer than 3 lines folds to its size and lines until
 tapped; a compressed value says how it is packed, a gzip one (as the
 Prometheus operator writes its configuration) unpacks to the text it
@@ -258,13 +275,28 @@ kind in the grid of Browse, with how many of a kind have a problem in
 red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
-the count of objects ends with "+"). A workload names its
+the count of objects ends with "+"). The page of a claim, of a namespace and
+of an object that is gone lists the backups that cover it, the newest first,
+each opening its page (`integrations/Covers.kt`): the Velero Backups that
+ended with their files written and have not expired, whose namespaces,
+kinds and labels take the object (`VeleroScope`), and the Kopiur Snapshots
+that took the claim. It says "cover" because the contents of a backup
+alone prove that it holds the object. A row says what the backup may lack:
+partly failed, part of the namespace, no volume snapshot for a claim, taken
+before the object was created. They are what the integrations hold from
+their last read: the page asks for nothing, and lists none before that
+read. A Pod and the other kinds made again by their owner list none. A
+workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
 cannot scale, its metrics are not read or it is held at its maximum past
 its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
-a budget's headline, amber when it lets no pod go.
+a budget's headline, amber when it lets no pod go. A StatefulSet lists the
+claims its templates made under Volumes, one row each with its size (or from
+what to what it grows) and how full it is, amber from 85 % and red from 95 %;
+a claim left by a scale down says that no replica uses it, and a template of
+another size than its claims says what a new replica starts with.
 A published host opens in the browser from a control on its row: each host
 and path of an Ingress (https when a TLS section of the Ingress covers the
 host, else http; a path written as a pattern is left out), each hostname
@@ -456,7 +488,9 @@ own words, why it waits, its deletion policy, and the log tail Kopiur
 keeps in its status; links to its schedule, policy, repository, claim and
 its mover Job while that Job is there, whose page has its logs), a
 Restore (from which snapshot or policy, into which claim, bytes and files
-restored, why it failed, retries, log tail), a Repository or
+restored, why it failed, retries, log tail; once it completed, what uses the
+claim it wrote, or "No pod yet: Deployment photos still uses photos-data"
+with a link to that workload), a Repository or
 ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
 the snapshots it holds and their size, counted from the Snapshot objects
 that go to it in every namespace, and those snapshots listed by

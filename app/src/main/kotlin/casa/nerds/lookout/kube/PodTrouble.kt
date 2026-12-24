@@ -30,6 +30,7 @@ object PodTrouble {
     when (reason?.let(Reason::ofFailure)) {
       Reason.IMAGE -> txt(R.string.now_failing_image)
       Reason.CONFIG -> txt(R.string.now_failing_config)
+      Reason.EVICTED -> txt(R.string.now_failing_evicted)
       else -> txt(if (restarts > 0 || reason == "CrashLoopBackOff") R.string.now_failing_crash else R.string.now_failing_crashed)
     }
 
@@ -37,6 +38,7 @@ object PodTrouble {
    * What to read first of [pod], which fails: that it was killed for memory, else the line of the
    * [log] that says why it crashed, else what was said of it. Of a container that cannot start,
    * what the kubelet says, in words for an image it cannot pull: how it ended and a log it has are of a run before.
+   * Of one it evicted, what the node was short of.
    */
   fun cause(pod: KubePod, log: String?): Txt? {
     val failure = PodFailure.of(pod)
@@ -54,7 +56,7 @@ object PodTrouble {
     val reason = pod.status.reason?.ifEmpty { null }?.takeIf { pod.status.phase == "Failed" } ?: return null
     return when {
       pod.status.message.orEmpty().contains("node shutdown", ignoreCase = true) -> txt(R.string.pod_ended_shutdown)
-      reason == "Evicted" -> txt(R.string.pod_ended_evicted)
+      reason == KubePod.EVICTED -> txt(R.string.pod_ended_evicted)
       reason == "DeadlineExceeded" -> txt(R.string.pod_ended_deadline)
       reason.startsWith("OutOf") || reason in REFUSED -> txt(R.string.pod_ended_refused)
       else -> raw(reason)
@@ -68,7 +70,7 @@ object PodTrouble {
   fun ending(pod: KubePod): Txt =
     when {
       pod.status.message.orEmpty().contains("node shutdown", ignoreCase = true) -> txt(R.string.pod_ended_shutdown)
-      pod.status.reason == "Evicted" -> txt(R.string.pod_ended_evicted)
+      pod.status.reason == KubePod.EVICTED -> txt(R.string.pod_ended_evicted)
       else -> txt(R.string.pod_ended)
     }
 

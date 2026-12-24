@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.WriteGate
+import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.ScaleMovedException
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -122,6 +123,10 @@ class ConfirmStepsTest {
     // Nor does a range left as it is.
     assertFalse(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 4), passed = true, busy = false))
     assertTrue(canSend(WriteAction.AutoscalerRange("shop", "web", 2, 4, 2, 6), passed = true, busy = false))
+    // Nor is a change sent before the person picked what it asks for.
+    val restore = VeleroWrites.Restore("velero", "nightly", "nightly-1", namespaces = listOf("media", "shop"))
+    assertFalse(canSend(restore, passed = true, busy = false))
+    assertTrue(canSend(restore.copy(only = "shop"), passed = true, busy = false))
     // A change with no count to pick is never waiting for one.
     assertFalse(unmoved(restart))
   }

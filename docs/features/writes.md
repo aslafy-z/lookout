@@ -128,6 +128,20 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
+- StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
+  for one size for the bound claims of one template (a set with several picks
+  which). It names the claims that ask for less and leaves the others. Each
+  is read, checked and sent on its own, at the version read, as the size
+  form sends one; when one is refused the sheet says which, and which took
+  it. A StorageClass that does not allow expansion refuses them all. The API
+  server refuses a change of the template: a replica added later starts with
+  the size in the manifest, and the sheet tells how to change that one.
+- StorageClasses without `allowVolumeExpansion`: Let its volumes grow sets
+  it, and the claims of the class can then ask for more room. Not offered for
+  a provisioner that grows none (`kubernetes.io/no-provisioner`,
+  `rancher.io/local-path`); the sheet says that the cluster does not tell
+  whether another can. The page of a claim that fills and may not grow opens
+  its class.
 - ReplicaSets: one a Deployment owns says so at the top of its page, in a
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
@@ -210,7 +224,9 @@ own tool does:
     says from what to what until it has. The page of a claim that fills
     opens this form from its bar. When a custom resource sizes the claim (a
     database), the bar opens that object, and the form warns that this claim
-    alone would grow.
+    alone would grow. For a claim a StatefulSet made with others, the bar
+    offers Grow volumes (below) for them all, and the form has the same
+    warning.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
@@ -574,10 +590,18 @@ own tool does:
   scheduled run make it (the schedule's next run does not move); Pause and
   Unpause (`spec.paused`, as `velero schedule pause`).
 - Velero Backups: Restore, of a backup that completed or partly failed: a
-  Restore of the whole backup into the namespaces it was taken from, as
-  `velero restore create --from-backup` without a filter (what exists there
-  already is kept as it is; another namespace needs the velero command
-  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  Restore into the namespaces it was taken from, as `velero restore create
+  --from-backup` (what exists there already is kept as it is; another
+  namespace needs the velero command line). Of a backup that names several
+  namespaces, the person picks one, or `*` for all: nothing is picked nor
+  checked before (`ModuleWrite.asks`). Any other backup is restored whole
+  there, and in part from its Contents: a namespace picked in the chips cuts
+  the list to it, and is put back whole (`--include-namespaces`) or one kind
+  at a time (`--include-resources`), then the page of the Restore opens.
+  Velero filters by no name, so the others of that kind come back too where
+  they are missing. A claim, a volume, a pod or a VolumeSnapshot is offered
+  with its namespace only (`VeleroWrites.standsAlone`): alone, it could come
+  back without its files. Delete, in the menu, creates a DeleteBackupRequest labelled with
   the backup's name and uid, as `velero backup delete` does: Velero then
   removes the backup's files and snapshots with it. A plain delete of the
   object is not offered: Velero would sync it back from the storage
@@ -628,7 +652,9 @@ own tool does:
   of the claim it was taken from (read when the dry run is made), as
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
-  deleted. A restore in place or of some paths only is left to the plugin.
+  deleted. When that claim is gone the sheet turns to making it again under
+  its own name, ReadWriteOnce, with a size to pick (from half as much again
+  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not

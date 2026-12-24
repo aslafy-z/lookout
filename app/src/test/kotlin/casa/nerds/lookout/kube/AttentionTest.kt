@@ -221,6 +221,15 @@ class AttentionTest {
   }
 
   @Test
+  fun aNodeUnderPressureCountsThePodsThatWaitForIt() {
+    fun waits(name: String, taint: String) =
+      pod(name, unschedulable = true).let { p -> p.copy(status = p.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/1 nodes are available: 1 node(s) had untolerated taint {$taint: }.")))) }
+    val pods = listOf(waits("a", "node.kubernetes.io/disk-pressure"), waits("b", "node.kubernetes.io/disk-pressure"), waits("c", "pool"))
+    val items = Attention.items(pods, listOf(node("full", pressures = listOf("DiskPressure"))), now)
+    assertEquals(AttentionItem.NodePressure("full", listOf("DiskPressure"), waiting = 2), items.filterIsInstance<AttentionItem.NodePressure>().single())
+  }
+
+  @Test
   fun aNodeIsListedAsCordonedOnlyAfterAnHour() {
     val nodes =
       listOf(

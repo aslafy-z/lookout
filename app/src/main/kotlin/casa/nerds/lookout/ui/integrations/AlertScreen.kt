@@ -80,7 +80,7 @@ import java.time.Instant
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 
-/** One alert: what it says, since when, the objects it names, its silences, every label and annotation. */
+/** One alert: what it says, since when, the objects it names, what its rule measured, its silences, every label and annotation. */
 @Composable
 fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -167,6 +167,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
   val description = AlertTargets.description(alert)
   val annotations = remember(alert) { AlertTargets.annotations(alert) }
   val started = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  val expr = rememberAlertExpr(alert)
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -188,6 +189,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { objects.forEach { link -> LinkChip(link) { navigate(link.target) } } }
       }
     }
+    if (expr != null && started != null) item(key = "chart") { AlertChart(alert, expr, started) }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onLonger, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
     // The first label names the alert: its menu also copies the link to this page and the addresses its buttons open.
