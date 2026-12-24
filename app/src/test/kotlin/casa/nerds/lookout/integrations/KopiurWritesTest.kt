@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -89,10 +90,18 @@ class KopiurWritesTest {
   }
 
   @Test
-  fun aScheduleBacksUpWithThePolicyOfTheNamespaceItNames() {
+  fun aScheduleBacksUpItsOwnNamespaceWithThePolicyOfTheOneItNames() {
     fun first(ref: String) = KopiurWrites.actions("SnapshotSchedule", json("""{"metadata":{"name":"nightly","namespace":"media"},"spec":{"policyRef":$ref}}"""), "/s").first()
-    assertEquals(KopiurWrites.BackupNow("backups", "photos", snapshot = ""), first("""{"name":"photos","namespace":"backups"}"""))
+    val elsewhere = KopiurWrites.BackupNow("media", "photos", snapshot = "", policyNamespace = "backups")
+    assertEquals(elsewhere, first("""{"name":"photos","namespace":"backups"}"""))
     assertEquals(KopiurWrites.BackupNow("media", "photos", snapshot = ""), first("""{"name":"photos"}"""))
+  }
+
+  @Test
+  fun aPolicyOfAnotherNamespaceIsNamedWithItInTheSnapshot() {
+    val body = json(KopiurWrites.backupNow("media", "photos", "photos-manual-1", "v1alpha1", policyNamespace = "backups"))
+    assertEquals("media", (body["metadata"] as JsonObject)["namespace"]?.jsonPrimitive?.content)
+    assertEquals(json("""{"policyRef":{"name":"photos","namespace":"backups"}}"""), body["spec"])
   }
 
   @Test

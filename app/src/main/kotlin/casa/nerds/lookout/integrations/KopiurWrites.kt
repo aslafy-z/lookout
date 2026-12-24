@@ -44,8 +44,12 @@ import kotlinx.serialization.json.putJsonObject
  */
 object KopiurWrites {
 
-  /** Makes the Snapshot [snapshot] now from the SnapshotPolicy [name]; the name is set when the person asks, see [manualName]. */
-  data class BackupNow(override val namespace: String, override val name: String, val snapshot: String) : ModuleWrite {
+  /**
+   * Makes the Snapshot [snapshot] now from the SnapshotPolicy [name]; the name is set when the
+   * person asks, see [manualName]. Kopiur looks for the claims to save in the [namespace] of the
+   * Snapshot, which is that of the schedule when its policy is in another one ([policyNamespace]).
+   */
+  data class BackupNow(override val namespace: String, override val name: String, val snapshot: String, val policyNamespace: String = namespace) : ModuleWrite {
     override val module
       get() = IntegrationKind.KOPIUR
 
@@ -68,7 +72,7 @@ object KopiurWrites {
 
     override suspend fun send(api: WriteApi): Sent {
       val version = api.version(KopiurPages.GROUP, "Snapshot")
-      return api.create(collection(version, "snapshots", namespace), backupNow(namespace, name, snapshot, version))
+      return api.create(collection(version, "snapshots", namespace), backupNow(namespace, name, snapshot, version, policyNamespace))
     }
   }
 
@@ -219,7 +223,7 @@ object KopiurWrites {
     val suspend = if (kind in SUSPENDABLE) Suspend(path, namespace, name, kind, suspend = !suspended) else null
     return when (kind) {
       // A schedule that picks its policies by labels runs several: the plugin runs one policy.
-      "SnapshotSchedule" -> listOfNotNull(KopiurPages.policyOf(obj)?.let { BackupNow(it.namespace.orEmpty(), it.name, snapshot = "") }, suspend)
+      "SnapshotSchedule" -> listOfNotNull(KopiurPages.policyOf(obj)?.let { BackupNow(namespace, it.name, snapshot = "", policyNamespace = it.namespace ?: namespace) }, suspend)
       "SnapshotPolicy" -> listOfNotNull(BackupNow(namespace, name, snapshot = ""), suspend)
       "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> Restore(namespace, name, restore = "", claim = claim, target = "", bytes = obj.text("status", "stats", "sizeBytes")?.toLongOrNull()) })
       "Maintenance" -> if (obj.text("status", "manualRun", "phase") == "Running") emptyList() else listOf(Run(path, namespace, name, kind, full = false, at = ""))
@@ -257,8 +261,9 @@ object KopiurWrites {
   /**
    * The Snapshot [name] of [policy] in [namespace] at [version], as `kubectl kopiur snapshot now`
    * makes it: a Snapshot that names the policy, labelled with the policy and as made by hand.
+   * A policy of another namespace ([policyNamespace]) is named with it, as a schedule does.
    */
-  fun backupNow(namespace: String, policy: String, name: String, version: String): String {
+  fun backupNow(namespace: String, policy: String, name: String, version: String, policyNamespace: String = namespace): String {
     checkTxt(name.isNotEmpty()) { txt(R.string.write_velero_no_name) }
     return buildJsonObject {
       put("apiVersion", "${KopiurPages.GROUP}/$version")
@@ -271,7 +276,12 @@ object KopiurWrites {
           put(KopiurPages.POLICY_LABEL, policy)
         }
       }
-      putJsonObject("spec") { putJsonObject("policyRef") { put("name", policy) } }
+      putJsonObject("spec") {
+        putJsonObject("policyRef") {
+          put("name", policy)
+          if (policyNamespace != namespace) put("namespace", policyNamespace)
+        }
+      }
     }.toString()
   }
 
