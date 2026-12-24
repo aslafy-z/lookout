@@ -174,16 +174,20 @@ class KindPagesTest {
         listOf(json("""{"metadata":{"name":"mb-1"},"status":{"failed":1,"conditions":[{"type":"Failed","status":"True"}]}}""")),
         Instant.parse("2026-12-04T10:30:00Z"),
       ).en()
-    assertEquals(Stat("30 min ago", "last run", true), page.stats[2])
+    assertEquals(listOf(Stat("30 min ago", "last run", true)), page.stats)
     assertEquals(Entry("mb-1", "failed", ok = false, target = Ref("Job", "mb", "mb-1")), page.entries.single())
   }
 
   @Test
   fun aCronJobSaysItsScheduleInWords() {
-    fun rows(spec: String) = KindPages.cronJob(json("""{"metadata":{"namespace":"mb"},"spec":{$spec}}"""), emptyList()).en().rows
-    assertEquals(listOf("Schedule" to "Every day at 03:00 Europe/Paris"), rows(""""schedule":"0 3 * * *","timeZone":"Europe/Paris""""))
+    fun page(spec: String) = KindPages.cronJob(json("""{"metadata":{"namespace":"mb"},"spec":{$spec}}"""), emptyList()).en()
+    val daily = page(""""schedule":"0 3 * * *","timeZone":"Europe/Paris"""")
+    assertEquals(listOf("Schedule" to "Every day at 03:00 Europe/Paris \u00b7 0 3 * * *"), daily.rows)
+    assertTrue("its row says it, and that none runs is the headline", daily.stats.isEmpty())
     // Written as it is when the words would not say it all, with its zone.
-    assertEquals(listOf("Time zone" to "Europe/Paris"), rows(""""schedule":"0 3,15 * * *","timeZone":"Europe/Paris""""))
+    val twice = page(""""schedule":"0 3,15 * * *","timeZone":"Europe/Paris"""")
+    assertEquals(listOf("Time zone" to "Europe/Paris"), twice.rows)
+    assertEquals(listOf(Stat("0 3,15 * * *", "schedule")), twice.stats)
   }
 
   @Test

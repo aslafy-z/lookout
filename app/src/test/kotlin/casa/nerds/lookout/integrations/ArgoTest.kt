@@ -343,6 +343,16 @@ class ArgoTest {
   }
 
   @Test
+  fun aSyncThatWentWellSaysItOnce() {
+    fun said(phase: String, message: String?) = Argo.operationSaid(ArgoOperation(phase = phase, message = message))
+    assertEquals(null, said("Succeeded", "successfully synced (all tasks run)"))
+    assertEquals(null, said("Succeeded", "successfully synced (no more tasks)"))
+    assertEquals("a dry run", "dry run finished", said("Succeeded", "dry run finished"))
+    assertEquals("one or more objects failed to apply", said("Failed", "one or more objects failed to apply"))
+    assertEquals(null, said("Failed", " "))
+  }
+
+  @Test
   fun theLastOperationCopiesItsMessageOnlyWhenItFailed() {
     assertEquals("one or more objects failed to apply", Argo.operationCopy(shop.status.operationState!!))
     assertEquals("ComparisonError", Argo.operationCopy(ArgoOperation(phase = "Error", message = "ComparisonError")))

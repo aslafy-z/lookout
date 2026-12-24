@@ -1132,7 +1132,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = family.facts + ObjectFacts.general(raw, headline = headline, containerRows = family.containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
       conditions = conditions,
-      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
+      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null, pod = key.builtIn == "Pod"),
       labels = ObjectFacts.labels(raw),
       created = raw.path("metadata", "creationTimestamp")?.str()?.let { runCatching { Instant.parse(it) }.getOrNull() },
       annotations = ObjectFacts.annotations(raw),

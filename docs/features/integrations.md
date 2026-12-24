@@ -104,8 +104,8 @@ long, and the cause without the steps and the Helm command Argo CD
 writes before it; a tap unfolds the type and the whole message, with
 Copy, a row that counts the
 resources it manages and those that need a look, opening its Resources
-tab, how the last sync ended under "Last sync" (its phase, when, the
-cause in Argo CD's message, whole on a tap when it failed and is cut,
+tab, how the last sync ended under "Last sync" (its phase, when, and, unless
+it went well, the cause in Argo CD's message, whole on a tap when it failed and is cut,
 Copy on the title when it failed, and "2
 objects failed" (resources and hooks) and "3 objects changed", which open
 the tab on them), every source with the

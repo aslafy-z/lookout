@@ -37,7 +37,7 @@ class RolloutTest {
       "spec":{"replicas":$want},"status":{"replicas":$pods,"readyReplicas":$ready}}"""
     )
 
-  private fun sides(r: Rollout) = r.sides.map { Triple(it.label.en(), it.name, it.detail.en()) }
+  private fun sides(r: Rollout) = r.sides.map { Triple(it.label.en(), it.name, it.detail?.en()) }
 
   @Test
   fun aDeploymentThatFinishedRollsNothing() {
@@ -88,14 +88,31 @@ class RolloutTest {
       "ProgressDeadlineExceeded: ReplicaSet \"web-new\" has timed out progressing.\nMinimumReplicasUnavailable: Deployment does not have minimum availability.",
       r.said?.en(),
     )
-    // Told as a notice in the block: its deadline in Lookout's words, the conditions cut under it and whole in its details.
+    // Told as a notice in the block: its deadline in Lookout's words, the conditions whole in its details.
     val failure = r.failure!!
     assertEquals("No progress within its deadline of 10 min", failure.title.en())
     assertEquals(Tone.CRITICAL, failure.tone)
     assertEquals(Presentation.INLINE, failure.presentation)
     assertTrue(failure.excerpt)
-    assertEquals("ProgressDeadlineExceeded: ReplicaSet \"web-new\" has timed out progressing.", failure.body?.en())
+    assertNull("the title says it", failure.body)
     assertEquals(r.said?.en(), failure.detail?.en())
+    assertTrue(failure.hasMore(cut = false))
+  }
+
+  @Test
+  fun aFailedRolloutSaysWhyItsPodsAreRefused() {
+    val progressing = """{"type":"Progressing","status":"False","reason":"ProgressDeadlineExceeded","message":"ReplicaSet \"web-new\" has timed out progressing."}"""
+    val refused = """{"type":"ReplicaFailure","status":"True","reason":"FailedCreate","message":"pods is forbidden: exceeded quota: shop"}"""
+    val r = Rollouts.of("Deployment", deployment(updated = 0, progressing = progressing, available = refused), listOf(replicaSet("web-new", 5, 4, 0, 0)))!!
+    assertEquals("FailedCreate: pods is forbidden: exceeded quota: shop", r.failure?.body?.en())
+  }
+
+  @Test
+  fun newPodsAloneAreCountedOnce() {
+    // The summary counts the pods of the one ReplicaSet there is; one that is not scaled up yet has a count of its own.
+    fun side(want: Int) = Rollouts.of("Deployment", deployment(updated = 2, total = 2), listOf(replicaSet("web-new", 5, want, 2, 1)))!!.let { it.summary.en() to sides(it) }
+    assertEquals("1 of 4 new pods ready" to listOf(Triple("New", "web-new", null)), side(4))
+    assertEquals("1 of 4 new pods ready" to listOf(Triple("New", "web-new", "1 of 3 ready")), side(3))
   }
 
   @Test
