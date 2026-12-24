@@ -164,6 +164,9 @@ cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
+It lists a Service of type LoadBalancer that has no address 10 minutes
+after its creation, in amber, with what its conditions or the last
+warning about it say.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas. One that has

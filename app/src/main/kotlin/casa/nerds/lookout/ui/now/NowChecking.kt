@@ -94,6 +94,7 @@ data class NowChecking(
         is AttentionItem.EndlessRuns -> NowPart.OfWatch(ClusterWatch.RUNS)
         is AttentionItem.VolumeLeft -> NowPart.OfWatch(ClusterWatch.VOLUMES)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
+        is AttentionItem.NoAddress -> NowPart.OfWatch(ClusterWatch.ADDRESSES)
       }
   }
 }

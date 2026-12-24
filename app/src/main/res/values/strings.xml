@@ -3101,6 +3101,7 @@
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <!-- %1$s is the selector of the Service, "app=web". -->
+    <string name="service_no_address">No address for its load balancer</string>
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
@@ -3534,6 +3535,7 @@
         <item quantity="one">%1$s core</item>
         <item quantity="other">%1$s cores</item>
     </plurals>
+    <string name="fact_no_address_yet">none yet</string>
     <string name="fact_headless">None (headless)</string>
     <string name="fact_node_port">node %1$s</string>
 
@@ -5633,6 +5635,7 @@
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
     <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_no_address">%1$d load balancers without an address</string>
     <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
     <string name="now_group_autoscalers_cannot">%1$d autoscalers cannot scale</string>

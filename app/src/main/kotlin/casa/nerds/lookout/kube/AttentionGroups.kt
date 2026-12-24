@@ -41,6 +41,7 @@ object ReasonClass {
   const val DNS = "dns"
   const val STUCK_NAMESPACE = "stuck-namespace"
   const val AUTOSCALER = "autoscaler"
+  const val ADDRESS = "address"
   const val SIGNING_REQUEST = "signing-request"
 }
 
@@ -128,6 +129,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
+      is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
@@ -184,6 +186,7 @@ val AttentionItem.trouble: String
       is AttentionItem.NoDns -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
+      is AttentionItem.NoAddress -> Reason.PENDING
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 

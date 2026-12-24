@@ -40,6 +40,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
     is AttentionItem.WaitingRequest -> ObjectKey("CertificateSigningRequest", null, request, SigningRequests.GROUP)
     is AttentionItem.StuckAutoscaler -> ObjectKey("HorizontalPodAutoscaler", namespace, name)
+    is AttentionItem.NoAddress -> ObjectKey("Service", namespace, name)
     is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
     is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
     is AttentionItem.NoDns -> ObjectKey("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE)

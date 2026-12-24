@@ -216,7 +216,9 @@ read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
-writes as ready and without the port),
+writes as ready and without the port; a load balancer that still has no
+address after 10 minutes says so, with why when its conditions or the
+last warning about it tell),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
