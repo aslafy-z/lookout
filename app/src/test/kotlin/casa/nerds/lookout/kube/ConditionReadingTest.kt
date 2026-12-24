@@ -11,6 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConditionReadingTest {
+  /** A Longhorn volume whose restore failed is not one at rest, and one whose image failed waits for good. */
+  @Test
+  fun whatAnObjectGoesThroughCanFail() {
+    assertEquals(Verdict.LOOK, read("Restore", "False", "RestoreFailure").verdict)
+    assertEquals(Verdict.LOOK, read("WaitForBackingImage", "True", "WaitForBackingImageFailed").verdict)
+    assertEquals(Verdict.FINE, read("Restore", "False", "").verdict)
+    assertEquals(Verdict.WAITING, read("Restore", "True", "RestoreInProgress").verdict)
+    assertEquals(Verdict.WAITING, read("WaitForBackingImage", "True", "GetBackingImageInProgress").verdict)
+  }
+
 
   private fun read(type: String, status: String, reason: String? = null) = ConditionReadings.read(Condition(type, status, reason, null))
 
@@ -99,6 +109,7 @@ class ConditionReadingTest {
     assertEquals(Verdict.FINE, read("Progressing", "False", "AsExpected").verdict)
     assertEquals(Verdict.LOOK, read("Progressing", "False", "RolloutAborted").verdict)
     assertEquals(Verdict.LOOK, read("Progressing", "False", "ReplicaSetCreateError").verdict)
+    assertEquals(Verdict.LOOK, read("Progressing", "False", "Blocked").verdict)
     // A pool of addresses counts them in the message of a condition it never decides.
     assertEquals(Verdict.FINE, read("cilium.io/IPsAvailable", "Unknown", "noreason").verdict)
   }

@@ -167,6 +167,27 @@ class CustomKindsTest {
   }
 
   @Test
+  fun aStateUnderAnotherNameIsReadAsAPhase() {
+    // As cert-manager's Order and the operator of VictoriaMetrics write it.
+    assertEquals(Instance("shop", "a", InstanceHealth.OK, null), CustomKinds.instance(item("a", status = """{"state":"valid"}""")))
+    assertEquals(Instance("shop", "b", InstanceHealth.OK, null), CustomKinds.instance(item("b", status = """{"updateStatus":"operational"}""")))
+    val failed = CustomKinds.instance(item("c", status = """{"updateStatus":"failed","reason":"bad expression in group a"}"""))
+    assertEquals(InstanceHealth.FAIL to "failed: bad expression in group a", failed.health to failed.state?.en())
+    // A state that is no word, as an object of fields, tells nothing here.
+    assertNull(CustomKinds.instance(item("d", status = """{"state":{"running":true}}""")).health)
+  }
+
+  @Test
+  fun conditionsAloneTellTheWorstOfThem() {
+    fun told(vararg conditions: String) = CustomKinds.instance(item("a", status = """{"conditions":[${conditions.joinToString(",")}]}""")).let { it.health to it.state?.en() }
+    // A policy of Cilium that does not parse, a queue of Kueue with no room left, one its owner stopped.
+    assertEquals(InstanceHealth.LOOK to "Valid=False: unknown entity", told("""{"type":"Valid","status":"False","message":"unknown entity"}"""))
+    assertEquals(InstanceHealth.PENDING to "QuotaReserved=False: no room left", told("""{"type":"QuotaReserved","status":"False","reason":"Pending","message":"no room left"}"""))
+    assertEquals(InstanceHealth.LOOK to "Active=False: Stopped", told("""{"type":"Active","status":"False","reason":"Stopped"}"""))
+    assertEquals(InstanceHealth.OK to null, told("""{"type":"Valid","status":"True"}""", """{"type":"Paused","status":"False"}"""))
+  }
+
+  @Test
   fun anObjectBeingDeletedIsUnderWay() {
     val i = CustomKinds.instance(item("a", status = """{"conditions":[{"type":"Ready","status":"True"}]}""", deleting = true))
     assertEquals(InstanceHealth.PENDING, i.health)

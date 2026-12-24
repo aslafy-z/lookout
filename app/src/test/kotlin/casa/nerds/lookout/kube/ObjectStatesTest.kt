@@ -29,6 +29,15 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun theWorstConditionHeadsAnObjectWithNothingElse() {
+    assertEquals(Triple("Valid=False", "BadSelector", PageHealth.WARN), custom(conditions(condition("Accepted", "True"), condition("Valid", "False", "BadSelector"))))
+    assertEquals(Triple("QuotaReserved=False", "Pending", PageHealth.PENDING), custom(conditions(condition("QuotaReserved", "False", "Pending"))))
+    assertEquals(Triple(null, null, null), custom(conditions(condition("Valid", "True"))))
+    assertEquals(Triple("Operational", null, null), custom("""{"updateStatus":"operational"}"""))
+    assertEquals(Triple("Failed", "bad expression", PageHealth.FAIL), custom("""{"updateStatus":"failed","reason":"bad expression"}"""))
+  }
+
+  @Test
   fun aPhaseThatFailedSaysTheMessageBesideIt() {
     assertEquals(Triple("Failed", "driver: volume is still attached", PageHealth.FAIL), custom("""{"phase":"Failed","message":"driver: volume is still attached","reason":"VolumeFailedDelete"}"""))
     assertEquals(Triple("Failed", "VolumeFailedDelete", PageHealth.FAIL), custom("""{"phase":"Failed","reason":"VolumeFailedDelete"}"""))
