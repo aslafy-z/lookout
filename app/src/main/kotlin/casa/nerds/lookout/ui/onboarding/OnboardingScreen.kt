@@ -58,6 +58,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.store.PastedConfig
@@ -71,12 +75,14 @@ import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.clusterName
 import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.lock.LockSettings
 import casa.nerds.lookout.ui.oidc.needsSignIn
@@ -112,7 +118,7 @@ fun OnboardingScreen(onDone: () -> Unit) {
   }
 
   TakeKubeconfig(vm)
-  BackHandler(enabled = vm.step == FirstRunStep.SOURCE || vm.step == FirstRunStep.FOUND) { vm.back() }
+  BackHandler(enabled = vm.step.back(vm.added.isNotEmpty()) != null) { vm.back() }
   Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       // On a window wider than a phone held upright the pages keep a sheet's width, in the middle: no row runs edge to edge.
@@ -316,29 +322,39 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val added = clusters.filter { it.key in vm.added }
   val inUse = added.firstOrNull { it == selected }
+  val tried = inUse?.let { rememberTry(it) }
   Page(
     foot = {
       Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
         Text(inUse?.let { stringResource(R.string.first_run_open, clusterName(it)) } ?: stringResource(R.string.onboarding_open), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
       }
+      if (tried?.failure != null) TextButton(onClick = vm::chooseSource, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.config_add_kube)) }
     }
   ) {
     PageTitle(pluralStringResource(R.plurals.first_run_added, added.size, added.size), if (added.size > 1) stringResource(R.string.first_run_pick) else null, Modifier.padding(top = 24.dp))
-    val answer = inUse?.let { rememberAnswer(it) }
-    FlatRows(added) { cluster -> ClusterPickRow(cluster, cluster == selected, radio = added.size > 1, answer = answer.takeIf { cluster == inUse }) { app.clusters.select(cluster) } }
+    FlatRows(added) { cluster ->
+      val mine = tried.takeIf { cluster == inUse }
+      Column {
+        ClusterPickRow(cluster, cluster == selected, radio = added.size > 1, answer = mine?.answer) { app.clusters.select(cluster) }
+        if (mine?.failure != null) NoticeView(mine.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to mine.retry))
+      }
+    }
     Hairline()
     SectionTitle(stringResource(R.string.config_optional), Modifier.padding(top = 16.dp))
     // Nothing is known of a cluster that waits for a sign-in, Talos included.
-    if (inUse != null && answer != null) TalosRow(inUse)
+    if (inUse != null && tried != null) TalosRow(inUse)
     LockSettings()
     Hairline()
     UpdatesRow()
   }
 }
 
+/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]) and how to [retry]. */
+private class Try(val answer: ClusterAnswer?, val failure: ReadFailure?, val retry: () -> Unit)
+
 /** What [cluster] says when it is tried: its version and how many nodes, or why it does not answer. Null while it waits for a sign-in. */
 @Composable
-private fun rememberAnswer(cluster: StoredCluster): ClusterAnswer? {
+private fun rememberTry(cluster: StoredCluster): Try? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val signIn = rememberSignInStatus(cluster)
   if (signIn?.needsSignIn(System.currentTimeMillis() / 1000) == true) return null
@@ -346,13 +362,19 @@ private fun rememberAnswer(cluster: StoredCluster): ClusterAnswer? {
     val data = app.data(cluster)
     val version by data.version.collectOnPage()
     val nodes by data.nodes.collectOnPage()
+    val scope = rememberCoroutineScope()
     val answered = version.value
     val failed = version.error
-    when {
-      answered != null -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, answered), nodes.value?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
-      failed != null -> ClusterAnswer.Fails(failed.told().text())
-      else -> ClusterAnswer.Trying
-    }
+    Try(
+      answer =
+        when {
+          answered != null -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, answered), nodes.value?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
+          failed == null || version.refreshing -> ClusterAnswer.Trying
+          else -> null
+        },
+      failure = failed.takeIf { answered == null },
+      retry = { scope.launch { data.refresh(data.version, data.nodes) } },
+    )
   }
 }
 

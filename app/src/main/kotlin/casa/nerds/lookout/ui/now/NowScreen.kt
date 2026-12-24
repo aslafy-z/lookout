@@ -56,7 +56,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.NoticeView
-import casa.nerds.lookout.ui.components.openVpnSettings
+import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.actAsLabel
 import casa.nerds.lookout.ui.components.rememberActAs
 import casa.nerds.lookout.ui.components.StaleStrip
@@ -428,7 +428,7 @@ private fun NowContent(
       val context = LocalContext.current
       val fixes = remember(s.key, onRetry, navigate, context) {
         val page = { navigate(ClusterKey(s.key)) }
-        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }, Fix.VPN_SETTINGS to { openVpnSettings(context) })
+        mapOf(Fix.RETRY to onRetry, Fix.CLUSTER_SETTINGS to page, Fix.SIGN_IN to page, Fix.SEE_ACCESS to page, Fix.TALOS_SETTINGS to { navigate(TalosKey) }) + deviceFixes(context)
       }
       StaleStrip(failure?.takeIf { it.freshness is Freshness.Stale }, fixes)
       if (failure == null) {

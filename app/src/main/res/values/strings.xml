@@ -308,6 +308,7 @@
     <string name="notice_fix_cluster">Cluster settings</string>
     <string name="notice_fix_talos">Talos settings</string>
     <string name="notice_fix_vpn">VPN settings</string>
+    <string name="notice_fix_date">Date settings</string>
     <string name="notice_fix_resources">See resources</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
