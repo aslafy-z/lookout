@@ -258,6 +258,7 @@
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
+    <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -2124,6 +2125,7 @@
     <string name="node_shell_title">Open a shell on this node</string>
     <string name="node_shell_title_running">Open the node shell</string>
     <string name="node_shell_target">node</string>
+    <string name="node_shell_silent">The kubelet of this node does not answer: the pod starts only once it is back.</string>
     <string name="node_shell_risk">Full root on the machine: a privileged pod that sees every process and file of the node, those of other pods included.</string>
     <string name="node_shell_talos">The node\'s files are under /host. Where the node has a shell of its own, chroot /host gives it. Talos has none: there the shell is the busybox of the pod\'s image.</string>
     <string name="node_shell_namespace">Namespace</string>
