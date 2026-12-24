@@ -76,6 +76,12 @@ class HelmTest {
   }
 
   @Test
+  fun theKeysOfAMapOfCredentialsAreNotNamed() {
+    fun values(level: Int) = """{"auth":{"users":{"alice":$level},"tokens":{"8f3a1c":$level}},"extraSecrets":{"db":{"dsn":$level}},"apiKeys":{"8f3a1c":$level}}"""
+    assertEquals(listOf("auth.users", "auth.tokens", "extraSecrets", "apiKeys"), Helm.changed(given("1.0.0", values(1)), given("1.0.0", values(2))))
+  }
+
+  @Test
   fun aChangeToAnotherChartNamesBoth() {
     val before = given("1.0.0", "{}")
     assertEquals(listOf("chart demo 1.0.0 → shop 0.1.0"), Helm.changed(before, before.copy(chart = "shop", chartVersion = "0.1.0")))

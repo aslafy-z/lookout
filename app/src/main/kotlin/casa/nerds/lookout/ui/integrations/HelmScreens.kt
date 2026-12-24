@@ -60,6 +60,7 @@ import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.Revisions
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
@@ -230,7 +231,11 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
   LaunchedEffect(data) { data.helm.history.restore() }
   // The older revisions wait for the page's own read to end, well or not.
   val settled = payload != null || read.error != null
-  LaunchedEffect(data, release.history, settled) { if (settled) data.helm.history.fill(release) }
+  var brought by remember(data, latest) { mutableStateOf(emptyList<String>()) }
+  LaunchedEffect(data, release.history, settled, payload?.revision) {
+    if (payload != null) brought = data.helm.history.brought(release, payload, now)
+    if (settled) data.helm.history.fill(release)
+  }
   // A failed revision says why in Helm's words; a pending one that stopped says for how long.
   val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
   val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }
@@ -316,6 +321,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         val rows =
           listOfNotNull(
             payload.chart?.let { row(R.string.label_chart, it) },
+            brought.ifEmpty { null }?.let { row(R.string.label_revision_changed, Revisions.told(it)) },
             payload.firstDeployed?.let { row(R.string.helm_first_deployed, ObjectFacts.moment(it, now)) },
             payload.lastDeployed?.let { row(R.string.helm_last_deployed, ObjectFacts.moment(it, now)) },
             payload.description?.takeIf { latest.status != Helm.FAILED }?.let { row(R.string.helm_description, it) },
