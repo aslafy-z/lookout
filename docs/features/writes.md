@@ -769,7 +769,8 @@ roles that may ask (`os:admin`, `os:operator`).
   the drain's plan and dry run, the drain runs after the screen lock as from
   Drain, and the reboot is sent only once every pod to evict is gone.
   A drain that is stopped, or left with pods held or failed, sends no
-  reboot.
+  reboot. When an upgrade is staged on the machine, the sheet says in amber
+  that this reboot installs it, with its version.
 - **Hand off leadership** in the bar of the etcd screen
   (`machine.MachineService/EtcdForfeitLeadership`, `talosctl etcd
   forfeit-leadership`), sent to the leader's machine; the answer names the

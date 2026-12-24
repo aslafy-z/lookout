@@ -214,7 +214,7 @@ def walk(theme):
     tap("Restart", "Check again", "no endpoints available")
     shot("restart-refused", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    link("object/deployment/monitoring/grafana", "Deployment", "Strategy")
+    link("object/deployment/monitoring/grafana", "Deployment", "Revision")
     tap("Restart", "Confirm with screen lock", "accepts this change (dry run)")
     shot("restart", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")

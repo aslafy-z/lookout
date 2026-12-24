@@ -66,6 +66,7 @@ import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.admissionTab
 import casa.nerds.lookout.data.ActionNotices
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.kube.Ref
@@ -81,6 +82,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.raw
@@ -115,6 +117,7 @@ import casa.nerds.lookout.ui.objects.PollWhileShown
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.objects.YamlTab
 import casa.nerds.lookout.ui.objects.labelOf
+import casa.nerds.lookout.ui.orbit.FindingLines
 import casa.nerds.lookout.ui.orbit.why
 import casa.nerds.lookout.ui.shell.NodeShellSheet
 import casa.nerds.lookout.ui.shell.TalosDebugSheet
@@ -187,11 +190,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // The machine as its row in Machines judges it, from the same reads.
   val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
   val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
+  val findings = remember(key.name, address, talosHealth) { FleetHealth.of(key.name, address, talosHealth) }
   val machine =
     remember(kubeNode, pods, usage, info.value, info.error, talosHealth) {
       val told = info.value
-      kubeNode?.let { Fleet.withPods(Fleet.machine(it), pods.orEmpty()).copy(usage = usage, unhealthyServices = told?.unhealthyServices.orEmpty(), load1 = told?.load1, cpus = told?.cpus ?: 0, talosError = info.error?.sentence, health = talosHealth) }
+      kubeNode?.let { Fleet.withPods(Fleet.machine(it), pods.orEmpty()).copy(usage = usage, unhealthyServices = told?.unhealthyServices.orEmpty(), load1 = told?.load1, cpus = told?.cpus ?: 0, talosError = info.error?.sentence, health = talosHealth, findings = findings) }
     }
+  // Its Talos API does not answer while the cluster does: the machine is at fault, not the way to the cluster.
+  val cut = info.error?.kind?.takeIf { it.cutsOff && it != FailureKind.OFFLINE && (state as? ObjectUiState.Ready)?.problem == null }
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   val last = viewModel.last
@@ -272,11 +278,17 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // What the Overview starts with: the state of the machine, what is wrong with it and the alerts about it.
           val told: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              // Its pressures are among its conditions, right under.
+              val look = machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }
+              val ofNode = detail?.card()
               // A machine in trouble says its state and why in one card.
               val card =
-                detail?.card()
-                  // Its pressures are among its conditions, right under.
-                  ?: machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
+                when {
+                  ofNode != null -> if (cut == FailureKind.NO_ANSWER && kubeNode?.isSilent == true) ofNode.copy(title = txt(R.string.machine_dead), body = txt(R.string.machine_dead_what)) else ofNode
+                  cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
+                  else -> look?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
+                }
+              val inCard = look.takeIf { ofNode == null }
               // Worst first: a critical alert comes before a state that only asks for a look.
               val alertsFirst = card?.tone == Tone.CAUTION && alerts.any { it.critical }
               if (alertsFirst) AlertsAbout(alerts, navigate)
@@ -291,6 +303,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                       else -> txt(R.string.machine_no_node)
                     }
                   headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
+                  // What the card does not say of the machine itself, as Now and Machines tell it. What a silent machine told before is over.
+                  if (cut == null) FindingLines(findings.filter { it != inCard?.finding }, services = if (inCard?.services == true) emptyList() else info.value?.unhealthyServices.orEmpty())
                   // What a machine under way waits for stays gray.
                   detail?.problem?.takeIf { card == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                   // The Talos version is told here and nowhere else on the page: by the machine itself
@@ -356,8 +370,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           }
         }
         // Kubernetes lost the machine: what Talos can do leads, its kubelet first, as an eviction would wait for it.
-        // Talos counts as there until its first read fails, so the row keeps its order while that read is made and through a later one that fails.
-        val lost = kubeNode?.isSilent == true && talos && (info.value != null || info.error == null)
+        // Talos counts as there until a read of it fails: what it is asked then ends in a timeout.
+        val lost = kubeNode?.isSilent == true && talos && info.error == null
         val reboot = if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = talosOff == null, menu = !lost) { talosOp = TalosOp.Reboot(address) } else null
         // What is used day to day keeps a button longest; the rest goes in the menu first when the row is short.
         val actions =

@@ -2172,6 +2172,7 @@
     <string name="talos_restart_unlock">Unlock and restart</string>
     <string name="talos_reboot">Reboot</string>
     <string name="talos_reboot_title">Reboot this machine?</string>
+    <string name="talos_reboot_staged">An upgrade is staged: this reboot installs %1$s, and takes longer.</string>
     <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
@@ -2465,6 +2466,9 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <string name="machine_dead">The machine does not answer</string>
+    <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
+    <string name="machine_talos_silent_what">Its kubelet does, so the node is still Ready. Its logs, its files and a reboot wait for the Talos API.</string>
     <string name="machine_no_node">Not a Kubernetes node</string>
     <string name="machine_node_not_read">Kubernetes node not read</string>
     <string name="machine_kubernetes">Kubernetes</string>
@@ -2633,7 +2637,7 @@
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
-    <plurals name="fleet_services_unhealthy"><item quantity="one">%1$d service unhealthy</item><item quantity="other">%1$d services unhealthy</item></plurals>
+    <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
     <string name="fleet_link_state">link %1$s</string>
     <string name="fleet_load_short">load %1$s on %2$d CPUs</string>
