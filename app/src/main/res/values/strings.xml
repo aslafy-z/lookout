@@ -203,6 +203,7 @@
     <string name="now_volume_inodes">inodes %1$d %% used</string>
     <string name="now_volume_pods">Mounted by %1$s</string>
     <string name="now_group_volumes">%1$d claims filling up</string>
+    <string name="now_group_volumes_left">%1$d volumes still there without their claim</string>
     <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
@@ -4822,6 +4823,7 @@
     <string name="volume_reclaim_delete">Delete: its files go with the claim</string>
     <string name="volume_reclaim_retain">Retain: its files stay when the claim is deleted</string>
     <string name="label_claim">Claim</string>
+    <string name="volume_left">Its claim was deleted %1$s ago, its storage is still there</string>
     <string name="volume_claim_deleted">%1$s, deleted</string>
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>

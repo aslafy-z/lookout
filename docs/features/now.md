@@ -278,6 +278,11 @@ that work under way stays out:
   deleted while a pod mounts it goes with its last pod, and until then its
   data can still be saved. The item says what it waits for and, from the
   reclaim policy of its volume, whether its data is deleted with it;
+- PersistentVolumes whose claim was deleted over 10 min ago and whose storage
+  was to go with it (reclaim policy Delete), in amber, under the name of the
+  claim, with the last warning about them ("VolumeFailedDelete: ..."): the
+  storage is still paid for, or still takes room. Not one that is kept on
+  purpose (Retain), nor before Kubernetes 1.28, which does not date it;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that

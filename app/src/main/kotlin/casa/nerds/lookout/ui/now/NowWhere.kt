@@ -31,6 +31,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
     is AttentionItem.LostClaim -> line(CLAIM, item.namespace)
     is AttentionItem.LeavingClaim -> line(CLAIM, item.namespace)
+    is AttentionItem.VolumeLeft -> line("PersistentVolume", item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)

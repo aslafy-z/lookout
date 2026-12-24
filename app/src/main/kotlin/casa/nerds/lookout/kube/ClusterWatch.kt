@@ -13,6 +13,8 @@ enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient) ->
   APIS("apiregistration.k8s.io/apiservices", { ApiServices.read(it) }),
   /** The namespaces whose deletion does not end. */
   NAMESPACES("/namespaces", { StuckNamespaces.read(it) }),
+  /** The volumes whose storage should have gone with their claim. */
+  VOLUMES("/persistentvolumes", { VolumesLeft.read(it) }),
   /** The autoscalers that no longer scale. */
   AUTOSCALERS("autoscaling/horizontalpodautoscalers", { StuckAutoscalers.read(it) }),
   /** The certificate requests that wait for an approval. */

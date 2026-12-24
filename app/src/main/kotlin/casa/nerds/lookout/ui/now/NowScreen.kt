@@ -886,6 +886,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.LostClaim -> {
       SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.VolumeLeft -> {
+      SimpleRow(health, nested, where, item.claim, listOfNotNull(stringResource(R.string.volume_left, ago(instant(item.since), now)), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.LeavingClaim -> {
       val said = listOfNotNull(ObjectFacts.deleting(item.since, item.finalizers, now), ObjectStates.fate(item.policy)).map { it.text() }
       SimpleRow(health, nested, where, item.name, said.joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -1058,7 +1061,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         },
         n,
       )
-    ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
+    ReasonClass.VOLUME ->
+      stringResource(
+        when (group.trouble) {
+          Reason.FULL -> R.string.now_group_volumes_full
+          Reason.LEFT -> R.string.now_group_volumes_left
+          else -> R.string.now_group_volumes
+        },
+        n,
+      )
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
