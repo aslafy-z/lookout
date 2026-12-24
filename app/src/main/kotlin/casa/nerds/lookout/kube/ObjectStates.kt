@@ -33,7 +33,7 @@ object ObjectStates {
         ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
     // An object being deleted says so in its headline, which the page writes.
     if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
-    if (headline == null) VolumeSnapshots.state(obj)?.let { return it }
+    if (headline == null) (VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj))?.let { return it }
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
@@ -138,8 +138,10 @@ object ObjectStates {
    * A [claim] without its volume, with the last warning of [events], those about it: why its
    * provisioner makes none. Pending, it is as [pending] says; one that lost its volume is broken.
    */
-  fun unbound(claim: Claim, events: Collection<KubeEvent>, listed: List<AttentionItem>?, now: Instant): ObjectState =
-    ObjectState(null, EventFold.lastClaimWarnings(events).values.firstOrNull()?.let(::raw) ?: txt(R.string.object_claim_not_bound), if (claim.status.phase == "Pending") pending(claim, listed, now) else PageHealth.FAIL)
+  fun unbound(claim: Claim, events: Collection<KubeEvent>, listed: List<AttentionItem>?, now: Instant): ObjectState {
+    val silent = if (claim.status.phase == "Lost") R.string.object_claim_lost else R.string.object_claim_not_bound
+    return ObjectState(null, EventFold.lastClaimWarnings(events).values.firstOrNull()?.let(::raw) ?: txt(silent), if (claim.status.phase == "Pending") pending(claim, listed, now) else PageHealth.FAIL)
+  }
 
   /** A claim still Pending: under way, then a look once Now lists it, from its own reads ([listed], null before) or from what [claim] says alone. */
   fun pending(claim: Claim, listed: List<AttentionItem>?, now: Instant): PageHealth {

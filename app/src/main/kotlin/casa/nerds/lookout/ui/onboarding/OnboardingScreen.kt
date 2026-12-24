@@ -20,17 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,50 +46,33 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.Fix
-import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.data.Scope
-import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.intake.ConfigPreview
-import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.store.StoredCluster
-import casa.nerds.lookout.ui.cloud.rememberSignInStatus
-import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.Button
-import casa.nerds.lookout.ui.components.Caution
-import casa.nerds.lookout.ui.components.ClusterColorChoice
-import casa.nerds.lookout.ui.components.ColorDot
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
-import casa.nerds.lookout.ui.components.NoticeView
-import casa.nerds.lookout.ui.components.PaneDialog
 import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.clusterName
-import casa.nerds.lookout.ui.components.collectOnPage
-import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.lock.LockSettings
-import casa.nerds.lookout.ui.oidc.needsSignIn
-import casa.nerds.lookout.ui.settings.ClusterAnswer
 import casa.nerds.lookout.ui.settings.ClusterIntegrations
-import casa.nerds.lookout.ui.settings.ClusterPickRow
 import casa.nerds.lookout.ui.settings.ImportNotice
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
+import casa.nerds.lookout.ui.settings.TriedRow
 import casa.nerds.lookout.ui.settings.rememberConfigImports
+import casa.nerds.lookout.ui.settings.rememberTried
 import casa.nerds.lookout.ui.settings.rememberUpdatesToggle
 import casa.nerds.lookout.ui.theme.Corners
-import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.update.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -235,83 +213,10 @@ private fun FoundPage(vm: FirstRunViewModel) {
     Hairline()
     // The way past an exec plugin Lookout does not know, under the rows it keeps out.
     if (vm.found.any { it.execProgram != null }) PhoneIdentityLink()
-    Box(Modifier.padding(vertical = 16.dp).background(MaterialTheme.colorScheme.surfaceContainer, Corners.card).padding(horizontal = 12.dp, vertical = 4.dp)) {
-      SwitchRow(stringResource(R.string.first_run_read_only), vm.readOnly, { vm.readOnly = it }, supporting = stringResource(R.string.first_run_read_only_text))
-    }
+    StartReadOnly(vm.readOnly, Modifier.padding(vertical = 16.dp)) { vm.readOnly = it }
     vm.failure?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 16.dp)) }
   }
   editing?.let { cluster -> EditDialog(cluster) { editing = null } }
-}
-
-@Composable
-private fun FoundRow(cluster: FoundCluster, onEdit: () -> Unit) {
-  val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-  Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-    Row(
-      Modifier.weight(1f).clip(Corners.inset).toggleable(value = cluster.ticked, enabled = cluster.opens, role = Role.Checkbox) { cluster.ticked = it }.heightIn(min = 56.dp).padding(vertical = 8.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Checkbox(checked = cluster.ticked, onCheckedChange = null, enabled = cluster.opens)
-      if (cluster.opens) ColorDot(cluster.color, size = 16.dp)
-      Column(Modifier.weight(1f)) {
-        Text(cluster.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-        val auth = cluster.auth
-        when {
-          cluster.execProgram != null -> Text(stringResource(R.string.context_unknown_plugin, cluster.execProgram), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-          !cluster.opens -> {
-            cluster.line.problem?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            cluster.line.fix?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
-          }
-          !cluster.ticked -> Text(stringResource(R.string.first_run_not_added), style = MaterialTheme.typography.bodySmall, color = secondary)
-          auth is Auth.Cloud -> Text(stringResource(R.string.context_cloud_sign_in, auth.plugin.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
-          auth is Auth.Oidc -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
-          else -> cluster.line.where?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-        }
-        if (cluster.ticked) {
-          cluster.line.way?.cautions?.forEach { Caution(it) }
-          cluster.line.way?.told?.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
-        }
-      }
-    }
-    if (cluster.opens) {
-      IconButton(onClick = onEdit) { Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.cluster_edit, cluster.name), tint = secondary, modifier = Modifier.size(20.dp)) }
-    }
-  }
-}
-
-/** The name and the color [cluster] takes once added. An empty name goes back to the context's. */
-@Composable
-private fun EditDialog(cluster: FoundCluster, onDismiss: () -> Unit) {
-  var name by remember { mutableStateOf(cluster.name) }
-  var color by remember { mutableStateOf(cluster.color) }
-  val save = {
-    cluster.name = name.trim().ifEmpty { cluster.line.name }
-    cluster.color = color
-    onDismiss()
-  }
-  PaneDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.first_run_edit_title)) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutlinedTextField(
-          value = name,
-          onValueChange = { name = it },
-          label = { Text(stringResource(R.string.cluster_rename_name)) },
-          placeholder = { Text(cluster.line.name) },
-          supportingText = if (name.trim() == cluster.line.name) null else ({ Text(stringResource(R.string.first_run_context, cluster.line.name)) }),
-          singleLine = true,
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-          keyboardActions = KeyboardActions(onDone = { save() }),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        ClusterColorChoice(color) { color = it }
-      }
-    },
-    confirmButton = { TextButton(onClick = save) { Text(stringResource(R.string.cluster_pool_label_save)) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
-  )
 }
 
 /** The clusters added, the one in use tried, and what can be set now or never. */
@@ -322,7 +227,7 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
   val added = clusters.filter { it.key in vm.added }
   val inUse = added.firstOrNull { it == selected }
-  val tried = inUse?.let { rememberTry(it) }
+  val tried = inUse?.let { rememberTried(it) }
   Page(
     foot = {
       Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -332,13 +237,7 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
     }
   ) {
     PageTitle(pluralStringResource(R.plurals.first_run_added, added.size, added.size), if (added.size > 1) stringResource(R.string.first_run_pick) else null, Modifier.padding(top = 24.dp))
-    FlatRows(added) { cluster ->
-      val mine = tried.takeIf { cluster == inUse }
-      Column {
-        ClusterPickRow(cluster, cluster == selected, radio = added.size > 1, answer = mine?.answer) { app.clusters.select(cluster) }
-        if (mine?.failure != null) NoticeView(mine.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to mine.retry))
-      }
-    }
+    FlatRows(added) { cluster -> TriedRow(cluster, cluster == selected, tried.takeIf { cluster == inUse }, radio = added.size > 1) { app.clusters.select(cluster) } }
     Hairline()
     SectionTitle(stringResource(R.string.config_optional), Modifier.padding(top = 16.dp))
     // Nothing is known of a cluster that waits for a sign-in, Talos included.
@@ -346,35 +245,6 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
     LockSettings()
     Hairline()
     UpdatesRow()
-  }
-}
-
-/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]) and how to [retry]. */
-private class Try(val answer: ClusterAnswer?, val failure: ReadFailure?, val retry: () -> Unit)
-
-/** What [cluster] says when it is tried: its version and how many nodes, or why it does not answer. Null while it waits for a sign-in. */
-@Composable
-private fun rememberTry(cluster: StoredCluster): Try? {
-  val app = LocalContext.current.applicationContext as LookoutApplication
-  val signIn = rememberSignInStatus(cluster)
-  if (signIn?.needsSignIn(System.currentTimeMillis() / 1000) == true) return null
-  return key(cluster.key) {
-    val data = app.data(cluster)
-    val version by data.version.collectOnPage()
-    val nodes by data.nodes.collectOnPage()
-    val scope = rememberCoroutineScope()
-    val answered = version.value
-    val failed = version.error
-    Try(
-      answer =
-        when {
-          answered != null -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, answered), nodes.value?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
-          failed == null || version.refreshing -> ClusterAnswer.Trying
-          else -> null
-        },
-      failure = failed.takeIf { answered == null },
-      retry = { scope.launch { data.refresh(data.version, data.nodes) } },
-    )
   }
 }
 

@@ -8,11 +8,14 @@ import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.settingUp
 import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.integrations.Conditions.why
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.ManagedFields
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
+import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -26,6 +29,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -49,8 +53,11 @@ object FluxPages {
       else -> SOURCE
     }
 
-  /** A Flux Kustomization: whether it is Ready, the revision it applied, and where that comes from. */
-  fun kustomization(obj: JsonObject): KindPage {
+  /**
+   * A Flux Kustomization: whether it is Ready, the revision it applied, the objects its failure
+   * names, and where all that comes from. With its Git [repository], a revision opens its commit.
+   */
+  fun kustomization(obj: JsonObject, repository: JsonObject? = null): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -76,7 +83,59 @@ object FluxPages {
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
         needs.takeIf { it.isNotEmpty() }?.let { n -> row(R.string.label_depends_on, n.joinToString { it.name }) },
       )
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it }, health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health)
+    val url = repository?.at("spec", "url")?.text()
+    val commits = listOfNotNull(applied, attempted).mapNotNull { r -> url?.let { Argo.commit(it, r.substringAfterLast(':')) }?.let { raw(r) to it } }.toMap()
+    val failed = if (headline == R.string.state_not_ready) failedObjects(obj) else emptyList()
+    return KindPage(
+      stats,
+      rows,
+      headline = txt(headline),
+      problem = problem,
+      links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
+      urls = commits,
+      lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
+      health = health(obj, headline, Instant.now()),
+    )
+  }
+
+  /**
+   * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a
+   * health check left it in, kept when its inventory or its health checks hold it: these say which
+   * group its kind is of.
+   */
+  private fun failedObjects(obj: JsonObject): List<Entry> {
+    val message = obj.condition("Ready")?.at("message")?.text() ?: return emptyList()
+    val own = obj.namespace()
+    val checked =
+      obj.list("spec", "healthChecks").mapNotNull { c ->
+        Ref(c.at("kind")?.text() ?: return@mapNotNull null, c.at("namespace")?.text() ?: own, c.at("name")?.text() ?: return@mapNotNull null, c.at("apiVersion")?.text()?.substringBefore('/', "")?.ifEmpty { null })
+      }
+    val held = (inventory(obj).orEmpty() + checked).associateBy { Triple(it.kind, it.namespace, it.name) }
+    return NAMED.findAll(message)
+      .mapNotNull { m ->
+        val (kind, namespace, name, status) = m.destructured
+        val ref = held[Triple(kind, namespace.ifEmpty { null }, name)] ?: return@mapNotNull null
+        ref to status
+      }
+      .distinctBy { it.first }
+      .map { (ref, status) -> Entry(ref.name, listOfNotNull(ref.kind, ref.namespace?.takeIf { it != own }, status.ifEmpty { null }).map(::raw).joined(" · "), ok = false, target = ref) }
+      .toList()
+  }
+
+  /** `Deployment/shop/web status: 'InProgress'`, the namespace left out for a cluster-wide object and the state for one that could not be applied. */
+  private val NAMED = Regex("""\b([A-Z][A-Za-z0-9]*)/(?:([a-z0-9-]+)/)?([a-z0-9](?:[a-z0-9.:_-]*[a-z0-9])?)(?: status: '(\w+)')?""")
+
+  /**
+   * What a Kustomization applied: its `status.inventory.entries`, each id written
+   * `namespace_name_group_kind`, the namespace empty for a cluster-wide object. Null when it keeps no inventory.
+   */
+  fun inventory(obj: JsonObject): List<Ref>? {
+    val entries = obj.at("status", "inventory", "entries") as? JsonArray ?: return null
+    return entries.mapNotNull { e ->
+      val parts = e.at("id")?.text()?.split('_')?.takeIf { it.size >= 4 } ?: return@mapNotNull null
+      // A name may hold underscores: what lies between the namespace and the group is the name.
+      Ref(parts.last(), parts.first().ifEmpty { null }, parts.subList(1, parts.size - 2).joinToString("_"), parts[parts.size - 2].ifEmpty { null })
+    }
   }
 
   /** A Flux HelmRelease: whether it is Ready, the chart version it runs, and where the chart comes from. */
@@ -110,7 +169,7 @@ object FluxPages {
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
     val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
-    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = fluxHealth(headline) ?: fluxTrouble(obj, Instant.now())?.health)
+    return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()))
   }
 
   /**
@@ -152,6 +211,35 @@ object FluxPages {
     return fluxSource(spec?.at("sourceRef") ?: spec?.at("chart", "spec", "sourceRef") ?: spec?.at("chartRef"), obj.namespace())
   }
 
+  /** What Flux fetches for [obj], a release's chart being an object of its own; null when it fetches nothing, or what no controller of Flux does. */
+  fun fluxFetches(obj: JsonObject): Ref? {
+    val chart = obj.at("status", "helmChart")?.text()?.split('/')?.takeIf { it.size == 2 }
+    if (chart != null) return Ref(FluxSources.HELM_CHART, chart[0], chart[1], SOURCE)
+    return fluxReads(obj)?.takeIf { it.kind in FluxModule.SOURCES }
+  }
+
+  /** Whether Flux gave up on [obj] until it changes: its last retry failed. */
+  fun gaveUp(obj: JsonObject): Boolean = obj.condition("Stalled").isTrue()
+
+  /** What came of a reconcile of [obj] that is over. */
+  fun reconciled(obj: JsonObject): WriteEnd {
+    val ready = obj.condition("Ready")
+    if (ready?.at("status")?.text() == "False") {
+      val said = why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason)
+      return if (fluxWaits(obj)) WriteEnd(said, waits = true) else WriteEnd(said, trouble = true)
+    }
+    val status = obj.at("status")
+    val fetched = status?.at("artifact", "revision")?.text()
+    val applied = status.list("history").firstOrNull()?.at("chartVersion")?.text() ?: status?.at("lastAppliedRevision")?.text()
+    return WriteEnd(
+      when {
+        fetched != null -> txt(R.string.write_flux_fetched, shortRevision(fetched))
+        applied != null -> txt(R.string.write_flux_ready_at, shortRevision(applied))
+        else -> txt(R.string.write_flux_reconciled)
+      }
+    )
+  }
+
   /** Whether a Flux object stopped at what it is made from: its controller could not get it, and did not try to apply anything. */
   fun fluxLacksSource(obj: JsonObject): Boolean = obj.condition("Ready")?.let { it.at("status")?.text() == "False" && it.at("reason")?.text() in SOURCE_NOT_READY } == true
 
@@ -187,7 +275,7 @@ object FluxPages {
   }
 
   /** What a Flux object is doing in a word (the string that says it), and what is wrong when it is not Ready. */
-  private fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
+  internal fun fluxState(obj: JsonObject): Pair<Int, Txt?> {
     val ready = obj.condition("Ready")
     return when {
       fluxSuspended(obj) -> R.string.state_suspended to null
@@ -197,8 +285,8 @@ object FluxPages {
     }
   }
 
-  /** A Flux object that reconciles is under way. */
-  private fun fluxHealth(headline: Int): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling }
+  /** The health of the page of [obj], whose state is [headline]: one that reconciles is under way. */
+  internal fun health(obj: JsonObject, headline: Int?, now: Instant): PageHealth? = PageHealth.PENDING.takeIf { headline == R.string.state_reconciling } ?: fluxTrouble(obj, now)?.health
 
   private fun fluxSource(ref: JsonElement?, ns: String?): Ref? {
     val name = ref?.at("name")?.text() ?: return null

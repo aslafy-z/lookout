@@ -37,6 +37,8 @@ object ReasonClass {
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val STUCK_NAMESPACE = "stuck-namespace"
+  const val AUTOSCALER = "autoscaler"
+  const val SIGNING_REQUEST = "signing-request"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -50,6 +52,9 @@ object Reason {
   const val ISSUER = "issuer"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
+  const val LOST = "lost"
+  const val UNREAD = "unread"
+  const val CANNOT_SCALE = "cannot-scale"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
@@ -95,6 +100,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
       is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is TalosItem -> id
@@ -102,6 +108,8 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", if (token) "token" else "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
+      is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
+      is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
     }
@@ -130,6 +138,7 @@ val AttentionItem.trouble: String
       // None available and some missing are told apart by the severity, which a snooze watches too.
       is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      is AttentionItem.LostClaim -> Reason.LOST
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING
@@ -147,6 +156,8 @@ val AttentionItem.trouble: String
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
+      is AttentionItem.WaitingRequest -> Reason.PENDING
+      is AttentionItem.StuckAutoscaler -> if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
 /** A card of Now: one item, or the items of one reason class in the same trouble. */

@@ -25,10 +25,13 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.FailedJob -> line("Job", item.namespace)
     is AttentionItem.FailingCronJob -> line("CronJob", item.namespace)
     is AttentionItem.PendingClaim -> line(CLAIM, item.namespace)
+    is AttentionItem.LostClaim -> line(CLAIM, item.namespace)
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)
     is AttentionItem.StuckNamespace -> raw("Namespace")
+    is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
+    is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
     is AttentionItem.OfModule ->
       if (item.title != null) null
       else IntegrationModules.of(item.integration).let { m -> listOfNotNull(m?.named(item.kind) ?: raw(item.kind), if (m?.placed == false) null else item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR) }
