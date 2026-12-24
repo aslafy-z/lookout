@@ -15,10 +15,10 @@ data class EndedRun(val exitCode: Int, val reason: String?, val lasted: Duration
  * on: how its last run ended ([run]), when the kubelet starts it again ([retryAt]), what was
  * [said] of it (by the kubelet of a container that cannot start, by the container itself as it
  * ended), and whether it has a log to read ([hasLog]). [memory] says that the last run was killed
- * for memory, and the limit it had: the kernel kills without a word, so its log does not tell.
+ * for memory, and the limit it had, and [killed] names the container: the kernel kills without a word, so its log does not tell.
  * [image] says why its image cannot be pulled, in Lookout's words where it has some for what was [said].
  */
-data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null, val image: Txt? = null) {
+data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: String?, val hasLog: Boolean, val memory: Txt? = null, val image: Txt? = null, val killed: String? = null) {
   companion object {
     private const val KILLED_FOR_MEMORY = "OOMKilled"
 
@@ -49,6 +49,7 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
         hasLog = PodLogs.hasLog(status),
         memory = if (ended?.reason == KILLED_FOR_MEMORY) killedForMemory(pod.spec, name) else null,
         image = said?.takeIf { waiting?.reason?.let(Reason::ofFailure) == Reason.IMAGE }?.let { ImagePull.said(it, (pod.spec.initContainers + pod.spec.containers).firstOrNull { c -> c.name == name }?.image, logins) },
+        killed = name.takeIf { ended?.reason == KILLED_FOR_MEMORY },
       )
     }
 

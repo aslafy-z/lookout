@@ -127,6 +127,9 @@ enum class Fix {
   /** The Resources tab of the page, on those that need a look. */
   RESOURCES,
 
+  /** The form of the memory limit of the container that was killed for it. */
+  MEMORY_LIMIT,
+
   /** Android's "Install unknown apps" page for Lookout. */
   ALLOW_INSTALLS,
 
