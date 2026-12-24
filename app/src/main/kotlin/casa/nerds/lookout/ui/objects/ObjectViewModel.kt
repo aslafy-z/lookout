@@ -57,6 +57,7 @@ import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.view
 import casa.nerds.lookout.kube.AutoscalerHold
 import casa.nerds.lookout.kube.Autoscalers
+import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
@@ -188,14 +189,17 @@ fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
   return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
 }
 
-/** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, as links to their pages. */
-private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> =
-  if (namespace == null) emptyList()
-  else
-    TemplateRefs.of(TemplateRefs.podSpec(obj, kind), namespace).map { r ->
+/** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
+private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> {
+  if (namespace == null) return emptyList()
+  val spec = TemplateRefs.podSpec(obj, kind)
+  val read =
+    TemplateRefs.of(spec, namespace).map { r ->
       val label = when (r.kind) { "ConfigMap" -> R.string.link_cm; "Secret" -> R.string.link_secret; else -> R.string.link_pvc }
       Link(txt(label), r.name, ObjectKey(r.kind, r.namespace, r.name))
     }
+  return read + listOfNotNull(TemplateRefs.account(spec)?.let { Link(txt(R.string.link_account), it, ObjectKey("ServiceAccount", namespace, it)) })
+}
 
 data class ObjectDetail(
   val key: ObjectKey,
@@ -845,7 +849,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val storageClass = if (name.isNullOrEmpty()) null else runCatching { client.raw("/apis/storage.k8s.io/v1/storageclasses/" + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull()
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
-    val namespacePods = async { if (key.kind == "PersistentVolumeClaim" && type.group.isEmpty() && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
+    val namespacePods = async { if (key.builtIn in LISTS_USERS && ns != null) WorkloadPods.readOrNone { client.listPods(ns).items } else null }
     val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
     // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in: each module says
     // by the group and the kind whether the object is its own. A built-in kind links what an integration made of it, and a
@@ -874,6 +878,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
+        "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
         "Node" -> ofNode(raw)
@@ -1265,6 +1270,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
 
+  private suspend fun ofAccount(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
+    val bindings = Bindings.everywhere(client, key.namespace)
+    val read = namespacePods.await()
+    val account = Bindings.account(raw, bindings, read?.pods, bindings.failure?.let { app.failure(it).sentence })
+    return Family(raw(key.kind)).apply {
+      page = account
+      podsRefused = read?.refused
+      links += account.links.map(::linkOf)
+    }
+  }
+
+  /** [page], the rules of a role, with who the bindings give it to: a Role's are in its namespace. */
+  private suspend fun withHolders(client: KubeClient, page: KindPage): KindPage {
+    val ns = key.namespace
+    val bindings = if (ns != null) Bindings.ofNamespace(client, ns) else Bindings.everywhere(client)
+    return Bindings.held(page, key.kind, ns, key.name, bindings, bindings.failure?.let { app.failure(it).sentence })
+  }
+
   /** Any kind without a reading of its own above, those of the integrations included: [designed] when Lookout has a page for it. */
   private suspend fun ofCustom(
     client: KubeClient,
@@ -1295,6 +1318,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
           }
           policy != null -> policyPage(client, policy)
+          type.group == Bindings.GROUP && key.kind in Bindings.ROLES -> ClusterPages.of(type.group, key.kind, raw)?.let { withHolders(client, it) }
           else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
       if (key.builtIn == "ResourceQuota") quotas = Namespaces.quotas(listOf(raw))
@@ -1410,6 +1434,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** The kinds whose pods a webhook down may turn away: their page tells it on its Admission tab. */
     private val WORKLOADS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob")
+
+    /** The kinds whose page lists the pods of its namespace that use the object. */
+    private val LISTS_USERS = setOf("PersistentVolumeClaim", "ServiceAccount")
 
     /** The kinds whose Events tab holds the events of the pods they make too. */
     private val MAKES_PODS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

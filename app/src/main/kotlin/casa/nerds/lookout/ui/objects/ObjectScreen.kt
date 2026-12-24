@@ -718,11 +718,12 @@ private fun LazyListScope.kindOverview(
   }
   // Credentials that may read the object but not the pods it shows: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    // A budget lists the pods it covers, a claim those that mount it, under their own title.
+    // A budget lists the pods it covers, a claim those that mount it, an account those that run as it, under their own title.
     val title =
       when (d.key.kind) {
         "PodDisruptionBudget" -> R.string.list_pods_covered
         "PersistentVolumeClaim" -> R.string.list_mounted_by
+        "ServiceAccount" -> R.string.list_run_as_it
         else -> R.string.object_pods_unread
       }
     // A namespace's own page names itself.

@@ -4222,6 +4222,22 @@
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>
+    <string name="binding_everywhere">in every namespace</string>
+    <string name="binding_in">in %1$s</string>
+    <plurals name="binding_in_more">
+        <item quantity="one">in %1$s and %2$d more</item>
+        <item quantity="other">in %1$s and %2$d more</item>
+    </plurals>
+    <string name="binding_as_account">as every account</string>
+    <string name="binding_as_account_of">as every account of %1$s</string>
+    <string name="label_bindings">Bindings</string>
+    <string name="bindings_unread">not all read: %1$s</string>
+    <string name="list_roles">Roles</string>
+    <string name="account_no_role">No role given to it</string>
+    <string name="list_run_as_it">Pods that run as it</string>
+    <string name="account_no_pod">No pod runs as it</string>
+    <string name="label_token_mounted">Token mounted</string>
+    <string name="link_account">account</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
