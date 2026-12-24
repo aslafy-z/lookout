@@ -542,7 +542,9 @@ own tool does:
   with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
   cluster serves in that group (Lookout's own kinds, then API discovery),
   and not the same kind, namespace and name as an earlier document; the
-  first that is not is pointed at by its line. A namespaced object without
+  first that is not is pointed at by its line. A `kind: List`, what `kubectl
+  get -o yaml` prints for several objects, counts as a document for each of
+  its items. A namespaced object without
   a namespace goes to the one of the screen it was started from, else
   `default`, and its body says so; a namespace written on a kind of the
   whole cluster is dropped, as kubectl does. Fields the API server owns are
