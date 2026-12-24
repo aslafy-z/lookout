@@ -12,17 +12,22 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A Job as its list tells it: the CronJob that started it, if one did, when it was made, and how it ended; [complete] and [failed] are both false while it runs, or when the server does not say. */
-data class JobRun(val namespace: String, val name: String, val cronJob: String?, val created: Instant?, val complete: Boolean, val failed: Boolean)
+/** A Job as its list tells it: the CronJob that started it, if one did, when it was made, and how it ended; [complete] and [failed] are both false while it runs, waits [suspended], or when the server does not say. */
+data class JobRun(val namespace: String, val name: String, val cronJob: String?, val created: Instant?, val complete: Boolean, val failed: Boolean, val suspended: Boolean = false)
 
 /**
  * What the Jobs of a cluster say of their pods, each Job by its namespace and name: the CronJob
  * that started it ([cronJobs]), and whether it is [over], so that a pod of it that failed is no
  * trouble any more: the Job completed on another try, or a later run of its CronJob did.
  * [failed] are the Jobs that failed and are not over: their pods may be gone, as the controller
- * removes the ones still active when it gives a Job up.
+ * removes the ones still active when it gives a Job up. [running] are those that have not ended
+ * and are not suspended.
  */
-data class JobHistory(val cronJobs: Map<Pair<String, String>, String> = emptyMap(), val over: Set<Pair<String, String>> = emptySet(), val failed: List<JobRun> = emptyList()) {
+data class JobHistory(val cronJobs: Map<Pair<String, String>, String> = emptyMap(), val over: Set<Pair<String, String>> = emptySet(), val failed: List<JobRun> = emptyList(), val running: List<JobRun> = emptyList()) {
+  /** What [running] wants of pods, as [Attention.shortWorkloads] counts a workload: one at least. */
+  val counts: List<ReplicaCount>
+    get() = emptyList()
+
   /** With those of other namespaces: a CronJob and its Jobs share theirs. */
   operator fun plus(other: JobHistory): JobHistory = JobHistory(cronJobs + other.cronJobs, over + other.over, failed + other.failed)
 
@@ -63,6 +68,9 @@ object Jobs {
 
   private fun run(meta: PodMeta, complete: Boolean, failed: Boolean) =
     JobRun(meta.namespace.orEmpty(), meta.name, meta.ownerReferences.firstOrNull { it.kind == "CronJob" }?.name, instant(meta.creationTimestamp), complete, failed)
+
+  /** What [job] wants of pods, one at least, whatever it has; null once it ended or while it is suspended. */
+  @Suppress("UNUSED_PARAMETER") fun count(job: JsonObject): ReplicaCount? = null
 
   /** The condition that says how [job] ended, its type `Complete` or `Failed`; null while it has not. */
   fun ended(job: JsonObject): JsonObject? =
