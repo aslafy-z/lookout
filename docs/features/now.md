@@ -135,6 +135,10 @@ It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas, nor one held
 at its maximum.
+It lists the certificate requests nobody approved nor denied for 10
+minutes, in amber, one item per user that asks: how many, since when, and
+under the name of the machine when its kubelet asks (without that
+certificate it gives neither logs nor metrics).
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission

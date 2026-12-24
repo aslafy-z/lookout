@@ -22,6 +22,9 @@ object SigningRequests {
   /** The signer of the certificate a kubelet answers with when the API server asks it for logs and metrics. */
   const val KUBELET_SERVING = "kubernetes.io/kubelet-serving"
 
+  /** The conditions that end the wait of a request. */
+  private val DECIDED = setOf("Approved", "Denied", "Failed")
+
   /** The start of the name a kubelet has as a user: the name of its node follows. */
   private const val NODE_USER = "system:node:"
 
@@ -67,11 +70,31 @@ object SigningRequests {
   /** The machine whose kubelet is the [user] of the API server; null for any other user. */
   fun node(user: String?): String? = user?.takeIf { it.startsWith(NODE_USER) }?.removePrefix(NODE_USER)
 
-  @Suppress("UNUSED_PARAMETER")
-  fun waiting(requests: List<JsonObject>, now: Instant): List<AttentionItem.WaitingRequest> = emptyList()
+  /**
+   * Of [requests], those nobody decided on, one item per user and signer: a kubelet asks again
+   * every few minutes. Listed once the first is [Attention.REQUEST_GRACE] old, the oldest first.
+   */
+  fun waiting(requests: List<JsonObject>, now: Instant): List<AttentionItem.WaitingRequest> =
+    requests
+      .filter { it.list("status", "conditions").none { c -> c.text("type") in DECIDED } }
+      .mapNotNull { r -> r.text("metadata", "creationTimestamp")?.let { at -> runCatching { Instant.parse(at) }.getOrNull() }?.let { it to r } }
+      .groupBy { (_, r) -> r.text("spec", "username").orEmpty() to r.text("spec", "signerName").orEmpty() }
+      .mapNotNull { (by, asked) ->
+        val first = asked.minOf { (at, _) -> at }
+        if (Duration.between(first, now) < Attention.REQUEST_GRACE) return@mapNotNull null
+        val newest = asked.maxBy { (at, _) -> at }.second
+        first to AttentionItem.WaitingRequest(by.first, by.second, newest.text("metadata", "name").orEmpty(), asked.size, first.toString())
+      }
+      .sortedBy { (first, _) -> first }
+      .map { (_, item) -> item }
 
-  @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
-  suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem.WaitingRequest> = emptyList()
+  /** The requests that wait in the cluster of [kube]; none where the credentials may not list them. */
+  suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem.WaitingRequest> =
+    try {
+      waiting(kube.raw("/apis/$GROUP/v1/certificatesigningrequests").list("items").mapNotNull { it as? JsonObject }, now)
+    } catch (e: KubeApiException) {
+      if (e.code == 403 || e.code == 404) emptyList() else throw e
+    }
 
   /** The request of [encoded], a PEM block in base64; null when it does not read as one. */
   private fun read(encoded: String): PKCS10CertificationRequest? =
