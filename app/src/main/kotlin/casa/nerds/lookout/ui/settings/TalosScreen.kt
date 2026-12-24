@@ -143,7 +143,7 @@ fun TalosScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLev
         Column {
           Section(stringResource(R.string.config_add_talos))
           AddConfigButtons(
-            onFile = { imports.pickTalosconfig(key) },
+            onFile = { imports.pick(key) },
             onPaste = { imports.paste(key) },
             onScan = { imports.scan(key) },
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),

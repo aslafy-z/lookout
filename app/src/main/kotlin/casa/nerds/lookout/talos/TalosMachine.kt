@@ -87,8 +87,15 @@ data class TalosMount(val mountedOn: String, val filesystem: String, val size: L
   val nearlyFull: Boolean
     get() = fill > NEARLY_FULL
 
+  /** Whether it lives in memory and has nothing to say: what it holds is gone at the next start, and it has room left. */
+  val idle: Boolean
+    get() = filesystem in MEMORY && !nearlyFull
+
   companion object {
     const val NEARLY_FULL = 0.85
+
+    /** Filesystems that live in memory and name no device. */
+    internal val MEMORY = setOf("tmpfs", "shm", "devtmpfs", "devshm")
   }
 }
 
@@ -224,14 +231,14 @@ object TalosMachine {
       list
         .filter { it.size >= MIN_MOUNT_BYTES }
         .map { TalosMount(it.mountedOn, it.filesystem, it.size, it.available) }
-        .filterNot { m -> POD_PATHS.any { m.mountedOn.startsWith(it) } && (m.filesystem == OVERLAY || (m.filesystem in MEMORY_FILESYSTEMS && !m.nearlyFull)) }
+        .filterNot { m -> POD_PATHS.any { m.mountedOn.startsWith(it) } && (m.filesystem == OVERLAY || (m.filesystem in TalosMount.MEMORY && !m.nearlyFull)) }
     val under = held.filter { it.filesystem != OVERLAY }.map { it.size to it.available }.toSet()
     return held
       .filterNot { it.filesystem == OVERLAY && (it.size to it.available) in under }
-      .groupBy { m -> if (m.filesystem == OVERLAY || m.filesystem in MEMORY_FILESYSTEMS) m.mountedOn else "${m.filesystem} ${m.size} ${m.available}" }
+      .groupBy { m -> if (m.filesystem == OVERLAY || m.filesystem in TalosMount.MEMORY) m.mountedOn else "${m.filesystem} ${m.size} ${m.available}" }
       .map { (_, same) ->
         val shortest = same.minWith(compareBy<TalosMount> { it.mountedOn.length }.thenBy { it.mountedOn })
-        val device = shortest.filesystem != OVERLAY && shortest.filesystem !in MEMORY_FILESYSTEMS
+        val device = shortest.filesystem != OVERLAY && shortest.filesystem !in TalosMount.MEMORY
         if (device && shortest.mountedOn.startsWith(KUBELET)) shortest.copy(volume = same.firstNotNullOfOrNull { volumeOf(it.mountedOn) }) else shortest
       }
       .distinctBy { it.mountedOn }
@@ -254,9 +261,6 @@ object TalosMachine {
   private const val MIN_MOUNT_BYTES = 1L shl 20
 
   private const val OVERLAY = "overlay"
-
-  /** Filesystems that live in memory and name no device. */
-  private val MEMORY_FILESYSTEMS = setOf("tmpfs", "shm", "devtmpfs", "devshm")
 
   /** Where the container runtime and the kubelet mount what belongs to one container or one pod. */
   private val POD_PATHS = listOf("/run/containerd/", "/var/lib/kubelet/pods/")
