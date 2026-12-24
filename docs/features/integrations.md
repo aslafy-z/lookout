@@ -306,7 +306,8 @@ TiB): used, total, free.
   undersized; then peering, recovering, backfilling, remapped), the
   recovery rate in objects and bytes per second, and the objects
   degraded, misplaced and unfound. One query reads it all
-  (`ceph_pg_*`, `ceph_osd_up`, `ceph_osd_in`, `ceph_pool_*`,
+  (`ceph_pg_*`, `ceph_osd_up`, `ceph_osd_in`, `ceph_osd_stat_bytes`,
+  `ceph_osd_stat_bytes_used`, `ceph_pool_*`,
   `ceph_num_objects_*`); series are matched to a cluster by their
   `namespace` label, and a single cluster takes them whatever their
   labels. Without a store the section says so in a line, and the health
@@ -319,7 +320,10 @@ TiB): used, total, free.
   fails (CrashLoopBackOff), has not started or is not ready, or its
   Deployment is scaled to 0 or has no pod. The metrics add what the pods
   cannot: an OSD Ceph counts down while its pod runs, and one that is
-  out. A row opens the OSD's pod, or its Deployment when it has none.
+  out, and how full each one is (amber from 85 %, where Ceph warns by
+  default; those come after the ones that are down, the fullest first).
+  A row opens the machine when its node is the reason, else the OSD's pod,
+  or its Deployment when it has none.
   Past 12 OSDs, the ones without trouble wait behind a row.
 - **Block pools, filesystems, object stores**: a row each with its layout
   ("3 replicas · host · ssd", "Erasure coding 2+1"), what it stores when

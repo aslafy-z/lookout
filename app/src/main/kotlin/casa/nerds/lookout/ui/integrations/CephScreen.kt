@@ -248,9 +248,9 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
         listed.isEmpty() -> item(key = "ceph-osds-none") { EmptyNote(stringResource(R.string.ceph_osds_none)) }
         else -> {
           val fold = listed.size > OSD_FOLD
-          val fine = listed.count { it.why == null }
+          val fine = listed.count { !it.needsLook }
           val open = unfolded.value
-          val rows = if (fold && !open) listed.filter { it.why != null } else listed
+          val rows = if (fold && !open) listed.filter { it.needsLook } else listed
           rowList("ceph-osd", rows) { o -> OsdRow(o, namespace, navigate) }
           if (fold && fine > 0) {
             item(key = "ceph-osds-fold") {
@@ -341,17 +341,17 @@ private fun PgSection(series: CephSeries, derived: CephDerived?, fixes: Map<Fix,
   }
 }
 
-/** The glyph of an OSD's row: red when it is down, amber when it is out or has another reason, else the green check. */
-internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.why != null) Health.WARN else Health.OK
+/** The glyph of an OSD's row: red when it is down, amber when it is out, nearly full or has another reason, else the green check. */
+internal fun osdHealth(o: CephOsd): Health = if (o.down) Health.FAIL else if (o.needsLook) Health.WARN else Health.OK
 
-/** An OSD: its machine and device class next to its name, why it is down under it. It opens its pod, or its Deployment when it has none. */
+/** An OSD: its machine and device class next to its name, and under it why it is down, or how full it is. */
 @Composable
 private fun OsdRow(o: CephOsd, namespace: String, navigate: (NavKey) -> Unit) {
-  val target = o.pod?.let { ObjectKey("Pod", namespace, it) } ?: o.deployment?.let { ObjectKey("Deployment", namespace, it) }
+  val target = o.opens(namespace)?.let { ObjectKey(it.kind, it.namespace, it.name) }
   CephRow(
     name = o.name,
     note = listOfNotNull(o.node, o.deviceClass).joinToString(" · ").ifEmpty { null },
-    detail = o.why?.text(),
+    detail = listOfNotNull(o.why?.text(), o.fill?.let { stringResource(R.string.ceph_osd_full, (it * 100).toInt()) }).joinToString(" · ").ifEmpty { null },
     bad = o.down,
     health = osdHealth(o),
     onClick = target?.let { { navigate(it) } },

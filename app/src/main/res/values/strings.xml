@@ -1739,6 +1739,7 @@
     <string name="ceph_osd_no_pod">Its Deployment has no pod</string>
     <string name="ceph_osd_down_pod_runs">Ceph counts it down while its pod runs</string>
     <string name="ceph_osd_down">Ceph counts it down</string>
+    <string name="ceph_osd_full">%1$d %% full</string>
     <string name="ceph_osd_out">out: Ceph keeps no data on it</string>
     <string name="ceph_pools">Block pools</string>
     <string name="ceph_filesystems">Filesystems</string>

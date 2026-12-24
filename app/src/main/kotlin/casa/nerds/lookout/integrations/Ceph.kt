@@ -15,24 +15,33 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Whether Ceph counts an OSD as running ([up]) and as holding data ([isIn]); null where the metrics do not say. */
+/** Whether Ceph counts an OSD as running ([up]) and as holding data ([isIn]), and how full it is ([fill], 0 to 1); null where the metrics do not say. */
 data class OsdState(val up: Boolean? = null, val isIn: Boolean? = null, val fill: Double? = null)
 
 /**
  * One OSD of a cluster: `osd.3`, the machine it is on, and the [pod] or else the [deployment]
  * Rook runs it in. [why] is what is wrong with it in a line, null when nothing is; [down] tells
- * an OSD that does not serve from one that is only out or not ready.
+ * an OSD that does not serve from one that is only out or not ready, and [nodeDown] one whose
+ * machine is the reason. [fill] is how full it is, 0 to 1, for one that serves.
  */
 data class CephOsd(val id: Int, val node: String?, val deviceClass: String?, val pod: String?, val deployment: String?, val down: Boolean, val why: Txt?, val fill: Double? = null, val nodeDown: Boolean = false) {
   val name: String
     get() = "osd.$id"
 
-  /** Whether it is past the fill Ceph warns from. */
+  /** Whether it is past the fill Ceph warns from as it is set up by default (`nearfull_ratio`). */
   val nearFull: Boolean
-    get() = false
+    get() = fill != null && fill >= NEAR_FULL
 
-  /** What its row opens in [namespace]: its pod, or its Deployment when it has none; null when the metrics alone know it. */
-  fun opens(namespace: String): Ref? = pod?.let { Ref("Pod", namespace, it) } ?: deployment?.let { Ref("Deployment", namespace, it) }
+  /** Whether its row stays in sight when the others are folded. */
+  val needsLook: Boolean
+    get() = why != null || nearFull
+
+  /** What its row opens in [namespace]: the machine that took it down, else its pod, or its Deployment when it has none; null when the metrics alone know it. */
+  fun opens(namespace: String): Ref? = node?.takeIf { nodeDown }?.let { Ref("Node", null, it) } ?: pod?.let { Ref("Pod", namespace, it) } ?: deployment?.let { Ref("Deployment", namespace, it) }
+
+  private companion object {
+    const val NEAR_FULL = 0.85
+  }
 }
 
 /** What Lookout works out of the health a Ceph cluster reports, and of the pods Rook runs its OSDs in. */
@@ -119,7 +128,7 @@ object Ceph {
 
   /**
    * The OSDs of one cluster, the ones that are down first, then the others with something wrong,
-   * then by number. They come from the [pods] and [deployments] Rook labels as OSDs and from the
+   * then those nearly full, the fullest first, then by number. They come from the [pods] and [deployments] Rook labels as OSDs and from the
    * [states] the metrics give. An OSD says why it is down as far as the cluster tells: its node
    * is in [notReady], its pod is going, cannot be placed, fails or has not started, or its
    * Deployment has no pod; and that Ceph marked it out.
@@ -138,33 +147,38 @@ object Ceph {
         val deployment = deploymentOf[id]
         val state = states[id] ?: OsdState()
         val labels = pod?.metadata?.labels ?: deployment?.labels("spec", "template", "metadata").orEmpty()
+        val node = pod?.spec?.nodeName ?: deployment?.text("spec", "template", "spec", "nodeSelector", "kubernetes.io/hostname") ?: labels["topology-location-host"]
+        val scaledDown = pod == null && deployment?.text("spec", "replicas") == "0"
+        val nodeDown = node != null && node in notReady && !scaledDown
         val trouble =
           when {
-            pod != null -> podTrouble(pod, notReady)
+            nodeDown -> txt(R.string.ceph_osd_node_not_ready, node.orEmpty())
+            pod != null -> podTrouble(pod)
             deployment == null -> null
-            deployment.text("spec", "replicas") == "0" -> txt(R.string.ceph_osd_scaled_down)
+            scaledDown -> txt(R.string.ceph_osd_scaled_down)
             else -> txt(R.string.ceph_osd_no_pod)
           }
         val reported = if (state.up != false || trouble != null) null else txt(if (pod != null) R.string.ceph_osd_down_pod_runs else R.string.ceph_osd_down)
         val out = if (state.isIn == false) txt(R.string.ceph_osd_out) else null
+        val down = state.up == false || (state.up == null && trouble != null)
         CephOsd(
           id = id,
-          node = pod?.spec?.nodeName ?: deployment?.text("spec", "template", "spec", "nodeSelector", "kubernetes.io/hostname") ?: labels["topology-location-host"],
+          node = node,
           deviceClass = labels["device-class"],
           pod = pod?.metadata?.name,
           deployment = deployment?.text("metadata", "name"),
-          down = state.up == false || (state.up == null && trouble != null),
+          down = down,
           why = joined(" · ", trouble, reported, out),
+          fill = state.fill.takeUnless { down },
+          nodeDown = nodeDown,
         )
       }
-      .sortedWith(compareBy({ !it.down }, { it.why == null }, { it.id }))
+      .sortedWith(compareBy({ !it.down }, { it.why == null }, { if (it.nearFull) -(it.fill ?: 0.0) else 0.0 }, { it.id }))
   }
 
-  private fun podTrouble(pod: KubePod, notReady: Set<String>): Txt? {
-    val node = pod.spec.nodeName
+  private fun podTrouble(pod: KubePod): Txt? {
     val failing = pod.problem
     return when {
-      node != null && node in notReady -> txt(R.string.ceph_osd_node_not_ready, node)
       pod.metadata.deletionTimestamp != null -> txt(R.string.ceph_osd_pod_terminating)
       pod.isUnschedulable -> listOfNotNull(txt(R.string.ceph_osd_not_scheduled), pod.unschedulableMessage?.let(Scheduling::said)).joined(": ")
       failing != null -> txt(R.string.ceph_osd_pod_failing, failing)
