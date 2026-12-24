@@ -130,13 +130,16 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
    * network, a storage driver, whatever a cluster autoscaler is told of. That one takes it away itself. Null without one.
    */
   val startupTaint: String?
-    get() = spec.taints.firstOrNull { it.effect in CLOSING && (it.key in STARTUP_TAINTS || it.key.endsWith(AGENT_TAINT) || STARTUP_PREFIXES.any(it.key::startsWith)) }?.key
+    get() = closing?.key
+
+  private val closing: NodeTaint?
+    get() = spec.taints.firstOrNull { it.effect in CLOSING && (it.key in STARTUP_TAINTS || it.key.endsWith(AGENT_TAINT) || STARTUP_PREFIXES.any(it.key::startsWith)) }
 
   /** Since when, at the least, [startupTaint] closes this node though it is ready. Null when none does, or when the cluster does not date it. */
   val closedSince: Instant?
     get() {
-      val key = startupTaint ?: return null
-      val put = instant(spec.taints.first { it.key == key }.timeAdded ?: metadata.writes.taints) ?: return null
+      val taint = closing ?: return null
+      val put = instant(taint.timeAdded ?: metadata.writes.taints) ?: return null
       val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
       return maxOf(put, instant(ready.lastTransitionTime) ?: put)
     }
@@ -145,7 +148,7 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
 
   companion object {
     private val CLOSING = setOf("NoSchedule", "NoExecute")
-    private val STARTUP_TAINTS = setOf("node.cloudprovider.kubernetes.io/uninitialized", "node.kubernetes.io/network-unavailable")
+    private val STARTUP_TAINTS = setOf("node.cloudprovider.kubernetes.io/uninitialized", "node.kubernetes.io/network-unavailable", "karpenter.sh/unregistered", "cni.istio.io/not-ready")
 
     /** How the taint of a network or a storage driver ends, after its own domain. */
     private const val AGENT_TAINT = "/agent-not-ready"
