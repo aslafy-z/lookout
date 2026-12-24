@@ -355,6 +355,12 @@ object Admission {
       }
 
   /**
+   * What turned a write down, as the API server names it in [said]: the configurations of [read]
+   * that hold the webhook, whether it denied the write or could not be called, or the policy.
+   */
+  @Suppress("UNUSED_PARAMETER") fun refusers(said: String, read: AdmissionRead?): List<Ref> = emptyList()
+
+  /**
    * The write a request makes on [target], by its [method] and [path] as a dry run gave them:
    * the operation, on the object or one of its subresources. Null for a request on another
    * object (the Job a CronJob starts, the Backup Velero is asked for), or one admission never sees.

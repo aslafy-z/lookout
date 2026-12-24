@@ -256,6 +256,23 @@ class AdmissionTest {
   }
 
   @Test
+  fun aRefusalNamesTheConfigurationOfItsWebhook() {
+    val read = AdmissionRead(webhooks("kyverno") + webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}"""))
+    val guard = listOf(Ref("ValidatingWebhookConfiguration", null, "guard", Admission.GROUP))
+    assertEquals(guard, Admission.refusers("admission webhook \"guard.lookout.dev\" denied the request: no memory limit", read))
+    assertEquals(guard, Admission.refusers("Internal error occurred: failed calling webhook \"guard.lookout.dev\": failed to call webhook: Post \"https://guard-svc.guard.svc:443/?timeout=10s\": context deadline exceeded", read))
+    assertEquals("a webhook that is gone since", emptyList<Ref>(), Admission.refusers("admission webhook \"old.lookout.dev\" denied the request: no", read))
+    assertEquals("not read yet", emptyList<Ref>(), Admission.refusers("admission webhook \"guard.lookout.dev\" denied the request: no", null))
+  }
+
+  @Test
+  fun aRefusalNamesItsPolicy() {
+    val policy = listOf(Ref("ValidatingAdmissionPolicy", null, "limits", Admission.GROUP))
+    assertEquals(policy, Admission.refusers("pods \"web-1\" is forbidden: ValidatingAdmissionPolicy 'limits' with binding 'limits-shop' denied request: no memory limit", null))
+    assertEquals("a quota is none", emptyList<Ref>(), Admission.refusers("pods \"web-1\" is forbidden: exceeded quota: small, requested: pods=1, used: pods=4, limited: pods=4", AdmissionRead()))
+  }
+
+  @Test
   fun nowTellsEachConfigurationWithWebhooksDown() {
     fun config(kind: String, name: String, hooks: String) = Admission.webhooks(Json.parseToJsonElement("""{"kind": "$kind", "metadata": {"name": "$name"}, "webhooks": [$hooks]}""").jsonObject)
     fun hook(name: String, service: String, extra: String = "") = """{"name": "$name", "clientConfig": {"service": {"namespace": "guard", "name": "$service"}}, "rules": []$extra}"""
