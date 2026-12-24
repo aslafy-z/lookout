@@ -1149,7 +1149,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
       if (problem == null) {
         val now = java.time.Instant.now()
-        val count = if (type.group == "apps") Replicas.of(key.kind, raw) else null
+        val count = if (type.group == "apps") Replicas.of(key.kind, raw) else if (key.kind == "Job") Jobs.count(raw) else null
         val lasting = ObjectStates.lasting(pods, count, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), now)
         (lasting ?: ObjectStates.unscheduled(pods, now))?.let {
           problem = it.problem

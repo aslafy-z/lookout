@@ -367,7 +367,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       val p = pods ?: return
       val n = nodes ?: return
       val j = jobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas, workloadWarnings, scaleUps, j.over, j.failed) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
     }

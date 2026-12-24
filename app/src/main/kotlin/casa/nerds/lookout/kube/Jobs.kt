@@ -26,16 +26,16 @@ data class JobRun(val namespace: String, val name: String, val cronJob: String?,
 data class JobHistory(val cronJobs: Map<Pair<String, String>, String> = emptyMap(), val over: Set<Pair<String, String>> = emptySet(), val failed: List<JobRun> = emptyList(), val running: List<JobRun> = emptyList()) {
   /** What [running] wants of pods, as [Attention.shortWorkloads] counts a workload: one at least. */
   val counts: List<ReplicaCount>
-    get() = emptyList()
+    get() = running.map { ReplicaCount(WorkloadRef("Job", it.namespace, it.name), desired = 1, available = 0) }
 
   /** With those of other namespaces: a CronJob and its Jobs share theirs. */
-  operator fun plus(other: JobHistory): JobHistory = JobHistory(cronJobs + other.cronJobs, over + other.over, failed + other.failed)
+  operator fun plus(other: JobHistory): JobHistory = JobHistory(cronJobs + other.cronJobs, over + other.over, failed + other.failed, running + other.running)
 
   companion object {
     fun of(jobs: List<JobRun>): JobHistory {
       val lastComplete = jobs.filter { it.complete && it.cronJob != null && it.created != null }.groupBy { it.namespace to it.cronJob }.mapValues { (_, runs) -> runs.maxOf { it.created!! } }
       val over = jobs.filter { j -> j.complete || (j.failed && j.created != null && lastComplete[j.namespace to j.cronJob]?.let { it > j.created } == true) }
-      return JobHistory(jobs.mapNotNull { j -> j.cronJob?.let { (j.namespace to j.name) to it } }.toMap(), over.mapTo(HashSet()) { it.namespace to it.name }, jobs.filter { it.failed } - over.toSet())
+      return JobHistory(jobs.mapNotNull { j -> j.cronJob?.let { (j.namespace to j.name) to it } }.toMap(), over.mapTo(HashSet()) { it.namespace to it.name }, jobs.filter { it.failed } - over.toSet(), jobs.filter { !it.complete && !it.failed && !it.suspended })
     }
   }
 }
@@ -52,7 +52,7 @@ object Jobs {
     if (table.columnDefinitions.isEmpty()) {
       return table.items.map { item ->
         fun ended(type: String) = item.status.conditions.any { it.type == type && it.status == "True" }
-        run(item.metadata, ended(COMPLETE), ended(FAILED))
+        run(item.metadata, ended(COMPLETE), ended(FAILED), ended(SUSPENDED))
       }
     }
     val columns = table.columnDefinitions.map { it.name.orEmpty() }
@@ -62,15 +62,17 @@ object Jobs {
       fun cell(index: Int) = (row.cells.getOrNull(index) as? JsonPrimitive)?.contentOrNull.orEmpty()
       val meta = row.source?.metadata ?: return@mapNotNull null
       val done = DONE.matchEntire(cell(completions))?.let { it.groupValues[1].toInt() >= it.groupValues[2].toInt() } == true
-      run(meta, if (status >= 0) cell(status) == COMPLETE else done, cell(status) == FAILED)
+      run(meta, if (status >= 0) cell(status) == COMPLETE else done, cell(status) == FAILED, cell(status) == SUSPENDED)
     }
   }
 
-  private fun run(meta: PodMeta, complete: Boolean, failed: Boolean) =
-    JobRun(meta.namespace.orEmpty(), meta.name, meta.ownerReferences.firstOrNull { it.kind == "CronJob" }?.name, instant(meta.creationTimestamp), complete, failed)
+  private fun run(meta: PodMeta, complete: Boolean, failed: Boolean, suspended: Boolean) =
+    JobRun(meta.namespace.orEmpty(), meta.name, meta.ownerReferences.firstOrNull { it.kind == "CronJob" }?.name, instant(meta.creationTimestamp), complete, failed, suspended)
 
   /** What [job] wants of pods, one at least, whatever it has; null once it ended or while it is suspended. */
-  @Suppress("UNUSED_PARAMETER") fun count(job: JsonObject): ReplicaCount? = null
+  fun count(job: JsonObject): ReplicaCount? =
+    if (ended(job) != null || job.text("spec", "suspend") == "true") null
+    else ReplicaCount(WorkloadRef("Job", job.text("metadata", "namespace").orEmpty(), job.text("metadata", "name").orEmpty()), desired = 1, available = 0)
 
   /** The condition that says how [job] ended, its type `Complete` or `Failed`; null while it has not. */
   fun ended(job: JsonObject): JsonObject? =
@@ -97,6 +99,8 @@ object Jobs {
 
   const val COMPLETE = "Complete"
   const val FAILED = "Failed"
+  private const val SUSPENDED = "Suspended"
+  const val REFUSED = "FailedCreate"
 
   /** `2/3`; a Job without a number of completions prints more (`1/1 of 4`), which does not say that it ended. */
   private val DONE = Regex("([0-9]{1,9})/([0-9]{1,9})")

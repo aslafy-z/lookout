@@ -856,7 +856,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.ShortWorkload -> {
-      val detail = stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, ago(instant(item.since), now))
+      val since = ago(instant(item.since), now)
+      // How many pods a Job wants is not told by its list.
+      val detail =
+        if (item.workload.kind == "Job") stringResource(R.string.now_job_no_pod, since)
+        else stringResource(if (item.updated != null) R.string.now_behind_detail else R.string.now_short_detail, item.updated ?: item.available, item.desired, since)
       SimpleRow(health, nested, where, item.workload.name, "$detail\n${item.cause}", note = note, onSnooze = onSnooze) {
         open()
       }

@@ -210,7 +210,10 @@ that work under way stays out:
   ago and seen in the last 30 min. None available is red, fewer than wanted amber; the
   item opens the workload. The counts come from the Table view of the
   four kinds, read every 2 min while Now shows, and the conditions of a
-  short Deployment from the Deployment itself;
+  short Deployment from the Deployment itself. A Job that has not ended
+  and whose pods are refused (its FailedCreate events) is told the same
+  way, in red, unless a pod of it runs; the runs of one CronJob are one
+  item, the oldest;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
