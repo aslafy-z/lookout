@@ -1,10 +1,13 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NowList
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.id
@@ -21,7 +24,7 @@ enum class PinState {
   /** Now lists nothing about it. */
   CALM,
 
-  /** Now does not watch such an object, or has read nothing yet: the pin says nothing. */
+  /** Now does not watch such an object, has read nothing yet, or may not read it: the pin says nothing. */
   UNKNOWN;
 
   companion object {
@@ -40,19 +43,34 @@ enum class PinState {
      * [look] says its row in Machines asks for one, which Now does not list.
      * [read] are the parts of Now a read of this run told: an object of another is not known to be fine.
      * [gone] says the cluster no longer has it, told unless Now still lists something about it.
+     * [access] is what the credentials may list: an object of a refused list is not known to be fine either.
      */
-    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), look: Boolean = false, read: Set<NowPart>, gone: Boolean = false): PinState {
+    fun of(pin: ObjectKey, list: NowList?, hosts: Set<String> = emptySet(), look: Boolean = false, read: Set<NowPart>, gone: Boolean = false, access: AccessView? = null): PinState {
       if (list == null) return if (gone) GONE else UNKNOWN
       val items = list.entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       return when (items.filter { it.about(pin, hosts) }.minOfOrNull { it.severity }) {
         Severity.FAIL -> FAIL
         Severity.WARN -> LOOK
         Severity.UNDER_WAY -> if (look) LOOK else if (gone) GONE else CALM
-        null -> if (look) LOOK else if (gone) GONE else if (pin.watched(read)) CALM else UNKNOWN
+        null -> if (look) LOOK else if (gone) GONE else if (pin.watched(read) && access?.let(pin::refused) != true) CALM else UNKNOWN
       }
     }
 
     private fun ObjectKey.watched(read: Set<NowPart>): Boolean = builtIn in KINDS || READ[group]?.let { (kinds, part) -> kind in kinds && part in read } == true
+
+    /** Whether [access] does not give the list this object is in, for its namespace; the trouble of a namespace is that of its pods. */
+    private fun ObjectKey.refused(access: AccessView): Boolean {
+      val of = if (builtIn == "Namespace") name else namespace
+      val list = if (builtIn == "Namespace") Listed.PODS else ResourceTypes.forKind(builtIn.orEmpty())?.let(::Listed) ?: moduleList()
+      return list != null && list in access.refused && (of == null || of !in access.namespaces || access.missing(list))
+    }
+
+    /** The list the module that watches this object reads it in, by its plural. */
+    private fun ObjectKey.moduleList(): Listed? {
+      val one = kind.lowercase()
+      val plurals = setOf(one + "s", one + "es", one.dropLast(1) + "ies")
+      return IntegrationModules.watching(group, kind)?.lists?.firstOrNull { it.group == group && it.resource in plurals }
+    }
 
     /** Whether the item names what is pinned: the object itself, a pod or a machine it lists, an object an alert is about, or any of these in a pinned namespace. */
     private fun AttentionItem.about(pin: ObjectKey, hosts: Set<String>): Boolean {
