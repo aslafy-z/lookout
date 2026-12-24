@@ -159,7 +159,7 @@ object DemoAdmission {
    */
   fun refusal(method: String, path: String, target: AdmissionTarget, lists: (String) -> List<JsonObject>): String? {
     val op = (if (target.name.isEmpty()) AdmissionOp("CREATE") else Admission.opOf(method, path, target)) ?: return null
-    val checks = listOf("mutatingwebhookconfigurations", "validatingwebhookconfigurations").flatMap { lists("${Admission.GROUP}/v1/$it") }.flatMap(Admission::webhooks)
+    val checks = listOf("mutatingwebhookconfigurations", "validatingwebhookconfigurations").flatMap { lists("${Admission.GROUP}/v1/$it") }.flatMap { Admission.webhooks(it) }
     val backends = admissionBackends(checks.mapNotNull { it.service }, lists("discovery.k8s.io/v1/endpointslices"))
     val namespaces =
       lists("v1/namespaces").associate { n ->

@@ -263,10 +263,11 @@ sealed interface AttentionItem {
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
    * stalls: [services] are the Services of those, and [skipped] the Services of the ones down
    * that fail open. Otherwise [services] are those of the ones down, whose writes go through
-   * unchecked, and [skipped] is empty.
+   * unchecked, and [skipped] is empty. [expired] are those of [services] that may well answer, but
+   * whose webhooks trust a CA certificate that has ended.
    */
   @Serializable
-  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList()) : AttentionItem {
+  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList(), val expired: List<String> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }

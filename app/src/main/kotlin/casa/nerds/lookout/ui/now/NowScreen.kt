@@ -917,10 +917,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, holds, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.Webhook -> {
-      val down = stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, item.services.joinToString())
+      val silent = (item.services - item.expired.toSet()).takeIf { it.isNotEmpty() }?.let { stringResource(if (item.failClosed) R.string.now_webhook_closed else R.string.now_webhook_open, it.joinToString()) }
+      val expired = item.expired.takeIf { it.isNotEmpty() }?.let { stringResource(if (item.failClosed) R.string.now_webhook_ca_closed else R.string.now_webhook_ca_open, it.joinToString()) }
       val skipped = item.skipped.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_webhook_skipped, it.joinToString()) }
       // What becomes of writes first, which the row's lines cut last; the page lists the webhooks.
-      val detail = listOfNotNull(down, skipped).joinToString("\n")
+      val detail = listOfNotNull(silent, expired, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.WaitingRequest -> {

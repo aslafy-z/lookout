@@ -690,8 +690,9 @@ its Service is down, and "May apply" when matchConditions decide (CEL is
 not evaluated) or the namespace could not be read; the row opens the
 configuration or the policy. A webhook whose Service has no ready
 endpoint is red when it fails closed (the writes it catches fail) and
-amber when it fails open (they go through unchecked). The page of a
-Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob also
+amber when it fails open (they go through unchecked); so is one whose
+`caBundle` holds only CA certificates that have expired, whatever its
+endpoints. The page of a Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob also
 matches its pods (their template's labels, CREATE): a webhook that fails closed with
 no ready endpoint and catches them for certain is listed under "On its
 pods", red, since new pods are turned away and a rollout or a restart
