@@ -152,6 +152,8 @@
     <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
     <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
+    <string name="pod_stopped_startup">Stopped by its startup probe</string>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
@@ -313,6 +315,7 @@
     <string name="now_group_databases_not_applied">%1$d PostgreSQL objects not applied</string>
     <string name="now_group_other">%1$d · %2$s</string>
     <string name="now_group_in">in %1$s</string>
+    <string name="now_group_on">all on %1$s</string>
     <string name="now_group_open">Expanded</string>
     <string name="now_group_closed">Collapsed</string>
     <string name="now_snooze">Snooze</string>
@@ -525,7 +528,7 @@
     <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>
     <string name="read_list_refused">%1$s may not be listed with these credentials</string>
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
-    <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
+    <string name="read_server">The API server answers with an error: it may be starting, busy or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
     <string name="now_kubeconfig_token_title">Kubeconfig token</string>
     <string name="now_kubeconfig_certificate_ended">Ended on %1$s: import a new kubeconfig</string>
@@ -2739,6 +2742,7 @@
         <item quantity="one">Quota %1$s has room for %2$d new pod of %3$d: %4$s, %5$s of %6$s used.</item>
         <item quantity="other">Quota %1$s has room for %2$d new pods of %3$d: %4$s, %5$s of %6$s used.</item>
     </plurals>
+    <string name="write_warned">The API server warns: %1$s</string>
     <string name="write_quota_none">Quota %1$s has no room for a new pod: %2$s, %3$s of %4$s used.</string>
     <string name="write_quota_waits">This rollout starts a new pod before it stops an old one: it waits until there is room.</string>
     <!-- 1: the LimitRange, 2: an amount ("1Gi"), 3: a resource ("memory"), 4: the container, 5: what it has ("2Gi"). -->
@@ -3148,6 +3152,12 @@
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
     <string name="pod_terminating">Terminating for %1$s</string>
+    <!-- 1: how long ago it was asked to go ("5 min"), 2: how long it may take ("30 min"). -->
+    <string name="pod_terminating_given">Terminating for %1$s, given %2$s to stop</string>
+    <!-- 1: a machine, 2: a length of time ("12 min"). -->
+    <string name="pod_machine_silent">%1$s has not answered for %2$s</string>
+    <string name="pod_machine_not_ready">%1$s has not been ready for %2$s</string>
+    <string name="pod_machine_way">The pod goes once %1$s answers. Force delete only once that machine is off.</string>
     <plurals name="pod_terminating_held">
         <item quantity="one">Terminating for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Terminating for %1$s, held by the finalizers %2$s</item>
@@ -3324,8 +3334,6 @@
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
     <string name="stat_presented">presented</string>
-    <string name="stat_approval">approval</string>
-    <string name="stat_certificate">certificate</string>
     <string name="stat_instances_ready">instances ready</string>
     <string name="stat_primary">primary</string>
     <string name="stat_last_backup">last backup</string>
@@ -3455,6 +3463,8 @@
     <string name="label_port_named">Port %1$s</string>
     <string name="label_selector">Selector</string>
     <string name="label_session_affinity">Session affinity</string>
+    <string name="label_traffic_inside">From inside</string>
+    <string name="label_traffic_outside">From outside</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -3560,7 +3570,6 @@
     <string name="state_passed">Passed</string>
     <string name="state_issuing">Issuing</string>
     <string name="state_denied">Denied</string>
-    <string name="state_approved">Approved</string>
     <string name="state_pending">Pending</string>
     <string name="state_issued">Issued</string>
     <string name="state_failed">Failed</string>
@@ -3686,6 +3695,9 @@
     <string name="fact_no_address_yet">none yet</string>
     <string name="fact_headless">None (headless)</string>
     <string name="fact_node_port">node %1$s</string>
+    <string name="fact_port_undeclared">no container declares it</string>
+    <string name="fact_traffic_inside_local">only to pods of the same machine</string>
+    <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
@@ -4306,6 +4318,7 @@
     <string name="pod_lost_next">Once it is deleted, Create again makes it on a node that takes it.</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
+    <string name="pod_room_made">Pods of a lower priority are leaving %1$s to make room for it</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
@@ -4476,6 +4489,9 @@
     <string name="helm_description">Description</string>
     <string name="helm_section_history">History</string>
     <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
+    <string name="helm_stuck_back">Helm stopped half way and refuses every upgrade until this is undone. To go back to revision %1$d, the last one deployed, on a computer:</string>
+    <string name="helm_stuck_install">Helm stopped in the middle of the first install and refuses every upgrade until this is undone. To delete what it made, then install again, on a computer:</string>
+    <string name="helm_stuck">Helm stopped half way and refuses every upgrade until this is undone. It keeps no revision that was deployed, to go back to.</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>

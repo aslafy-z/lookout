@@ -300,9 +300,11 @@ own tool does:
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
-    are refused: Kubernetes and its components own them. The recommended
-    labels (`app.kubernetes.io/name`) and node roles
-    (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
+    are refused: Kubernetes and its components own them. Those meant for
+    people stay editable: the recommended labels (`app.kubernetes.io/name`),
+    node roles, Pod Security levels, the default class of a StorageClass or
+    an IngressClass, a node's zone and region, and the annotations of the
+    ingress controllers, ExternalDNS and the cloud load balancers.
   - Data key (ConfigMap, Secret): the value of one key of `data`, in a field
     of several lines; pick a key of the object, or type a new one to add
     it, or remove one. A Secret's value is decoded for the form and sent
@@ -797,6 +799,13 @@ data layer refuses one without it, so the unlock is not left to each sheet.
 A change made of several requests (a drain, a drain before a reboot, the
 objects of one YAML text) takes one unlock; going on after Stop asks again. While a confirmation's
 request is out, its sheet closes with its button only, not with a swipe.
+What the API server warns of as it checks a change (its `Warning` headers,
+which `kubectl` prints) is said in amber, in the block of its object when
+several are created: a deprecated version, a policy or a webhook set to warn,
+what Pod Security would refuse of the pods. Pod Security repeats its warning
+with every change of a workload: it is told on a creation and an edit of the
+YAML, which may give the pods other rights.
+
 A write or its dry run that cannot reach the server, or whose credentials
 are refused, says so in the same plain sentence a read would; what the API
 server refuses (a conflict, an invalid object, a webhook) keeps its words.

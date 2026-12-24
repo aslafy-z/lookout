@@ -83,7 +83,7 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
   /** Act as holds a value no request can carry: nothing was sent, the setting is mended on the cluster's page. */
   ACT_AS_INVALID(R.string.read_act_as_invalid),
 
-  /** The API server answered 5xx. */
+  /** The API server answered 5xx, or turned the read away as it is busy or starting (429). */
   SERVER(R.string.read_server),
 
   OTHER(null);
@@ -185,6 +185,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
               c.code == 403 -> FailureKind.FORBIDDEN
               // A service behind the API server's proxy answers its own 5xx: that is the service, not the API server.
               c.code in 500..599 && !c.proxied -> FailureKind.SERVER
+              c.code == 429 && !c.proxied && !c.budget -> FailureKind.SERVER
               else -> FailureKind.OTHER
             }
           is GrpcException ->

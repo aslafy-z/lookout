@@ -104,8 +104,8 @@ long, and the cause without the steps and the Helm command Argo CD
 writes before it; a tap unfolds the type and the whole message, with
 Copy, a row that counts the
 resources it manages and those that need a look, opening its Resources
-tab, how the last sync ended under "Last sync" (its phase, when, the
-cause in Argo CD's message, whole on a tap when it failed and is cut,
+tab, how the last sync ended under "Last sync" (its phase, when, and, unless
+it went well, the cause in Argo CD's message, whole on a tap when it failed and is cut,
 Copy on the title when it failed, and "2
 objects failed" (resources and hooks) and "3 objects changed", which open
 the tab on them), every source with the
@@ -317,7 +317,9 @@ Helm is found when a metadata-only list with that label returns an object.
   does not reproduce. The page gives the command instead, to copy: for a
   release that failed or stopped half way, `helm rollback` to the last
   revision that was deployed, right under what went wrong; for any
-  earlier revision that was deployed, on a tap on its row. Not for a
+  earlier revision that was deployed, on a tap on its row. A release left
+  pending says that Helm refuses every upgrade until this is undone, and a
+  first install that never ended gives `helm uninstall`. Not for a
   release that Flux manages, which is reconciled from its HelmRelease.
 
 ## Rook Ceph

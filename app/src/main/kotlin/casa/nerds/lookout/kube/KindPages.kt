@@ -311,22 +311,21 @@ object KindPages {
   fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant = Instant.now()): KindPage {
     val last = obj.at("status", "lastScheduleTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    val suspended = obj.at("spec", "suspend")?.text() == "true"
     val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
     val schedule = obj.at("spec", "schedule")?.text().orEmpty()
     val zone = obj.at("spec", "timeZone")?.text()
     val words = CronSchedule.words(schedule, zone)
     val stats =
       listOfNotNull(
-        stat(schedule, if (suspended) R.string.stat_suspended else R.string.stat_schedule, suspended),
-        stat("$running", R.string.stat_running),
+        stat(schedule, R.string.stat_schedule).takeIf { words == null },
+        stat("$running", R.string.stat_running).takeIf { running > 0 },
         // While a run is under way, the last success is older than the last schedule as it should be.
         last?.let { stat(ObjectFacts.ago(it, now), R.string.stat_last_run, running == 0 && (ok == null || ok.isBefore(it))) },
       )
     val rows =
       listOfNotNull(
         // The words name the time zone.
-        if (words != null) row(R.string.label_schedule, words) else zone?.let { row(R.string.label_time_zone, it) },
+        if (words != null) row(R.string.label_schedule, listOf(words, raw(schedule)).joined(" · ")) else zone?.let { row(R.string.label_time_zone, it) },
         ok?.let { row(R.string.label_last_success, ObjectFacts.moment(it, now)) },
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
@@ -343,7 +342,7 @@ object KindPages {
       listOfNotNull(
         stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
         failedStat(s.int("failed"), R.string.stat_failed),
-        stat("${s.int("active")}", R.string.stat_running),
+        stat("${s.int("active")}", R.string.stat_running).takeIf { end == null },
         start?.let { stat(ObjectFacts.age(Duration.between(it, end ?: now)), if (end != null) R.string.stat_took else R.string.stat_running_for) },
       )
     val rows =

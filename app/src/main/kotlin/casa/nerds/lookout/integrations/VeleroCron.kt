@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.time.Duration
@@ -54,25 +55,6 @@ class VeleroCron private constructor(private val cron: CronSchedule?, val every:
         return VeleroCron(null, maxOf(every.truncatedTo(ChronoUnit.SECONDS), Duration.ofSeconds(1)), t)
       }
       return CronSchedule.parse(t)?.let { VeleroCron(it, null, t) }
-    }
-
-    /** A Go duration ("1h30m", "90m", "1h0m0s", "45s"); null when it does not read as one. */
-    fun goDuration(text: String): Duration? {
-      val parts = Regex("(\\d+(?:\\.\\d+)?)(ns|us|µs|ms|s|m|h)").findAll(text).toList()
-      if (parts.isEmpty() || parts.joinToString("") { it.value } != text) return null
-      val nanos =
-        parts.sumOf { p ->
-          p.groupValues[1].toDouble() *
-            when (p.groupValues[2]) {
-              "h" -> 3.6e12
-              "m" -> 6e10
-              "s" -> 1e9
-              "ms" -> 1e6
-              "us", "µs" -> 1e3
-              else -> 1.0
-            }
-        }
-      return Duration.ofNanos(nanos.toLong())
     }
   }
 }

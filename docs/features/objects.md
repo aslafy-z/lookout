@@ -191,7 +191,8 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions), the scheduling gates that hold it before that ("Held before
+conditions) and the node that pods of a lower priority leave for it, the
+scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
@@ -227,7 +228,10 @@ the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
 read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
-these pods; ports. With no ready endpoint it says why: "No pod has
+these pods; ports, with "no container declares it" on one whose number is
+none of those its pods declare, where each declares some; the workloads of
+its pods as chips, two when they share its requests; traffic kept to the
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the
@@ -280,8 +284,8 @@ nginx in this cluster" while it has no address; and an Address row that says
 when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
-its pod is there, its schedule, in words too when it has a common shape
-("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended,
+its pod is there, its schedule, in words before it when it has a common shape
+("Every day at 03:00 UTC · 0 3 * * *"), its last runs, jobs, each by how it ended,
 when it began and how long it took; once no pod of the run that failed is
 left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
@@ -419,6 +423,14 @@ A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
 or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
+
+A pod asked to go says for how long, and how long it is given when that is
+more than the usual 30 seconds; past that time, what the kubelet could not do
+to stop it (its last `FailedKillPod` event). A pod past that time, or one that
+stopped being ready, also says that its machine has not answered, or has not
+been ready, and for how long (`PodMachine`): its node is read only then. The
+way out goes with a machine that does not answer: the pod goes once it does,
+and a force delete is only for one that is off.
 
 A pod that waits for a volume that does not attach (`FailedAttachVolume`,
 whose event names neither) says which machine holds it and for how long that
@@ -844,7 +856,8 @@ a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
-container was killed for memory, with its limit, the line of the log that
+container was killed for memory, with its limit, that its liveness or
+startup probe stopped it, with what the probe got, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
@@ -913,7 +926,8 @@ place:
   the new pods against the old ones:
   - Deployment: the new ReplicaSet and each old one that still has pods, with
     how many of their pods are ready; a tap opens the ReplicaSet. The bar is
-    the new pods that are ready, of the replicas wanted.
+    the new pods that are ready, of the replicas wanted: a new ReplicaSet
+    alone, at its full size, has no count of its own.
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order
@@ -935,7 +949,8 @@ place:
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the
   conditions become a notice in it: "No progress within its deadline of 10
-  min", their first lines under it, the whole as its technical details),
+  min", why no pod is made under it when a quota or a webhook refuses them,
+  the whole as its technical details),
   `Available` False, `ReplicaFailure` True.
 - **Live.** While the block shows and the page is on screen, the workload is
   watched, and for a Deployment the ReplicaSets of its namespace: the block

@@ -138,6 +138,9 @@ private data class StoredInfo(
 
 @Serializable private data class StoredChartMeta(val name: String = "", val version: String = "", val appVersion: String = "")
 
+/** What a release in trouble needs, in words that end on the [command] when there is one, for a computer. */
+data class HelmWayOut(val said: Txt, val command: String?)
+
 /** Releases installed with the helm CLI or library, read from the objects Helm stores them in. */
 object Helm {
   /** The pseudo kind and group a release goes by in Search, routes and links: Helm defines no API kind. */
@@ -156,6 +159,7 @@ object Helm {
   private const val UNINSTALLED = "uninstalled"
   private const val UNINSTALLING = "uninstalling"
   private const val PENDING = "pending-"
+  private const val PENDING_INSTALL = "pending-install"
 
   /** An install, upgrade or rollback that has not ended after this long has stopped: Helm was interrupted. */
   val PENDING_GRACE: Duration = Duration.ofMinutes(10)
@@ -316,6 +320,23 @@ object Helm {
 
   /** What a command for a computer starts with, for Helm to read [revision] where it is stored. */
   private fun driver(revision: HelmRevision): String = if (revision.storage == HelmStorage.CONFIG_MAP) "HELM_DRIVER=configmap " else ""
+
+  /**
+   * The way out for [release], null when it needs none or when Lookout knows none. Helm takes an upgrade over a
+   * revision that failed, but refuses any over one left pending ("another operation (install/upgrade/rollback)
+   * is in progress"): a rollback clears it, or an uninstall when that was the first install.
+   */
+  fun wayOut(release: HelmRelease, now: Instant): HelmWayOut? {
+    val stuck = stuckSince(release, now) != null
+    val good = lastDeployed(release)
+    return when {
+      !troubled(release, now) -> null
+      good != null -> HelmWayOut(txt(if (stuck) R.string.helm_stuck_back else R.string.helm_back_to, good.revision), rollback(release, good))
+      !stuck -> null
+      release.latest.status == PENDING_INSTALL -> HelmWayOut(txt(R.string.helm_stuck_install), driver(release.latest) + "helm uninstall ${release.name} -n ${release.namespace}")
+      else -> HelmWayOut(txt(R.string.helm_stuck), null)
+    }
+  }
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null

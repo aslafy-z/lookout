@@ -39,7 +39,7 @@ class CertManagerPagesTest {
       listOf("issuer" to Ref("ClusterIssuer", null, "letsencrypt", "cert-manager.io"), "secret" to Ref("Secret", "media", "tv-tls")),
       page.links,
     )
-    assertEquals("2160h · renewed 720h before the end", page.rows.first { it.first == "Duration" }.second)
+    assertEquals("90 d · renewed 30 d before the end", page.rows.first { it.first == "Duration" }.second)
   }
 
   @Test
@@ -112,11 +112,13 @@ class CertManagerPagesTest {
         )
       ).en()
     assertEquals("Issued", issued.headline)
-    assertEquals(listOf(Stat("Approved", "approval"), Stat("Issued", "certificate")), issued.stats)
+    assertTrue("the headline says it", issued.stats.isEmpty())
     assertEquals(listOf("certificate" to Ref("Certificate", "media", "tv", "cert-manager.io"), "issuer" to Ref("Issuer", "media", "internal", "cert-manager.io")), issued.links)
     val denied = CertManagerPages.certificateRequest(json("""{"metadata":{"namespace":"media"},"status":{"conditions":[{"type":"Denied","status":"True","reason":"policy","message":"no wildcard"}]}}""")).en()
     assertEquals("Denied", denied.headline)
     assertEquals("policy: no wildcard", denied.problem)
+    val failed = CertManagerPages.certificateRequest(json("""{"metadata":{"namespace":"media"},"status":{"conditions":[{"type":"Ready","status":"False","reason":"Failed","message":"the order is in errored state"}]}}""")).en()
+    assertEquals("Failed" to "the order is in errored state", failed.headline to failed.problem)
     val waiting = CertManagerPages.certificateRequest(json("""{"metadata":{"namespace":"media"}}""")).en()
     assertEquals("Waiting for approval", waiting.headline)
     assertNull(waiting.problem)

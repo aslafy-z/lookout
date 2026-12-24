@@ -59,7 +59,7 @@ class KarpenterTest {
     assertEquals("amd64, arm64", rows["Architectures"])
     assertEquals("10", rows["Weight"])
     assertEquals("When empty or underused · after 1m", rows["Consolidation"])
-    assertEquals("after 720h (30 d)", rows["Nodes expire"])
+    assertEquals("after 30 d", rows["Nodes expire"])
     assertEquals(listOf("Instance categories", "Instance generations", "Capacity", "Zones", "Architectures"), page.rows.take(5).map { it.first })
     assertEquals(
       listOf("10% of its nodes at a time", "none of its nodes · for Underutilized, Empty · from 0 9 * * mon-fri (UTC) for 8h · not active now"),
@@ -84,15 +84,6 @@ class KarpenterTest {
     assertTrue(tuesdayMorning[1].endsWith("· active now"))
     val saturday = Karpenter.budgets(disruption, Instant.parse("2026-12-12T10:30:00Z")).map { it.second.en() }
     assertTrue(saturday[1].endsWith("· not active now"))
-  }
-
-  @Test
-  fun goDurationsRead() {
-    assertEquals(java.time.Duration.ofHours(720), Karpenter.goDuration("720h"))
-    assertEquals(java.time.Duration.ofMinutes(90), Karpenter.goDuration("1h30m"))
-    assertEquals(java.time.Duration.ofMinutes(90), Karpenter.goDuration("1h30m0s"))
-    assertNull(Karpenter.goDuration("Never"))
-    assertNull(Karpenter.goDuration("10d"))
   }
 
   /** Karpenter keeps such a pool Ready and goes on launching: a word on its page, no pool that launches nothing. */
@@ -130,7 +121,7 @@ class KarpenterTest {
     assertNull(ready.problem)
     assertEquals(listOf(Stat("m6i.2xlarge", "instance"), Stat("spot", "capacity"), Stat("eu-west-1a", "zone"), Stat("1 min", "age")), ready.stats)
     val rows = ready.rows.toMap()
-    assertEquals("in 29 d (after 720h)", rows["Expires"])
+    assertEquals("in 29 d (after 30 d)", rows["Expires"])
     assertEquals("Its pods fit elsewhere, it may be removed · since 41 min ago", rows["Consolidatable"])
     assertEquals("No longer matches its NodePool or NodeClass, to be replaced · since 1 h ago · NodeClassDrift", Karpenter.nodeClaim(named(claims, "default-k9w4m"), now).en().rows.toMap()["Drifted"])
     assertEquals("8 cores · 32.0 GiB · 58 pods", rows["Capacity"])

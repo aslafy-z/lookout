@@ -305,6 +305,26 @@ class ObjectEditsTest {
     assertEquals("""{"metadata":{"resourceVersion":"41","annotations":{"example.com/note":"two words: fine"}}}""", free.body)
   }
 
+  /** Under the prefixes of Kubernetes too, and set by a person: its reference of well-known keys says which. */
+  @Test
+  fun keysMadeForPeopleAreEditedUnderThePrefixesOfKubernetes() {
+    val made =
+      listOf(
+        "pod-security.kubernetes.io/enforce",
+        "nginx.ingress.kubernetes.io/proxy-body-size",
+        "external-dns.alpha.kubernetes.io/hostname",
+        "service.beta.kubernetes.io/aws-load-balancer-type",
+        "storageclass.kubernetes.io/is-default-class",
+        "cluster-autoscaler.kubernetes.io/safe-to-evict",
+        "topology.kubernetes.io/zone",
+        "kubernetes.io/description",
+        "kubectl.kubernetes.io/default-container",
+      )
+    assertEquals(emptyList<String>(), made.filter { ObjectEdits.refusal(deployment, ObjectEdit.Meta(annotation = true, it, "x")) != null })
+    val written = listOf("kubernetes.io/metadata.name", "kubectl.kubernetes.io/last-applied-configuration", "service.kubernetes.io/headless", "pv.kubernetes.io/provisioned-by", "myingress.kubernetes.io/x")
+    assertEquals(written, written.filter { ObjectEdits.systemOwned(it) })
+  }
+
   @Test
   fun keysKubernetesOwnsAreRefusedWithTheReason() {
     for (key in listOf("kubernetes.io/hostname", "node.kubernetes.io/instance-type", "node.k8s.io/x", "k8s.io/x", "deployment.kubernetes.io/revision")) {

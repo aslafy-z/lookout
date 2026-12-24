@@ -41,6 +41,28 @@ object Services {
   fun selector(service: JsonObject): Map<String, String> =
     (service.at("spec", "selector") as? JsonObject).orEmpty().mapNotNull { (key, value) -> value.text()?.let { key to it } }.toMap()
 
+  /** How many workloads [workloads] names at most: a selector that picks more is told by the pods. */
+  private const val MOST = 5
+
+  /** The workloads whose [pods] a Service picks, the one with the most pods first: two of them share its requests. */
+  fun workloads(pods: List<KubePod>): List<WorkloadRef> =
+    pods.map { it.workload }.filter { it.kind != "Pod" }.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<WorkloadRef, Int>> { it.value }.thenBy { it.key.name }).map { it.key }.take(MOST)
+
+  /**
+   * Whether the number [port] of [service] sends to is declared by none of [pods], those it picks,
+   * though each declares some: most often the wrong number. A container may open a port it does not
+   * declare, so this is no proof. A headless Service sends nothing to it.
+   */
+  fun undeclared(service: JsonObject, port: JsonElement, pods: List<KubePod>): Boolean {
+    val number = (port.text("targetPort") ?: port.text("port"))?.toIntOrNull() ?: return false
+    if (pods.isEmpty() || service.text("spec", "clusterIP") == "None") return false
+    val protocol = port.text("protocol") ?: "TCP"
+    return pods.all { pod ->
+      val declared = (pod.spec.containers + pod.spec.initContainers).flatMap { it.ports }
+      declared.isNotEmpty() && declared.none { it.containerPort == number && it.protocol == protocol }
+    }
+  }
+
   /** Whether traffic to [service] goes to ports: a headless one may declare none, and only names its pods. */
   fun declaresPorts(service: JsonObject): Boolean = service.list("spec", "ports").isNotEmpty()
 

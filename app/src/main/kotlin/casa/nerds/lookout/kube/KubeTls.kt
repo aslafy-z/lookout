@@ -123,6 +123,7 @@ object KubeTls {
           }
         }
       }
+      .addInterceptor(BusyServer())
       .connectTimeout(10, TimeUnit.SECONDS)
       // A whole-cluster list on a phone link can stall for long stretches before it completes.
       .readTimeout(60, TimeUnit.SECONDS)

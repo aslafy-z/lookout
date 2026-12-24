@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
@@ -64,7 +65,7 @@ object FluxSources {
         spec?.at("endpoint")?.text()?.let { row(R.string.label_endpoint, it) },
         followed(kind, spec?.at("ref")),
         revision?.let { row(R.string.label_revision, it) },
-        spec?.at("interval")?.text()?.let { row(R.string.label_interval, it) },
+        spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
       )
     val urls =
       if (kind != GIT || url == null) emptyMap()

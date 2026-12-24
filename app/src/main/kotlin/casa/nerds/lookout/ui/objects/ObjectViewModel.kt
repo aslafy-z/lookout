@@ -116,6 +116,7 @@ import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.PodInfo
+import casa.nerds.lookout.kube.PodMachine
 import casa.nerds.lookout.kube.PodPolicies
 import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
@@ -138,6 +139,7 @@ import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.ProbeStops
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
@@ -303,6 +305,8 @@ data class ObjectDetail(
   val latestRun: String? = null,
   /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
+  /** The probe that stopped the container a pod of the page fails by, by the name of the pod. */
+  val probeStops: Map<String, Txt> = emptyMap(),
   /** Why the last run of a CronJob failed, as its Job tells it. */
   val runFailure: Txt? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
@@ -1117,6 +1121,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
+      probeStops = ProbeStops.of(pods + listOfNotNull(family.pod), told.about),
       runFailure = family.runFailure,
       replicas = family.replicas,
       volume = family.volume,
@@ -1128,7 +1133,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
       facts = family.facts + ObjectFacts.general(raw, headline = headline, containerRows = family.containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
       conditions = conditions,
-      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
+      toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null, pod = key.builtIn == "Pod"),
       labels = ObjectFacts.labels(raw),
       created = raw.path("metadata", "creationTimestamp")?.str()?.let { runCatching { Instant.parse(it) }.getOrNull() },
       annotations = ObjectFacts.annotations(raw),
@@ -1228,9 +1233,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      if (p.metadata.deletionTimestamp != null) problem = PodDeletion.refused(p, about)
       // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
-      found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
+      found = joined("\n", PodMachine.said(client, p, now), *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
@@ -1426,7 +1432,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
     Family(raw(key.kind)).apply {
-      facts = ObjectFacts.service(raw)
       urls = ObjectFacts.serviceUrls(raw)
       forwardBlock = ForwardPorts.serviceBlock(raw)
       val read = endpointSlices.await()
@@ -1435,6 +1440,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val picked = workloadPods.await()
       podsRefused = picked?.refused
       picksPods = ObjectLists.pods(picked?.pods.orEmpty())
+      facts = ObjectFacts.service(raw, picksPods)
+      Services.workloads(picksPods).forEach { w -> links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name)) }
       Services.state(raw, slices, picked?.pods).let { state ->
         headline = state.headline ?: headline
         problem = state.problem
