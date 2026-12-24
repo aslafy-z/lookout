@@ -93,6 +93,7 @@ import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.ServiceSelector
 import casa.nerds.lookout.kube.ServiceSelectors
+import casa.nerds.lookout.kube.Services
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
@@ -264,6 +265,8 @@ data class ObjectDetail(
   val autoscaler: AutoscalerHold? = null,
   /** The pods of a namespace that fail. */
   val failing: List<KubePod> = emptyList(),
+  /** The pods the selector of a Service picks; those of a workload are its [pods]. */
+  val picksPods: List<KubePod> = emptyList(),
   /** What a namespace's ResourceQuotas let it use, and how much of it is used. */
   val quotas: List<QuotaUse> = emptyList(),
   /** Lookout has a designed page for the kind, but not at the version the cluster serves: the page is the generic one, and says so. */
@@ -415,14 +418,17 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   private var readAt = 0L
 
   /**
-   * The label selector of the workload shown, as the last read found it: the next one asks for
-   * the workload's pods, ReplicaSets and revisions along with the object, and again when the
+   * The label selector of the workload or Service shown, as the last read found it: the next one asks for
+   * its pods, ReplicaSets and revisions along with the object, and again when the
    * object came with another selector.
    */
   @Volatile private var knownSelector: Selector? = null
 
   /** A label selector as a query, null when it narrows nothing. */
   private data class Selector(val query: String?)
+
+  /** The query for the pods [obj] picks: a Service writes labels where a workload writes a selector. */
+  private fun selectorOf(obj: JsonObject): String? = if (key.builtIn == "Service") ForwardPorts.selector(obj) else LabelSelectors.query(obj.path("spec", "selector"))
 
   /** The owners of the Jobs of the CronJob's namespace as last listed, and when: listed again only when a run may have been added since. */
   @Volatile private var knownRuns: Runs? = null
@@ -774,10 +780,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           key.builtIn !in SELECTED -> null
           known != null -> known.query
-          else -> LabelSelectors.query(objectRead.await().path("spec", "selector"))
+          else -> selectorOf(objectRead.await())
         }
       }
-    val selectorNow = async { if (key.builtIn in SELECTED) LabelSelectors.query(objectRead.await().path("spec", "selector")).also { knownSelector = Selector(it) } else null }
+    val selectorNow = async { if (key.builtIn in SELECTED) selectorOf(objectRead.await()).also { knownSelector = Selector(it) } else null }
     suspend fun <T> selected(read: suspend (String?) -> T): T {
       val asked = selector.await()
       val answer = read(asked)
@@ -836,7 +842,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
         "CronJob" -> ofCronJob(raw, jobList)
-        "Service" -> ofService(raw, endpointSlices)
+        "Service" -> ofService(raw, endpointSlices, workloadPods)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofConfigMap(raw, modulePage)
@@ -933,6 +939,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       guards = family.guards,
       autoscaler = family.autoscaler,
       failing = family.failing,
+      picksPods = family.picksPods,
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
@@ -971,6 +978,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var forwardBlock: Txt? = null
     var policies: PodPolicies? = null
     var failing: List<KubePod> = emptyList()
+    var picksPods: List<KubePod> = emptyList()
     var quotas: List<QuotaUse> = emptyList()
     var designedObject: DesignedObject? = null
 
@@ -1137,23 +1145,26 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>): Family =
+  private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>): Family =
     Family(raw(key.kind)).apply {
       facts = ObjectFacts.service(raw)
       urls = ObjectFacts.serviceUrls(raw)
       forwardBlock = ForwardPorts.serviceBlock(raw)
-      val selector = raw.path("spec", "selector")?.jsonObject.orEmpty()
       val read = endpointSlices.await()
       val slices = read?.getOrNull()
-      if (raw.path("spec", "type")?.str() != ObjectFacts.EXTERNAL_NAME) endpointsUnread = read?.exceptionOrNull()?.let { if (it is CancellationException) throw it else app.failure(it) }
-      val all = slices?.let { runCatching { ObjectFacts.endpoints(it) }.getOrNull() }
-      val eps = all.orEmpty()
-      headline = ObjectFacts.serviceHeadline(raw, all)
-      // The table of every endpoint is on the page of its slice: the Service lists its slices and the endpoints not ready.
-      endpoints = eps.filter { !it.ready }
-      slices?.let { page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = EndpointSlices.rows(it)) }
-      // A selector that matches no ready pod is a Service that drops its traffic.
-      if (selector.isNotEmpty() && all != null && eps.none { it.ready }) problem = txt(R.string.object_service_no_ready_pod)
+      if (raw.path("spec", "type")?.str() != Services.EXTERNAL_NAME) endpointsUnread = read?.exceptionOrNull()?.let { if (it is CancellationException) throw it else app.failure(it) }
+      val picked = workloadPods.await()
+      podsRefused = picked?.refused
+      picksPods = ObjectLists.pods(picked?.pods.orEmpty())
+      Services.state(raw, slices, picked?.pods).let { state ->
+        headline = state.headline ?: headline
+        problem = state.problem
+        health = state.health
+      }
+      // The table of every endpoint is on the page of its slice: the Service lists its pods, its slices, and the endpoints not ready that are none of these pods.
+      val listed = picksPods.mapTo(HashSet()) { it.metadata.name }
+      endpoints = slices?.let { ObjectFacts.endpoints(it) }.orEmpty().filter { !it.ready && it.pod !in listed }
+      page = KindPage(listTitle = txt(R.string.list_endpoint_slices), entries = slices?.let { EndpointSlices.rows(it, needPort = Services.declaresPorts(raw)) }.orEmpty())
     }
 
   private fun ofNode(raw: JsonObject): Family =
@@ -1379,7 +1390,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     private const val PODS_BY_NAME = 5
 
     /** The kinds whose page lists the pods their label selector picks; a budget lists them as its own entries. */
-    private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget")
+    private val SELECTED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "PodDisruptionBudget", "Service")
 
     /** The kinds whose page names the disruption budgets over their pods. */
     private val GUARDED = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet")
