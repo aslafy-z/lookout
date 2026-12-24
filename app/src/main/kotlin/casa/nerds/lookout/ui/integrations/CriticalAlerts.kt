@@ -31,6 +31,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.noticeColors
+import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.theme.Corners
 import java.time.Duration
 import java.time.Instant
@@ -63,7 +64,7 @@ fun CriticalAlerts(alerts: List<AmAlert>, navigate: (NavKey) -> Unit) {
         Row(Modifier.fillMaxWidth().clickable { navigate(AlertKey(alert.fingerprint)) }.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           HealthGlyph(Health.FAIL)
           Column(Modifier.weight(1f)) {
-            Text(alert.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(breakableKind(alert.name), style = MaterialTheme.typography.titleSmall)
             val since = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { ObjectFacts.age(Duration.between(it, now).coerceAtLeast(Duration.ZERO)) }
             val critical = if (since == null) stringResource(R.string.alert_critical) else stringResource(R.string.alert_critical_for, since)
             Text(listOfNotNull(critical, alert.summary?.trim()?.ifEmpty { null }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
