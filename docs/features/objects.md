@@ -45,7 +45,8 @@ Deployments, StatefulSets, DaemonSets and CronJobs that run it, their init
 containers aside, the Jobs under way, and the pods none of these tells of:
 those of an operator (a database), static and bare ones, and those a
 rollout has not replaced yet, still on the image of before (`ImagePods`,
-which reads a pod of each, 100 at most). The magnifier next to the image of
+which reads a pod of each, 100 at a time every 2 minutes; the search says
+how many are left). The magnifier next to the image of
 a container, on its page, opens that search. The row says which host or image. The index holds
 neither: they are read while such a search shows (`Carriers`), whole for
 the hosts, from the Table view for the images. The name of a Service

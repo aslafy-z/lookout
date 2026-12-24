@@ -118,6 +118,8 @@ data class SearchUiState(
   val notSearched: List<String> = emptyList(),
   /** The kinds the query covers whose read failed (a timeout, a 5xx), so they were not searched this time. */
   val notRead: List<String> = emptyList(),
+  /** How many pods may run the image the query names and are not read yet. */
+  val podsUnread: Int = 0,
   /** The query's `kind:`, `of:` or `uses:` names one of [notSearched] or [notRead]: that, not "No objects match.", is why nothing is listed. */
   val kindNotSearched: Boolean = false,
   /** Why a read the results need failed, in one plain sentence. */
@@ -171,8 +173,8 @@ internal class CustomList(val kind: ApiKind, val objects: List<IndexedObject>?, 
 /** The pods (`namespace/name`) that read what `uses:` names once read, or why they could not be. */
 internal class UsesRead(val users: Set<String>?, val error: Txt?)
 
-/** What carries the hosts or the images a query asks for, null for the ones still read, and why one could not be. */
-internal class CarriedRead(val lists: Map<Carried, List<Carrier>?>, val error: Txt?)
+/** What carries the hosts or the images a query asks for, null for the ones still read, why one could not be, and how many pods are [unread] so far. */
+internal class CarriedRead(val lists: Map<Carried, List<Carrier>?>, val error: Txt?, val unread: Int = 0)
 
 /**
  * Searches the selected cluster's object names as the user types. The index is built from the
@@ -325,7 +327,7 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
         if (data == null || asked.isEmpty()) flowOf(null)
         else
           combine(asked.map { what -> data.carriers(what).state.map { what to it } }) { reads ->
-            CarriedRead(reads.associate { (what, l) -> what to l.value }, reads.firstNotNullOfOrNull { it.second.error }?.sentence)
+            CarriedRead(reads.associate { (what, l) -> what to l.value?.carriers }, reads.firstNotNullOfOrNull { it.second.error }?.sentence, reads.sumOf { it.second.value?.unread ?: 0 })
           }
       }
       .flowOn(Dispatchers.Default)
@@ -622,6 +624,7 @@ internal fun searchUiState(
     notFound = notFound,
     notSearched = notSearched,
     notRead = notRead,
+    podsUnread = carried?.takeIf { Carried.POD_IMAGE in carries }?.unread ?: 0,
     kindNotSearched = ((asked.kind != null && parsed.words == null) || refersUnlisted.isNotEmpty()) && (notSearched + notRead).isNotEmpty(),
     problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: carried?.error ?: p,
     stale = stale.takeIf { !talosScope },

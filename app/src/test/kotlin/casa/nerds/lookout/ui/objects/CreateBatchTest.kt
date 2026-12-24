@@ -98,7 +98,7 @@ class CreateBatchTest {
     """.trimIndent()
 
   /** A cluster without the namespace `shop` until it is created, which refuses the documents named in [refuse] once it is there. */
-  private class Empty(val refuse: Set<String> = emptySet()) {
+  private class Empty(val refuse: Set<String> = emptySet(), val absent: KubeApiException = KubeApiException(404, "namespaces \"shop\" not found", noNamespace = "shop"), val needs: Pair<String, String>? = null) {
     val sent = mutableListOf<Pair<String, Boolean>>()
     var there = false
 
@@ -106,8 +106,9 @@ class CreateBatchTest {
       val create = action as WriteAction.Create
       sent += create.name to dryRun
       if (create.name == "shop") there = there || !dryRun
-      else if (!there) throw KubeApiException(404, "namespaces \"shop\" not found")
+      else if (!there) throw absent
       if (create.name in refuse) throw KubeApiException(403, "exceeded quota")
+      if (create.name == needs?.first && (needs.second to false) !in sent) throw KubeApiException(403, "error looking up service account shop/${needs.second}: serviceaccount \"${needs.second}\" not found")
       return Sent("POST", create.path, "{}", created = create.name)
     }
   }
@@ -138,6 +139,38 @@ class CreateBatchTest {
     assertEquals("exceeded quota", b.said[2])
     assertTrue(b.done)
     assertEquals(listOf("shop" to false), cluster.sent.filter { !it.second })
+  }
+
+  @Test
+  fun aKindTheClusterDoesNotServeKeepsTheNamespaceFromBeingSent() = runTest {
+    val cluster = Empty(absent = KubeApiException(404, "404 page not found"))
+    val b = app()
+    b.check(cluster::write)
+    assertEquals(listOf(CreateStep.ACCEPTED, CreateStep.REFUSED, CreateStep.REFUSED), b.steps.toList())
+    assertFalse(b.accepted)
+  }
+
+  @Test
+  fun aDocumentThatNeedsOneBeforeItIsCheckedAgainOnceThatIsThere() = runTest {
+    val cluster = Empty(needs = "b" to "a")
+    val b = app()
+    b.check(cluster::write)
+    cluster.sent.clear()
+    b.send(cluster::write)
+    assertEquals(listOf("shop" to false, "a" to true, "b" to true, "a" to false, "b" to true, "b" to false), cluster.sent)
+    assertTrue(b.all)
+    assertNull(b.said[2])
+  }
+
+  @Test
+  fun aDocumentThatNeedsOneNobodyCreatesFailsAtItsTurn() = runTest {
+    val cluster = Empty(needs = "b" to "gone")
+    val b = app()
+    b.check(cluster::write)
+    b.send(cluster::write)
+    assertEquals(listOf(CreateStep.CREATED, CreateStep.CREATED, CreateStep.FAILED), b.steps.toList())
+    assertTrue(b.said[2].orEmpty().startsWith("error looking up service account"))
+    assertTrue(b.done)
   }
 
   @Test

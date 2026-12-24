@@ -15,15 +15,16 @@ object LoadBalancers {
   /** What a cloud takes at most to make a load balancer. */
   private val GRACE: Duration = Duration.ofMinutes(10)
 
-  /** Whether [service] asks for an address from outside and has none. */
+  /** Whether [service] asks for an address from outside and has none, nor one written in it (`externalIPs`). */
   fun lacks(service: JsonObject): Boolean =
-    service.text("spec", "type") == TYPE && service.list("status", "loadBalancer", "ingress").none { it.text("ip") != null || it.text("hostname") != null }
+    service.text("spec", "type") == TYPE && service.list("spec", "externalIPs").isEmpty() && service.list("status", "loadBalancer", "ingress").none { it.text("ip") != null || it.text("hostname") != null }
 
-  /** Whether [service] still [lacks] its address at [now], when it has had the time to get one; not one on its way out. */
+  /** Whether [service] still [lacks] its address at [now], when it has had the time to get one since it asks for it; not one on its way out. */
   fun isStuck(service: JsonObject, now: Instant): Boolean {
     if (!lacks(service) || service.text("metadata", "deletionTimestamp") != null) return false
-    val made = service.text("metadata", "creationTimestamp")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return false
-    return Duration.between(made, now) >= GRACE
+    val times = listOfNotNull(service.text("metadata", "creationTimestamp"), ManagedFields.since(service.at("metadata", "managedFields"), "spec", "type"))
+    val asked = times.mapNotNull { runCatching { Instant.parse(it) }.getOrNull() }.maxOrNull() ?: return false
+    return Duration.between(asked, now) >= GRACE
   }
 
   /** What the controller that gives the addresses says of [service] in its conditions, "Reason: message"; null when it says nothing there. */

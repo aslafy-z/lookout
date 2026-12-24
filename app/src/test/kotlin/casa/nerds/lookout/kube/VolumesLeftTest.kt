@@ -31,6 +31,9 @@ class VolumesLeftTest {
     assertEquals(emptyList<Any>(), of(volume("a", phase = "Bound")))
     assertEquals("on its way", emptyList<Any>(), of(volume("a", at = "2026-12-24T11:55:00Z")))
     assertEquals("not dated", emptyList<Any>(), of(volume("a", at = null)))
+    fun setToDelete(at: String) = volume("a").replace("""{"name":"a"}""", """{"name":"a","managedFields":[{"time":"$at","fieldsV1":{"f:spec":{"f:persistentVolumeReclaimPolicy":{}}}}]}""")
+    assertEquals("kept until five minutes ago", emptyList<Any>(), of(setToDelete("2026-12-24T11:55:00Z")))
+    assertEquals(listOf(left("a")), of(setToDelete("2026-12-24T11:00:00Z")))
   }
 
   @Test

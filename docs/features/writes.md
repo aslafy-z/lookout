@@ -568,7 +568,9 @@ own tool does:
   create that one first. Only what goes in a namespace the text creates
   before it may wait (a whole app pasted with its Namespace): it says so,
   and once the namespace is there all of it is checked before any of it is
-  sent; one refused leaves the namespace and sends nothing more. A Secret can be
+  sent; one refused leaves the namespace and sends nothing more. One refused
+  for an object not found there (the ServiceAccount of a Pod) is checked
+  again at its turn, once those before it are created. A Secret can be
   created; the request on the confirmation shows `••••••••` in place of
   each value of `data` and `stringData`, and `<hidden>` for the
   `kubectl apply` copy. Nothing is created on Talos.

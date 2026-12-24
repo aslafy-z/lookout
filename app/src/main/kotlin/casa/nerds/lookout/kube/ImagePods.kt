@@ -3,8 +3,9 @@ package casa.nerds.lookout.kube
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -38,34 +39,45 @@ object ImagePods {
     pods.filter { it.state != PodState.DONE }.groupBy { KubePod(it.meta.copy(name = it.name, namespace = it.namespace)).workload }
 
   /**
-   * Those of [pods] that [templates] gives, [MOST] templates at most, and the Jobs that run, with
-   * their images, init containers included for the pods. [known] keeps what was read of a pod
-   * until it is gone or restarts. One that cannot be read is left out.
+   * Those of [pods] that [templates] gives and the Jobs that run, with their images, init
+   * containers included for the pods. [known] keeps what was read of a pod until it is gone or
+   * restarts, and [MOST] templates it does not hold are read at a time: the others wait for the
+   * next read. One that cannot be read is left out.
    */
-  suspend fun read(kube: KubeClient, pods: List<PodSummary>, known: ConcurrentHashMap<String, List<String>>, listed: (WorkloadRef) -> Boolean): List<Carrier> = coroutineScope {
-    val made = templates(pods, listed).take(MOST)
+  suspend fun read(kube: KubeClient, pods: List<PodSummary>, known: ConcurrentHashMap<String, List<String>>, listed: (WorkloadRef) -> Boolean): CarriedList = coroutineScope {
+    val made = templates(pods, listed)
     val _ = known.keys.retainAll(made.mapTo(HashSet()) { runOf(it.first()) })
     val gate = Semaphore(PARALLEL)
     val running = jobs(pods)
     val jobs = async { if (running.isEmpty()) emptyList() else jobImages(kube).filter { WorkloadRef("Job", it.obj.namespace.orEmpty(), it.obj.name) in running } }
-    val read =
-      made.map { alike ->
-        async {
-          val first = alike.first()
-          val held = known[runOf(first)] ?: gate.withPermit { images(kube, first) }?.also { known[runOf(first)] = it }
-          if (held.isNullOrEmpty()) emptyList() else alike.map { Carrier(IndexedObject("Pod", it.namespace, it.name, it.meta.labels, node = it.node), held) }
+    val unknown = made.filter { runOf(it.first()) !in known }
+    unknown
+      .take(MOST)
+      .map { alike ->
+        launch {
+          val held = gate.withPermit { images(kube, alike.first()) }
+          if (held != null) known[runOf(alike.first())] = held
         }
       }
-    read.awaitAll().flatten() + jobs.await()
+      .joinAll()
+    val read =
+      made.flatMap { alike ->
+        val held = known[runOf(alike.first())].orEmpty()
+        if (held.isEmpty()) emptyList() else alike.map { Carrier(IndexedObject("Pod", it.namespace, it.name, it.meta.labels, node = it.node), held) }
+      }
+    CarriedList(read + jobs.await(), unread = unknown.drop(MOST).sumOf { it.size })
   }
 
   /** What [pod] runs now: an image changed in place starts its container again. */
   private fun runOf(pod: PodSummary): String = "${pod.namespace}/${pod.name}/${pod.meta.uid}/${pod.restarts}"
 
+  /** The images of [pod], none when it is gone or refused, null when nothing answered: it is then asked again. */
   private suspend fun images(kube: KubeClient, pod: PodSummary): List<String>? =
     try {
       val spec = kube.raw(ResourceTypes.forKind("Pod")!!.path(pod.namespace, pod.name)).at("spec")
       (spec.list("containers") + spec.list("initContainers")).mapNotNull { it.text("image") }.distinct()
+    } catch (e: KubeApiException) {
+      if (e.code == 403 || e.code == 404) emptyList() else null
     } catch (_: IOException) {
       null
     }
@@ -82,6 +94,6 @@ object ImagePods {
 
   private const val PARALLEL = 4
 
-  /** The templates read at most, a pod each. */
+  /** The templates one read adds at most, a pod each. */
   private const val MOST = 100
 }

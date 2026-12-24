@@ -35,8 +35,10 @@ enum class CreateStep {
  * The objects of one YAML text being created: a dry run of each first, in order, then, once
  * every one passed, each request in order. The first that fails, or gets no answer, stops the rest, which are not
  * sent; what was created stays, nothing is undone. What goes in a namespace the text creates too
- * is checked once that namespace is there, all of it before any of it is sent. [said] holds the
- * API server's words for a refusal or a failure, [requests] the request each dry run checked, to show.
+ * is checked once that namespace is there, all of it before any of it is sent; a document refused
+ * for something not found there, which one before it may create, is checked again at its turn.
+ * [said] holds the API server's words for a refusal or a failure, [requests] the request each dry
+ * run checked, to show.
  */
 class CreateBatch(val objects: List<NewObject>) {
   val steps = mutableStateListOf(*Array(objects.size) { CreateStep.CHECKING })
@@ -79,7 +81,7 @@ class CreateBatch(val objects: List<NewObject>) {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        if (e is KubeApiException && e.code == NOT_FOUND && createsNamespaceOf(i)) steps[i] = CreateStep.LATER
+        if (e is KubeApiException && e.noNamespace != null && e.noNamespace == objects[i].namespace && createsNamespaceOf(i)) steps[i] = CreateStep.LATER
         else {
           said[i] = e.message
           steps[i] = CreateStep.REFUSED
@@ -97,12 +99,19 @@ class CreateBatch(val objects: List<NewObject>) {
     check(accepted && !started) { "every document passes its dry run before any is sent" }
     started = true
     val unchecked = objects.indices.filter { steps[it] == CreateStep.LATER }.toMutableSet()
+    val again = mutableSetOf<Int>()
     objects.indices.forEach { steps[it] = CreateStep.WAITING }
     for ((i, o) in objects.withIndex()) {
       if (i in unchecked) {
         val together = unchecked.filter { objects[it].namespace == o.namespace }
         unchecked -= together.toSet()
-        if (!together.all { passes(it, write) }) return stopped()
+        for (j in together) {
+          val refusal = refusalOf(j, write) ?: continue
+          if (j == i || !lacks(refusal)) return stopped(j, refusal)
+          again += j
+        }
+      } else if (i in again) {
+        refusalOf(i, write)?.let { return stopped(i, it) }
       }
       steps[i] = CreateStep.SENDING
       try {
@@ -113,33 +122,42 @@ class CreateBatch(val objects: List<NewObject>) {
       } catch (e: Exception) {
         said[i] = e.message
         steps[i] = if (mayHaveGone(e)) CreateStep.UNCONFIRMED else CreateStep.FAILED
-        return stopped()
+        return leaveRest()
       }
     }
   }
 
-  /** The dry run of document [i] while the others are sent: it goes back to its place, or failed. */
-  private suspend fun passes(i: Int, write: suspend (WriteAction, dryRun: Boolean) -> Sent): Boolean {
+  /** What the dry run of document [i] fails on while the others are sent, null when it passes. It goes back to its place. */
+  private suspend fun refusalOf(i: Int, write: suspend (WriteAction, dryRun: Boolean) -> Sent): Exception? {
     steps[i] = CreateStep.CHECKING
-    return try {
-      requests[i] = write(objects[i].action(), true)
-      steps[i] = CreateStep.WAITING
-      true
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      said[i] = e.message
-      steps[i] = CreateStep.FAILED
-      false
-    }
+    val refusal =
+      try {
+        requests[i] = write(objects[i].action(), true)
+        null
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        e
+      }
+    steps[i] = CreateStep.WAITING
+    return refusal
   }
 
-  private fun stopped() {
+  /** Whether [refusal] is about an object that is not there: the ServiceAccount of a Pod (403), the Role of a RoleBinding (404). */
+  private fun lacks(refusal: Exception): Boolean = refusal is KubeApiException && refusal.code in LACKING && "not found" in refusal.message.orEmpty()
+
+  private fun stopped(i: Int, refusal: Exception) {
+    said[i] = refusal.message
+    steps[i] = CreateStep.FAILED
+    leaveRest()
+  }
+
+  private fun leaveRest() {
     objects.indices.forEach { if (steps[it] == CreateStep.WAITING) steps[it] = CreateStep.NOT_SENT }
   }
 
   private companion object {
-    const val NOT_FOUND = 404
+    val LACKING = setOf(403, 404)
   }
 
   /** The page of the object document [i] created. */
