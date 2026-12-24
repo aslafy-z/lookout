@@ -2115,8 +2115,11 @@ it a list of `PageAction` and never lays out action buttons itself.
   the line, gives the reason to its dimmed button's description. Opening a
   page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
-  the fixes it can do for it. A green note when it worked, a gray one while
-  what it started still runs, an amber inline notice when it did only part
+  the fixes it can do for it. The view model holds it (`LastAction`), so
+  Open the budget or Open Job, then Back, finds it still there; one that asks
+  for nothing leaves with the page. A green note when it worked, a gray one while
+  what it started still runs (a change of a workload is "Sent" until the page
+  read it again; a rollout then has its block and the note leaves), an amber inline notice when it did only part
   of what was asked (a drain with pods left, some refused), a red one when
   it failed. A drain whose pods left on the node are all held by a
   PodDisruptionBudget was turned down, not failed: an amber "Drain held by a
