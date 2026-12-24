@@ -2668,6 +2668,16 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <plurals name="machine_left_to_drain">
+        <item quantity="one">%1$d pod left to drain</item>
+        <item quantity="other">%1$d pods left to drain</item>
+    </plurals>
+    <plurals name="machine_left_to_drain_least">
+        <item quantity="one">At least %1$d pod left to drain</item>
+        <item quantity="other">At least %1$d pods left to drain</item>
+    </plurals>
+    <string name="machine_drained">Nothing left to drain: its pods are static or of DaemonSets</string>
+    <string name="machine_drained_bare">Nothing left to drain</string>
     <string name="machine_dead">The machine does not answer</string>
     <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
     <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
