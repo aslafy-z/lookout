@@ -176,8 +176,8 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, the pods it picks,
-its EndpointSlices one row each, an endpoint not ready that is none of
+read, or the name an ExternalName one points to, the pods it picks, or why
+they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port),
@@ -213,9 +213,9 @@ and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
-value against its target, the conditions in plain words, can it scale,
-are its metrics read, is it held at an end of its range, the last scale
-and how its behavior lets the count move; the headline says what matters,
+value against its target, whether it is held at an end of its range, the
+last scale and how its behavior lets the count move; the headline says what
+matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
 maximum and a metric is past its target, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
@@ -454,9 +454,10 @@ what the policy makes of each direction ("All incoming denied", "Outgoing
 restricted"); tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
-incoming and outgoing rules, one line per peer, the ports as title and the
-rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
-"Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+incoming and outgoing rules, one line per peer, the ports as title and
+under it with whom, and what the rule does when that is not to let it
+through: "From pods app=web in namespace shop",
+"Denied from 192.0.2.0/24, on any port", Cilium entities ("anywhere outside
 the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
 an incoming rule shows the number it stands for on the selected pods
 (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match

@@ -365,8 +365,8 @@ object KindPages {
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
-        start?.let { row(R.string.label_started, it.toString()) },
-        end?.let { row(R.string.label_finished, it.toString()) },
+        start?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
+        end?.let { row(R.string.label_finished, ObjectFacts.ago(it, now) + " · $it") },
       )
     val template = obj.at("spec", "template", "spec")
     return KindPage(stats, rows, txt(R.string.list_containers), containers(template))

@@ -34,7 +34,7 @@ data class AmAlert(
   val machine: String?
     get() {
       val exporter = labels["job"].orEmpty().contains(NODE_EXPORTER) || labels["container"].orEmpty().contains(NODE_EXPORTER)
-      if (targetLabel != "instance" && !exporter) return null
+      if (targetLabel != "instance" && !exporter || custom != null) return null
       return subject("instance")?.replace(PORT, "")?.removeSurrounding("[", "]")
     }
 
@@ -62,11 +62,32 @@ data class AmAlert(
     get() = annotations["summary"] ?: annotations["description"] ?: annotations["message"]
 
   /**
-   * The label that names what the alert is about. A claim or a workload comes before `pod` and
-   * `node`, which are often the exporter's own (kube-state-metrics, the kubelet).
+   * The custom resource the alert is about, whose name is its `name`, as its kind and its group:
+   * kube-state-metrics says both of the kinds it is set to read, and the rules of cert-manager
+   * are about a Certificate.
+   */
+  val custom: Pair<String, String>?
+    get() {
+      if (subject("name") == null) return null
+      labels["customresource_kind"]?.let { return it to labels["customresource_group"].orEmpty() }
+      val certificate = name.startsWith(CERTIFICATE_ALERT) || generatorURL.orEmpty().contains(CERTIFICATE_METRIC)
+      return if (certificate) "Certificate" to CertManagerPages.GROUP else null
+    }
+
+  /**
+   * The label that names what the alert is about. A claim, a workload or any other object comes before
+   * `pod` and `node`, which are often the exporter's own (kube-state-metrics, the kubelet), and a node
+   * before the pod it was [measured] by.
    */
   val targetLabel: String?
-    get() = TARGET_LABELS.firstOrNull { subject(it) != null }
+    get() {
+      if (custom != null) return "name"
+      return TARGET_LABELS.firstOrNull { subject(it) != null }?.let { if (it == "pod" && measured && subject("node") != null) "node" else it }
+    }
+
+  /** Whether its `pod` is the exporter that counts the objects or measures the machines of the cluster, by its name: a rule may drop the scrape job. */
+  val measured: Boolean
+    get() = subject("pod").orEmpty().let { pod -> EXPORTERS.any { it in pod } }
 
   /** The object the alert names. */
   val target: String?
@@ -80,8 +101,19 @@ data class AmAlert(
 }
 
 private const val NODE_EXPORTER = "node-exporter"
+private val EXPORTERS = listOf("kube-state-metrics", NODE_EXPORTER)
 private val PORT = Regex(""":\d+$""")
-private val TARGET_LABELS = listOf("persistentvolumeclaim", "deployment", "statefulset", "daemonset", "pod", "node", "instance", "service", "job_name")
+private val TARGET_LABELS =
+  listOf(
+    "persistentvolumeclaim", "deployment", "statefulset", "daemonset", "cronjob", "job_name", "horizontalpodautoscaler", "poddisruptionbudget", "resourcequota", "persistentvolume", "pod", "node",
+    "instance", "service",
+  )
+
+/** The alerts of the rules cert-manager publishes on a Certificate: CertManagerCertExpirySoon, CertManagerCertNotReady. */
+private const val CERTIFICATE_ALERT = "CertManagerCert"
+
+/** What the metrics of cert-manager on a Certificate start with, as the address of an alert's expression has them. */
+private const val CERTIFICATE_METRIC = "certmanager_certificate_"
 
 /** [silencedBy] holds the ids of silences, [inhibitedBy] the fingerprints of the alerts that inhibit this one. */
 @Serializable
