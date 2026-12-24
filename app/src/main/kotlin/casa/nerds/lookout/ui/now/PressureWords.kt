@@ -1,0 +1,30 @@
+package casa.nerds.lookout.ui.now
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.DiskFill
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
+
+/** What Now says of a machine short of memory, disk or process ids, line by line. */
+internal object PressureWords {
+
+  /** What its kubelet reports, how full its disk is, and how many pods wait for it to end. */
+  fun lines(item: AttentionItem.NodePressure): Txt {
+    val under = item.conditions.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_pressure, it.joinToString()) }
+    val waiting = item.waiting.takeIf { it > 0 }?.let { plural(R.plurals.now_node_waiting, it, it) }
+    return listOfNotNull(under, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting).joined("\n")
+  }
+
+  private fun fill(disk: DiskFill): Txt {
+    val full = txt(if (disk.ofImages) R.string.now_node_image_disk else R.string.now_node_disk, disk.percent, ContainerResources.showUse(ContainerResources.DISK, disk.leftBytes.toDouble()))
+    // The inodes are told once they are what runs out.
+    val inodes = disk.inodePercent?.takeIf { it > disk.percent && it >= INODES }?.let { txt(R.string.now_volume_inodes, it) }
+    return listOfNotNull(full, inodes).joined(" \u00b7 ")
+  }
+
+  private const val INODES = 85
+}

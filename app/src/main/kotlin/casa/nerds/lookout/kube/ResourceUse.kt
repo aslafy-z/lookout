@@ -113,7 +113,7 @@ data class ResourceLine(
   }
 }
 
-private val RUN_OUT = setOf(ContainerResources.CPU, ContainerResources.MEMORY, NodeResources.PODS, NodeResources.SWAP)
+private val RUN_OUT = setOf(ContainerResources.CPU, ContainerResources.MEMORY, NodeResources.PODS, NodeResources.SWAP, NodeResources.DISK, NodeResources.IMAGE_DISK)
 
 /** A pod of a workload with what it uses, for the split of a total. */
 data class PodShare(val pod: String, val lines: List<ResourceLine>) {

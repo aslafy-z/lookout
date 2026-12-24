@@ -386,7 +386,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
               MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats)
-              MachineTab.PODS -> MachinePods(key.name, pods, allPods, machine?.pressures.orEmpty(), navigate, retryPods)
+              MachineTab.PODS -> MachinePods(key.name, pods, allPods, machine?.pressures.orEmpty(), navigate, files = if (talos && talosReads) ({ navigate(TalosFilesKey(address, key.name, "/var")) }) else null, retry = retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
               MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = pull) }

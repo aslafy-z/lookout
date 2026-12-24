@@ -29,6 +29,10 @@ object NodeResources {
   /** The memory a machine swapped out: no resource of Kubernetes, told by the machine itself. */
   const val SWAP = ContainerResources.SWAP
 
+  /** What the machine has on its disk, and on that of the images where they have their own: its kubelet tells how full they are. */
+  const val DISK = ContainerResources.DISK
+  const val IMAGE_DISK = ContainerResources.IMAGE_DISK
+
   /** How many of the pods that ask for a counted resource are named. */
   private const val NAMED = 3
 
@@ -54,14 +58,15 @@ object NodeResources {
   /**
    * A line per resource of [room]: CPU, memory and the [pods] it runs, then what is counted (a
    * GPU, an extended resource), whose use is what its pods asked for, of those that can be given:
-   * a broken device, or one whose plugin is gone, is in the capacity only. [use] is what the machine
-   * uses now, null while not known, as [asks] and [pods].
+   * a broken device, or one whose plugin is gone, is in the capacity only. The [disks] come between
+   * the two. [use] is what the machine uses now, null while not known, as [asks], [pods] and [disks].
    */
-  fun lines(room: NodeRoom, use: NodeUsage?, pods: Int?, asks: NodeAsks?): List<ResourceLine> {
+  fun lines(room: NodeRoom, use: NodeUsage?, pods: Int?, asks: NodeAsks?, disks: NodeDisks? = null): List<ResourceLine> {
     fun line(resource: String, used: Double?, asked: Double? = null) = room.capacity[resource]?.takeIf { it > 0 }?.let { ResourceLine(resource, used, asked, it) }
     val measured = listOf(line(ContainerResources.CPU, use?.cpuCores, asks?.total?.get(ContainerResources.CPU)), line(ContainerResources.MEMORY, use?.memoryBytes, asks?.total?.get(ContainerResources.MEMORY)), line(PODS, pods?.toDouble()))
     val others = room.capacity.keys.filter(::counted).sorted().map { r -> line(r, asks?.let { a -> a.total[r] ?: 0.0 })?.copy(limit = room.given(r), look = room.broken(r) > 0) }
-    return (measured + others).filterNotNull()
+    fun line(resource: String, disk: NodeDisk?) = disk?.let { ResourceLine(resource, it.usedBytes.toDouble(), null, it.capacityBytes.toDouble()) }
+    return (measured + line(DISK, disks?.main) + line(IMAGE_DISK, disks?.images) + others).filterNotNull()
   }
 
   /** What [line] of a machine shows, in words: the share in use, what its pods ask for of what they may have, or who asked for what is counted. */
@@ -92,6 +97,6 @@ object NodeResources {
 
   private fun amounts(e: JsonElement?): Map<String, Double> = (e as? JsonObject).orEmpty().mapNotNull { (k, v) -> v.text()?.let(ContainerResources::quantity)?.let { k to it } }.toMap()
 
-  private val SHARED = setOf(ContainerResources.CPU, ContainerResources.MEMORY, ContainerResources.EPHEMERAL, PODS, SWAP)
+  private val SHARED = setOf(ContainerResources.CPU, ContainerResources.MEMORY, ContainerResources.EPHEMERAL, PODS, SWAP, DISK, IMAGE_DISK)
   private val ENDED = setOf("Succeeded", "Failed")
 }

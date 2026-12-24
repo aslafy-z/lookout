@@ -131,7 +131,7 @@ sealed interface NowUiState {
     val alertRules: List<AttentionItem> = emptyList(),
     /** Claims that wait for a volume nothing will bring. */
     val claims: List<AttentionItem> = emptyList(),
-    /** Claims whose volume is nearly full, as the kubelets measure them. */
+    /** Claims whose volume is nearly full, and machines whose disk is, as the kubelets measure them. */
     val volumes: List<AttentionItem> = emptyList(),
     /** What each integration module tells that needs a person. */
     val modules: Map<IntegrationKind, List<AttentionItem>> = emptyMap(),
@@ -429,7 +429,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       }
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
-    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use), volumesAhead = QuietNow.volumes(use), volumesUnmeasured = use.unmeasured).read(NowPart.OfCluster.VOLUMES) } } }
+    launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use) + Attention.disks(use, Instant.now()), volumesAhead = QuietNow.volumes(use), volumesUnmeasured = use.unmeasured).read(NowPart.OfCluster.VOLUMES) } } }
     // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
     launch {
       data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
