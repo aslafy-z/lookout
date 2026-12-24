@@ -286,6 +286,13 @@ the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
 
+A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
+condition nor phase: they are Ready or Not ready by `readyToUse`, with the
+last error of the driver, on their page and in the list of their kind. The
+page of a snapshot adds its size, when it was taken, and chips to its
+claim, its content and its class; the page of a content adds its driver,
+its handle and what becomes of the data when the VolumeSnapshot is deleted.
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
