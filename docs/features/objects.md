@@ -797,7 +797,11 @@ and per namespace under credentials that may not list the whole cluster.
 Each row is the object's name, opening its page, with the glyph and the
 line that page has where Lookout designed one (an HTTPRoute its Gateway
 refused, a Velero backup that left volumes out), amber for one that asks for
-a look. For any other kind the glyph comes from its
+a look. The list reads the objects alone, so a page with nothing wrong to
+tell gives its word and no health (a route "Accepted", whatever its Services
+have), never clears a failure the status tells, and one stopped on purpose
+says so ("Suspended", "Paused", "Hibernated") in place of its last health.
+For any other kind the glyph comes from its
 Ready condition (not ready while Issuing, Reconciling or Progressing is
 under way, not failing), else a condition named after a problem
 (Degraded, Stalled) or Available, else an Argo CD app's health, else its
