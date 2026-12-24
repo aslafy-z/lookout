@@ -354,7 +354,7 @@ object Namespaces {
     }
 
   /** One row per kind a LimitRange holds rules for: its defaults, its bounds, as Kubernetes writes their quantities. */
-  private fun limits(range: JsonObject): List<Pair<Txt, Txt>> =
+  fun limits(range: JsonObject): List<Pair<Txt, Txt>> =
     (range.at("spec", "limits") as? JsonArray).orEmpty().mapNotNull { item ->
       val type = item.at("type")?.text() ?: return@mapNotNull null
       val parts =

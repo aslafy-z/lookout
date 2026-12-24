@@ -14,7 +14,7 @@ class ClusterPagesTest {
     val quota =
       """{"metadata":{"name":"high","namespace":"media"},"spec":{"hard":{"pods":"4"},"scopes":["NotTerminating"],
         "scopeSelector":{"matchExpressions":[{"scopeName":"PriorityClass","operator":"In","values":["high","urgent"]},{"scopeName":"BestEffort","operator":"Exists"}]}}}"""
-    assertEquals(listOf("Applies to" to "NotTerminating, PriorityClass In high, urgent, BestEffort"), page("", "ResourceQuota", quota).rows)
+    assertEquals(listOf("Applies to" to "NotTerminating · PriorityClass In high, urgent · BestEffort"), page("", "ResourceQuota", quota).rows)
     assertEquals("one of every pod has nothing to add to its bars", emptyList<Pair<String, String>>(), page("", "ResourceQuota", """{"spec":{"hard":{"pods":"4"}}}""").rows)
   }
 
@@ -71,7 +71,7 @@ class ClusterPagesTest {
     val role =
       """{"metadata":{"name":"admin"},"aggregationRule":{"clusterRoleSelectors":[{"matchLabels":{"rbac.example.com/to-admin":"true"}},{"matchLabels":{"team":"ops"}}]},"rules":null}"""
     val page = page("rbac.authorization.k8s.io", "ClusterRole", role)
-    assertEquals(listOf("Rules of roles with" to "rbac.example.com/to-admin=true, team=ops"), page.rows)
+    assertEquals(listOf("Rules of roles with" to "rbac.example.com/to-admin=true · team=ops"), page.rows)
     assertEquals(emptyList<EntryEn>(), page.entries)
     assertEquals("No rule: it allows nothing", page.empty)
   }

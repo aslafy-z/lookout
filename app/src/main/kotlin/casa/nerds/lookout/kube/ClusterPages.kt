@@ -1,9 +1,100 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** The pages of the kinds that set what a cluster allows: its quotas and limit ranges, its storage classes, its roles and their bindings. */
 object ClusterPages {
+  private const val STORAGE = "storage.k8s.io"
+  private const val RBAC = "rbac.authorization.k8s.io"
+
   /** The page of [obj], of [kind] in [group]; null for a kind that has none here. */
-  fun of(group: String, kind: String, obj: JsonObject): KindPage? = null
+  fun of(group: String, kind: String, obj: JsonObject): KindPage? =
+    when (group to kind) {
+      "" to "ResourceQuota" -> quota(obj)
+      "" to "LimitRange" -> KindPage(rows = Namespaces.limits(obj))
+      STORAGE to "StorageClass" -> storageClass(obj)
+      RBAC to "ClusterRole", RBAC to "Role" -> role(obj)
+      RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)
+      else -> null
+    }
+
+  /** What a ResourceQuota counts, when its scopes leave pods out. What is used of its caps is read by [Namespaces.quotas], as on the page of its namespace. */
+  private fun quota(obj: JsonObject): KindPage {
+    val named = obj.list("spec", "scopes").mapNotNull { it.text() }
+    val selected =
+      obj.list("spec", "scopeSelector", "matchExpressions").map { e ->
+        listOfNotNull(e.text("scopeName"), e.text("operator").takeIf { it != "Exists" }, e.list("values").mapNotNull { it.text() }.joinToString().ifEmpty { null }).joinToString(" ")
+      }
+    return KindPage(rows = listOfNotNull((named + selected).takeIf { it.isNotEmpty() }?.let { row(R.string.label_applies_to, it.joinToString(" · ")) }))
+  }
+
+  /** What becomes of the volumes of a StorageClass; a field it leaves out reads as the API server takes it. */
+  private fun storageClass(obj: JsonObject): KindPage {
+    val annotations = obj.at("metadata", "annotations")
+    return KindPage(
+      rows =
+        listOfNotNull(
+          obj.text("provisioner")?.let { row(R.string.label_provisioner, it) },
+          row(R.string.label_reclaim_policy, obj.text("reclaimPolicy") ?: "Delete"),
+          row(R.string.label_volume_binding, obj.text("volumeBindingMode") ?: "Immediate"),
+          row(R.string.label_volumes_grow, yesNo(obj.text("allowVolumeExpansion") == "true")),
+          row(R.string.label_default_class, yesNo(DEFAULT_CLASS.any { annotations.text(it) == "true" })),
+        )
+    )
+  }
+
+  private fun yesNo(value: Boolean): Txt = txt(if (value) R.string.word_yes else R.string.word_no)
+
+  /** The rules of a role, one row each; one made of other roles says which labels they carry. */
+  private fun role(obj: JsonObject): KindPage =
+    KindPage(
+      rows = listOfNotNull(obj.list("aggregationRule", "clusterRoleSelectors").mapNotNull(LabelSelectors::query).takeIf { it.isNotEmpty() }?.let { row(R.string.label_aggregates, it.joinToString(" · ")) }),
+      listTitle = txt(R.string.list_rules),
+      entries = obj.list("rules").map(::rule),
+      empty = txt(R.string.role_no_rule),
+    )
+
+  /** What a rule is about, resources or paths of the API server, and what it lets do with them. The core group alone goes without saying. */
+  private fun rule(rule: JsonElement): Entry {
+    fun all(field: String) = rule.list(field).mapNotNull { it.text() }
+    val verbs = all("verbs")
+    val groups = all("apiGroups").map { if (it.isEmpty()) txt(R.string.managed_kind_core) else raw(it) }
+    val names = all("resourceNames")
+    return Entry(
+      (all("resources") + all("nonResourceURLs")).joinToString(),
+      if ("*" in verbs) txt(R.string.role_every_verb) else raw(verbs.joinToString()),
+      facts =
+        listOfNotNull(
+          groups.takeIf { all("apiGroups").any(String::isNotEmpty) }?.let { row(R.string.label_api_groups, it.joined(", ")) },
+          names.takeIf { it.isNotEmpty() }?.let { row(R.string.label_only_named, it.joinToString()) },
+        ),
+    )
+  }
+
+  /** The role a binding gives, on its chip, and who it gives it to. */
+  private fun binding(obj: JsonObject): KindPage {
+    val kind = obj.text("roleRef", "kind")
+    val name = obj.text("roleRef", "name")
+    val role = if (kind == null || name == null) null else raw(kind.lowercase()) to Ref(kind, obj.text("metadata", "namespace").takeIf { kind == "Role" }, name, RBAC)
+    return KindPage(
+      listTitle = txt(R.string.list_given_to),
+      entries =
+        obj.list("subjects").map { s ->
+          val who = s.text("name").orEmpty()
+          val ns = s.text("namespace")
+          Entry(who, raw(listOfNotNull(s.text("kind"), ns).joinToString(" · ")), target = Ref("ServiceAccount", ns, who).takeIf { s.text("kind") == "ServiceAccount" && ns != null })
+        },
+      links = listOfNotNull(role),
+      empty = txt(R.string.binding_nobody),
+    )
+  }
+
+  /** The annotations that make a StorageClass the one of the claims that name none. */
+  private val DEFAULT_CLASS = listOf("storageclass.kubernetes.io/is-default-class", "storageclass.beta.kubernetes.io/is-default-class")
 }
