@@ -44,7 +44,11 @@ class CephMetricsTest {
       series("ceph_num_objects_unfound", 0.0),
       series("ceph_osd_up", 1.0, "rook-ceph", "ceph_daemon" to "osd.0"),
       series("ceph_osd_in", 1.0, "rook-ceph", "ceph_daemon" to "osd.0"),
+      series("ceph_osd_stat_bytes", 4.0e12, "rook-ceph", "ceph_daemon" to "osd.0"),
+      series("ceph_osd_stat_bytes_used", 3.5e12, "rook-ceph", "ceph_daemon" to "osd.0"),
       series("ceph_osd_up", 0.0, "rook-ceph", "ceph_daemon" to "osd.3"),
+      series("ceph_osd_stat_bytes", 0.0, "rook-ceph", "ceph_daemon" to "osd.3"),
+      series("ceph_osd_stat_bytes_used", 0.0, "rook-ceph", "ceph_daemon" to "osd.3"),
       series("ceph_osd_in", 0.0, "rook-ceph", "ceph_daemon" to "osd.3"),
       series("ceph_osd_up", 0.0, "rook-ceph", "ceph_daemon" to "osd.4"),
     )
@@ -79,7 +83,7 @@ class CephMetricsTest {
   @Test
   fun osdStatesByNumber() {
     val osds = CephMetrics.of(hostDown, "rook-ceph", alone = true)!!.osds
-    assertEquals(mapOf(0 to OsdState(up = true, isIn = true), 3 to OsdState(up = false, isIn = false), 4 to OsdState(up = false, isIn = null)), osds)
+    assertEquals(mapOf(0 to OsdState(up = true, isIn = true, fill = 0.875), 3 to OsdState(up = false, isIn = false), 4 to OsdState(up = false, isIn = null)), osds)
   }
 
   @Test

@@ -24,5 +24,6 @@ class HealthRowsTest {
     assertEquals(Health.OK, osdHealth(osd(down = false, why = null)))
     assertEquals(Health.WARN, osdHealth(osd(down = false, why = "out")))
     assertEquals(Health.FAIL, osdHealth(osd(down = true, why = "down")))
+    assertEquals(Health.WARN, osdHealth(osd(down = false, why = null).copy(fill = 0.86)))
   }
 }

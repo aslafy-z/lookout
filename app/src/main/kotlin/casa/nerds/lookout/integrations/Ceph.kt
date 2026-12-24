@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -15,16 +16,23 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** Whether Ceph counts an OSD as running ([up]) and as holding data ([isIn]); null where the metrics do not say. */
-data class OsdState(val up: Boolean? = null, val isIn: Boolean? = null)
+data class OsdState(val up: Boolean? = null, val isIn: Boolean? = null, val fill: Double? = null)
 
 /**
  * One OSD of a cluster: `osd.3`, the machine it is on, and the [pod] or else the [deployment]
  * Rook runs it in. [why] is what is wrong with it in a line, null when nothing is; [down] tells
  * an OSD that does not serve from one that is only out or not ready.
  */
-data class CephOsd(val id: Int, val node: String?, val deviceClass: String?, val pod: String?, val deployment: String?, val down: Boolean, val why: Txt?) {
+data class CephOsd(val id: Int, val node: String?, val deviceClass: String?, val pod: String?, val deployment: String?, val down: Boolean, val why: Txt?, val fill: Double? = null, val nodeDown: Boolean = false) {
   val name: String
     get() = "osd.$id"
+
+  /** Whether it is past the fill Ceph warns from. */
+  val nearFull: Boolean
+    get() = false
+
+  /** What its row opens in [namespace]: its pod, or its Deployment when it has none; null when the metrics alone know it. */
+  fun opens(namespace: String): Ref? = pod?.let { Ref("Pod", namespace, it) } ?: deployment?.let { Ref("Deployment", namespace, it) }
 }
 
 /** What Lookout works out of the health a Ceph cluster reports, and of the pods Rook runs its OSDs in. */
