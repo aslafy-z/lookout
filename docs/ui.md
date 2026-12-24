@@ -1483,6 +1483,13 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
   line.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
+  Every read the page shows is made again (`PageReads.pulled`), those of the tab
+  on screen included. Left to their poll, unless their last read failed: what
+  hardly changes (the kinds served, a schema, a window of the past) and what
+  asks every kubelet (the fill of the volumes, which only the page of a claim
+  asks on a pull). A screen names what to read again only for what it does not
+  collect as a read. Now names all of it, without the health each Talos machine
+  reports.
   Only a finger pulls (`PullToRead`): a scroll the system asks for, by a
   scrolling screenshot or a screen reader, never moves it.
 - **Errors and offline**: the line ends when the read fails; the failure
@@ -2125,8 +2132,13 @@ it a list of `PageAction` and never lays out action buttons itself.
   the line, gives the reason to its dimmed button's description. Opening a
   page stays on: it shows what was read last, or why it was not. What the last action did shows there too: the page
   hands the bar a `Notice` (`ActionNotices`, `data/ActionNotices.kt`) and
-  the fixes it can do for it. A green note when it worked, a gray one while
-  what it started still runs, an amber inline notice when it did only part
+  the fixes it can do for it. The view model holds it (`LastAction`), so
+  Open the budget or Open Job, then Back, finds it still there; one that asks
+  for nothing leaves with the page. A green note when it worked, a gray one while
+  what it started still runs (a change of a workload is "Sent" until the page
+  read it again; a rollout then has its block and the note leaves; a reboot or
+  a service restart on Talos until the machine has settled, then "cp-3 is back
+  after 2 min"), an amber inline notice when it did only part
   of what was asked (a drain with pods left, some refused), a red one when
   it failed. A drain whose pods left on the node are all held by a
   PodDisruptionBudget was turned down, not failed: an amber "Drain held by a

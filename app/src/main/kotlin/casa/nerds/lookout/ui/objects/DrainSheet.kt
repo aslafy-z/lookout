@@ -238,6 +238,8 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
       stringResource(if (plan.cordoned) R.string.drain_cordoned_already else if (state.cordoned) R.string.drain_cordoned else R.string.drain_cordon),
       state.cordonRefused,
     )
+    // Asked of a kubelet that does not answer: accepted, never done. A look, as the node may come back.
+    if (plan.silent && plan.targets(withBare).isNotEmpty()) Text(stringResource(R.string.drain_silent), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
     // A single-node cluster, or every other node cordoned, down or tainted against these pods: they have nowhere to run. A look, the drain stays possible.
     if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)

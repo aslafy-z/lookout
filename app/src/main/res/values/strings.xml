@@ -258,6 +258,7 @@
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
+    <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -1808,6 +1809,7 @@
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
     <string name="write_done">Done: %1$s</string>
+    <string name="write_sent">Sent: %1$s</string>
     <string name="delete">Delete</string>
     <string name="delete_force">Force delete</string>
     <string name="delete_title">Delete this %1$s?</string>
@@ -2124,6 +2126,7 @@
     <string name="node_shell_title">Open a shell on this node</string>
     <string name="node_shell_title_running">Open the node shell</string>
     <string name="node_shell_target">node</string>
+    <string name="node_shell_silent">The kubelet of this node does not answer: the pod starts only once it is back.</string>
     <string name="node_shell_risk">Full root on the machine: a privileged pod that sees every process and file of the node, those of other pods included.</string>
     <string name="node_shell_talos">The node\'s files are under /host. Where the node has a shell of its own, chroot /host gives it. Talos has none: there the shell is the busybox of the pod\'s image.</string>
     <string name="node_shell_namespace">Namespace</string>
@@ -2409,6 +2412,7 @@
     <string name="machine_worker">worker</string>
     <string name="machine_dmesg_title">Kernel messages</string>
     <string name="machine_kernel_log">Kernel log</string>
+    <string name="machine_restart_kubelet">Restart kubelet</string>
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
@@ -3521,6 +3525,10 @@
     <string name="talos_op_no_field">(no field)</string>
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
+    <string name="talos_op_back">%1$s is back after %2$s</string>
+    <string name="talos_op_runs_again">%1$s runs again after %2$s</string>
+    <string name="talos_op_late">%1$s has not settled after %2$s</string>
+    <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>
     <string name="talos_op_leadership_handed">Leadership handed to %1$s</string>
     <string name="talos_op_not_leader">This member was not the leader: nothing changed</string>
     <string name="talos_op_role">The Talos API refused: this takes a talosconfig with the os:admin or os:operator role</string>

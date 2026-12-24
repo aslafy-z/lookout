@@ -39,6 +39,15 @@ class DrainTest {
     json("""{"metadata":{"name":"$name"},"spec":{"unschedulable":$cordoned,"taints":$taints},"status":{"conditions":[{"type":"Ready","status":"$ready"}]}}""")
 
   @Test
+  fun aNodeWhoseKubeletWentSilentIsToldFromOneThatIsNotReady() {
+    fun silent(ready: String) = Drain.plan("n1", node("n1", ready), listOf(pod("web-1")), emptyList()).silent
+    assertEquals(true, silent("Unknown"))
+    assertEquals("its kubelet still answers", false, silent("False"))
+    assertEquals(false, silent("True"))
+    assertEquals(true, Drain.plan("n1", node("n1", cordoned = true), emptyList(), emptyList()).cordoned)
+  }
+
+  @Test
   fun aPodOfAControllerIsEvictedAndNamesItsOwner() {
     val p = plan(listOf(pod("web-1"))).pods.single()
     assertEquals(DrainFate.EVICT, p.fate)

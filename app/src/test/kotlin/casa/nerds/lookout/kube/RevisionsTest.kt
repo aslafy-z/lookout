@@ -78,6 +78,20 @@ class RevisionsTest {
   }
 
   @Test
+  fun anEmptySelectorIsNotOneLeftOut() {
+    fun apart(term: String) = template("""{"containers":[{"name":"web","image":"web:2"}],"affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"zone"$term}]}}}""")
+    // Of a term, `{}` is every namespace and none is the namespace of the pod.
+    assertEquals(listOf("affinity"), changes(apart(""), apart(""","namespaceSelector":{}""")))
+    assertEquals("null says none", emptyList<String>(), changes(apart(""), apart(""","namespaceSelector":null""")))
+  }
+
+  @Test
+  fun aLongCauseIsCutAsALongAnnotationIsLeftOut() {
+    val sets = listOf(replicaSet(1, "2026-12-01T12:00:00Z", annotations = ""","kubernetes.io/change-cause":"${"a".repeat(400)}""""))
+    assertEquals(300, WorkloadWrites.rollbackTarget(deployment(2), sets)?.cause?.length)
+  }
+
+  @Test
   fun aRevisionKeepsTheCauseItsChangeWasGiven() {
     val sets = listOf(replicaSet(1, "2026-12-01T12:00:00Z", annotations = ""","kubernetes.io/change-cause":"new checkout""""))
     assertEquals("new checkout", WorkloadWrites.rollbackTarget(deployment(2), sets)?.cause)
