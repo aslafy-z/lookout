@@ -731,9 +731,7 @@ and the other pods that share it, a tap opening the claim. A workload has
 those of its pods. The page of a ResourceClaim says whether it is
 allocated, what it asks for, the devices it got, their node and the pods
 that use it; that of a ResourceSlice, the devices it offers. Then its pods under
-their own title, the failing ones first, then those not ready, each with its
-machine after its state ("CrashLoopBackOff · worker-2"), so that failing pods
-that share one show it. A list of
+their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
 or a Job open in Search (`kind:pod of:deploy/web ns:media`), the pods that
@@ -745,7 +743,9 @@ with "Show fewer". Containers, pods, jobs, routes and endpoints are flat
 rows with a hairline between two: the name in mono, a health glyph where
 the list tells health, the line under it, and a tap that opens what the
 row names, behind a chevron pointing right; a container's chevron points
-down and unfolds it. Every kind also shows age, owner, conditions (one read for
+down and unfolds it. The line of a pod ends with its machine after its state
+("CrashLoopBackOff · worker-2"), so that failing pods that share one show it.
+Every kind also shows age, owner, conditions (one read for
 every kind, Argo CD apps too: a row for each that asks for a look, worst
 first, with what it means in plain words, for how long, its type and
 reason as `kubectl` takes them and its message; one line names the
