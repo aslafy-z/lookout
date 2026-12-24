@@ -129,8 +129,12 @@ count while a machine has not answered, past 12 machines, nor for a type
 that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
 search that finds nothing counts them. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
-(its Ready condition or phase, labels, events, YAML) where Lookout has no
-page of its own. Recent and pinned objects per cluster. Pins also show on
+where Lookout has no page of its own: its Ready condition or phase, the
+fields of its spec (its own fields for a kind without one, such as a
+PriorityClass), its conditions, labels, events and YAML. A field is a row,
+as on the page of a Talos resource: what is nested folds and says how much
+it holds, and one named as a credential (`password`, `apiToken`) is hidden
+until Show. The rest of its status is in the YAML. Recent and pinned objects per cluster. Pins also show on
 Now, under the tiles, with the kind in short and a state each: red or
 amber as the worst item Now lists about the object (for a namespace, about
 anything in it), a gray dot when there is none, no mark for a kind Now does

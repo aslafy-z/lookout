@@ -2,13 +2,14 @@ package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.YamlField
+import casa.nerds.lookout.kube.YamlFields
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
@@ -51,12 +52,12 @@ object TalosPage {
         resource.updated?.let { Triple(txt(R.string.talos_meta_updated), ObjectFacts.ago(it, now) + " · $it", it.toString()) },
       )
     // A field that holds an empty string says nothing: it is left out, as an empty detail is.
-    val spec = TalosSpecRows.of(resource.yamlSpec).filter { it.nested != null || !it.value.isNullOrEmpty() }.map(::value)
+    val spec = YamlFields.of(resource.yamlSpec).filter { it.nested != null || !it.value.isNullOrEmpty() }.map(::value)
     val sections =
       listOfNotNull(
         PageSection.Facts(txt(R.string.object_details), facts.map { (label, shown, _) -> label to shown }, copies = facts.associate { (label, _, copy) -> label to copy }),
         resource.labels.takeIf { it.isNotEmpty() }?.let { labels -> PageSection.Values(txt(R.string.object_labels), labels.toSortedMap().map { (k, v) -> KeyValue(k, v) }) },
-        PageSection.Values(txt(R.string.talos_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }, masked = txt(R.string.talos_spec_masked).takeIf { masked }),
+        PageSection.Values(txt(R.string.object_spec), spec, empty = txt(R.string.talos_spec_no_rows).takeIf { spec.isEmpty() }, masked = txt(R.string.talos_spec_masked).takeIf { masked }),
       )
     val metadata = resource.metadataYaml()
     return PageModel(
@@ -89,12 +90,8 @@ object TalosPage {
 
   private fun fact(label: Int, value: String): Triple<Txt, Txt, String>? = value.takeIf { it.isNotEmpty() }?.let { Triple(txt(label), raw(it), it) }
 
-  private fun value(field: SpecRow): KeyValue {
-    val nested = field.nested
-    if (nested != null) {
-      val detail = if (field.list) plural(R.plurals.talos_spec_items, field.size, field.size) else plural(R.plurals.talos_spec_fields, field.size, field.size)
-      return KeyValue(field.key, nested, detail = detail, yaml = true)
-    }
+  private fun value(field: YamlField): KeyValue {
+    field.folded?.let { return it }
     val value = field.value.orEmpty()
     return KeyValue(field.key, value, shown = TalosValues.size(field.key, value)?.let { txt(R.string.talos_size_of, it, value) })
   }
