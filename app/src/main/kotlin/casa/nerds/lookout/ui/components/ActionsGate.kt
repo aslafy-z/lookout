@@ -16,6 +16,8 @@ import casa.nerds.lookout.data.logsOff
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.OwnedLog
 import casa.nerds.lookout.ui.logs.holdsLog
+import casa.nerds.lookout.ui.machines.loaded
+import casa.nerds.lookout.ui.machines.rememberClusterData
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.talosReadOff
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,21 @@ fun rememberActionsOff(talos: Boolean = false, cluster: StoredCluster? = null): 
   val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
   val of = cluster ?: selected
   return actionsOff(of?.key in readOnly, rememberReach(of), talos)
+}
+
+/**
+ * Why the changes of an object of [namespace] are off now: as [rememberActionsOff] says, or
+ * because the credentials may only read there. They are on while that is not known, and for an
+ * object without a namespace: the API server then tells in the sheet of the change.
+ */
+@Composable
+fun rememberChangesOff(namespace: String?): ActionsOff? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val readOnly by app.clusters.readOnly.collectAsStateWithLifecycle()
+  val data = rememberClusterData()
+  val mayWrite = loaded(remember(data, namespace) { namespace?.let { data?.mayWrite(it) } }).value
+  return actionsOff(selected?.key in readOnly, rememberReach(selected), mayWrite = mayWrite != false)
 }
 
 /** Whether [of] can be reached now ([casa.nerds.lookout.data.Reach]); reachable when there is no cluster. */

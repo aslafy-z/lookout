@@ -56,7 +56,7 @@ data class NamespaceRules(
 
   /** Whether anything may be changed in the namespace, be it one kind or one object; true when the rules are not all told. */
   val mayWrite: Boolean
-    get() = true
+    get() = incomplete || rules.any { it.writes }
 
   companion object {
     /** Nothing known: every list is tried. */
@@ -80,7 +80,16 @@ data class ResourceRule(
   /** A rule held to named objects does not allow a list of them all. */
   fun lists(what: Listed): Boolean =
     resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && (what.group in apiGroups || "*" in apiGroups) && (what.resource in resources || "*" in resources)
+
+  /** Whether it allows more than reading, on whatever it names. */
+  val writes: Boolean
+    get() = verbs.any { it !in READS } && apiGroups.any { it !in REVIEWS }
 }
+
+/** The groups every account may post to, to ask about itself: that changes nothing. */
+private val REVIEWS = setOf("authorization.k8s.io", "authentication.k8s.io")
+
+private val READS = setOf("get", "list", "watch")
 
 @Serializable private data class RulesReview(val status: RulesStatus = RulesStatus())
 

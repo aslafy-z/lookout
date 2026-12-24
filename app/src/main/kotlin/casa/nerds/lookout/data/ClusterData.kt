@@ -450,6 +450,9 @@ class ClusterData(
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
+  /** Whether the credentials in use may change anything in [namespace] (`Access.mayWrite`); true while that is not known. */
+  fun mayWrite(namespace: String): Resource<Boolean> = read("mayWrite|$namespace", SLOW_POLL) { kube().access.mayWrite(namespace) }
+
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
 
