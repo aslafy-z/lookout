@@ -695,6 +695,10 @@
     <string name="cond_not_in_use">Not in use</string>
     <string name="cond_resizing">Growing</string>
     <string name="cond_not_resizing">Not growing</string>
+    <string name="cond_pod_resizing">Takes its new requests and limits</string>
+    <string name="cond_pod_not_resizing">Has its requests and limits</string>
+    <string name="cond_pod_resize_waits">Waits for room on its machine for its new requests</string>
+    <string name="cond_pod_resize_impossible">Its machine can never give its new requests</string>
     <string name="cond_resize_waits">Waits for a pod to finish growing</string>
     <string name="cond_established">Served by the API server</string>
     <string name="cond_not_established">Not served by the API server</string>
@@ -2046,6 +2050,10 @@
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
     <string name="edit_resources">Requests and limits</string>
+    <string name="edit_resize_ended">The pod has ended</string>
+    <string name="edit_resize_static">A static pod: the file on its machine sets them</string>
+    <string name="edit_resize_none">This pod has none, and takes none as it runs</string>
+    <string name="edit_resize_together">Request and limit change together: this pod is Guaranteed, and keeps its class as it runs.</string>
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
@@ -2229,6 +2237,8 @@
     <string name="write_edit_size_title">Give this claim more room?</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
+    <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
+    <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
@@ -3825,6 +3835,7 @@
     <string name="edit_refused_resource">Only cpu and memory are edited here.</string>
     <string name="edit_refused_limit_absent">%1$s has no %2$s limit to remove.</string>
     <string name="edit_refused_request_absent">%1$s has no %2$s request to remove.</string>
+    <string name="edit_refused_resize_remove">A running pod keeps its requests and limits. Give another value.</string>
     <string name="edit_refused_quantity">%1$s is not a quantity. Write it as 250m or 0.5 for CPU, 128Mi or 1Gi for memory.</string>
     <string name="edit_refused_limit_same">The %1$s limit of %2$s is already %3$s.</string>
     <string name="edit_refused_request_same">The %1$s request of %2$s is already %3$s.</string>

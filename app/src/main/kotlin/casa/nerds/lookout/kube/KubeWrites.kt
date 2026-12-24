@@ -103,7 +103,11 @@ sealed interface WriteAction {
    * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
    * is refused if the object changed since.
    */
-  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction
+  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction {
+    /** Whether it changes what the containers of a running pod get. A pod takes nothing else of its `spec`, and this through its `resize`. */
+    val resizes: Boolean
+      get() = edit is ObjectEdit.Resources && path.startsWith("/api/v1/") && path.substringBeforeLast('/').endsWith("/pods")
+  }
 
   /**
    * The object at [path] changed into [edited], written as YAML from [base]: both without the
@@ -210,7 +214,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
       is WriteAction.Edit -> {
         val before = get(action.path)
-        patch(action.path, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
+        val to = if (action.resizes) "${action.path}/resize" else action.path
+        val sent = patch(to, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
+        if (dryRun) sent.copy(caution = joined("\n", sent.caution, ObjectEdits.restart(before, action.edit))) else sent
       }
       is WriteAction.EditYaml -> {
         val before = get(action.path)

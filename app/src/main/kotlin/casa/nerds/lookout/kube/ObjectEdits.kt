@@ -32,7 +32,7 @@ sealed interface ObjectEdit {
   /** A label of the object itself, or an [annotation]. */
   data class Meta(val annotation: Boolean, val key: String, val value: String?) : ObjectEdit
 
-  /** The request, or the [limit], of [resource] (`cpu` or `memory`) of [container]. */
+  /** The request, or the [limit], of [resource] (`cpu` or `memory`) of [container], in a workload's pod template or in a running pod. */
   data class Resources(val container: String, val resource: String, val limit: Boolean, val quantity: String?) : ObjectEdit
 
   /** The [value], as text, of the key [key] of the `data` of a ConfigMap or a Secret; a Secret's is sent in base64. */
@@ -113,6 +113,27 @@ object ObjectEdits {
       else -> null
     }
 
+  /** Why the requests and limits of [obj], a pod, cannot be changed at all, whatever they are: null when they may be, and for any other kind. */
+  fun resizeBlocked(obj: JsonObject): Txt? =
+    when {
+      !pod(obj) -> null
+      obj.text("status", "phase") in ENDED -> txt(R.string.edit_resize_ended)
+      obj.at("metadata", "annotations", "kubernetes.io/config.mirror") != null -> txt(R.string.edit_resize_static)
+      obj.text("status", "qosClass") == "BestEffort" -> txt(R.string.edit_resize_none)
+      else -> null
+    }
+
+  /** Whether the request and the limit of [obj] change together: a pod of the class Guaranteed has them equal, and keeps its class as long as it runs. */
+  fun together(obj: JsonObject): Boolean = pod(obj) && obj.text("status", "qosClass") == "Guaranteed"
+
+  /** That [edit] restarts its container in [obj], a pod whose `resizePolicy` asks for it; null when it runs on. */
+  fun restart(obj: JsonObject, edit: ObjectEdit): Txt? =
+    if (edit is ObjectEdit.Resources && pod(obj) && container(obj, edit.container).list("resizePolicy").any { it.text("resourceName") == edit.resource && it.text("restartPolicy") == "RestartContainer" })
+      txt(R.string.write_edit_resize_restarts, edit.container)
+    else null
+
+  fun pod(obj: JsonObject): Boolean = obj.text("apiVersion") == "v1" && obj.text("kind") == "Pod"
+
   /** The storage [obj], a claim, asks for now. */
   fun size(obj: JsonObject): String? = obj.text("spec", "resources", "requests", "storage")
 
@@ -121,12 +142,14 @@ object ObjectEdits {
 
   /**
    * The edits that apply to an object of [kind] in [group]: the pod template ones on the
-   * workloads that roll one out, a key of the data of a ConfigMap or a Secret, the plain fields of
+   * workloads that roll one out, the requests and limits of a running pod where the cluster
+   * takes them ([resizes]), a key of the data of a ConfigMap or a Secret, the plain fields of
    * `spec` where a schema is read for them ([schemaRead]), labels and annotations on anything.
    */
-  fun kinds(group: String, kind: String): List<Kind> =
+  fun kinds(group: String, kind: String, resizes: Boolean = false): List<Kind> =
     (if (group.isEmpty() && kind == "PersistentVolumeClaim") listOf(Kind.SIZE) else emptyList()) +
       (if (group == "apps" && kind in KubeWrites.RESTARTABLE) listOf(Kind.IMAGE, Kind.ENV, Kind.RESOURCES) else emptyList()) +
+      (if (group.isEmpty() && kind == "Pod" && resizes) listOf(Kind.RESOURCES) else emptyList()) +
       (if (group.isEmpty() && kind in WITH_DATA) listOf(Kind.DATA) else emptyList()) +
       (if (schemaRead(group)) listOf(Kind.FIELD) else emptyList()) +
       listOf(Kind.LABEL, Kind.ANNOTATION)
@@ -174,11 +197,12 @@ object ObjectEdits {
     return runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.takeIf { s -> s.none { it.isISOControl() && it !in "\n\r\t" } }
   }
 
-  /** The containers of a workload's pod template, the main ones first, then the init containers. */
+  /** The containers of a workload's pod template, or of a pod, the main ones first, then the init containers: in a pod those that run beside the main ones. */
   fun containers(obj: JsonObject): List<Container> =
     LISTS.flatMap { list ->
-      (obj.at("spec", "template", "spec", list) as? JsonArray).orEmpty().mapNotNull { c ->
+      podSpec(obj).list(list).mapNotNull { c ->
         val name = c.text("name") ?: return@mapNotNull null
+        if (list == INIT && pod(obj) && c.text("restartPolicy") != "Always") return@mapNotNull null
         val env =
           (c.at("env") as? JsonArray).orEmpty().mapNotNull { e ->
             val variable = e.text("name") ?: return@mapNotNull null
@@ -292,6 +316,7 @@ object ObjectEdits {
         when {
           c == null -> noContainer(edit.container)
           edit.resource !in RESOURCES -> txt(R.string.edit_refused_resource)
+          edit.quantity == null && pod(obj) -> txt(R.string.edit_refused_resize_remove)
           edit.quantity == null && now == null -> txt(if (edit.limit) R.string.edit_refused_limit_absent else R.string.edit_refused_request_absent, c.name, edit.resource)
           edit.quantity != null && !QUANTITY.matches(edit.quantity) -> txt(R.string.edit_refused_quantity, edit.quantity)
           edit.quantity != null && now == edit.quantity -> txt(if (edit.limit) R.string.edit_refused_limit_same else R.string.edit_refused_request_same, edit.resource, c.name, edit.quantity)
@@ -320,8 +345,11 @@ object ObjectEdits {
     return MessageDigest.getInstance("SHA-256").digest(held.toString().toByteArray()).joinToString("") { "%02x".format(it) }
   }
 
-  /** The container [name] of the pod template of [obj], as its manifest has it. */
-  private fun container(obj: JsonObject, name: String): JsonElement? = LISTS.firstNotNullOfOrNull { l -> (obj.at("spec", "template", "spec", l) as? JsonArray)?.firstOrNull { it.text("name") == name } }
+  /** Where [obj] holds its containers: a pod in its `spec`, a workload in its pod template. */
+  private fun podSpec(obj: JsonObject): JsonElement? = if (pod(obj)) obj.at("spec") else obj.at("spec", "template", "spec")
+
+  /** The container [name] of [obj], or of its pod template, as its manifest has it. */
+  private fun container(obj: JsonObject, name: String): JsonElement? = LISTS.firstNotNullOfOrNull { l -> podSpec(obj).list(l).firstOrNull { it.text("name") == name } }
 
   /**
    * The patch that makes [edit] on [obj], the object as the cluster holds it now. Refused when
@@ -352,7 +380,10 @@ object ObjectEdits {
         }
       is ObjectEdit.Resources ->
         template(obj, resourceVersion, edit.container) {
-          putJsonObject("resources") { putJsonObject(if (edit.limit) "limits" else "requests") { put(edit.resource, edit.quantity?.let(::JsonPrimitive) ?: JsonNull) } }
+          putJsonObject("resources") {
+            val parts = if (together(obj)) listOf("requests", "limits") else listOf(if (edit.limit) "limits" else "requests")
+            parts.forEach { part -> putJsonObject(part) { put(edit.resource, edit.quantity?.let(::JsonPrimitive) ?: JsonNull) } }
+          }
         }
       is ObjectEdit.Data, is ObjectEdit.Field -> change(obj, applied(obj, edit))
       // A merge patch, as a label is: the one field, with the version the page read.
@@ -455,26 +486,23 @@ object ObjectEdits {
 
   val CONFLICT: Txt = txt(R.string.edit_conflict)
 
-  /** One container of the pod template, in the list that holds it, with [field] set on it. */
+  /** One container of the pod template, or of the pod [obj] is, in the list that holds it, with [field] set on it. */
   private fun template(obj: JsonObject, resourceVersion: String, container: String, field: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): Patch {
-    val list = LISTS.first { l -> (obj.at("spec", "template", "spec", l) as? JsonArray).orEmpty().any { it.text("name") == container } }
+    val list = LISTS.first { l -> podSpec(obj).list(l).any { it.text("name") == container } }
+    val spec = buildJsonObject {
+      putJsonArray(list) {
+        add(
+          buildJsonObject {
+            put("name", container)
+            field()
+          }
+        )
+      }
+    }
     return Patch(
       buildJsonObject {
         putJsonObject("metadata") { put("resourceVersion", resourceVersion) }
-        putJsonObject("spec") {
-          putJsonObject("template") {
-            putJsonObject("spec") {
-              putJsonArray(list) {
-                add(
-                  buildJsonObject {
-                    put("name", container)
-                    field()
-                  }
-                )
-              }
-            }
-          }
-        }
+        put("spec", if (pod(obj)) spec else buildJsonObject { putJsonObject("template") { put("spec", spec) } })
       }.toString(),
       strategic = true,
     )
@@ -501,7 +529,9 @@ object ObjectEdits {
   private val BOOLEANS = setOf("true", "false")
   private const val DATA_KEY_MAX = 253
   internal val DATA_KEY = Regex("[-._a-zA-Z0-9]+")
-  private val LISTS = listOf("containers", "initContainers")
+  private const val INIT = "initContainers"
+  private val LISTS = listOf("containers", INIT)
+  private val ENDED = setOf("Succeeded", "Failed")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
   private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")
   val RESOURCES = listOf("cpu", "memory")

@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -284,6 +285,27 @@ class KubeWritesTest {
     server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on deployments.apps \"shop\": the object has been modified; please apply your changes to the latest version and try again"}"""))
     val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false) }.exceptionOrNull()
     assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
+  }
+
+  private val podPath = "/api/v1/namespaces/web/pods/shop-1"
+
+  private fun pod(limit: String, policy: String = "") =
+    "{\"apiVersion\":\"v1\",\"kind\":\"Pod\",\"metadata\":{\"name\":\"shop-1\",\"resourceVersion\":\"41\"},\"spec\":{\"containers\":[{\"name\":\"web\",\"image\":\"nginx:1.27\",$policy\"resources\":{\"limits\":{\"memory\":\"$limit\"}}}]},\"status\":{\"phase\":\"Running\",\"qosClass\":\"Burstable\"}}"
+
+  @Test
+  fun theLimitOfARunningPodGoesThroughItsResize() = runTest {
+    val more = WriteAction.Edit(podPath, "web", "shop-1", "41", ObjectEdit.Resources("web", "memory", limit = true, "1Gi"))
+    server.enqueue(MockResponse(body = pod("512Mi")))
+    server.enqueue(MockResponse(body = pod("1Gi")))
+    val sent = writes().apply(more, dryRun = true)
+    assertEquals(podPath, server.takeRequest().target)
+    assertEquals("$podPath/resize?fieldManager=lookout&dryRun=All", server.takeRequest().target)
+    assertEquals("$podPath/resize", sent.path)
+    assertNull(sent.caution)
+    val policy = "\"resizePolicy\":[{\"resourceName\":\"cpu\",\"restartPolicy\":\"NotRequired\"},{\"resourceName\":\"memory\",\"restartPolicy\":\"RestartContainer\"}],"
+    server.enqueue(MockResponse(body = pod("512Mi", policy)))
+    server.enqueue(MockResponse(body = pod("1Gi", policy)))
+    assertEquals("The container web restarts: its resizePolicy asks for it.", writes().apply(more, dryRun = true).caution?.en())
   }
 
   private val mapPath = "/api/v1/namespaces/web/configmaps/site"

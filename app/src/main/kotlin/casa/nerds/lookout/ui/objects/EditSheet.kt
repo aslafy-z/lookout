@@ -197,6 +197,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
             val reason =
               when {
                 k == ObjectEdits.Kind.SIZE -> ObjectEdits.sizeBlocked(source.expansion)?.text()
+                k == ObjectEdits.Kind.RESOURCES -> ObjectEdits.resizeBlocked(source.obj)?.text()
                 k != ObjectEdits.Kind.FIELD || offered.isNotEmpty() -> null
                 schema is SchemaRead.Reading -> stringResource(R.string.edit_field_reading)
                 schema is SchemaRead.Failed -> stringResource(R.string.edit_field_failed)
@@ -360,7 +361,8 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
               }
               if (!remove) Field(R.string.edit_field_quantity, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
               if (now == null) Text(stringResource(R.string.edit_resource_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              else RemoveChip(remove) { remove = !remove; hold.touched = true }
+              else if (!ObjectEdits.pod(source.obj)) RemoveChip(remove) { remove = !remove; hold.touched = true }
+              if (ObjectEdits.together(source.obj)) Text(stringResource(R.string.edit_resize_together), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
         }

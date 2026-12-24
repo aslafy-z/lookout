@@ -718,6 +718,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
+          // The policies of a pod read the catalog right before.
+          val resizes = key.builtIn == "Pod" && data.catalog.last.value.value?.find("Pod", "")?.resizes == true
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // So do the admission checks of the cluster, shared by every object's page. An admission object's own page waits
@@ -727,7 +729,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val heldAdmission = data.admission.last.value.value
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
-          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, policyTypes) } } }
+          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, policyTypes, resizes) } } }
           // A held page older than a poll says it is read again, as a shared read's page does.
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
@@ -927,7 +929,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       override suspend fun pageOf(owner: ObjectFacts.Owner) = ownerKey(owner)
     }
 
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>, resizes: Boolean): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
     val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
@@ -1130,7 +1132,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       about = moduleLists.await(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
         },
       madeOf = ModuleResources.of(type.group, key.kind, raw),
     )
