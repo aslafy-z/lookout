@@ -55,10 +55,12 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.talos.FileContent
 import casa.nerds.lookout.talos.FileKind
+import casa.nerds.lookout.talos.TalosFileEntry
 import casa.nerds.lookout.talos.TalosFileGate
 import casa.nerds.lookout.talos.TalosFiles
 import casa.nerds.lookout.talos.TalosPath
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.CopyButton
@@ -75,6 +77,10 @@ import kotlinx.coroutines.withContext
 
 /** A file's size, to the byte while it is small. */
 fun fileSize(bytes: Long): String = if (bytes < 1000) "$bytes B" else bytes(bytes.toDouble())
+
+/** The size at the end of the row of [e]: its own for a regular file, [counted] for a folder once it is known. */
+fun entrySize(e: TalosFileEntry, counted: Long?): Txt? =
+  if (!e.isDir && e.link == null) raw(fileSize(e.size)) else counted?.takeIf { it >= 0 }?.let { raw(fileSize(it)) }
 
 /**
  * Where the page is, whole: the path wraps over as many lines as it takes, its last step, the

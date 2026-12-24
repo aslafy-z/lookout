@@ -265,8 +265,8 @@ private fun EntryRow(e: TalosFileEntry, open: (String) -> Unit, sheet: (FileTarg
       if (uncounted != null && refused == null) Text(stringResource(R.string.files_not_counted, uncounted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       e.credentials?.let { CredentialsMark(it, Modifier.padding(top = 2.dp)) }
     }
-    val size = if (regular) e.size else counted?.takeIf { it >= 0 }
-    if (size != null) Text(fileSize(size), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val size = entrySize(e, counted)
+    if (size != null) Text(size.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (actions.export) {
       EntryActions(e.name, actions, transfer.running == null, onPreview = { open(e.target) }, onDownload = { transfer.download(target) }, onShare = { transfer.share(target) })
     } else {
