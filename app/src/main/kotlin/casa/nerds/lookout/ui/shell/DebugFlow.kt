@@ -37,6 +37,9 @@ import casa.nerds.lookout.ui.theme.Mono
 /** What a page offers to add a debug container next to a container of [pod], or to open again the one that runs there. */
 fun debugLabel(pod: KubePod): Int = if (ShellChoice.debugContainers(pod).isNotEmpty()) R.string.debug_title_running else R.string.debug_action
 
+/** Whether a debug container can be added to [pod]: one of its containers runs. */
+fun debuggable(pod: KubePod): Boolean = pod.runningContainers.isNotEmpty()
+
 /**
  * A debug container asked for from a page: next to [container] of [pod], or next to the one
  * picked among its running containers and sidecars when [container] is null and it runs more

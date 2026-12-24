@@ -37,14 +37,14 @@ data class DebugState(val running: Boolean, val terminated: Boolean = false, val
 class KubeDebug(private val server: String, private val http: OkHttpClient) {
 
   /** The debug container Lookout added for [container] of [pod] that runs now, if there is one. */
-  suspend fun running(namespace: String, pod: String, container: String): String? = running(get(namespace, pod), container)
+  suspend fun running(namespace: String, pod: String, container: String?): String? = running(get(namespace, pod), container)
 
   /**
    * Adds the debug container [name] running [image] to [pod], sharing the processes of
    * [container], or with [dryRun] only has the API server check that it would. Fails in the API
    * server's words when the patch is refused (rights, admission).
    */
-  suspend fun add(namespace: String, pod: String, container: String, name: String, image: String, dryRun: Boolean): Sent =
+  suspend fun add(namespace: String, pod: String, container: String?, name: String, image: String, dryRun: Boolean): Sent =
     withContext(Dispatchers.IO) {
       val path = patchPath(namespace, pod)
       val body = patch(name, image, container)
@@ -106,7 +106,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
      * Security Standard asks of a container (not root, no privilege escalation, no capabilities,
      * the runtime's default seccomp profile).
      */
-    fun patch(name: String, image: String, target: String): String =
+    fun patch(name: String, image: String, target: String?): String =
       buildJsonObject {
           putJsonObject("spec") {
             putJsonArray("ephemeralContainers") {
@@ -133,7 +133,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
         .toString()
 
     /** The debug container of [pod] that Lookout added for [target] and that runs now: the first the pod lists, if several do. */
-    fun running(pod: JsonObject, target: String): String? =
+    fun running(pod: JsonObject, target: String?): String? =
       list(pod["spec"], "ephemeralContainers")
         .filter { text(it, "name")?.startsWith(NAME_PREFIX) == true && text(it, "targetContainerName") == target }
         .mapNotNull { text(it, "name") }

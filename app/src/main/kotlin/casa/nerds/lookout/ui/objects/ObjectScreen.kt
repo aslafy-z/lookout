@@ -151,6 +151,7 @@ import casa.nerds.lookout.ui.search.KindGrid
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
+import casa.nerds.lookout.ui.shell.debuggable
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
@@ -388,7 +389,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, refused = !mayPatch) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
-            d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true, refused = !changes.may(Right.DEBUG)) { debugging = ShellAsk(listOf(pod), null) } },
+            d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && debuggable(pod), menu = true, refused = !changes.may(Right.DEBUG)) { debugging = ShellAsk(listOf(pod), null) } },
             // What its object is kept for: a claim from a snapshot, a database from its backup.
             d.page?.next?.let { next -> PageAction(next.label.text(), ActionRole.CHANGE, enabled = copyOff == null && gone == null) { drafting = true } },
             // A claim keeps the class it was made with: another one takes a delete, then the form of a new claim.

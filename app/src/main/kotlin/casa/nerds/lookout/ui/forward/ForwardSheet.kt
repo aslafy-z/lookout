@@ -78,8 +78,6 @@ fun forwardInMenu(kind: String, group: String?): Boolean = !(group.isNullOrEmpty
 /** Whether a forward can start now: a Service finds its pod when asked, a pod or workload needs a container that runs. */
 fun canForward(kind: String, group: String?, pods: List<KubePod>): Boolean = group.isNullOrEmpty() && kind == "Service" || pods.any { it.runningContainers.isNotEmpty() }
 
-private fun KubePod.ready(): Boolean = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "True" }
-
 /**
  * Reads what can be forwarded for the object [name] of [kind]: the ports of the pod itself, of
  * the first ready pod of [pods] for a workload, or of a Service led to a ready pod behind it.
@@ -93,7 +91,7 @@ private suspend fun choices(data: ClusterData, kind: String, namespace: String, 
       val ports = ForwardPorts.ofService(service, behind)
       ForwardChoices(ports.firstOrNull()?.pod, ports)
     } else {
-      val pod = if (kind == "Pod") name else pods.filter { it.ready() }.minByOrNull { it.metadata.name }?.metadata?.name
+      val pod = if (kind == "Pod") name else ForwardPorts.taken(pods)?.metadata?.name
       ForwardChoices(pod, pod?.let { ForwardPorts.ofPod(kube.raw("$base/pods/$it")) }.orEmpty())
     }
   }
