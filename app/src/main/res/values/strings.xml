@@ -1691,7 +1691,6 @@
     <string name="argo_bar_syncing">Syncing</string>
     <string name="argo_bar_auto_syncing">Auto-sync running</string>
     <string name="argo_bar_terminating">Terminating the sync</string>
-    <string name="argo_bar_synced">Sync succeeded: synced to %1$s</string>
     <string name="argo_bar_failed">Sync failed: %1$s</string>
     <string name="argo_bar_refreshing">Refreshing…</string>
     <string name="argo_bar_hard_refreshing">Hard refreshing…</string>

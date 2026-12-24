@@ -101,6 +101,9 @@ object ArgoProgress {
    */
   val AUTO_SYNC_WAIT: Duration = Duration.ofSeconds(20)
 
+  /** How long an app's page waits, once a sync succeeded, for the comparison Argo CD makes right after, which says how the sync left the app. */
+  val COMPARE_WAIT: Duration = Duration.ofSeconds(30)
+
   /** A refresh of [app], asked at [now]. */
   fun ask(app: ArgoApp, hard: Boolean, now: Instant): ArgoRefreshAsk = ArgoRefreshAsk(now, hard, app.status.reconciledAt, app.sync, revision(app), app.status.operationState?.startedAt)
 
@@ -123,13 +126,15 @@ object ArgoProgress {
   }
 
   /**
-   * Whether [app] has an operation asked or running, a refresh [ask] not done yet, or one done
-   * at [doneAt] (the phone's clock; [now] when not noted) that found the app OutOfSync with
-   * auto-sync on, for [AUTO_SYNC_WAIT] while no operation started since the ask: what a page
-   * watches it for.
+   * Whether [app] is on its way as a list sees it ([followed]), has a refresh [ask] not done
+   * yet, or one done at [doneAt] (the phone's clock; [now] when not noted) that found the app
+   * OutOfSync with auto-sync on, for [AUTO_SYNC_WAIT] while no operation started since the ask,
+   * or a sync that the page saw succeed at [syncedAt] (the phone's clock too) and whose
+   * [healthAfter] is not said yet, for [COMPARE_WAIT]: what a page watches it for.
    */
-  fun inFlight(app: ArgoApp, ask: ArgoRefreshAsk?, now: Instant, doneAt: Instant? = null): Boolean {
-    if (app.busy) return true
+  fun inFlight(app: ArgoApp, ask: ArgoRefreshAsk?, now: Instant, doneAt: Instant? = null, syncedAt: Instant? = null): Boolean {
+    if (followed(app, now)) return true
+    if (syncedAt != null && healthAfter(app) == null && Duration.between(syncedAt, now) < COMPARE_WAIT) return true
     if (ask == null) return false
     return when (val r = refresh(app, ask, now)) {
       ArgoRefreshState.Waiting -> true
@@ -147,7 +152,22 @@ object ArgoProgress {
     val sync = sync(app)?.takeIf { it.stage.running || (it.startedAt != null && it.startedAt == follow.followed) }
     val refresh = follow.refresh?.let { refresh(app, it, now) }
     if (sync == null && refresh == null) return null
-    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null)
+    return ArgoTold(sync, refresh, follow.refresh, follow.askedHere && sync != null, if (sync?.stage == ArgoOpStage.SUCCEEDED) healthAfter(app) else null)
+  }
+
+  /** Whether the last operation of [app] is the one that began at [start], and it succeeded. */
+  fun succeeded(app: ArgoApp, start: Instant): Boolean = app.status.operationState?.let { it.phase == "Succeeded" && instant(it.startedAt) == start } == true
+
+  /**
+   * The health the last operation of [app] left it in, null until it is known. An operation
+   * succeeds once its objects are applied, before they work, and the health on the app stays the
+   * one of before until Argo CD compares it again. Progressing needs no such wait: it is what the
+   * objects just applied do.
+   */
+  fun healthAfter(app: ArgoApp): String? {
+    val ended = instant(app.status.operationState?.finishedAt)
+    val compared = instant(app.status.reconciledAt)
+    return app.health.takeIf { it == PROGRESSING || ended == null || (compared != null && !compared.isBefore(ended)) }
   }
 
   /** The revision the app was last compared with, the revisions of its sources joined when it has several. */
@@ -220,14 +240,14 @@ object ArgoProgress {
   fun runningSince(app: ArgoApp): Instant? = app.status.operationState?.takeIf { it.phase == "Running" }?.let { instant(it.startedAt) }
 
   /**
-   * Whether a list of apps keeps [app] current with a watch of its own at [now]: while an
+   * Whether a list of apps, or the page of [app], keeps it current with a watch of its own at [now]: while an
    * operation is asked or runs, and while the app is Progressing, up to
    * `Attention.PROGRESSING_GRACE` from when it says it started; past it, the app is an item of
    * Now that each read of the list keeps current.
    */
   fun followed(app: ArgoApp, now: Instant): Boolean {
     if (app.busy) return true
-    if (app.health != "Progressing") return false
+    if (app.health != PROGRESSING) return false
     val since = Argo.progressingSince(app) ?: return true
     return Duration.between(since, now) <= Attention.PROGRESSING_GRACE
   }
@@ -265,4 +285,6 @@ object ArgoProgress {
   private const val OUT_OF_SYNC_ONLY = "ApplyOutOfSyncOnly=true"
 
   private const val SYNC = "Sync"
+
+  private const val PROGRESSING = "Progressing"
 }
