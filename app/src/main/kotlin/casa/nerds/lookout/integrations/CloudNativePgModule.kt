@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.SavedFrom
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -38,6 +39,9 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   /** The trouble of a database, a publication or a subscription that is not in PostgreSQL as it is declared. */
   private const val NOT_APPLIED = "not-applied"
+
+  /** What the operator adds to the name of a Cluster to name the Secrets it writes for it: the users, then the certificates. */
+  private val SECRETS = listOf("-app", "-superuser", "-ca", "-server", "-replication")
 
   /** A primary that does not answer within this is not waited for: the page says the rest. */
   private const val LAG_WAIT = 4_000L
@@ -85,6 +89,15 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
+
+  /** The Cluster that is to write a Secret the cluster lacks, such as the one an app waits for to log in. */
+  override fun makers(kind: String, namespace: String, name: String, read: Databases?): List<ModuleLink> =
+    if (kind != "Secret") emptyList()
+    else
+      read?.clusters.orEmpty()
+        .map(Attention::named)
+        .filter { (ns, database) -> ns == namespace && SECRETS.any { database + it == name } }
+        .map { (_, database) -> ModuleLink(txt(R.string.now_where_database), database, ObjectKey(CLUSTER, namespace, database, CloudNativePgPages.GROUP)) }
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
     when {

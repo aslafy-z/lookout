@@ -318,7 +318,11 @@ alone prove that it holds the object. A row says what the backup may lack:
 partly failed, part of the namespace, no volume snapshot for a claim, taken
 before the object was created. They are what the integrations hold from
 their last read: the page asks for nothing, and lists none before that
-read. A Pod and the other kinds made again by their owner list none. A
+read. A Pod and the other kinds made again by their owner list none. The page of
+an object the cluster does not have, as reached from a pod that waits for it, says
+that it was deleted, replaced or never made; that of a Secret links what is to
+make it, as the integrations hold it: the Certificate with its `secretName`, or
+the CloudNativePG Cluster that writes it (`<cluster>-app`). A
 workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
