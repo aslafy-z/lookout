@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
@@ -92,10 +93,11 @@ private fun instant(text: String?): Instant? = text?.let { runCatching { Instant
  * its project and its history. Copy is offered for what a person pastes elsewhere (a revision, a
  * failed sync's message), never for a warning or a sync that went well. Its two states are the
  * page's headline. The AppProjects of the app's project name are read here. A history row opens
- * a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it with the reason.
+ * a sheet whose Rollback hands the entry to [onRollback]; [readOnly] dims it with the reason, and
+ * so does auto-sync, which [onAutoSyncOff] turns off.
  */
 @Composable
-internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, managed: Managed?, openResources: (ManagedFilter) -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
+internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, follow: ArgoFollow, navigate: (NavKey) -> Unit, managed: Managed?, openResources: (ManagedFilter) -> Unit, onAutoSyncOff: () -> Unit, onRollback: (ArgoHistory) -> Unit): DesignedOverview {
   // The project lives in Argo CD's namespace, which may not be the app's: it is looked up by name.
   val projectName = a.spec.project
   val projects =
@@ -113,13 +115,13 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       told?.let { item(key = "argo-progress") { ArgoProgressSection(it, navigate) } }
       // The block above tells an operation under way: the pill does not repeat it.
       val busy = a.busy && told?.sync?.stage?.running != true
-      if (a.autoSync || busy || health != null || block != null) {
+      if (a.autoSync || a.autoSyncOff || busy || health != null || block != null) {
         item(key = "argo-state") {
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (a.autoSync || busy) {
+            if (a.autoSync || a.autoSyncOff || busy) {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // A setting, not a state: no glyph.
-                if (a.autoSync) StatusPill(stringResource(R.string.argo_auto_sync), null)
+                if (a.autoSync || a.autoSyncOff) StatusPill(stringResource(if (a.autoSync) R.string.argo_auto_sync else R.string.argo_auto_sync_off), null)
                 if (busy) StatusPill(stringResource(R.string.argo_busy), Health.WARN)
               }
             }
@@ -160,7 +162,11 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
             Argo.sources(entry).isEmpty() -> stringResource(R.string.argo_rollback_no_source)
             else -> null
           }
-        HistorySheet(entry, reason, now, onDismiss = { opened = null }) {
+        val turnOff = {
+          opened = null
+          onAutoSyncOff()
+        }
+        HistorySheet(entry, reason, turnOff.takeIf { a.autoSync && !readOnly }, now, onDismiss = { opened = null }) {
           opened = null
           onRollback(entry)
         }
@@ -286,11 +292,12 @@ private fun HistoryRow(h: ArgoHistory, current: Boolean, now: Instant, onClick: 
 
 /**
  * One sync of the history in full: when, who asked, and each source with its revision, all
- * copyable. Rollback is dimmed with [reason] when it cannot run.
+ * copyable. Rollback is dimmed with [reason] when it cannot run; [onAutoSyncOff] is offered when
+ * auto-sync is that reason.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
+private fun HistorySheet(entry: ArgoHistory, reason: String?, onAutoSyncOff: (() -> Unit)?, now: Instant, onDismiss: () -> Unit, onRollback: () -> Unit) {
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       SheetTitle(stringResource(R.string.argo_history_title, entry.id))
@@ -303,6 +310,7 @@ private fun HistorySheet(entry: ArgoHistory, reason: String?, now: Instant, onDi
       if (sources.isEmpty()) entry.revision?.let { revision -> RevisionCard(null, revision) }
       sources.forEach { line -> RevisionCard(line, line.revision) }
       if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (onAutoSyncOff != null) FilledTonalButton(onClick = onAutoSyncOff, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.write_argo_auto_sync_off)) }
       Button(onClick = onRollback, enabled = reason == null, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.write_rollback)) }
       TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }

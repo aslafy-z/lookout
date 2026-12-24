@@ -167,6 +167,10 @@ data class ArgoApp(
   val autoSync: Boolean
     get() = drift != ArgoDrift.MANUAL
 
+  /** Auto-sync was turned off and what it was set to is still there: in its block, or where Lookout keeps it ([ArgoWrites.AUTO_SYNC_KEPT]). */
+  val autoSyncOff: Boolean
+    get() = !autoSync && (spec.syncPolicy?.automated != null || ArgoWrites.AUTO_SYNC_KEPT in metadata.annotations)
+
   /**
    * What becomes of a live edit to an object the app manages. Argo CD 3 keeps an `automated`
    * block turned off with `enabled: false`: that app syncs by hand.
