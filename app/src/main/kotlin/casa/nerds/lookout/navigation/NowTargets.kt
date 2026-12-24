@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterDns
+import casa.nerds.lookout.kube.ControlPlane
+import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.TalosItem
 
@@ -43,6 +45,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.NoAddress -> ObjectKey("Service", namespace, name)
     is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
     is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
+    is AttentionItem.NoControl -> ObjectKey(Leases.KIND, ControlPlane.NAMESPACE, part, Leases.GROUP)
     is AttentionItem.NoDns -> ObjectKey("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.ServerCertificate -> cluster?.let(::ClusterKey)

@@ -333,6 +333,13 @@ sealed interface AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
   }
+
+  /** The [part] of the control plane ([ControlPlane]) that has not run [since] then: what it does for the cluster is not done any more. */
+  @Serializable
+  data class NoControl(val part: String, val since: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
 }
 
 /** An object an item of a module opens. */
@@ -765,8 +772,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. A DNS that is down leads: the rest may only fail after it. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedWith(compareBy({ it.severity }, { it !is AttentionItem.NoDns })).distinctBy { it.id }
+  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. A part of the control plane that stopped leads, then a DNS that is down: the rest may only fail after it. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedWith(compareBy({ it.severity }, { it !is AttentionItem.NoControl }, { it !is AttentionItem.NoDns })).distinctBy { it.id }
 
   /**
    * [items] with each one that stands only while pods wait for a node counting them, and left out

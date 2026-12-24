@@ -4,6 +4,8 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterDns
+import casa.nerds.lookout.kube.ControlPlane
+import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
@@ -35,6 +37,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)
+    is AttentionItem.NoControl -> line(Leases.KIND, ControlPlane.NAMESPACE)
     is AttentionItem.NoDns -> line("Service", ClusterDns.NAMESPACE)
     is AttentionItem.StuckNamespace -> raw("Namespace")
     is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
