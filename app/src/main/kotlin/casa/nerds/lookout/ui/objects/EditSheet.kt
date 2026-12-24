@@ -252,14 +252,19 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
               start(form, slot)
             }
           }
-          // The one field of a form takes the keyboard when the form opens.
+          // The one field of a form takes the keyboard when the form opens, unless it offers what to pick.
           val first = remember { FocusRequester() }
-          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES || form == ObjectEdits.Kind.SIZE) LaunchedEffect(form, slot, container, remove) { if (!remove) { val _ = runCatching { first.requestFocus() } } }
+          if (form == ObjectEdits.Kind.IMAGE || form == ObjectEdits.Kind.RESOURCES) LaunchedEffect(form, slot, container, remove) { if (!remove) { val _ = runCatching { first.requestFocus() } } }
           when (form) {
             ObjectEdits.Kind.SIZE -> {
-              Field(R.string.edit_field_size, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
-              ClaimGrowth.setBy(source.obj)?.let { Caution(txt(R.string.edit_size_set_by, it.kind, it.name)) }
-              Text(stringResource(R.string.edit_size_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              ClaimUsed(source.obj)
+              val sizes = remember(source.obj) { ObjectEdits.sizes(source.obj) }
+              if (sizes.isNotEmpty()) Chips(sizes, selected = value.text) { put(it); hold.touched = true }
+              Field(R.string.edit_field_size, value, shown, onDone = review) { value = it; hold.touched = true }
+              val alone = ClaimGrowth.setBy(source.obj)?.let { txt(R.string.edit_size_set_by, it.kind, it.name) } ?: source.ofSet?.let { txt(R.string.edit_size_of_set, it.name) }
+              alone?.let { Caution(it) }
+              val growth = remember(source.obj) { ClaimGrowth.of(source.obj) }
+              Text(growth?.let { stringResource(R.string.edit_size_growing, it.from, it.to) } ?: stringResource(R.string.edit_size_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ObjectEdits.Kind.IMAGE -> Field(R.string.edit_field_image, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
             ObjectEdits.Kind.ENV -> {

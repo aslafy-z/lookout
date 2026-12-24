@@ -45,7 +45,10 @@ the screen of a type on one machine (a shortcut of its System tab, or the
 type picker behind "all types") has **On every machine** in its bar,
 where the cluster has more than one Talos machine; Search (`is:talos`) and
 the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
-DiskPressure, PIDPressure) needs a look and says which.
+DiskPressure, PIDPressure) needs a look and says which. A machine rebooted
+from the app takes the blue ring and says "Rebooting for 1 min, asked here"
+in place of NotReady, a silent Talos API and its services, for as long as it
+is followed (10 min at most).
 
 ## Machines, large clusters
 

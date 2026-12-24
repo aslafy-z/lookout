@@ -144,7 +144,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
   // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
   val (title, rest) =
     when {
-      pod != null -> words to listOfNotNull(cause, named)
+      pod != null -> words to listOfNotNull(cause, if (failing.lost) txt(R.string.pod_lost_next) else named)
       // The cause comes last: a long one is cut, and the next run is not told elsewhere.
       run != null -> run to listOfNotNull(listOfNotNull(words, named).joined(" · "), cause)
       else -> named to listOfNotNull(words, cause)

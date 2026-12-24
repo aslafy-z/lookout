@@ -4,12 +4,14 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
+import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
@@ -46,6 +48,8 @@ import casa.nerds.lookout.data.followRollout
 import casa.nerds.lookout.data.heldIn
 import casa.nerds.lookout.data.howItWent
 import casa.nerds.lookout.data.WorkloadLive
+import casa.nerds.lookout.integrations.Covered
+import casa.nerds.lookout.integrations.Covers
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -55,6 +59,7 @@ import casa.nerds.lookout.integrations.MarkedObject
 import casa.nerds.lookout.integrations.OwnerReads
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.AdmissionView
@@ -115,6 +120,7 @@ import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.WriteFollow
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.SetClaims
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.NodeResources
@@ -253,6 +259,8 @@ data class ObjectDetail(
   val toldConditions: Set<String> = emptySet(),
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
+  /** When the object was created. */
+  val created: Instant? = null,
   /** A Service's addresses, with the pods behind them. */
   val endpoints: List<Endpoint>? = null,
   /** The designed top of the overview for kinds Lookout knows. */
@@ -334,9 +342,21 @@ sealed interface ObjectUiState {
    * [logged] tells a pod or a workload, whose lines a log store may have kept: [logs] opens them
    * in the store named [store], both null without one. [ways] lead to what is there: the one that
    * took its place, what made it, the others of its kind. [typed] is an edit of its YAML that was
-   * typed and not sent, still kept.
+   * typed and not sent, still kept. [covers] lists the backups that cover it, the newest first.
    */
-  data class Gone(val logs: LogsKey?, val store: String?, val logged: Boolean, val deleted: Boolean = false, val ways: List<Link> = emptyList(), val typed: DraftId? = null) : ObjectUiState
+  data class Gone(
+    val logs: LogsKey?,
+    val store: String?,
+    val logged: Boolean,
+    val deleted: Boolean = false,
+    val ways: List<Link> = emptyList(),
+    val typed: DraftId? = null,
+    val covers: EntryList? = null,
+  ) : ObjectUiState {
+    /** The newest of [covers], as a chip of a page that keeps the last state of its object. */
+    val cover: Link?
+      get() = covers?.entries?.firstOrNull()?.let { e -> e.target?.let { Link(txt(R.string.link_cover), e.title, ObjectKey(it.kind, it.namespace, it.name, it.group)) } }
+  }
 
   /**
    * [problem] is why the last read failed while [detail], read at [since], stays on the page.
@@ -532,9 +552,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
+  private val _rebooted = MutableStateFlow(false)
+
+  /** Whether the machine of the page was rebooted from it: [last] tells how that ends. */
+  val rebooted: StateFlow<Boolean> = _rebooted.asStateFlow()
+
   /** The Talos machine of the page took [op], as [said] tells: how the machine ended up is told once it has settled. */
   fun sent(op: TalosOp, said: Notice) {
     val data = data ?: return last.told(said)
+    if (op is TalosOp.Reboot) _rebooted.value = true
     refresh()
     viewModelScope.launch {
       last.until(said) { data.talosEnd(op)?.let { TalosAfter.told(op, key.name, it) } ?: said }
@@ -547,6 +573,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /** The type the page was last read at: an object whose changes take time is watched at it. */
   @Volatile private var servedType: ResourceType? = null
+
+  /** The kind of the object, once the cluster told it. */
+  @Volatile private var servedKind: ApiKind? = null
 
   /** The object of the page as it changes; null before the page was read. */
   private fun watched(): Flow<WorkloadLive>? {
@@ -646,8 +675,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val served = data.kindOf(key.kind, key.group)?.type ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-          val at = KnownVersions.pageRead(served, data::versionOf)
+          val known = data.kindOf(key.kind, key.group) ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          servedKind = known
+          val at = KnownVersions.pageRead(known.type, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
@@ -681,6 +711,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
               links = links.filter { it.target != owner?.target },
               owner = owner,
               schemaEpoch = schemaEpoch,
+              page = detail.page?.let { p -> if (key.builtIn in COVERED) p.copy(lists = p.lists + listOfNotNull(covers(data, detail.labels, detail.created))) else p },
             )
           if (shown.holdable) data.pages.keep(key.toString(), shown, startedAt)
           if (!ownAdmission) follow = { followAdmission(data, heldAdmission, at.type) }
@@ -785,7 +816,20 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val ns = key.namespace
     val logged = ns != null && key.group.isNullOrEmpty() && key.kind in LOGGED
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
-    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, goneWays())
+    val shown = (_state.value as? ObjectUiState.Ready)?.detail
+    val covers = data?.takeIf { servedKind?.type?.let(Covers::tells) == true }?.let { covers(it, shown?.labels, shown?.created) }
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, goneWays(), covers = covers)
+  }
+
+  /**
+   * The backups that cover the object, with its [labels] when they are known, among what the
+   * integrations hold: nothing is asked or waited for. The catalog knows the short names of a kind.
+   */
+  private fun covers(data: ClusterData, labels: Map<String, String>?, created: Instant?): EntryList? {
+    val kind = servedKind?.let { k -> data.catalog.last.value.value?.find(k.kind, k.type.group) ?: k } ?: return null
+    val now = Instant.now()
+    val all = IntegrationModules.covers(Covered(kind, key.namespace, key.name, labels), now, { app.integrations.active(it) != null }) { data.moduleTrouble.getValue(it).last.value.value }
+    return Covers.list(all, created, now)
   }
 
   /** The chips of a page whose object is gone. What made it is among the links of a page that showed it: it is looked for only on one that did not. */
@@ -899,6 +943,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val storageClass = if (name.isNullOrEmpty()) null else runCatching { client.raw("/apis/storage.k8s.io/v1/storageclasses/" + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull()
         ObjectEdits.Expansion(name, storageClass?.let { (it.path("allowVolumeExpansion") as? JsonPrimitive)?.booleanOrNull ?: false })
       }
+    val setClaims =
+      async {
+        if (key.builtIn != "StatefulSet" || ns == null || SetClaims.templates(objectRead.await()).isEmpty()) null
+        else runCatching { items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims")) }.getOrNull()
+      }
     val namespacePods = async { if (key.builtIn in LISTS_USERS && ns != null) WorkloadPods.readOrFailure { client.listPods(ns).items } else null }
     val readerPods = async { if (key.builtIn in READ_BY_PODS && ns != null) Readers.pods { items(client.raw("/api/v1/namespaces/$ns/pods")) } else null }
     val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
@@ -927,8 +976,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
-        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList, setClaims)
+        "PersistentVolumeClaim" -> ofClaim(client, raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
         "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(raw, endpointSlices, workloadPods)
@@ -969,7 +1018,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val actions =
+      WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) +
+        listOfNotNull(family.ofSet.takeIf { key.builtIn == "StatefulSet" }) +
+        if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {
@@ -1011,6 +1063,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       conditions = conditions,
       toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null),
       labels = ObjectFacts.labels(raw),
+      created = raw.path("metadata", "creationTimestamp")?.str()?.let { runCatching { Instant.parse(it) }.getOrNull() },
       annotations = ObjectFacts.annotations(raw),
       endpoints = family.endpoints,
       page = page?.let { it.copy(entries = ObjectLists.entries(it.entries), lists = it.lists.map { l -> l.copy(entries = ObjectLists.entries(l.entries)) }) },
@@ -1036,7 +1089,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       about = moduleLists.await(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await())
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
         },
       madeOf = ModuleResources.of(type.group, key.kind, raw),
     )
@@ -1072,6 +1125,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var picksPods: List<KubePod> = emptyList()
     var quotas: List<QuotaUse> = emptyList()
     var designedObject: DesignedObject? = null
+
+    /** More room for the claims a StatefulSet made: on its own page, and on that of one of them. */
+    var ofSet: SetClaims.Grow? = null
 
     /** The labels the Services in front of the pods are found by, and where among [links] those go. */
     var podLabels: Map<String, String>? = null
@@ -1128,6 +1184,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     autoscalerList: Deferred<List<JsonObject>>,
     moduleGuards: Deferred<List<WorkloadGuard>>,
     budgetList: Deferred<List<JsonObject>>,
+    setClaims: Deferred<List<JsonObject>?>,
   ): Family {
     val ns = key.namespace
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
@@ -1182,6 +1239,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
       }
+      setClaims.await()?.let { claims ->
+        page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
+        ofSet = SetClaims.grow(raw, claims)
+      }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
@@ -1193,7 +1254,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
+  private suspend fun ofClaim(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
     val ns = key.namespace
     val uid = raw.path("metadata", "uid")?.str().orEmpty()
     return Family(raw(key.kind)).apply {
@@ -1201,6 +1262,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       podsRefused = read?.refused
       val users = read?.pods.orEmpty().filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == key.name } }
       users.forEach { links += Link(txt(R.string.link_pod), it.metadata.name, ObjectKey("Pod", ns, it.metadata.name)) }
+      // A claim one replica of a StatefulSet mounts has others like it, which fill the same way.
+      val mounts = users.firstOrNull { it.workload.kind == "StatefulSet" }
+      if (mounts != null && ns != null)
+        ofSet = runCatching { items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims")) }.getOrNull()?.let { SetClaims.beside(key.name, mounts.metadata.name, mounts.workload.name, ns, it) }
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim
@@ -1220,6 +1285,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           health = it.health
         }
         if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
+      }
+      // While it is being deleted, the loss of its data comes first: until it goes, the data can be saved.
+      if (raw.path("metadata", "deletionTimestamp") != null) {
+        val policy = ClaimReads.policy(client, raw.path("spec", "volumeName")?.str())
+        problem = if (policy == "Delete") ObjectStates.fate(policy) else problem ?: ObjectStates.fate(policy)
       }
     }
   }
@@ -1393,6 +1463,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
+          type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
             // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.
@@ -1514,6 +1585,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     /** How often a kubelet measures its volumes, with a little more for the read to come after it. */
     private const val KUBELET_MEASURES = 75_000L
+
+    /** The kinds whose page lists the backups that cover the object while it is there. */
+    private val COVERED = setOf("PersistentVolumeClaim", "Namespace")
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

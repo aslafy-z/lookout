@@ -3,7 +3,9 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Made
+import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
@@ -206,6 +208,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var sizing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
+  var drafting by rememberSaveable { mutableStateOf(false) }
   // Only what opened is worth finding again.
   // The page a list shows by itself was not opened by the person: it is no recent of theirs.
   LaunchedEffect(state is ObjectUiState.Ready, atRest) { if (state is ObjectUiState.Ready && !atRest) app.recents.opened(key) }
@@ -237,12 +240,13 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
         }
       is ObjectUiState.Gone -> {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_gone), style = MaterialTheme.typography.headlineSmall)
           Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           LinksRow(withNamespace(key.namespace, s.ways), navigate)
+          s.covers?.let { CoversOfGone(it, navigate) }
           s.typed?.let { TypedAndGone(it) }
         }
         // The log store of a gone object is read through the cluster: offline only lines held from an earlier visit open.
@@ -285,12 +289,25 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
         val grow =
-          d.edits?.takeIf { claim && gone == null && ClaimGrowth.of(it.obj) == null }?.let { edits ->
+          d.edits?.takeIf { claim && gone == null }?.let { edits ->
+            val growing = ClaimGrowth.of(edits.obj) != null
+            val setBy = ClaimGrowth.setBy(edits.obj)
             val size = {
               sizing = true
               editing = true
             }
-            ClaimGrowth.setBy(edits.obj)?.let { o -> Grow("${o.kind} ${o.name}", null) { navigate(ObjectKey(o.kind, key.namespace, o.name, o.group)) } } ?: Grow(null, ObjectEdits.sizeBlocked(edits.expansion), size.takeIf { !readOnly })
+            val refusing = edits.expansion?.takeIf { it.allowed == false }?.storageClass?.takeIf { setBy == null }
+            when {
+              // The class can be let grow its volumes, on its own page.
+              refusing != null -> Grow("StorageClass $refusing", ObjectEdits.sizeBlocked(edits.expansion)) { navigate(ObjectKey("StorageClass", null, refusing, "storage.k8s.io")) }
+              setBy == null -> {
+                // The claims of a StatefulSet fill together: more room is offered to them all, a size to take back to the one that asked.
+                val open = edits.ofSet?.takeIf { !growing }?.let { all -> { pending = all } } ?: size
+                Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, open.takeIf { !readOnly })
+              }
+              growing -> null
+              else -> Grow("${setBy.kind} ${setBy.name}", null) { navigate(ObjectKey(setBy.kind, key.namespace, setBy.name, setBy.group)) }
+            }
           }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) last.told(ActionNotices.info(txt(R.string.oidc_no_browser))) }
@@ -360,6 +377,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly) { editing = true } },
             // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
             d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && pod.runningContainers.isNotEmpty(), menu = true) { debugging = ShellAsk(listOf(pod), null) } },
+            // What its object is kept for: a claim from a snapshot, a database from its backup.
+            d.page?.next?.let { next -> PageAction(next.label.text(), ActionRole.CHANGE, enabled = copyOff == null && gone == null) { drafting = true } },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
             if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
@@ -429,7 +448,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + links).distinctBy { l -> l.target } } ?: links }, navigate)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
           ways = ways,
           state =
@@ -498,6 +517,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           if (forwarding && ns != null) ForwardSheet(key.builtIn.orEmpty(), ns, key.name, shellPods) { forwarding = false }
           if (creating) createStart(key, d.edits?.obj)?.let { CreateFlow(it, navigate) { creating = false } }
+          if (drafting) d.page?.next?.let { CreateFlow(createNext(key, it), navigate) { drafting = false } }
           if (recreating) {
             // The object made is the one of this page: it is read again in place.
             val open = { to: NavKey -> if (to is ObjectKey && to.kind == key.kind && to.namespace == key.namespace && to.name == key.name) Unit else navigate(to) }
@@ -928,6 +948,23 @@ internal fun heldInGit(action: WriteAction): Boolean =
  * to confirm, with what to do instead.
  */
 internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit.title, edit.body, tone = Tone.CAUTION, scope = Scope.SECTION)
+
+/** The backups that cover an object that is gone. When it went is not known here: the newest ones may be of after. */
+@Composable
+private fun CoversOfGone(covers: EntryList, navigate: (NavKey) -> Unit) {
+  var open by remember { mutableStateOf(false) }
+  val more: (@Composable RowScope.() -> Unit)? =
+    if (covers.entries.size > ObjectLists.CAP) ({ SeeAll(covers.entries.size, null, open, counted = false, { open = !open }, navigate) }) else null
+  Column {
+    SectionTitle(covers.title.text(), trailing = more)
+    val shown = if (open) covers.entries else covers.entries.take(ObjectLists.CAP)
+    shown.forEachIndexed { i, e ->
+      if (i > 0) Hairline()
+      EntryRow(e, glyphs = shown.any { it.look }, navigate) {}
+    }
+    Text(stringResource(R.string.cover_after), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
 
 /** The edit [id] of an object that left the cluster before it was sent: its text to copy, or to throw away. */
 @Composable

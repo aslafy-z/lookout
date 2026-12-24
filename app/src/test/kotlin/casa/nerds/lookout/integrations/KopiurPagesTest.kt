@@ -1,8 +1,15 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ClaimRef
 import casa.nerds.lookout.kube.KindPageEn
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.OwnerReference
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodSpec
+import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.Volume
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
@@ -156,6 +163,28 @@ class KopiurPagesTest {
     assertEquals("Failed", failed.headline)
     assertTrue(failed.problem!!, failed.problem.startsWith("snapshot restore failed (class NotFound)"))
     assertEquals("NotFound · snapshot restore", row(failed, "Failure"))
+  }
+
+  @Test
+  fun aRestoreSaysWhatUsesTheClaimItWrote() {
+    val restore = named("restores", "photos-copy")
+    val written = KopiurPages.written(restore)!!
+    assertEquals(KopiurPages.Written("media", "photos-restored", "photos-data"), written)
+    assertNull("one that failed wrote nothing", KopiurPages.written(named("restores", "photos-old")))
+    fun pod(owner: String, name: String, claim: String, phase: String = "Running", labels: Map<String, String> = emptyMap()) =
+      KubePod(
+        PodMeta(name = "$name-0", namespace = "media", labels = labels, ownerReferences = listOf(OwnerReference(owner, name, controller = true))),
+        PodSpec(volumes = listOf(Volume(name = "data", persistentVolumeClaim = ClaimRef(claim)))),
+        PodStatus(phase = phase),
+      )
+    val old = pod("StatefulSet", "photos", "photos-data")
+    val movers = listOf(pod("Job", "photos-copy", "photos-restored", labels = mapOf("${KopiurPages.GROUP}/restore" to "photos-copy")), pod("Job", "check", "photos-restored", phase = "Succeeded"))
+    fun page(pods: List<KubePod>) = KopiurPages.restore(restore, now, uses = KopiurPages.uses(written, pods)).en()
+    assertEquals("No pod yet: StatefulSet photos still uses photos-data", row(page(movers + old), "Used by"))
+    assertTrue(page(movers + old).links.contains("statefulset" to Ref("StatefulSet", "media", "photos")))
+    assertEquals("No pod yet", row(page(movers), "Used by"))
+    assertEquals("StatefulSet photos", row(page(listOf(old, pod("StatefulSet", "photos", "photos-restored"))), "Used by"))
+    assertTrue("the claim could not be read", KopiurPages.restore(restore, now).en().rows.none { it.first == "Used by" })
   }
 
   @Test

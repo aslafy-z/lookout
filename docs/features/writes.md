@@ -128,6 +128,20 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
+- StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
+  for one size for the bound claims of one template (a set with several picks
+  which). It names the claims that ask for less and leaves the others. Each
+  is read, checked and sent on its own, at the version read, as the size
+  form sends one; when one is refused the sheet says which, and which took
+  it. A StorageClass that does not allow expansion refuses them all. The API
+  server refuses a change of the template: a replica added later starts with
+  the size in the manifest, and the sheet tells how to change that one.
+- StorageClasses without `allowVolumeExpansion`: Let its volumes grow sets
+  it, and the claims of the class can then ask for more room. Not offered for
+  a provisioner that grows none (`kubernetes.io/no-provisioner`,
+  `rancher.io/local-path`); the sheet says that the cluster does not tell
+  whether another can. The page of a claim that fills and may not grow opens
+  its class.
 - ReplicaSets: one a Deployment owns says so at the top of its page, in a
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
@@ -167,7 +181,11 @@ own tool does:
   the notice says whether the object is gone, still within its grace
   period, or held by finalizers (named), and its page says Deleted with
   Back once it is gone. An object being deleted says so as its headline,
-  for how long and which finalizers hold it; its Delete is dimmed.
+  for how long and which finalizers hold it; its Delete is dimmed. The two
+  finalizers Kubernetes takes off on its own are told by what they wait
+  for, not named: a claim goes once no pod mounts it, a volume once its
+  claim is gone. The page of such a claim says whether its data is deleted
+  with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
   `kubectl delete --grace-period=0 --force`. The sheet warns that the
@@ -191,9 +209,13 @@ own tool does:
   - Requests and limits (same kinds): the CPU or memory request or limit of
     one container, set or removed.
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
-    asks for (`spec.resources.requests.storage`), prefilled with it. It only
-    grows: a smaller or equal size is refused, compared in bytes (`22G` is
-    more than `20Gi`), and so is a claim that is not bound. The claim's
+    asks for (`spec.resources.requests.storage`), prefilled with it, under
+    larger sizes to pick (half as much again, twice, three and five times)
+    and what is used of the volume. It only grows: a smaller or equal size is
+    refused, compared in bytes (`22G` is more than `20Gi`), and so is a claim
+    that is not bound. While the volume has less than the claim asks for, a
+    size the storage cannot give is taken back: any size over what the volume
+    has is sent, and a cluster too old for it refuses the dry run. The claim's
     StorageClass is read with the page: when it does not set
     `allowVolumeExpansion`, or the claim was bound by hand without one, the
     line says so and stays off; a class that cannot be read leaves the dry
@@ -202,7 +224,9 @@ own tool does:
     says from what to what until it has. The page of a claim that fills
     opens this form from its bar. When a custom resource sizes the claim (a
     database), the bar opens that object, and the form warns that this claim
-    alone would grow.
+    alone would grow. For a claim a StatefulSet made with others, the bar
+    offers Grow volumes (below) for them all, and the form has the same
+    warning.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
@@ -379,7 +403,21 @@ own tool does:
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
   reads in place. It is not offered for an object a controller made, which
-  only that controller makes again. Where the start names no
+  only that controller makes again. Two pages offer what their object is
+  kept for, as a text already filled, with a few notes over it on what to
+  know and what is left to set (`Drafted`, `KindPage.next`): a VolumeSnapshot
+  that is ready, New claim from it, and a completed CloudNativePG Backup,
+  Recover into a new cluster. Nothing is sent before the text is reviewed
+  and confirmed, as any other creation. The new claim has the size, the
+  class and the access modes of the one the snapshot was taken from, and at
+  least the size of the snapshot (`VolumeSnapshots.claim`). The new Cluster
+  (`CloudNativePgRecovery`) has the image, the size, the settings and the
+  place of the old one, the database and the user of its app, and starts
+  from the backup: from the VolumeSnapshots it is made of, from the archive
+  of its plugin, or by its name for one the operator wrote itself, which
+  CloudNativePG refuses since 1.32. It has no backup section: two clusters that
+  archive to one place mix their WAL. Both take a name of their own
+  (`-restored`, `-recovered`), or the old name once nothing holds it any more. Where the start names no
   kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
   of the first objects found, then the kinds opened most, the usual ones
   and the others by name, only those the server takes new objects of. Its
@@ -552,10 +590,18 @@ own tool does:
   scheduled run make it (the schedule's next run does not move); Pause and
   Unpause (`spec.paused`, as `velero schedule pause`).
 - Velero Backups: Restore, of a backup that completed or partly failed: a
-  Restore of the whole backup into the namespaces it was taken from, as
-  `velero restore create --from-backup` without a filter (what exists there
-  already is kept as it is; another namespace needs the velero command
-  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  Restore into the namespaces it was taken from, as `velero restore create
+  --from-backup` (what exists there already is kept as it is; another
+  namespace needs the velero command line). Of a backup that names several
+  namespaces, the person picks one, or `*` for all: nothing is picked nor
+  checked before (`ModuleWrite.asks`). Any other backup is restored whole
+  there, and in part from its Contents: a namespace picked in the chips cuts
+  the list to it, and is put back whole (`--include-namespaces`) or one kind
+  at a time (`--include-resources`), then the page of the Restore opens.
+  Velero filters by no name, so the others of that kind come back too where
+  they are missing. A claim, a volume, a pod or a VolumeSnapshot is offered
+  with its namespace only (`VeleroWrites.standsAlone`): alone, it could come
+  back without its files. Delete, in the menu, creates a DeleteBackupRequest labelled with
   the backup's name and uid, as `velero backup delete` does: Velero then
   removes the backup's files and snapshots with it. A plain delete of the
   object is not offered: Velero would sync it back from the storage
@@ -606,7 +652,9 @@ own tool does:
   of the claim it was taken from (read when the dry run is made), as
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
-  deleted. A restore in place or of some paths only is left to the plugin.
+  deleted. When that claim is gone the sheet turns to making it again under
+  its own name, ReadWriteOnce, with a size to pick (from half as much again
+  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not
@@ -622,7 +670,9 @@ own tool does:
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky; its sheet says how far the chosen replica is behind once it is more
   than the traffic of the moment, or that it does not stream or cannot be
-  read. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  read. Lift fence, on one with fenced instances, removes the annotation that
+  stops PostgreSQL on them, as `kubectl cnpg fencing off` does for all of
+  them; it is refused when others are fenced than the page showed. Back up now creates a Backup as `kubectl cnpg backup` does, with the
   method, the plugin and the target of the ScheduledBackup that ran last; of a
   cluster without one, with the plugin that archives its WAL, its volume
   snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room
@@ -832,7 +882,11 @@ Ready (10 min at most, the node and pod lists read once more at the end). The ac
 machine's page tells how that ended ("cp-3 is back after 2 min"), in amber when
 its node is still cordoned, with Uncordon in the bar beside it, when
 the machine or the service has not settled in that time, or when a machine told
-to reboot answered all along. The end of a debug
+to reboot answered all along. A reboot is followed after the person leaves
+the page or the app too, by the service that holds a drain: its notification
+says "Rebooting cp-3" until the machine is back, and one more says how it
+ended, in the words of the page, unless that page is on screen. A tap on that
+one opens the page of the machine. The end of a debug
 shell has the machine's reads made again too. On the Kubernetes side, a
 cordon, an edit or a delete of a node, an eviction, a deleted pod or node
 shell has the node and pod lists that Machines, a machine's page and Now

@@ -118,6 +118,10 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   override fun timing(trouble: String): Boolean = trouble == KopiurTrouble.SCHEDULE_LATE || trouble == KopiurTrouble.SCHEDULE_BLOCKED
 
+  /** The Snapshots of a claim, named by the claim they took. */
+  override fun covers(of: Covered, read: KopiurLists?, now: Instant): List<Cover> =
+    if (of.isCore("PersistentVolumeClaim")) read?.snapshots.orEmpty().filter { KopiurPages.holds(it, "${of.namespace}/${of.name}") }.mapNotNull(KopiurPages::cover) else emptyList()
+
   /** Kopiur writes each next run on its schedule. */
   override fun runsAhead(read: KopiurLists, now: Instant): List<ComingUp.Run> = KopiurPages.runsAhead(read.schedules, now)
 
@@ -138,18 +142,29 @@ object KopiurModule : IntegrationModule<KopiurLists> {
   /**
    * What the page lists beside the object: the Snapshots of a schedule or a policy
    * ([KopiurPages.snapshotsOf]) or of a repository ([held]), and whether the mover Job of a
-   * Snapshot or a Restore is still there, which its link opens with its logs. A read that fails
-   * leaves its part empty: the object's own status still tells.
+   * Snapshot or a Restore is still there, which its link opens with its logs, and what mounts the
+   * claim a Restore wrote while that claim is there. A read that fails leaves its part empty: the
+   * object's own status still tells.
    */
   private suspend fun beside(of: PageObject, obj: JsonObject, kube: KubeClient, versionOf: VersionOf): KopiurPages.Related {
     if (of.kind == "Repository" || of.kind == "ClusterRepository") return KopiurPages.Related(held = held(of.kind, obj, kube, versionOf))
     val namespace = of.namespace ?: return KopiurPages.Related()
     KopiurPages.job(of.kind, obj)?.let { job ->
-      return KopiurPages.Related(job = runCatching { kube.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess)
+      return coroutineScope {
+        val mounting = async { if (of.kind == "Restore") KopiurPages.written(obj)?.let { uses(it, kube) } else null }
+        KopiurPages.Related(job = runCatching { kube.raw(ResourceTypes.forKind("Job")!!.path(job.namespace, job.name)) }.isSuccess, uses = mounting.await())
+      }
     }
     val selector = KopiurPages.snapshotsOf(of.kind, of.name) ?: return KopiurPages.Related()
     return KopiurPages.Related(snapshots = IntegrationReads.labelled(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector))
   }
+
+  private suspend fun uses(written: KopiurPages.Written, kube: KubeClient): KopiurPages.Uses? =
+    runCatching {
+        val _ = kube.raw(ResourceTypes.forKind("PersistentVolumeClaim")!!.path(written.namespace, written.claim))
+        KopiurPages.uses(written, kube.listPods(written.namespace).items)
+      }
+      .getOrNull()
 
   /**
    * The Snapshots that go to the Repository or ClusterRepository [obj] ([KopiurPages.heldBy]),

@@ -12,7 +12,9 @@ import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeMeta
+import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
@@ -329,6 +331,15 @@ class NowWidgetModelTest {
     assertEquals(listOf(1, 1), model.clusters.map { it.count })
     assertTrue(model.items.isEmpty())
     listOf("worker-secret", "payments-api").forEach { assertFalse(it, it in model.toString()) }
+  }
+
+  @Test
+  fun aMachineRebootedFromHereNeedsNobody() {
+    val node = KubeNode(NodeMeta(name = "worker-1"), status = NodeStatus(addresses = listOf(NodeAddress("InternalIP", "10.0.0.5"))))
+    val saved = snapshot(listOf(AttentionItem.NodeNotReady(node)))
+    val count = { reboots: Map<String, Long> -> NowWidgetModels.report(cluster, saved, emptyMap(), false, NOW, reboots = reboots).count }
+    assertEquals(1, count(emptyMap()))
+    assertEquals(0, count(mapOf("10.0.0.5" to SAVED)))
   }
 
   private companion object {

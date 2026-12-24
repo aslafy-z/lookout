@@ -1,7 +1,10 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Crossplane
+import casa.nerds.lookout.integrations.GatewayApiModule
+import casa.nerds.lookout.integrations.GatewayWord
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
@@ -33,6 +36,7 @@ import casa.nerds.lookout.talos.TalosCatalog
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.talos.FileContent
 import casa.nerds.lookout.talos.TalosPath
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Duration
@@ -157,6 +161,15 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun holdsACertificateThatIsNotRenewedAndTheChallengeThatSaysWhy() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val read = CertManagerModule.read(kube) { group, kind -> catalog.version(group, kind) }
+    // What the demo serves is moved to now.
+    val said = "mqtt.lab.example.com, DNS-01: DNS record for \"mqtt.lab.example.com\" not yet propagated"
+    assertEquals(listOf("mqtt" to "Renewal failed 9 times, expires in 2 d: $said"), CertManagerModule.problems(read, Instant.now()).map { it.name to it.message.en() })
+  }
+
+  @Test
   fun holdsRoutesOfEveryKindAndABackendNoGrantLetsIn() = runBlocking {
     val catalog = ApiCatalog(kube.discoverKinds())
     val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
@@ -170,6 +183,9 @@ class DemoDataSetTest {
     assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
     assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
     assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
+    val read = GatewayApiModule.read(kube, versionOf)
+    assertEquals(1 to 11, read.gateways.size to read.routes.size)
+    assertEquals(listOf("frigate-detector" to GatewayWord.UNRESOLVED), GatewayApiModule.problems(read, Instant.now()).map { it.name to it.trouble })
   }
 
   @Test

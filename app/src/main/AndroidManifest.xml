@@ -134,14 +134,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a port-forward the person started open while they use it from another app: a listener on 127.0.0.1 relayed to a Kubernetes pod, shown in a notification until they stop it." />
         </service>
-        <!-- Holds the drains a person started. They end by themselves, but move no data, which is what the timed types are for. -->
+        <!-- Holds the drains a person started, and follows the reboots they asked for. They end by themselves, but move no data, which is what the timed types are for. -->
         <service
             android:name=".drain.DrainService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Goes on with the drain of a Kubernetes node the person started and confirmed: its pods are evicted one by one, shown in a notification with a Stop button until the last one is gone." />
+                android:value="Goes on with the drain of a Kubernetes node the person started and confirmed: its pods are evicted one by one, shown in a notification with a Stop button until the last one is gone. Follows a reboot the person asked for until the machine is back, 10 minutes at most." />
         </service>
         <receiver
             android:name=".update.InstallReceiver"

@@ -44,7 +44,7 @@ sealed interface ObjectEdit {
   /** The [value] of [field] of `spec`, as its form holds it: `true` or `false`, a whole number, or the text itself. */
   data class Field(val field: SchemaField, val value: String?) : ObjectEdit
 
-  /** The storage a PersistentVolumeClaim asks for, `spec.resources.requests.storage`, raised to [quantity]. */
+  /** The storage a PersistentVolumeClaim asks for, `spec.resources.requests.storage`, set to [quantity]. */
   data class Size(val quantity: String) : ObjectEdit
 }
 
@@ -93,6 +93,8 @@ object ObjectEdits {
     val taken: Set<String> = emptySet(),
     /** For a PersistentVolumeClaim, whether its StorageClass lets it grow. */
     val expansion: Expansion? = null,
+    /** For a claim that a StatefulSet made with others, more room for them all. */
+    val ofSet: SetClaims.Grow? = null,
   )
 
   /**
@@ -113,6 +115,9 @@ object ObjectEdits {
 
   /** The storage [obj], a claim, asks for now. */
   fun size(obj: JsonObject): String? = obj.text("spec", "resources", "requests", "storage")
+
+  /** The sizes offered to [obj], a claim: over what its volume has while it grows, else over what it asks for. */
+  fun sizes(obj: JsonObject): List<String> = (ClaimGrowth.of(obj)?.from ?: size(obj))?.let(VolumeSizes::larger).orEmpty() - size(obj).orEmpty()
 
   /**
    * The edits that apply to an object of [kind] in [group]: the pod template ones on the
@@ -269,10 +274,13 @@ object ObjectEdits {
         val now = size(obj)
         val asked = edit.quantity.takeIf { QUANTITY.matches(it) }?.let(NodeUsageParse::bytes)
         val held = now?.let(NodeUsageParse::bytes)
+        // Until the volume has grown, the claim may ask for less than it does, but for more than it has.
+        val has = ClaimGrowth.of(obj)?.from
         when {
           obj.text("status", "phase") != "Bound" -> txt(R.string.edit_refused_size_unbound)
           asked == null -> txt(R.string.edit_refused_size_quantity, edit.quantity)
           held != null && asked == held -> txt(R.string.edit_refused_size_same, now)
+          has != null -> txt(R.string.edit_refused_size_has, has).takeIf { asked <= (NodeUsageParse.bytes(has) ?: 0.0) }
           held != null && asked < held -> txt(R.string.edit_refused_size_smaller, now)
           else -> null
         }

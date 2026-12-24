@@ -10,7 +10,7 @@ one (see history). The status of
 each autoscaler, disruption budget and quota is made from the pods held, and each VPA's from
 VPA_RECOMMENDATIONS (see policies). The tracking annotation of Argo CD is put on what each
 Application lists (see tracked). The homelab runs no Crossplane and its machines have no GPU: those
-of the demo are written by hand (see crossplane.py and devices.py).
+of the demo are written by hand (see acme.py, crossplane.py and devices.py).
 
 Scrubbed on the way: managed fields, last-applied annotations, CA bundles, the variable that
 tells a stand-in which application to play (STANDIN_APP), machine ids, node
@@ -46,6 +46,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import acme
 import crossplane
 import devices
 
@@ -85,6 +86,9 @@ TALOS_PARTITIONS = 1 << 30
 # Any other claim takes one between FILL_LOW and FILL_HIGH, from its name.
 VOLUME_FILLS = {("media", "immich-library"): 91.3, ("databases", "pg-main-1"): 96.2}
 FILL_LOW, FILL_HIGH = 12, 64
+# The expression of the rule behind an alert of the demo, by its name: Prometheus puts it in the
+# address of the alert, where the stand-in of the homelab puts none. The page of the alert charts it.
+ALERT_RULES = {"KubePersistentVolumeFillingUp": "kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes < 0.05"}
 # What ext4 keeps for itself of a volume, and the bytes it gives each inode.
 FILESYSTEM_SHARE = 0.984
 BYTES_PER_INODE = 16384
@@ -646,6 +650,16 @@ def kubelets(lists, captured_at):
     return {node: {"/stats/summary": summary} for node, summary in sorted(out.items())}
 
 
+def ruled(services):
+    """[services] with the address of its rule on each alert of ALERT_RULES, as Prometheus writes it."""
+    for service in services.values():
+        for alert in service["/api/v2/alerts"]:
+            rule = ALERT_RULES.get(alert["labels"]["alertname"])
+            if rule:
+                alert["generatorURL"] = "https://prometheus.lab.example.com/graph?g0.expr=" + urllib.parse.quote_plus(rule) + "&g0.tab=1"
+    return services
+
+
 def without_schema(obj):
     for version in obj.get("spec", {}).get("versions", []):
         version.pop("schema", None)
@@ -771,7 +785,8 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = devices.add(crossplane.add(vpa_discovery(data)))
+        data = devices.add(crossplane.add(acme.add(vpa_discovery(data))))
+        data["services"] = ruled(data["services"])
         write(data, [])
         return
     process, base = proxy()
@@ -789,10 +804,10 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = devices.add(crossplane.add(vpa_discovery(data)))
+        data = devices.add(crossplane.add(acme.add(vpa_discovery(data))))
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
-        data["services"] = {f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}}
+        data["services"] = ruled({f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}})
     finally:
         process.kill()
     write(data, releases)
