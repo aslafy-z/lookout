@@ -36,6 +36,7 @@
     <string name="now_quiet">Nothing needs you</string>
     <string name="now_quiet_limited">Nothing found in what you may read</string>
     <string name="now_limited">These credentials may not read everything</string>
+    <string name="now_volumes_unmeasured">Volumes not measured: needs nodes/proxy or a metrics store</string>
     <string name="now_tile_not_allowed">Not allowed</string>
     <plurals name="now_need_you">
         <item quantity="one">%1$d thing needs you</item>
@@ -2969,6 +2970,7 @@
     <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
+    <string name="claim_use_source_store">Measured by the kubelet, read from %1$s</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
     <string name="claim_use_refused">Not known: these credentials may not read what tells it (the claims, the nodes, or the kubelets through nodes/proxy).</string>
     <string name="claim_use_unread">Not measured: %1$s did not answer.</string>

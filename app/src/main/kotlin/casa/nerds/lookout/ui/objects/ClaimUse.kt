@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -135,8 +136,11 @@ private fun Fill(fill: ClaimFill) {
     }
   }
   if (fill.shared) Text(stringResource(R.string.claim_use_shared), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  Text(stringResource(R.string.claim_use_source, fill.node, fill.pod), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+  Text(measuredBy(fill).text(), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
 }
+
+/** Where [fill] was measured. */
+internal fun measuredBy(fill: ClaimFill): Txt = if (fill.store != null) txt(R.string.claim_use_source_store, fill.store) else txt(R.string.claim_use_source, fill.node, fill.pod)
 
 @Composable
 private fun More(grow: Grow) {
