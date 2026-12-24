@@ -62,6 +62,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.MarkedObject
 import casa.nerds.lookout.integrations.OwnerReads
+import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -793,7 +794,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (fresh == null || fresh === held) return@launch
         val shown = _state.value as? ObjectUiState.Ready ?: return@launch
         val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods, admissionCreates) }
-        if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
+        if (_state.value === shown) _state.value = shown.copy(detail = refusedBy(shown.detail.copy(admission = view), fresh))
       }
     }
 
@@ -813,7 +814,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) })
+    return refusedBy(detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) }), read)
+  }
+
+  /** [detail] with a link to the webhook configuration or the policy that its problem names, as [read] has them. */
+  private fun refusedBy(detail: ObjectDetail, read: AdmissionRead?): ObjectDetail {
+    val refusers =
+      (detail.problem as? Txt.Raw)?.let { Admission.refusers(it.value, read) }.orEmpty().map {
+        Link(txt(if (it.kind in AdmissionPages.POLICY_KINDS) R.string.link_policy else R.string.link_webhook), it.name, ObjectKey(it.kind, it.namespace, it.name, it.group))
+      }
+    return if (refusers.isEmpty()) detail else detail.copy(links = detail.links.filter { l -> refusers.none { it.target == l.target } } + refusers)
   }
 
   /**
