@@ -135,11 +135,9 @@ object VeleroPages {
         started?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
         completed?.let { row(R.string.label_velero_completed, ObjectFacts.ago(it, now) + " · $it") },
         expires?.let { row(R.string.label_velero_expires, (if (it.isAfter(now)) txt(R.string.velero_in, ObjectFacts.age(Duration.between(now, it))) else ObjectFacts.ago(it, now)) + " · $it") },
-        schedule?.let { row(R.string.label_velero_schedule, it) },
-        location?.let { row(R.string.label_velero_location, it) },
       ) + scope(spec) +
         listOfNotNull(
-          spec.text("ttl")?.let { row(R.string.label_velero_ttl, it) },
+          spec.text("ttl")?.takeIf { expires == null }?.let { row(R.string.label_velero_ttl, it) },
           spec.list("volumeSnapshotLocations").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_snapshot_locations, it.joinToString()) },
           spec.text("defaultVolumesToFsBackup")?.let { row(R.string.label_velero_fs_backup, onOff(it)) },
           spec.text("snapshotMoveData")?.takeIf { it == "true" }?.let { row(R.string.label_velero_move_data, onOff(it)) },
@@ -360,7 +358,6 @@ object VeleroPages {
         next?.let { row(R.string.label_velero_next_run, (if (it.isAfter(now)) txt(R.string.velero_in, ObjectFacts.age(Duration.between(now, it))) else txt(R.string.velero_due)) + " · $it") },
         lastAt?.let { at -> row(R.string.label_velero_last_backup, listOfNotNull(ObjectFacts.ago(at, now), newest?.let { backupPhase(it.text("status", "phase")) }).joined(" · ")) },
         time(status?.at("lastSkipped"))?.let { row(R.string.label_velero_last_skipped, ObjectFacts.ago(it, now) + " · $it") },
-        location?.let { row(R.string.label_velero_location, it) },
       ) + scope(template) +
         listOfNotNull(
           template.text("defaultVolumesToFsBackup")?.let { row(R.string.label_velero_fs_backup, onOff(it)) },

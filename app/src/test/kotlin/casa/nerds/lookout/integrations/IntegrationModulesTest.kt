@@ -112,6 +112,14 @@ class IntegrationModulesTest {
   }
 
   @Test
+  fun anAlertAboutTheObjectOfAnItemIsToldOnIt() {
+    val cluster = CloudNativePgModule.item("media", "pg", raw("said"), failing = true)
+    val folded = Attention.foldAlerts(listOf(cluster, AttentionItem.Alert("ClusterDown", listOf(AlertInstance("a", target = Subject(cluster.kind, "media", "pg"))))))
+    assertEquals(listOf(cluster), folded.items)
+    assertEquals(mapOf(cluster.id.key to listOf("ClusterDown")), folded.alerts)
+  }
+
+  @Test
   fun aKindSeveralIntegrationsHaveSaysWhoseItIs() {
     assertEquals("PostgreSQL cluster · media", whereOf(CloudNativePgModule.item("media", "pg", raw("said"), failing = true))?.en())
     assertEquals("Certificate · edge", whereOf(CertManagerModule.item("edge", "site", raw("said"), failing = false))?.en())

@@ -49,7 +49,7 @@ object MetricsPages {
         val storage = spec?.at("storage")
         storage?.at("resources", "requests", "storage")?.text()?.let { size ->
           stats += stat(size, R.string.stat_storage)
-          rows += row(R.string.label_storage, listOfNotNull(size, storage.at("storageClassName")?.text()).joinToString(" · "))
+          storage.at("storageClassName")?.text()?.let { rows += row(R.string.label_storage_class, it) }
         }
         links += txt(R.string.link_deployment) to Ref("Deployment", ns, own("vmsingle"))
         links += txt(R.string.link_svc) to Ref("Service", ns, own("vmsingle"))
