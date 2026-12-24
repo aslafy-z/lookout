@@ -4211,6 +4211,7 @@
     <string name="label_api_groups">API groups</string>
     <string name="label_only_named">Only named</string>
     <string name="role_every_verb">every verb</string>
+    <string name="role_any_label">any label or none</string>
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>

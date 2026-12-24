@@ -250,8 +250,9 @@ StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
-only names it holds for; the labels of the roles an aggregated one is made
-of) and their bindings (a chip to the role, then who it is given to, a
+only names it holds for; the rules that hold a `*` first, as a long list is
+cut after a few; the labels of the roles an aggregated one is made of, any
+when its selector is empty) and their bindings (a chip to the role, then who it is given to, a
 ServiceAccount opening its page).
 
 A custom kind named as a built-in one (a Service of
