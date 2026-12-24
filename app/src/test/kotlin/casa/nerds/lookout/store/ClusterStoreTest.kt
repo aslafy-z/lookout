@@ -151,6 +151,14 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun aFileTakesOnlyTheClustersItHolds() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab, home))
+    val plan = KubeImport.plan(s.clusters.value, mapOf(lab, "home" to "https://10.8.8.8:6443"))
+    assertEquals(listOf("lab"), s.clusters.value.filter(plan::takes).map { it.context })
+  }
+
+  @Test
   fun aServerWrittenWithItsDefaultPortIsTheSameServer() = runTest {
     val s = store()
     s.import(kubeconfig("work", work))
@@ -159,6 +167,14 @@ class ClusterStoreTest {
     assertTrue(KubeImport.sameServer(null, null))
     assertFalse(KubeImport.sameServer("https://k8s.example.com", "https://k8s.example.com:6443"))
     assertFalse(KubeImport.sameServer("not a server", null))
+  }
+
+  @Test
+  fun anImportAsksForOneSignInAtMost() {
+    assertEquals("a", KubeImport.toSignIn(listOf("a"), selected = "home"))
+    assertEquals("b", KubeImport.toSignIn(listOf("a", "b", "c"), selected = "b"))
+    assertEquals(null, KubeImport.toSignIn(listOf("a", "b", "c"), selected = "home"))
+    assertEquals(null, KubeImport.toSignIn(emptyList(), selected = "home"))
   }
 
   @Test

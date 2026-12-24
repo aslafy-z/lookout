@@ -198,6 +198,12 @@ last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, 
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
+with "Give it more room" under the bar of one that fills, which opens the
+form of its size, or the object to change when an operator made the claim
+(a database), or says why its class lets none grow; a claim that asks for
+more than its volume has says "Growing from 20Gi to 40Gi", why it does not
+get there, and that it waits for a pod, is read every 10 s meanwhile, and
+its fill anew once it has grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy` one gray line says so; a
@@ -216,7 +222,8 @@ the last quarter of a shorter life, and red once over), Ingresses (each
 route to its Service, the default backend last, a chip to the Secret of each
 certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
-red while its last run failed, its last runs, jobs, each by how it ended)
+red while its last run failed, with the line of the log that says why while
+its pod is there, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
@@ -570,7 +577,9 @@ that claims devices (Dynamic Resource Allocation, `resource.k8s.io` v1 or
 v1beta2) has a line per claim: the device it got, or that it waits for
 one; open, each device with its model and memory as its driver tells them
 and the other pods that share it, a tap opening the claim. A workload has
-those of its pods. Then its pods under
+those of its pods. The page of a ResourceClaim says whether it is
+allocated, what it asks for, the devices it got, their node and the pods
+that use it; that of a ResourceSlice, the devices it offers. Then its pods under
 their own title, the failing ones first, then those not ready. A list of
 more than 5 rows (pods, the endpoints of a Service not ready, the entries of a kind)
 shows 5, worst first, and "See all" on its title: the pods of a workload
