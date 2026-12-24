@@ -447,6 +447,12 @@ From top to bottom, each part only when the page has it:
      containers ready", "Ready", "13 things need you"), in the Title slot
      and the first text color. Its glyph is beside the name, not here. What
      an object under way waits for is a gray line under it.
+   - The **part in trouble** (`PageModel.part`), when that state is fine but
+     something the page lists is not: one line under the headline with the
+     glyph of the worst ("pg-main-1: 96 % full · 2 more need a look"), the
+     same glyph beside the name, and a tap that opens the Resources tab on
+     what needs a look. A namespace says it of its failing pods and of the
+     quotas it nearly fills. An object with a card has no such line.
    - The **card** of an object in trouble, in place of the headline
      (`PageProblem.card`, `page/PageProblem.kt`; `ObjectDetail.card` for an
      object and a machine): a notice filled red when it is broken and amber
