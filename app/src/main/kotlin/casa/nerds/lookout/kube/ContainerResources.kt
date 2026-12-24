@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToLong
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -35,8 +36,23 @@ object ContainerResources {
     val s = q.trim()
     if (s.isEmpty()) return null
     if (!s.last().isLetter()) return s.toDoubleOrNull()
-    val suffix = SUFFIXES.firstOrNull { s.endsWith(it.first) } ?: return null
+    val suffix = suffixOf(s) ?: return null
     return s.removeSuffix(suffix.first).toDoubleOrNull()?.times(suffix.second)
+  }
+
+  private fun suffixOf(q: String): Pair<String, Double>? = SUFFIXES.firstOrNull { q.endsWith(it.first) }
+
+  /**
+   * The quantity [used] in the unit of [cap], to compare the two at a glance: "13824Mi" of "14Gi"
+   * is "13.5Gi". It is rounded down, so a use under its cap never reads as at it, and stays as
+   * written under a hundredth of that unit. So does a count, which a cap of "1k" would cut.
+   */
+  fun inUnitOf(cap: String, used: String): String {
+    val unit = suffixOf(cap)
+    val own = suffixOf(used)
+    if (unit == own || (own == null && unit?.first == "k") || quantity(cap) == null) return used
+    val hundredths = floor((quantity(used) ?: return used) / (unit?.second ?: 1.0) * 100 + EPS)
+    return if (hundredths < 1) used else number(hundredths / 100, 2) + unit?.first.orEmpty()
   }
 
   /** [value] of [resource] in the unit people write it in: millicores or cores, bytes in the unit they read cleanly in, a count. */
