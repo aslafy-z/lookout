@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,13 +28,17 @@ class IntegrationReadsTest {
   /** The paths the API server refuses (403). */
   private val refused = mutableSetOf<String>()
 
+  /** The paths it fails on (500). */
+  private val broken = mutableSetOf<String>()
+
   init {
     server.dispatcher = { request ->
       val target = request.target
       if (target.startsWith("/apis/authorization.k8s.io/")) MockResponse(body = """{"status":{"allowed":true}}""")
       else {
         asked += target
-        if (target.substringBefore('?') in refused) MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
+        if (target.substringBefore('?') in broken) MockResponse(code = 500, body = """{"kind":"Status","code":500,"message":"etcdserver: request timed out"}""")
+        else if (target.substringBefore('?') in refused) MockResponse(code = 403, body = """{"kind":"Status","code":403,"message":"forbidden"}""")
         else answers[target]?.let { MockResponse(body = it) } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404,"message":"the server could not find the requested resource"}""")
       }
     }
@@ -77,6 +82,21 @@ class IntegrationReadsTest {
     answers["/apis/source.toolkit.fluxcd.io/v1beta2/buckets"] = list("a", "b")
     val lists = FluxModule.read(kube(), versions("source.toolkit.fluxcd.io/GitRepository" to "v1", "source.toolkit.fluxcd.io/GitRepository" to "v1beta2", "source.toolkit.fluxcd.io/Bucket" to "v1beta2"))
     assertEquals(mapOf("GitRepository" to 1, "Bucket" to 2), lists.sources.associate { (kind, items) -> kind to items.size }.filterValues { it > 0 })
+  }
+
+  @Test
+  fun theAppsOfArgoCdAreReadWhenItsSetsAreNot() = runTest {
+    val served = versions("argoproj.io/Application" to "v1alpha1", "argoproj.io/ApplicationSet" to "v1alpha1")
+    answers["/apis/argoproj.io/v1alpha1/applications"] = list("web")
+    answers["/apis/argoproj.io/v1alpha1/applicationsets"] = list("tenants")
+    broken += "/apis/argoproj.io/v1alpha1/applicationsets"
+    val read = ArgoModule.read(kube(), served)
+    assertEquals(listOf("web"), read.apps.map { it.metadata.name })
+    assertNull(read.sets)
+    broken.clear()
+    assertEquals(1, ArgoModule.read(kube(), served).sets?.size)
+    broken += "/apis/argoproj.io/v1alpha1/applications"
+    assertEquals(500, (runCatching { ArgoModule.read(kube(), served) }.exceptionOrNull() as KubeApiException).code)
   }
 
   @Test

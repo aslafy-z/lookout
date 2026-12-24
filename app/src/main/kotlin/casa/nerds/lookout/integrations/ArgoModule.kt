@@ -34,6 +34,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -44,8 +45,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 
-/** What Now reads of Argo CD: its [apps], and as JSON the ApplicationSets ([sets]) that make some of them. */
-data class ArgoLists(val apps: List<ArgoApp>, val sets: List<JsonObject> = emptyList())
+/** What Now reads of Argo CD: its [apps], and as JSON the ApplicationSets ([sets]) that make some of them, null when this read of them failed. */
+data class ArgoLists(val apps: List<ArgoApp>, val sets: List<JsonObject>? = emptyList())
 
 /** The Argo CD Applications and ApplicationSets that need a person, the apps under way, what they synced lately and the workloads they manage. */
 object ArgoModule : IntegrationModule<ArgoLists> {
@@ -81,9 +82,17 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   override fun named(kind: String): Txt = if (kind == APP) txt(R.string.now_argo_app) else raw(kind)
 
-  /** The ApplicationSets are read on their own: credentials that may not list them still get the apps. */
+  /** The ApplicationSets are read on their own: credentials that may not list them, or a read of them that fails, still get the apps. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): ArgoLists = coroutineScope {
-    val sets = async { kept(IntegrationReads.Kinds(), kube, versionOf, Argo.GROUP, ArgoSets.KIND, ArgoSets.PLURAL) }
+    val sets = async {
+      try {
+        kept(IntegrationReads.Kinds(), kube, versionOf, Argo.GROUP, ArgoSets.KIND, ArgoSets.PLURAL)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    }
     val version = versionOf(Argo.GROUP, APP)
     val apps = if (version == null) emptyList() else kube.access.list(Listed(Argo.GROUP, "applications")) { Integrations.argoApps(kube, version, it) }
     ArgoLists(apps, sets.await())
@@ -92,7 +101,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   /** Each app under way (a sync asked or running, an app Progressing) follows a watch of its own ([argoLive]): a sync shows as it goes, at the cost of one watch per such app. */
   override fun live(read: Flow<Loaded<ArgoLists>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<ArgoLists>> {
     val apps = argoLive(read.map { l -> l.mapped { it.apps } }, { watched(it, objects) }, { ArgoProgress.followed(it, Instant.now()) }, stale, System::currentTimeMillis)
-    return combine(apps, read.map { it.value?.sets.orEmpty() }.distinctUntilChanged()) { l, sets -> l.mapped { ArgoLists(it, sets) } }
+    return combine(apps, read.map { l -> l.value.let { if (it == null) emptyList<JsonObject>() else it.sets } }.distinctUntilChanged()) { l, sets -> l.mapped { ArgoLists(it, sets) } }
   }
 
   /** The same read, its value put through [change]. */
@@ -117,12 +126,15 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
    * that time, an app out of sync or missing what the sync has not created yet is as expected:
    * [underWay] tells it. An ApplicationSet with an error comes before the apps of its severity,
-   * as those it makes no longer follow it.
+   * as those it makes no longer follow it. While they cannot be read, those that [before], the
+   * last read, listed stay.
    */
-  override fun problems(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> {
-    val sets = Attention.troubled(read.sets, ArgoSets::trouble).map { (namespace, name, t) -> set(name, namespace, t.message) }
+  override fun problems(read: ArgoLists, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> {
+    val sets = read.sets?.let { all -> Attention.troubled(all, ArgoSets::trouble).map { (namespace, name, t) -> set(name, namespace, t.message) } } ?: before.filter { it.kind == ArgoSets.KIND }
     return (sets + troubled(read.apps, now)).sortedBy { it.severity }
   }
+
+  override fun problems(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> = problems(read, now, emptyList())
 
   /** An ApplicationSet Argo CD reports an error on, as [message] says. */
   internal fun set(name: String, namespace: String, message: Txt) =
