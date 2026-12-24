@@ -46,6 +46,14 @@ class PanesTest {
     assertEquals(Pane.FULL, paneOf(TalosLogKey(null, "cp-1", "kubelet")))
   }
 
+  // The page of a pod whose image is refused reads its pull Secrets: not when the layout opened it.
+  @Test
+  fun aPageNobodyTappedIsToldApart() {
+    assertTrue(openedByTap(PaneInfo(large = true), reopened = false))
+    assertFalse("at rest beside a list", openedByTap(PaneInfo(large = true, atRest = true), reopened = false))
+    assertFalse("the first screen after an update", openedByTap(PaneInfo(), reopened = true))
+  }
+
   @Test
   fun theTabsAloneHoldTheListPaneWithNothingOpen() {
     assertEquals(TwoPanes(list = 0, detail = null), panes(Tabs))
