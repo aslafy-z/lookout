@@ -300,6 +300,16 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aCronJobWhoseFailedRunLeftNoPodIsToldByItsJob() {
+    val d = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL)
+    val limit = d.copy(runFailure = txt(R.string.job_past_limit, "10 min")).model(null).failure!!
+    assertEquals("Next run in 13 h\nStopped at its time limit, 10 min", limit.body!!.en())
+    assertNull("Lookout's own words are no words of the cluster", limit.detail)
+    // The run that failed is an old story once the page tells another trouble.
+    assertEquals("Next run in 13 h", d.copy(problem = raw("No run for 3 d"), health = PageHealth.WARN, runFailure = raw("x")).model(null).failure!!.body!!.en())
+  }
+
+  @Test
   fun aCardIsNeverTitledByAStateThatIsFine() {
     fun rollout(phase: RolloutPhase) = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(headline = raw("3 of 3 ready"), rollout = Rollout(phase, raw(""), 1, 3))
     val failed = rollout(RolloutPhase.FAILED).copy(health = PageHealth.FAIL).model(null).failure!!
