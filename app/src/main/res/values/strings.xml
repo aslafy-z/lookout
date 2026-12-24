@@ -109,6 +109,10 @@
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
     <string name="now_failing_exit">Exit %1$d</string>
     <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
+    <string name="now_failing_ran">Ran %1$s</string>
+    <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
     <string name="now_job_failed_undated">Failed</string>

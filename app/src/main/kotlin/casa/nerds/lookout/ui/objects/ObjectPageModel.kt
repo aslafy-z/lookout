@@ -100,7 +100,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
     return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
-  val cause = PodTrouble.cause(failing, log)?.let(::raw)
+  val cause = PodTrouble.cause(failing, log)
   val run = trouble
   // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
   val (title, rest) =
