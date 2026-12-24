@@ -43,6 +43,11 @@ class EndedAlertsTest {
     fun active(vararg labels: Pair<String, String>) = AmAlert(mapOf("alertname" to "KubePodNotReady", *labels), fingerprint = "a")
     assertEquals("it came back, and Alertmanager adds a label", emptyList<AmAlert>(), EndedAlerts.over(ended, listOf(active("pod" to "web-1", "namespace" to "shop", "cluster" to "lab"))))
     assertEquals(ended, EndedAlerts.over(ended, listOf(active("pod" to "web-2", "namespace" to "shop"))))
+    val abroad = active("pod" to "web-1", "namespace" to "shop", "cluster" to "b").copy(elsewhere = "b")
+    assertEquals("the same one fires on another cluster", ended, EndedAlerts.over(ended, listOf(abroad)))
+    fun watchdog(to: String) = EndedAlerts.of(told("2026-12-23T12:00:30Z", to, 900, "alertname" to "Watchdog", "severity" to "none"), now)
+    assertEquals("the rules stopped with it", emptyList<AmAlert>(), EndedAlerts.over(ended + watchdog("2026-12-24T03:41:00Z"), emptyList()))
+    assertEquals("they stopped later", ended, EndedAlerts.over(ended + watchdog("2026-12-24T10:00:00Z"), emptyList()))
     assertEquals("fires by design", emptyList<AmAlert>(), EndedAlerts.over(EndedAlerts.of(told("2026-12-24T03:12:00Z", "2026-12-24T03:40:00Z", 29, "severity" to "none"), now), emptyList()))
   }
 

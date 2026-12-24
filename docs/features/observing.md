@@ -311,7 +311,9 @@ those that fired in the last 24 h and are over, with when each fired
 all (`integrations/EndedAlerts.kt`). Alertmanager forgets them; they come from
 the series `ALERTS` that Prometheus and vmalert write, so the chip shows only
 with a metrics store in use that holds this cluster alone or is asked for it
-by name, and they have labels but no summary. They are read when the page
+by name, and they have labels but no summary. Those that stopped at the same
+time as an alert that always fires (Watchdog) are left out: the rules were not
+evaluated then. They are read when the page
 opens, then every 5 min, and count nowhere. The page of one takes its text
 and its runbook from its rule, with its labels in their places and "…" for
 what was measured (`AlertRules.annotations`), and has its chart, from two hours

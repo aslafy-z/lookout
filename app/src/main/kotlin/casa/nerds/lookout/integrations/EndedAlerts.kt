@@ -69,11 +69,20 @@ object EndedAlerts {
   fun isOne(fingerprint: String): Boolean = fingerprint.startsWith(FINGERPRINT)
 
   /**
-   * Those of [ended] that are over for good: none of [active], what Alertmanager lists, is the
-   * same alert. It may know it by fewer labels, or by more. Those that fire by design are left out.
+   * Those of [ended] that are over for good: none of [active], what Alertmanager lists of this
+   * cluster, is the same alert. It may know it by fewer labels, or by more. Those that fire by
+   * design are left out. So are those whose series stopped with the one of an alert that always
+   * fires (Watchdog): the rules were not evaluated then, which tells nothing of the alerts.
    */
-  fun over(ended: List<AmAlert>, active: List<AmAlert>): List<AmAlert> =
-    ended.filter { e -> e.severity != AlertGroups.NO_SEVERITY && active.none { a -> a.name == e.name && a.labels.all { (k, v) -> (e.labels[k] ?: v) == v } } }
+  fun over(ended: List<AmAlert>, active: List<AmAlert>): List<AmAlert> {
+    val here = active.filter { it.elsewhere == null }
+    val stops = ended.filter { it.severity == AlertGroups.NO_SEVERITY && it.labels["namespace"] == null }.mapNotNull { it.ended?.at }
+    return ended.filter { e ->
+      e.severity != AlertGroups.NO_SEVERITY &&
+        stops.none { stop -> e.ended != null && Duration.between(stop, e.ended.at).abs() <= LOOK } &&
+        here.none { a -> a.name == e.name && a.labels.all { (k, v) -> (e.labels[k] ?: v) == v } }
+    }
+  }
 
   /** When [alert] fired, and for how long: "03:12–03:40 · 28 min"; null for one that is not over. */
   fun span(alert: AmAlert, now: Instant, zone: ZoneId = ZoneId.systemDefault()): Txt? {
