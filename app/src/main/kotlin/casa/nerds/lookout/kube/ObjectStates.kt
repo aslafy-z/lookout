@@ -33,6 +33,7 @@ object ObjectStates {
         ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
     // An object being deleted says so in its headline, which the page writes.
     if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
+    if (headline == null) VolumeSnapshots.state(obj)?.let { return it }
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
@@ -60,14 +61,14 @@ object ObjectStates {
   }
 
   /**
-   * A workload with a pod of [pods] no node takes, in the scheduler's words: under way at first,
+   * A workload with a pod of [pods] no node takes, and why ([Scheduling]): under way at first,
    * then a look, as Now lists it past [Attention.PENDING_GRACE]. Null when every pod has its node.
    */
   fun unscheduled(pods: List<KubePod>, now: Instant): ObjectState? {
     val waiting = pods.filter { it.isUnschedulable }
     val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return null
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
-    return ObjectState(null, raw(said), if (long) PageHealth.WARN else PageHealth.PENDING)
+    return ObjectState(null, Scheduling.said(said), if (long) PageHealth.WARN else PageHealth.PENDING)
   }
 
   /**
@@ -82,7 +83,7 @@ object ObjectStates {
     fun since(text: Int, at: String, said: String?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said?.let(::raw)).joined("\n")
     val said =
       when (worst) {
-        is AttentionItem.Unschedulable -> worst.message?.let(::raw)
+        is AttentionItem.Unschedulable -> worst.message?.let(Scheduling::said)
         is AttentionItem.StuckStarting -> since(R.string.object_starting_for, worst.since, worst.warning)
         is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)

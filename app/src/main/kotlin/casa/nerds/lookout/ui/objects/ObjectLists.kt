@@ -45,7 +45,7 @@ object ObjectLists {
 
   /**
    * The Search query that lists the entries of [key]'s page, where Search can name them: the
-   * pods that mount a claim, the Jobs of a CronJob, what a namespace holds. Null where the list
+   * pods that mount a claim, the Jobs of a CronJob. Null where the list
    * stays in the page.
    */
   fun entriesQuery(key: ObjectKey): String? {
@@ -54,7 +54,6 @@ object ObjectLists {
     return when (key.kind) {
       "PersistentVolumeClaim" -> "uses:pvc/${key.name}$ns "
       "CronJob" -> "kind:job of:cronjob/${key.name}$ns "
-      "Namespace" -> "ns:${key.name} "
       else -> null
     }
   }

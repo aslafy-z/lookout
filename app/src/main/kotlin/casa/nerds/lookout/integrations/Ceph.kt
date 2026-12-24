@@ -4,9 +4,9 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
@@ -158,7 +158,7 @@ object Ceph {
     return when {
       node != null && node in notReady -> txt(R.string.ceph_osd_node_not_ready, node)
       pod.metadata.deletionTimestamp != null -> txt(R.string.ceph_osd_pod_terminating)
-      pod.isUnschedulable -> txt(R.string.ceph_osd_not_scheduled) + pod.unschedulableMessage?.let { ": $it" }.orEmpty()
+      pod.isUnschedulable -> listOfNotNull(txt(R.string.ceph_osd_not_scheduled), pod.unschedulableMessage?.let(Scheduling::said)).joined(": ")
       failing != null -> txt(R.string.ceph_osd_pod_failing, failing)
       pod.status.phase != "Running" -> txt(R.string.ceph_osd_pod_phase, pod.starting ?: pod.status.phase ?: "Unknown")
       pod.status.containerStatuses.any { !it.ready } -> txt(R.string.ceph_osd_pod_not_ready)

@@ -20,7 +20,7 @@ class KindPagesTest {
 
   @Test
   fun aDeploymentMidRollout() {
-    val page =
+    val read =
       KindPages.workload(
         json(
           """{"metadata":{"generation":4,"annotations":{"deployment.kubernetes.io/revision":"7"}},
@@ -30,14 +30,30 @@ class KindPagesTest {
           "status":{"observedGeneration":3,"readyReplicas":2,"updatedReplicas":1,"availableReplicas":2}}"""
         ),
         "Deployment",
-      ).en()
-    assertEquals(listOf(Stat("1", "up to date", true), Stat("2", "available")), page.stats)
-    assertEquals("RollingUpdate · max surge 25% · max unavailable 0", page.rows.first { it.first == "Strategy" }.second)
+      )
+    val page = read.en()
+    // Its headline says how many are ready, its rollout block how many are up to date.
+    assertEquals(emptyList<StatEn>(), page.stats)
+    assertEquals(listOf("Strategy" to "RollingUpdate · max surge 25% · max unavailable 0"), read.details.en())
     assertEquals("7", page.rows.first { it.first == "Revision" }.second)
     assertEquals("nginx:1.27", page.entries.single().detail)
     assertEquals("nginx:1.27", page.entries.single().image)
     assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
-    assertEquals(listOf("Strategy", "Revision"), page.rows.map { it.first })
+    assertEquals(listOf("Revision"), page.rows.map { it.first })
+  }
+
+  @Test
+  fun aStrategyThatHoldsPodsBackComesFirst() {
+    fun page(kind: String, spec: String, status: String) = KindPages.workload(json("""{"spec":$spec,"status":$status}"""), kind)
+    val partition = """{"replicas":3,"serviceName":"db","updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":2}}}"""
+    val held = page("StatefulSet", partition, """{"updatedReplicas":1}""")
+    assertEquals(listOf("Strategy" to "RollingUpdate · partition 2 · 1 of 3 pods updated"), held.en().rows)
+    assertEquals(listOf("Service" to "db"), held.details.en())
+    val done = page("StatefulSet", partition, """{"updatedReplicas":3}""")
+    assertEquals(emptyList<Pair<String, String>>(), done.en().rows)
+    assertEquals(listOf("Strategy", "Service"), done.details.en().map { it.first })
+    val onDelete = page("DaemonSet", """{"updateStrategy":{"type":"OnDelete"}}""", """{"desiredNumberScheduled":5,"updatedNumberScheduled":2}""")
+    assertEquals(listOf("Strategy" to "OnDelete · 2 of 5 pods updated"), onDelete.en().rows)
   }
 
   @Test
