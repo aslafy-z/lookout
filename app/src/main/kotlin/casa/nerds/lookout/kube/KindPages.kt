@@ -22,13 +22,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A big number of a kind page, like the tiles of Now. */
-data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false)
+/** A big number of a kind page, like the tiles of Now: amber when it asks for a look ([warn]), red when it tells of what [failed]. */
+data class Stat(val value: Txt, val label: Txt, val warn: Boolean = false, val failed: Boolean = false)
 
 /** A [Stat] whose value is the cluster's own words or a number. */
 fun stat(value: String, @StringRes label: Int, warn: Boolean = false) = Stat(raw(value), txt(label), warn)
 
 fun stat(value: Txt, @StringRes label: Int, warn: Boolean = false) = Stat(value, txt(label), warn)
+
+/** How many failed: red from the first one, as the glyph of each in the rows under it. */
+fun failedStat(count: Int, @StringRes label: Int) = Stat(raw("$count"), txt(label), failed = count > 0)
 
 /** A label of Lookout's over a value the cluster gave. */
 fun row(@StringRes label: Int, value: String): Pair<Txt, Txt> = txt(label) to raw(value)
@@ -341,7 +344,7 @@ object KindPages {
     val stats =
       listOfNotNull(
         stat("${s.int("succeeded")}/${obj.at("spec").int("completions", 1)}", R.string.stat_succeeded),
-        stat("${s.int("failed")}", R.string.stat_failed, s.int("failed") > 0),
+        failedStat(s.int("failed"), R.string.stat_failed),
         stat("${s.int("active")}", R.string.stat_running),
         start?.let { stat(ObjectFacts.age(Duration.between(it, end ?: now)), if (end != null) R.string.stat_took else R.string.stat_running_for) },
       )

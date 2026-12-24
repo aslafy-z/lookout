@@ -115,6 +115,7 @@ import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.PageAction
@@ -782,10 +783,10 @@ private const val STAT_PADDING = 24
 private fun StatRow(stats: List<Stat>) {
   Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     stats.forEach { s ->
-      Surface(shape = Corners.card, color = if (s.warn) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
+      Surface(shape = Corners.card, color = if (s.warn || s.failed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
-          val value = MaterialTheme.typography.number.copy(color = if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
+          val value = MaterialTheme.typography.number.copy(color = if (s.failed) LookoutTheme.colors.healthFail else if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
           Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
           Text(s.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -829,7 +830,7 @@ internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: Rea
     }
     items(events, key = { it.key }) { e ->
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else Box(Modifier.padding(8.dp))
+        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom()
         Selectable(Modifier.weight(1f)) {
           Column {
             Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)

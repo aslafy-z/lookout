@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -86,7 +87,7 @@ object CertManagerPages {
     val stats =
       listOfNotNull(
         stat(readiness(ready), R.string.stat_status, !ready),
-        notAfter?.let { if (expired) stat(ObjectFacts.ago(it, now), R.string.stat_expired, true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, trouble != null && ready) },
+        notAfter?.let { if (expired) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, trouble != null && ready) },
         renewal?.takeIf { !expired }?.let {
           if (it.isAfter(now)) stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_renewal) else stat(ObjectFacts.ago(it, now), R.string.stat_renewal_due, trouble != null)
         },

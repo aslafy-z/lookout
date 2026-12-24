@@ -24,7 +24,7 @@ data class KindPageEn(
 
 data class SectionEn(val title: String, val entries: List<EntryEn>, val search: String? = null, val empty: String? = null)
 
-data class StatEn(val value: String, val label: String, val warn: Boolean = false)
+data class StatEn(val value: String, val label: String, val warn: Boolean = false, val failed: Boolean = false)
 
 data class EntryEn(
   val title: String,
@@ -46,7 +46,7 @@ data class KeyValueEn(val key: String, val value: String?, val detail: String? =
 data class TroubleEn(val message: String, val failing: Boolean)
 
 /** The tile a test expects, in English. */
-fun Stat(value: String, label: String, warn: Boolean = false) = StatEn(value, label, warn)
+fun Stat(value: String, label: String, warn: Boolean = false, failed: Boolean = false) = StatEn(value, label, warn, failed)
 
 /** The line a test expects, in English. */
 fun Entry(title: String, detail: String, ok: Boolean? = null, target: Ref? = null, lines: String? = null, url: String? = null) = EntryEn(title, detail, ok, target, lines, url = url)
@@ -65,7 +65,7 @@ fun KindPage.en() =
 
 fun EntryList.en() = SectionEn(title.en(), entries.map { it.en() }, search, empty?.en())
 
-fun Stat.en() = StatEn(value.en(), label.en(), warn)
+fun Stat.en() = StatEn(value.en(), label.en(), warn, failed)
 
 fun Entry.en() = EntryEn(title, detail?.en(), ok, target, lines?.en(), facts.en(), more.en(), url, search, look, image)
 

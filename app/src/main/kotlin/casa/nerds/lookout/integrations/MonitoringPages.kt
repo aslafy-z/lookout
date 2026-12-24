@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -144,7 +145,7 @@ object MonitoringPages {
     val down = mine.filter { it.down }
     val up = mine.count { it.up }
     if (report != null) {
-      if (mine.isNotEmpty()) stats += stat("${down.size}", R.string.mon_stat_down, down.isNotEmpty())
+      if (mine.isNotEmpty()) stats += failedStat(down.size, R.string.mon_stat_down)
       sections += EntryList("targets", txt(R.string.mon_list_targets), targetEntries(mine), empty = noTargetText(report, vm))
       if (report.failed.isNotEmpty()) rows += row(R.string.mon_label_not_asked, report.failed.map { (scraper, why) -> listOf(raw(scraper), why).joined(": ") }.joined("\n"))
     }
