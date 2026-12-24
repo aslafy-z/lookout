@@ -511,18 +511,18 @@
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
     <string name="now_kubeconfig_token_title">Kubeconfig token</string>
-    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
-    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
+    <string name="now_kubeconfig_certificate_ended">Ended on %1$s: import a new kubeconfig</string>
+    <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig</string>
     <plurals name="now_kubeconfig_certificate_soon">
-        <item quantity="one">Ends in %1$d day: import a new kubeconfig.</item>
-        <item quantity="other">Ends in %1$d days: import a new kubeconfig.</item>
+        <item quantity="one">Ends in %1$d day: import a new kubeconfig</item>
+        <item quantity="other">Ends in %1$d days: import a new kubeconfig</item>
     </plurals>
     <string name="now_server_certificate_title">Server certificate</string>
-    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail.</string>
-    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect.</string>
+    <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail</string>
+    <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect</string>
     <plurals name="now_server_certificate_soon">
-        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect.</item>
-        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect.</item>
+        <item quantity="one">Ends in %1$d day: then Lookout and kubectl no longer connect</item>
+        <item quantity="other">Ends in %1$d days: then Lookout and kubectl no longer connect</item>
     </plurals>
     <string name="now_coming_up">Coming up</string>
     <string name="now_lately">Changed lately</string>
@@ -5612,12 +5612,12 @@
     <string name="write_adm_answering">Checked by %1$s</string>
     <string name="write_adm_unsure">May be checked by %1$s</string>
     <string name="write_adm_pods">Its new pods are turned away while these are down: none is created.</string>
-    <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s.</string>
-    <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
-    <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
-    <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
-    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it.</string>
-    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s.</string>
+    <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
+    <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
+    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it</string>
+    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s</string>
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
