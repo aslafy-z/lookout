@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -65,6 +66,7 @@ import casa.nerds.lookout.navigation.HelmReleaseKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.text.raw
@@ -187,17 +189,19 @@ fun HelmReleaseScreen(key: HelmReleaseKey, onBack: () -> Unit, navigate: (NavKey
   val data = app.data(cluster)
   // The tab shown, kept here so the list read again does not lose it.
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
+  // Whether the next upgrade fails, which the manifest tells and the list does not.
+  var blocked by remember(key) { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     // As the page under it last read the list: the header asks for no read of its own.
     val list by data.helmRead.last.collectAsStateWithLifecycle()
-    val health = list.value?.of(HelmModule)?.releases?.firstOrNull { it.namespace == key.namespace && it.name == key.name }?.let { Helm.pageHealth(it.latest.status, Helm.stuckSince(it, Instant.now()) != null) }
+    val health = list.value?.of(HelmModule)?.releases?.firstOrNull { it.namespace == key.namespace && it.name == key.name }?.let { Helm.pageHealth(it.latest.status, Helm.stuckSince(it, Instant.now()) != null) ?: PageHealth.WARN.takeIf { blocked } }
     ScreenHeader(key.name, stringResource(R.string.helm_release_subtitle, key.namespace), onBack, titleIsData = true, subtitleIsData = true, health = health)
     WhenOn(IntegrationKind.HELM) {
       LoadContent(data.helmRead, navigate) { read ->
         val list = read.of(HelmModule)
         LaunchedEffect(data, list) { data.helm.history.keep(list.releases) }
         val release = remember(list, key) { list.releases.firstOrNull { it.namespace == key.namespace && it.name == key.name } }
-        if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, navigate)
+        if (release == null) Gone(key, list) else ReleaseContent(data, release, tab, { tab = it }, { blocked = it }, navigate)
       }
     }
   }
@@ -213,7 +217,7 @@ private fun Gone(key: HelmReleaseKey, list: HelmList) {
 }
 
 @Composable
-private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String, onTab: (String) -> Unit, navigate: (NavKey) -> Unit) {
+private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String, onTab: (String) -> Unit, onBlocked: (Boolean) -> Unit, navigate: (NavKey) -> Unit) {
   val latest = release.latest
   val payloadRead = remember(data, latest) { data.helm.of(latest) }
   val read = loaded(payloadRead)
@@ -230,14 +234,19 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
   // A failed revision says why in Helm's words; a pending one that stopped says for how long.
   val failure = payload?.description?.takeIf { latest.status == Helm.FAILED && it.isNotBlank() }?.let { Helm.failure(latest.revision, it) }
   val problem = stuck?.let { txt(R.string.helm_pending_for, ago(it, now)) }
+  val headline = raw(latest.status.replaceFirstChar { it.uppercase() })
+  val removed = remember(release, payload, catalog) { Helm.removed(release, payload?.objects.orEmpty(), catalog) }
+  val blocked =
+    removed.takeIf { it.isNotEmpty() }?.let { all -> PageProblem.card(headline, null, PageHealth.WARN, found = txt(R.string.helm_upgrade_fails, all.joinToString { "${it.apiVersion} ${it.kind}" })) }
+  SideEffect { onBlocked(blocked != null) }
   val model =
     PageModel(
       title = release.name,
       subtitle = release.namespace,
       copies = emptyList(),
-      headline = raw(latest.status.replaceFirstChar { it.uppercase() }),
-      health = Helm.pageHealth(latest.status, stuck != null),
-      failure = failure ?: PageProblem.card(raw(latest.status), problem, Helm.pageHealth(latest.status, stuck != null)),
+      headline = headline,
+      health = Helm.pageHealth(latest.status, stuck != null) ?: PageHealth.WARN.takeIf { blocked != null },
+      failure = failure ?: blocked ?: PageProblem.card(raw(latest.status), problem, Helm.pageHealth(latest.status, stuck != null)),
       yaml = payload?.manifest.orEmpty(),
       maskedYaml = MASK,
     )
@@ -278,6 +287,16 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Note(stringResource(R.string.helm_back_to, good.revision), Modifier.padding(horizontal = 4.dp))
             Helm.rollback(release, good)?.let { CommandLine(it) }
+          }
+        }
+      }
+      if (byHand) {
+        Helm.remap(release, removed)?.let { rewrite ->
+          item(key = "remap") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Note(stringResource(R.string.helm_remap), Modifier.padding(horizontal = 4.dp))
+              CommandLine(rewrite)
+            }
           }
         }
       }

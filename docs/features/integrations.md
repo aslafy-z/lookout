@@ -240,6 +240,19 @@ Helm is found when a metadata-only list with that label returns an object.
   Secrets the chart renders, so it is masked like the values until Show,
   and its copy is marked sensitive. A release is no Kubernetes object: no
   Events tab.
+- **An API the cluster dropped**: `helm upgrade` first builds the manifest
+  it stored, and fails when the cluster no longer serves an API in it, as
+  after an upgrade of Kubernetes, however right the new chart is. The page
+  compares the manifest of a deployed release with the versions the cluster
+  serves and says it in amber in place of "Deployed" ("The next upgrade
+  fails: this cluster no longer serves policy/v1beta1
+  PodDisruptionBudget."), with the command that rewrites the stored
+  release to copy, Helm's `mapkubeapis` plugin. No command when an API is
+  not one of Kubernetes, which the plugin does not know, nor for a release
+  that Flux manages. A kind the cluster does not serve at any version is
+  named only when Kubernetes dropped it whole (the `extensions` group,
+  PodSecurityPolicy): another may be one the read of the kinds missed. The
+  list says nothing of it, as it reads no manifest.
 - **The history** fills in by itself with the chart and chart version each
   revision ran. Once the latest revision is read, the older ones are read
   one at a time from the newest, behind every read a screen or a person
