@@ -18,6 +18,7 @@ import casa.nerds.lookout.ui.settings.ClusterPart.SIGN_IN_CARD
 import casa.nerds.lookout.ui.settings.ClusterPart.SIGN_IN_ROW
 import casa.nerds.lookout.ui.settings.ClusterPart.TALOS
 import casa.nerds.lookout.ui.settings.ClusterPart.VERSIONS
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,12 +34,12 @@ class ClusterPartsTest {
   @Test
   fun aNewKubeconfigIsAskedForWhenOnlyItOpensTheCluster() {
     val day = 24 * 3600L
-    val fine = CertificateEnd(now + 100 * day, soonDays = 14)
+    val fine = CertificateEnd(now + 100 * day, Duration.ofDays(14))
     for (kind in listOf(FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.UNTRUSTED, FailureKind.WRONG_NAME))
       assertEquals("$kind", NewConfig.NOW, ClusterParts.newConfig(broken = false, kind, fine, now))
     assertEquals(NewConfig.NOW, ClusterParts.newConfig(broken = true, null, null, now))
-    assertEquals(NewConfig.NOW, ClusterParts.newConfig(broken = false, null, CertificateEnd(now - day, soonDays = 14), now))
-    assertEquals(NewConfig.SOON, ClusterParts.newConfig(broken = false, null, CertificateEnd(now + 3 * day, soonDays = 14), now))
+    assertEquals(NewConfig.NOW, ClusterParts.newConfig(broken = false, null, CertificateEnd(now - day, Duration.ofDays(14)), now))
+    assertEquals(NewConfig.SOON, ClusterParts.newConfig(broken = false, null, CertificateEnd(now + 3 * day, Duration.ofDays(14)), now))
     // The way to the server, a sign-in or a role: another file changes nothing.
     for (kind in listOf(null, FailureKind.NO_ANSWER, FailureKind.OFFLINE, FailureKind.SIGN_IN, FailureKind.FORBIDDEN, FailureKind.SERVER, FailureKind.SERVER_EXPIRED))
       assertEquals("$kind", NewConfig.NO, ClusterParts.newConfig(broken = false, kind, fine, now))

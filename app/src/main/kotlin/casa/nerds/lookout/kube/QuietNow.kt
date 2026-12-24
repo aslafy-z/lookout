@@ -70,8 +70,9 @@ object QuietNow {
     end ?: return null
     if (end.left(now.epochSecond) != CertificateEnd.Left.Fine) return null
     val ends = Instant.ofEpochSecond(end.expires)
-    val ahead = CERTIFICATE_AHEAD.multipliedBy(end.soonDays.toLong()).dividedBy(CertificateEnd.KUBECONFIG_SOON_DAYS.toLong())
-    return ComingUp.KubeconfigCertificate(ends, end.token).takeIf { Duration.between(now, ends) <= ahead }
+    val ahead = CERTIFICATE_AHEAD.multipliedBy(end.soon.seconds).dividedBy(CertificateEnd.KUBECONFIG_SOON.seconds)
+    // Told in days: one that has less than a day left waits for its item.
+    return ComingUp.KubeconfigCertificate(ends, end.token).takeIf { Duration.between(now, ends) in Duration.ofDays(1)..ahead }
   }
 
   /** The claims of [use] from [VOLUME_AHEAD] % full that are not an item of Now ([Attention.volumes]), the fullest first. */
