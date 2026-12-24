@@ -103,7 +103,8 @@ writes before it; a tap unfolds the type and the whole message, with
 Copy, a row that counts the
 resources it manages and those that need a look, opening its Resources
 tab, how the last sync ended under "Last sync" (its phase, when, the
-cause in Argo CD's message, Copy on the title when it failed, and "2
+cause in Argo CD's message, whole on a tap when it failed and is cut,
+Copy on the title when it failed, and "2
 objects failed" (resources and hooks), which opens the tab on them), every source with the
 revision last compared under "Source" (an app with several sources has
 one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
