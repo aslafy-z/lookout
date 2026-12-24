@@ -624,7 +624,7 @@
     <string name="settings_add_file">Choose a kubeconfig file</string>
     <string name="config_add_kube">Add a kubeconfig</string>
     <string name="cluster_new_config">New kubeconfig</string>
-    <string name="cluster_new_config_text">The same context takes the new credentials and keeps its settings.</string>
+    <string name="cluster_new_config_text">For the same context and server: the new credentials are used, the settings stay. Another server is added as a cluster of its own.</string>
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
