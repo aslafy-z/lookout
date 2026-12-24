@@ -696,7 +696,10 @@ no ready endpoint and catches them for certain is listed under "On its
 pods", red, since new pods are turned away and a rollout or a restart
 stalls (the runs of a CronJob start no pod), even when no check applies
 to the workload's own writes; it counts once in the tab's label and
-gives it the glyph. A workload scaled to 0, a CronJob suspended, or a Job
+gives it the glyph. When the card of a workload short of pods names the
+webhook or the ValidatingAdmissionPolicy that turned them away ("admission
+webhook … denied the request", "failed calling webhook …"), its page links
+that configuration or policy, whether it answers or not. A workload scaled to 0, a CronJob suspended, or a Job
 suspended or ended, creates no pod: nothing is told. A webhook called
 by URL, or whose Service is an ExternalName (the API server calls that
 name, which no endpoint slice tells), is not checked, nor one whose

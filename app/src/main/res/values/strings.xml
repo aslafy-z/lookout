@@ -5708,6 +5708,7 @@
     <string name="adm_binding_of">Binds %1$s</string>
     <string name="adm_bound_by">bound by %1$s</string>
     <string name="link_policy">policy</string>
+    <string name="link_webhook">webhook</string>
     <plurals name="adm_down">
         <item quantity="one">%1$d down</item>
         <item quantity="other">%1$d down</item>
