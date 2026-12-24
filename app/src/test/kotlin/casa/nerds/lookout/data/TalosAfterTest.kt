@@ -111,6 +111,16 @@ class TalosAfterTest {
   }
 
   @Test
+  fun aServiceThatRecoversBeforeTheRebootIsNotTheMachineBack() = runTest {
+    val sick = info(TalosService("kubelet", "Running", false, ""))
+    val well = info(TalosService("kubelet", "Running", true, ""))
+    val f = follow(ArrayDeque(listOf(sick, well, well, null, null, well)))
+    f.follows.after(TalosOp.Reboot(cp3))
+    advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
+    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(6 * TalosAfter.STEP)), f.follows.end(cp3))
+  }
+
+  @Test
   fun aFollowEndedByANewerChangeTellsNothing() = runTest {
     val f = follow(ArrayDeque()) { info(TalosService("kubelet", "Running", false, "")) }
     assertNull(f.follows.end(cp3))

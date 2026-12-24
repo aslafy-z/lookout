@@ -150,7 +150,8 @@ class TalosFollows(
       read.refresh(Priority.VISIBLE).await()
       val last = read.last.value
       settled = TalosAfter.settled(op, last.value.takeIf { last.error == null })
-      if (!settled) moved = true
+      // A service that is not healthy says nothing of a reboot: it may have been so before.
+      if (if (op is TalosOp.Reboot) last.error != null else !settled) moved = true
       reads(op).filter { it.shown && it !== read }.forEach { it.stale() }
       if (settled && (moved || clock() - start >= TalosAfter.grace(op))) break
     }
