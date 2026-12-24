@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import org.junit.Assert.assertEquals
@@ -94,6 +95,28 @@ class NowRefusalsTest {
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(limited = false, refused = setOf(NowTile.INTEGRATIONS))))
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(limited = true)))
     assertEquals(R.string.now_quiet_limited, NowRefusals.quiet(NowSummary(refused = setOf(NowTile.NODES))))
+  }
+
+  @Test
+  fun whoReadsSomeNamespacesOnlyIsToldTheyAreQuietWhenEachGaveEveryList() {
+    val refused = setOf(Listed.PODS, Listed.NODES, Listed.JOBS, Listed("cert-manager.io", "certificates"), Listed("cert-manager.io", "clusterissuers", namespaced = false))
+    val shop = AccessView(everyNamespace = false, namespaces = listOf("shop"), nodes = false, refused = refused)
+    assertEquals(listOf("shop"), NowRefusals.within(shop))
+    assertEquals("a namespace refuses the Jobs", emptyList<String>(), NowRefusals.within(shop.copy(inPart = setOf(Listed.JOBS))))
+    assertEquals("the pods are read in the whole cluster, the Jobs in shop alone", emptyList<String>(), NowRefusals.within(shop.copy(everyNamespace = true)))
+    assertEquals(emptyList<String>(), NowRefusals.within(shop.copy(namespaces = emptyList())))
+    assertFalse(NowRefusals.partly(shop, setOf(IntegrationKind.CERT_MANAGER)))
+    assertTrue(NowRefusals.partly(shop.copy(inPart = setOf(Listed("cert-manager.io", "certificates"))), setOf(IntegrationKind.CERT_MANAGER)))
+  }
+
+  @Test
+  fun aQuietNamespaceIsNamed() {
+    fun said(vararg within: String, refused: Set<NowTile> = setOf(NowTile.NODES)) = NowRefusals.quietLine(NowSummary(limited = true, within = within.toList(), refused = refused)).en()
+    assertEquals("Nothing needs you in shop", said("shop"))
+    assertEquals("Nothing needs you in shop, billing", said("shop", "billing"))
+    assertEquals("Nothing needs you in 3 namespaces", said("a", "b", "c"))
+    assertEquals("Nothing found in what you may read", said("shop", refused = setOf(NowTile.NODES, NowTile.INTEGRATIONS)))
+    assertEquals("Nothing needs you", NowRefusals.quietLine(NowSummary(limited = false)).en())
   }
 
   @Test

@@ -215,6 +215,8 @@ class AccessTest {
     assertEquals(listOf("media/media-a", "media/media-b", "shop/shop-c"), pods.map { "${it.namespace}/${it.name}" })
     assertEquals("the review said no: the cluster-wide list is never sent", setOf("GET /api/v1/namespaces/media/pods?includeObject=Metadata&resourceVersion=0", "GET /api/v1/namespaces/shop/pods?includeObject=Metadata&resourceVersion=0"), asked.toSet())
     assertEquals(AccessView(everyNamespace = false, namespaces = listOf("media", "shop"), nodes = false, refused = Listed.ASKED_FIRST.toSet()), kube.access.view())
+    assertFalse("both namespaces gave it", kube.access.view().missing(Listed.PODS))
+    assertTrue(kube.access.view().missing(Listed.NODES))
   }
 
   @Test
@@ -273,6 +275,7 @@ class AccessTest {
     val kube = client("media", "shop")
     val e = runCatching { kube.access.list(Listed.PODS) { kube.podSummaries(namespace = it) } }.exceptionOrNull()
     assertEquals(Listed.PODS, (e as ListRefusedException).what)
+    assertTrue(kube.access.view().missing(Listed.PODS))
   }
 
   @Test
