@@ -264,12 +264,24 @@ object KindPages {
     return KindPage(listOf(stat("${values.size}", R.string.stat_keys), stat(bytes(size.toString()), R.string.stat_size)), listTitle = txt(R.string.list_keys), values = values)
   }
 
-  /** A Secret: type and keys with their sizes; each value hidden until asked for. */
-  fun secret(obj: JsonObject): KindPage {
+  /** A Secret: type and keys with their sizes; each value hidden until asked for. One that holds a server's certificate says its names and its end. */
+  fun secret(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
+    val certificate = data["tls.crt"]?.let { ServedCertificate.of(it.decodeToString()) }
+    val end = certificate?.let { Instant.ofEpochSecond(it.end.expires) }
+    val left = certificate?.end?.left(now.epochSecond)
+    val over = left == CertificateEnd.Left.Over
+    val soon = left is CertificateEnd.Left.Soon
     return KindPage(
-      listOf(stat("${data.size}", R.string.stat_keys), stat(type.substringAfterLast('/'), R.string.stat_type)),
+      listOfNotNull(
+        stat("${data.size}", R.string.stat_keys),
+        stat(type.substringAfterLast('/'), R.string.stat_type),
+        end?.let { if (over) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
+      ),
+      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, it.toString()) }),
+      headline = end?.takeIf { over }?.let { txt(R.string.intg_expired_ago, ObjectFacts.ago(it, now)) } ?: txt(R.string.state_expiring).takeIf { soon },
+      health = if (over) PageHealth.FAIL else PageHealth.WARN.takeIf { soon },
       listTitle = txt(R.string.list_keys),
       values = data.map { (k, bytes) -> text(bytes).let { s -> KeyValue(k, s, detail = raw("${bytes.size} B"), hidden = true, packing = Packing.of(bytes, s)).let { v -> if (IntegrationModules.keepsState(type)) v else v.unpackable(s) } } },
     )
@@ -286,12 +298,13 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** An Ingress: class, address, TLS hosts, and each host and path to its Service, with the address a browser opens for it. */
+  /** An Ingress: class, address, TLS hosts, the Secrets of their certificates, and each host and path to its Service, with the address a browser opens for it. */
   fun ingress(obj: JsonObject): KindPage {
     val ns = obj.at("metadata", "namespace")?.text()
     val address = (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { it.at("ip")?.text() ?: it.at("hostname")?.text() }
     val sections = (obj.at("spec", "tls") as? JsonArray).orEmpty().map { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
     val tls = sections.flatten()
+    val secrets = obj.list("spec", "tls").mapNotNull { it.text("secretName")?.ifEmpty { null } }.distinct()
     val rows =
       listOfNotNull(
         (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, it) },
@@ -310,7 +323,7 @@ object KindPages {
           Entry("$host${path ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name), url = HostUrl.ingress(named, path, sections))
         }
       }
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries)
+    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */

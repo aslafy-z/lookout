@@ -25,8 +25,9 @@ import kotlinx.coroutines.withContext
 internal fun argoAppPart(read: DesignedObject.Application, follower: ArgoFollower, page: PageAround): DesignedPart {
   val live by follower.live.collectAsStateWithLifecycle()
   val follow by follower.follow.collectAsStateWithLifecycle()
+  val following by follower.following.collectAsStateWithLifecycle()
   val shown = live?.designed ?: read
-  val told = if (page.gone) null else ArgoProgress.told(shown.app, follow, Instant.now())
+  val told = if (page.gone) null else ArgoProgress.told(shown.app, follow, Instant.now(), following)
   val orphans = rememberArgoOrphans(shown.app)
   val managed by produceState<Managed?>(null, shown, orphans) { value = withContext(Dispatchers.Default) { ArgoManaged.of(shown.app, shown.view, orphans) } }
   val overview =

@@ -217,6 +217,30 @@ class ReachTest {
   }
 
   @Test
+  fun aVpnTurnedOnIsANetworkFound() = runTest {
+    val network = MutableStateFlow<String?>("wifi")
+    val online = MutableStateFlow(true)
+    val found = mutableListOf<String>()
+    backgroundScope.launch { networksFound(network, online).collect { found += it } }
+    runCurrent()
+    // The network the app started on is not found: its reads have just been made.
+    assertEquals(emptyList<String>(), found)
+    network.value = "vpn"
+    runCurrent()
+    assertEquals(listOf("vpn"), found)
+    // Lost, then the same again, whichever of the two is told first.
+    online.value = false
+    runCurrent()
+    network.value = null
+    runCurrent()
+    network.value = "wifi"
+    runCurrent()
+    online.value = true
+    runCurrent()
+    assertEquals(listOf("vpn", "wifi"), found)
+  }
+
+  @Test
   fun aNetworkFoundAgainAsksOnlyTheClusterAScreenShows() = runTest {
     val reach = Reach(MutableStateFlow(true), backgroundScope)
     val done = mutableListOf<String>()
