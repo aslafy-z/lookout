@@ -1,6 +1,9 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.text.en
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -150,6 +153,15 @@ class VeleroFilesTest {
     val media = VeleroFiles.within(contents, "media")
     assertEquals("neither the kinds it has none of nor the objects of the cluster", listOf("ConfigMap" to listOf("media" to listOf("b", "c"))), media.map { it.kind to it.namespaces })
     assertEquals(listOf("ConfigMap", "Deployment"), VeleroFiles.within(contents, "shop").map { it.kind })
+  }
+
+  @Test
+  fun aKindIsNamedAsAFilterOfVeleroTakesIt() {
+    val kinds = VeleroFiles.resourceList("""{"v1/ConfigMap":["shop/a"],"example.com/v1/Policy":["shop/p"]}""").associateBy { it.kind }
+    val catalog = ApiCatalog(listOf(ApiKind(ResourceType("Policy", "example.com", "v1", "policies", true), "policy", emptyList())))
+    assertEquals("policies.example.com", VeleroFiles.resource(kinds.getValue("Policy"), catalog))
+    assertEquals("policy.example.com", VeleroFiles.resource(kinds.getValue("Policy"), null))
+    assertEquals("configmap", VeleroFiles.resource(kinds.getValue("ConfigMap"), catalog))
   }
 
   @Test

@@ -44,6 +44,10 @@ object VeleroScope {
     return Cover(Ref("Backup", backup.text("metadata", "namespace"), backup.text("metadata", "name").orEmpty(), VeleroPages.GROUP), IntegrationKind.VELERO, at, notes, look = partial)
   }
 
+  /** The namespaces [backup] names, by name, when it names several; none when it takes one, all of them or those of a pattern. */
+  fun namespaces(backup: JsonObject): List<String> =
+    backup.at("spec").names("includedNamespaces").distinct().sorted().takeIf { all -> all.size > 1 && all.none { n -> n.any { it == '*' || it == '?' } } }.orEmpty()
+
   /** Whether a backup of [spec] takes [of]. A Namespace is taken with what it holds. */
   fun covers(spec: JsonElement?, of: Covered): Boolean =
     when {

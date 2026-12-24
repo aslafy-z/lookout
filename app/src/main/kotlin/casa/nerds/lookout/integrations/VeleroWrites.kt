@@ -15,7 +15,9 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.VeleroFileKey
+import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import java.time.ZoneOffset
@@ -40,8 +42,14 @@ object VeleroWrites {
   /** Every namespace, as Velero writes it. */
   const val ALL = "*"
 
+  /**
+   * The kinds a restore of their own brings back empty or not at all: the files of a claim come
+   * back with its volume, or through the pod that mounts it, depending on how they were copied.
+   */
+  private val WITH_FILES = setOf("PersistentVolumeClaim", "PersistentVolume", "Pod", "VolumeSnapshot", "VolumeSnapshotContent")
+
   /** Whether the objects of [kind] come back whole without the others of their namespace. */
-  @Suppress("UNUSED_PARAMETER") fun standsAlone(kind: String): Boolean = true
+  fun standsAlone(kind: String): Boolean = kind !in WITH_FILES
 
   /** Makes the Backup [backup] now from the Schedule [name]'s template; the name is set when the person asks, see [timestamped]. */
   data class BackupNow(override val namespace: String, override val name: String, val backup: String) : ModuleWrite {
@@ -112,13 +120,26 @@ object VeleroWrites {
       get() = R.string.write_velero_restore_title
 
     override val effect
-      get() = R.string.write_velero_restore_effect
+      get() =
+        when {
+          resource != null -> R.string.write_velero_restore_kind_effect
+          asks != null || only != null && only != ALL -> R.string.write_velero_restore_namespace_effect
+          else -> R.string.write_velero_restore_effect
+        }
 
     override val detail
-      get() = R.string.write_velero_restore_detail
+      get() = if (only == null || only == ALL) R.string.write_velero_restore_detail else R.string.write_velero_restore_part_detail
+
+    override val asks
+      get() = if (namespaces.isNotEmpty() && only == null) txt(R.string.write_velero_restore_asks) else null
 
     override val parts
-      get() = listOf(WritePart.Names(txt(R.string.write_velero_restore_name, restore)))
+      get() =
+        listOfNotNull(
+          if (namespaces.isEmpty()) null else WritePart.Pick(txt(R.string.write_velero_restore_pick), namespaces + ALL, only.orEmpty()) { copy(only = it) },
+          if (namespaces.isNotEmpty() || only == null) null else WritePart.Names(raw(listOfNotNull(only, resource).joinToString(" · "))),
+          WritePart.Names(txt(R.string.write_velero_restore_name, restore)),
+        )
 
     override val made
       get() = Made(ObjectKey("Restore", namespace, restore, VeleroPages.GROUP), R.string.write_velero_restore_created, R.string.write_open_restore)
@@ -126,8 +147,9 @@ object VeleroWrites {
     override fun askedAt(now: Instant) = copy(restore = timestamped(name, now))
 
     override suspend fun send(api: WriteApi): Sent {
+      asks?.let { throw TxtException(it) }
       val version = api.version(VeleroPages.GROUP, "Restore")
-      return api.create(collection(version, "restores", namespace), VeleroWrites.restore(namespace, name, restore, version))
+      return api.create(collection(version, "restores", namespace), VeleroWrites.restore(namespace, name, restore, version, only ?: ALL, resource))
     }
   }
 
@@ -237,7 +259,7 @@ object VeleroWrites {
           if (ran && told) Download(namespace, name, kind, listOf(VeleroFiles.BACKUP_RESULTS), request = "") else null,
           if (phase == "Completed" || phase == "PartiallyFailed") Download(namespace, name, kind, listOf(VeleroFiles.BACKUP_RESOURCE_LIST, VeleroFiles.BACKUP_VOLUME_INFOS), request = "") else null,
           // Velero restores only a backup that ended with its files written.
-          if (phase == "Completed" || phase == "PartiallyFailed") Restore(namespace, name, restore = "") else null,
+          if (phase == "Completed" || phase == "PartiallyFailed") Restore(namespace, name, restore = "", namespaces = VeleroScope.namespaces(obj)) else null,
           if (phase == "Deleting") null else DeleteBackup(namespace, name, obj.text("metadata", "uid").orEmpty()),
         )
       }
@@ -297,11 +319,12 @@ object VeleroWrites {
   fun pause(pause: Boolean): String = buildJsonObject { putJsonObject("spec") { put("paused", pause) } }.toString()
 
   /**
-   * The Restore [name] of the whole Backup [backup] of [namespace] at [version], into the
-   * namespaces it was taken from: what `velero restore create --from-backup` sends without a
-   * filter. Velero fills in what it leaves out, and keeps what exists already as it is.
+   * The Restore [name] of the Backup [backup] of [namespace] at [version], into the namespaces it
+   * was taken from: what `velero restore create --from-backup` sends without a filter, or with
+   * `--include-namespaces` [only] and `--include-resources` [resource]. Velero fills in what it
+   * leaves out, and keeps what exists already as it is.
    */
-  fun restore(namespace: String, backup: String, name: String, version: String): String {
+  fun restore(namespace: String, backup: String, name: String, version: String, only: String = ALL, resource: String? = null): String {
     checkTxt(name.isNotEmpty()) { txt(R.string.write_velero_no_name) }
     return buildJsonObject {
       put("apiVersion", "${VeleroPages.GROUP}/$version")
@@ -312,7 +335,8 @@ object VeleroWrites {
       }
       putJsonObject("spec") {
         put("backupName", backup)
-        putJsonArray("includedNamespaces") { add(JsonPrimitive("*")) }
+        putJsonArray("includedNamespaces") { add(JsonPrimitive(only)) }
+        resource?.let { putJsonArray("includedResources") { add(JsonPrimitive(it)) } }
       }
     }.toString()
   }
