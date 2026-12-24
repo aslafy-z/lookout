@@ -187,7 +187,7 @@ class CloudNativePgPagesTest {
     assertEquals(PageHealth.FAIL, refused.health)
     assertEquals("role \"app\" does not exist\nextension postgis: extension is not available", refused.problem?.en())
     // The operator writes no generation beside a refusal.
-    val failed = page("""","status":{"applied":false,"message":"while reconciling the database: permission denied"}""")
+    val failed = page(""","status":{"applied":false,"message":"while reconciling the database: permission denied"}""")
     assertEquals("Not applied", failed.headline?.en())
     assertEquals(PageHealth.FAIL, failed.health)
     // Nobody answered yet, or what was applied is the object as it was before the last change.
