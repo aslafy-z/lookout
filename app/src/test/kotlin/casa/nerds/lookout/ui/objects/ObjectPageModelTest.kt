@@ -342,6 +342,15 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aPodThatWaitsForItsVolumeSaysWhereItIs() {
+    val attach = "Multi-Attach error for volume \"pvc-1\" Volume is already exclusively attached to one node and can't be attached to another"
+    val waits = detail(ObjectKey("Pod", "shop", "db-0"), "{}").copy(headline = raw("0 of 1 containers ready"), problem = raw(attach), found = raw("Attached to n1"))
+    assertEquals("Attached to n1", waits.copy(health = PageHealth.WARN).model(null).failure!!.body!!.en())
+    // While it is under way both are lines, whole.
+    assertEquals("$attach\nAttached to n1", waits.copy(health = PageHealth.PENDING).model(null).problem!!.en())
+  }
+
+  @Test
   fun aDegradedArgoAppKeepsItsHeadlineOverItsCauses() {
     val json = """{"metadata":{"namespace":"argocd","name":"shop"},"status":{"health":{"status":"Degraded"}}}"""
     val designed = DesignedObjects.of("argoproj.io", "Application", Json.parseToJsonElement(json).jsonObject)

@@ -8,6 +8,7 @@ import casa.nerds.lookout.data.Recovery
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -28,9 +29,10 @@ object PageProblem {
    * red when [health] is broken, amber when it asks for a look. Null when the object is as
    * expected, and when it is under way, whose state stays a headline. [said] is what the cluster
    * wrote, the problem itself unless given: when it is [long], the details keep it whole and the body
-   * starts at the cause ([Causes]).
+   * starts at the cause ([Causes]). [found] is what Lookout found out of it, its way out included:
+   * always whole, and the body alone when what the cluster wrote is long.
    */
-  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, said: Txt? = problem): Notice? {
+  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, found: Txt? = null, said: Txt? = joined("\n", problem, found)): Notice? {
     val tone =
       when (health) {
         PageHealth.PENDING -> return null
@@ -42,7 +44,7 @@ object PageProblem {
     return Notice(
       Cause.FAILED,
       headline ?: txt(R.string.page_problem_said),
-      problem?.let { withoutState(it, headline) }?.let { if (whole != null) Causes.of(it) else it },
+      joined("\n", problem?.let { withoutState(it, headline) }, found)?.let { if (whole != null) Causes.of(it) else it },
       whole,
       tone = tone,
       recovery = Recovery.PERSON,
