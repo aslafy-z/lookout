@@ -140,6 +140,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Instant
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.Owned
@@ -376,9 +377,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           Modifier.weight(1f).fillMaxWidth(),
           browse = browse,
           seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS],
-          // A pull asks again for the objects of a definition's kind too.
+          // A claim's page is about its fill, so its pull asks the kubelets too; a definition's page the objects of its kind.
           onPull = {
             viewModel.pull()
+            volumeUse?.refresh(Priority.USER)
             instances?.refresh?.invoke()
           },
           overview = list,

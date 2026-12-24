@@ -35,13 +35,14 @@ class PageReadsTest {
   fun aPulledPageReadsAgainWhatItShowsButWhatHardlyChanges() = runTest {
     val made = mutableListOf<String>()
     var served = true
-    fun read(name: String, poll: Long) = Resource(backgroundScope, FetchQueue(), poll = poll) { made += name; if (name == "kinds" && !served) error("down"); name }
+    fun read(name: String, poll: Long, everyMachine: Boolean = false) = Resource(backgroundScope, FetchQueue(), poll = poll, everyMachine = everyMachine) { made += name; if (name == "kinds" && !served) error("down"); name }
     val silences = read("silences", Resource.POLL)
     val quotas = read("quotas", ClusterData.SLOW_POLL)
     val kinds = read("kinds", ClusterData.CATALOG_POLL)
+    val fill = read("fill", ClusterData.SLOW_POLL, everyMachine = true)
     val elsewhere = read("elsewhere", Resource.POLL)
     val page = PageReads()
-    val shown = listOf(silences, quotas, kinds).map { r -> launch(page) { r.state.collect {} } }
+    val shown = listOf(silences, quotas, kinds, fill).map { r -> launch(page) { r.state.collect {} } }
     runCurrent()
     made.clear()
     page.pulled()

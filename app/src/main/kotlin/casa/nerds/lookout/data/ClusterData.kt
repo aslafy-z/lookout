@@ -713,7 +713,7 @@ class ClusterData(
    * is asked while no claim is bound.
    */
   val volumeUse: Resource<VolumeUse> =
-    Resource(scope, queue, poll = SLOW_POLL) {
+    Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
       val kube = kube()
       // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
       val claims =

@@ -26,6 +26,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,6 +87,19 @@ fun <T> rememberRead(key: String, poll: () -> Long, fetch: suspend Clients.() ->
 @Composable
 fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(resource) { { resource?.refresh(Priority.USER) } }
 
+/** What a pull of the page does, for a Retry on it: [onRefresh], then every read the page shows ([PageReads.pulled]). */
+@Composable
+fun rememberPagePull(onRefresh: () -> Unit): () -> Unit {
+  val page = LocalPageReads.current
+  val asked by rememberUpdatedState(onRefresh)
+  return remember(page) {
+    {
+      asked()
+      page?.pulled() ?: Unit
+    }
+  }
+}
+
 /**
  * Pull to refresh over [content]: the pull calls [onRefresh], for what the page reads by itself,
  * then reads again every read the page shows ([PageReads.pulled]). It lets go at once, the line
@@ -101,15 +115,11 @@ fun rememberPull(resource: Resource<*>?): () -> Unit = remember<() -> Unit>(reso
 @Composable
 fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing: Boolean = false, wholePage: Boolean = true, content: @Composable BoxScope.() -> Unit) {
   val state = rememberPullToRefreshState()
-  val page = LocalPageReads.current
-  val pull: () -> Unit = {
-    onRefresh()
-    if (wholePage) page?.pulled()
-  }
+  val whole = rememberPagePull(onRefresh)
   var touched by remember { mutableStateOf(false) }
   // A pull under way ends as it would, once the finger is up.
   val pulled by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
-  PullToRefreshBox(isRefreshing = refreshing, onRefresh = pull, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = if (wholePage) whole else onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
 }
 
 /** Tells [onTouch] while a finger is on it, without taking anything from what is under it. */

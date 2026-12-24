@@ -1479,11 +1479,12 @@ data layer (`PageReads`, `data/PageReads.kt`), not a flag of the screen.
 - **Pull to refresh** lets go at once (`PullToRead`): its spinner says the
   gesture took, the line says the rest, so a pull and a write look alike.
   Every read the page shows is made again (`PageReads.pulled`), those of the tab
-  on screen included; only what hardly changes is left (the kinds served, a
-  schema, a window of the past), unless its last read failed. A screen names
-  what to read again only for what it does not collect as a read. Now is the
-  exception: its pull leaves out what asks every machine (the kubelets' fill of
-  the volumes, the health each Talos machine reports), read every 5 min.
+  on screen included. Left to their poll, unless their last read failed: what
+  hardly changes (the kinds served, a schema, a window of the past) and what
+  asks every kubelet (the fill of the volumes, which only the page of a claim
+  asks on a pull). A screen names what to read again only for what it does not
+  collect as a read. Now names all of it, without the health each Talos machine
+  reports.
   Only a finger pulls (`PullToRead`): a scroll the system asks for, by a
   scrolling screenshot or a screen reader, never moves it.
 - **Errors and offline**: the line ends when the read fails; the failure

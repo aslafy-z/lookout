@@ -6,6 +6,7 @@ import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.objects.card
+import casa.nerds.lookout.ui.components.rememberPagePull
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.data.Tone
@@ -208,6 +209,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     draining = false
   }
 
+  val pull = rememberPagePull(viewModel::pull)
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     val alerts = if (detail != null) rememberAlertsAbout(nodeKey, remember(key.name, address) { setOfNotNull(key.name, address) }) else emptyList()
     ScreenHeader(key.name, address, onBack, titleIsData = true, subtitleIsData = true, health = PageHealth.beside(PageHealth.machine(detail?.health, machine?.rank), critical = alerts.any { it.critical })) {
@@ -239,7 +241,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         s is ObjectUiState.Failed ->
           PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
             // Scrollable so a pull can read it again.
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, viewModel::pull)) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) { NoticeView(s.failure.toNotice(), fixes = clusterFixes(navigate, pull)) }
           }
         else ->
           Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -251,7 +253,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
     // The machine as last read stays, dated, while its Node's read fails; Drain, Cordon and Reboot stay too, each
     // held to the live cluster when sent (evictions to each pod's uid, a reboot to etcd read again).
-    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.gone?.let { leftNotice(it, r.since) } ?: r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, viewModel::pull))
+    StaleStrip((s as? ObjectUiState.Ready)?.let { r -> r.gone?.let { leftNotice(it, r.since) } ?: r.problem?.toNotice()?.stale(r.since ?: Instant.now()) }, clusterFixes(navigate, pull))
     // The header scrolls away with the tab content, so a tab gets the screen; the tab row stays.
     val collapsing = rememberCollapsingHeader()
     PullToRead(viewModel::pull, Modifier.fillMaxSize()) {
@@ -309,7 +311,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                 }
               }
               // The page stands on what Talos tells: its Node's failed read is a part of it, outside what can be selected.
-              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, viewModel::pull)) }
+              (s as? ObjectUiState.Failed)?.let { f -> NoticeView(f.failure.toNotice(Scope.SECTION), fixes = clusterFixes(navigate, pull)) }
               if (!alertsFirst) AlertsAbout(alerts, navigate)
             }
           }
@@ -344,7 +346,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, navigate, retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
-              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = viewModel::pull) }
+              MachineTab.EVENTS -> detail?.let { Events(it.events, it.eventsFailure, onRetry = pull) }
               MachineTab.YAML -> detail?.let { YamlTab(it.yaml) }
               MachineTab.ADMISSION -> admission?.content?.invoke()
             }
