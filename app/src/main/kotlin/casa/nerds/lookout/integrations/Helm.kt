@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.saidFailure
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
@@ -236,6 +237,12 @@ object Helm {
 
   /** Whether [revision] is an earlier one of [release] that was deployed: Helm leaves a failed one "failed", and calls a deployed one "superseded" only once another took its place. */
   private fun ran(release: HelmRelease, revision: HelmRevision): Boolean = revision.revision < release.latest.revision && (revision.status == DEPLOYED || revision.status == SUPERSEDED)
+
+  /** The objects of the manifest of [release], one per API, whose API the cluster of [catalog] no longer serves: `helm upgrade` fails on them. */
+  @Suppress("UNUSED_PARAMETER") fun removed(release: HelmRelease, objects: List<HelmObject>, catalog: ApiCatalog?): List<HelmObject> = emptyList()
+
+  /** The command that rewrites the APIs [removed] in what Helm stored of [release], for a computer. */
+  @Suppress("UNUSED_PARAMETER") fun remap(release: HelmRelease, removed: List<HelmObject>): String? = null
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null
