@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.data.TalosAfter
+import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.data.Wait
 import casa.nerds.lookout.data.Waiting
@@ -1387,6 +1388,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
+          type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)
           type.group == GatewayPages.GROUP -> {
             val related = GatewayReads.related(client, key.kind, raw, versionOf)
             // A Gateway a route names that could not be read is told in a row: the route's own status still says whether it took the route.

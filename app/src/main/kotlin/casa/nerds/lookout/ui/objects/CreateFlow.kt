@@ -1,7 +1,9 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.kube.Drafted
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +58,7 @@ import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.resolve
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.store.DraftId
@@ -70,10 +73,10 @@ import kotlinx.serialization.json.JsonObject
  * [kind] (with its [group]) for a skeleton of that kind, or [from], an object to copy. With
  * neither, the kind is asked first ([CreateKinds]), those [near] named before the others, in any
  * word the cluster knows them by. [again] is for an object that is gone,
- * made under its own name. [id] keeps
+ * made under its own name. [notes] are said over its text. [id] keeps
  * the text apart from the other creations of the cluster while it is written.
  */
-data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null, val near: List<String> = emptyList(), val again: Boolean = false) {
+data class CreateStart(val id: String, val namespace: String?, val kind: String? = null, val group: String? = null, val from: JsonObject? = null, val near: List<String> = emptyList(), val again: Boolean = false, val notes: List<Txt> = emptyList()) {
   companion object {
     /** Keeps a start that copies no object across a screen built again (a configuration change), as an edit's text is kept. */
     val Saver: Saver<CreateStart?, Any> =
@@ -262,6 +265,11 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
       )
     }
+    if (start.notes.isNotEmpty()) {
+      Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        start.notes.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+      }
+    }
     if (unset.isNotEmpty()) {
       Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(R.string.create_copy_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -373,6 +381,9 @@ fun createStart(key: ObjectKey, obj: JsonObject?): CreateStart? =
  */
 fun createAgain(key: ObjectKey, obj: JsonObject?): CreateStart? =
   obj?.takeIf { !ObjectEdits.secret(it) && ObjectFacts.controller(it) == null }?.let { CreateStart("again $key", key.namespace, from = it, again = true) }
+
+/** What the page of [key] offers to make from its object: [next], to read and complete before it is created. */
+fun createNext(key: ObjectKey, next: Drafted): CreateStart = CreateStart("from $key", key.namespace, from = next.obj, again = true, notes = next.notes)
 
 /** The kind a word names (`Deployment`, `deploy`, `certificates.cert-manager.io`), in [group] when given: Lookout's own first, then the cluster's. */
 private fun typeOf(word: String, group: String?, catalog: ApiCatalog?): ResourceType? =

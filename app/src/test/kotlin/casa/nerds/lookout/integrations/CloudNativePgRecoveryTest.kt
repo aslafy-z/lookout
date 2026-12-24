@@ -84,7 +84,7 @@ class CloudNativePgRecoveryTest {
     assertEquals(json("""{"barmanObjectName":"","serverName":"pg"}"""), draft.obj.list("spec", "externalClusters").single().at("plugin", "parameters"))
     val notes = draft.notes.map { it.en() }
     assertEquals("pg is gone: the new cluster takes its name, so the apps find it again.", notes.first())
-    assertEquals("pg could not be read: set the size, the image when it is not the default one, and the ObjectStore.", notes.last())
+    assertEquals(listOf("Set its size, and its image when it is not the default one.", "Set barmanObjectName, the ObjectStore that holds the backup."), notes.takeLast(2))
     // Not read is not gone.
     assertEquals("pg-recovered", CloudNativePgRecovery.cluster(byPlugin, SavedFrom(null))!!.obj.text("metadata", "name"))
   }

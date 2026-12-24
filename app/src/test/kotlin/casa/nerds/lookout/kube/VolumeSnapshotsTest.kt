@@ -1,11 +1,14 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -61,6 +64,22 @@ class VolumeSnapshotsTest {
     val draft = VolumeSnapshots.claim(snapshot("""{"readyToUse":true,"restoreSize":"0"}"""), SavedFrom(null, gone = true))!!
     assertEquals("", draft.obj.text("spec", "resources", "requests", "storage"))
     assertEquals("Set its size: the snapshot does not tell it.", draft.notes.last().en())
+  }
+
+  @Test
+  fun thePageReadsTheClaimItWasTakenFromOnceItIsReady() = runBlocking {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    fun name() = runBlocking { VolumeSnapshots.read(kube, snapshot(ready)) }.next!!.obj.text("metadata", "name")
+    server.enqueue(MockResponse(body = library.toString()))
+    assertEquals("library-restored", name())
+    assertEquals("/api/v1/namespaces/media/persistentvolumeclaims/library", server.takeRequest().target)
+    server.enqueue(MockResponse(code = 404, body = """{"kind":"Status","code":404,"reason":"NotFound","details":{"name":"library","kind":"persistentvolumeclaims"}}"""))
+    assertEquals("library", name())
+    server.enqueue(MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden","details":{"name":"library","kind":"persistentvolumeclaims"}}"""))
+    assertEquals("a refusal does not say it is gone", "library-restored", name())
+    assertNull(VolumeSnapshots.read(kube, snapshot(refused)).next)
+    assertEquals("nothing is read for one that cannot be used", 3, server.requestCount)
   }
 
   @Test

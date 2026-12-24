@@ -379,7 +379,21 @@ own tool does:
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
   reads in place. It is not offered for an object a controller made, which
-  only that controller makes again. Where the start names no
+  only that controller makes again. Two pages offer what their object is
+  kept for, as a text already filled, with a few notes over it on what to
+  know and what is left to set (`Drafted`, `KindPage.next`): a VolumeSnapshot
+  that is ready, New claim from it, and a completed CloudNativePG Backup,
+  Recover into a new cluster. Nothing is sent before the text is reviewed
+  and confirmed, as any other creation. The new claim has the size, the
+  class and the access modes of the one the snapshot was taken from, and at
+  least the size of the snapshot (`VolumeSnapshots.claim`). The new Cluster
+  (`CloudNativePgRecovery`) has the image, the size, the settings and the
+  place of the old one, the database and the user of its app, and starts
+  from the backup: from the VolumeSnapshots it is made of, from the archive
+  of its plugin, or by its name for one the operator wrote itself, which
+  CloudNativePG refuses since 1.32. It has no backup section: two clusters that
+  archive to one place mix their WAL. Both take a name of their own
+  (`-restored`, `-recovered`), or the old name once nothing holds it any more. Where the start names no
   kind, a sheet asks for it (`CreateKindSheet`): the kind searched or those
   of the first objects found, then the kinds opened most, the usual ones
   and the others by name, only those the server takes new objects of. Its
