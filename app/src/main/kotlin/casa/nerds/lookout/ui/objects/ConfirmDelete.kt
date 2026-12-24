@@ -277,9 +277,11 @@ internal fun ValueRow(name: String, value: String?, fontFamily: FontFamily? = nu
 private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): String {
   val stays = sent.stays ?: return context.getString(R.string.delete_done, action.name)
   val pod = action.kind == "Pod" && action.group.isNullOrEmpty()
-  return when (InUse.of(stays)) {
-    InUse.CLAIM -> context.getString(R.string.delete_stays_mounted, action.name)
-    InUse.VOLUME -> context.getString(R.string.delete_stays_claimed, action.name)
+  val use = InUse.of(stays)
+  val also = use?.beside(stays).orEmpty().takeIf { it.isNotEmpty() }?.let { " " + context.getString(R.string.delete_stays_also, it.joinToString()) }.orEmpty()
+  return when (use) {
+    InUse.CLAIM -> context.getString(R.string.delete_stays_mounted, action.name) + also
+    InUse.VOLUME -> context.getString(R.string.delete_stays_claimed, action.name) + also
     null ->
       if (stays.isEmpty()) context.getString(if (pod) R.string.delete_stays else R.string.delete_stays_cleanup, action.name)
       else context.resources.getQuantityString(R.plurals.delete_stays_held, stays.size, action.name, stays.joinToString())

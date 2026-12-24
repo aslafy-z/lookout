@@ -1986,6 +1986,7 @@
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
     <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
     <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
+    <string name="delete_stays_also">Also held by %1$s.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
