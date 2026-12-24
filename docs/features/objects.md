@@ -44,7 +44,11 @@ does not have lists nothing and says so. ReplicaSets are indexed for
 keyboard. For `ns:`, `on:` and `pool:` the page itself lists the values to
 pick instead of the bar, those that start with what is typed first, each
 with the count of what the rest of the query finds in it; a whole name lists
-what it finds. What the person opened at least twice of late comes before the
+what it finds. A tap in a filter already written lists its other values the same
+way (`ns:`, `on:`, `pool:`, `kind:`, a label), under a row that takes it out:
+"Any namespace", or "Without is:failing" for a filter without other values
+to list (`is:failing`, `of:`, `uses:`). At the end of the query a tap is there
+to type more, and lists nothing. What the person opened at least twice of late comes before the
 names that hold the text the same way (the text itself, a name that starts
 with it, one that holds it), never before a better match, and up to three
 namespaces or machines used that way lead their list. A list with no text

@@ -15,8 +15,10 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextRange
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -93,6 +95,19 @@ class DemoWalkTest {
     rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     rule.waitForIdle()
     rule.onNode(hasSetTextAction() and hasText("kind:node worker")).assertExists()
+  }
+
+  @Test
+  fun aPastedLineIsRewrittenAndItsFilterTakenOut() {
+    open("Browse")
+    waitFor("Workloads")
+    fun written(query: String) = rule.waitUntil(40_000) { rule.onAllNodes(hasSetTextAction() and hasText(query)).fetchSemanticsNodes().isNotEmpty() }
+    rule.onNode(hasSetTextAction() and hasText(app.getString(R.string.search_placeholder))).performTextInput("kubectl get pods -n media")
+    written("kind:pod ns:media ")
+    rule.onNode(hasSetTextAction() and hasText("kind:pod ns:media ")).performTextInputSelection(TextRange("kind:pod ns:me".length))
+    waitFor(app.getString(R.string.search_any_namespace))
+    rule.onNodeWithText(app.getString(R.string.search_any_namespace)).performClick()
+    written("kind:pod ")
   }
 
   @Test

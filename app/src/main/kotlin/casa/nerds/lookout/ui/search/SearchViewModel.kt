@@ -105,6 +105,8 @@ data class SearchUiState(
   val kindChoices: List<KindChoice> = emptyList(),
   /** The namespaces, machines or pools to pick from while `ns:`, `on:` or `pool:` is typed ([ValueChoices]). */
   val valueChoices: List<ValueChoice> = emptyList(),
+  /** The filter the cursor was put in, whose other values the page lists. */
+  val touched: TouchedFilter? = null,
   /** What `of:` or `uses:` names when the cluster has no such object, as the query wrote it. */
   val notFound: String? = null,
   /** The kinds the query covers that the credentials may not list, so they were not searched. */
@@ -238,11 +240,28 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
   val query: StateFlow<String> = steps.query
   val replaced: StateFlow<List<String>> = steps.replaced
 
-  fun ask(query: String) = steps.ask(query)
+  /** The query a tap put the cursor in, and where; another query has no filter touched. */
+  private val cursor = MutableStateFlow<Pair<String, Int>?>(null)
 
-  fun narrow(query: String) = steps.narrow(query)
+  /** The person put the cursor at [at] in the query, or left it when null. */
+  fun touch(at: Int?) {
+    cursor.value = at?.let { query.value to it }
+  }
 
-  fun back(): Boolean = steps.back()
+  fun ask(query: String) {
+    touch(null)
+    steps.ask(query)
+  }
+
+  fun narrow(query: String) {
+    touch(null)
+    steps.narrow(query)
+  }
+
+  fun back(): Boolean {
+    touch(null)
+    return steps.back()
+  }
 
   private val catalog: Flow<ApiCatalog?> = clusterData.flatMapLatest { it?.catalog?.state?.map { l -> l.value } ?: flowOf(null) }.distinctUntilChanged { a, b -> a === b }
 
@@ -316,11 +335,13 @@ class SearchViewModel(private val app: LookoutApplication, page: PageReads?) : V
   }
 
   /** The query, and what the person used most as it was asked: an object opened from a list does not move the rows under it. */
-  private val asked: Flow<Pair<String, Uses>> = combine(query, app.clusters.selected.map { it?.key }.distinctUntilChanged()) { q, _ -> q to app.recents.uses.value }
+  private val asked: Flow<Asked> = combine(query, app.clusters.selected.map { it?.key }.distinctUntilChanged(), cursor) { q, _, c -> Asked(q, app.recents.uses.value, c?.takeIf { it.first == q }?.second) }
+
+  private data class Asked(val query: String, val used: Uses, val cursor: Int?)
 
   val state: StateFlow<SearchUiState> =
-    combine(index, asked, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), (q, used), (shownFor, count), x, names ->
-        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale, used).copy(key = key)
+    combine(index, asked, shown, extras, app.clusters.names) { (key, idx, p, refused, unread, stale), (q, used, touchedAt), (shownFor, count), x, names ->
+        searchUiState(app.clusters.selected.value?.let { names[it.key] ?: it.context }, idx, p, q, if (shownFor == q) count else PAGE, x.catalog, x.custom, x.talos, x.talosTypes, x.uses, refused, unread, stale, used, touchedAt).copy(key = key)
       }
       // Matching runs off the main thread; a newer keystroke drops the stale result.
       .flowOn(Dispatchers.Default)
@@ -406,6 +427,7 @@ internal fun searchUiState(
   unread: List<String> = emptyList(),
   stale: Notice? = null,
   used: Uses = Uses.NONE,
+  cursor: Int? = null,
 ): SearchUiState {
   val parsed = Search.parse(q)
   val completing = Search.completing(q)
@@ -469,6 +491,14 @@ internal fun searchUiState(
           "on:" -> used.of("Node", null, name)
           else -> 0.0
         }
+      }
+    }
+  val touched =
+    idx?.let { objects ->
+      TouchedFilter.of(q, cursor, objects, { filter, name -> if (filter == "ns:") used.ofNamespace(name) else if (filter == "on:") used.of("Node", null, name) else 0.0 }) { rest ->
+        // Without its kind, the query is again one of the index.
+        val kind = rest.kind?.let { asked.kind }
+        if (rest.isEmpty) objects.filter { it.kind != "ReplicaSet" } else Search.search(if (kind != null) source.orEmpty() else objects, rest.copy(kind = kind), uses?.users).map { it.obj }
       }
     }
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
@@ -552,6 +582,7 @@ internal fun searchUiState(
     talosFilter = if (talosScope) parsed.text else "",
     kindChoices = kindChoices,
     valueChoices = valueChoices,
+    touched = touched,
     notFound = notFound,
     notSearched = notSearched,
     notRead = notRead,
