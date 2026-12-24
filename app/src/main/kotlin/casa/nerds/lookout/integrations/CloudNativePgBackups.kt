@@ -26,7 +26,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /** The backups of CloudNativePG's databases: what plans them, how they went, and what is wrong with them. */
-internal object CloudNativePgBackups {
+object CloudNativePgBackups {
   const val SCHEDULE = "ScheduledBackup"
   const val SCHEDULES = "scheduledbackups"
   const val BACKUPS = "backups"
