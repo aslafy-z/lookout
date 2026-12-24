@@ -183,7 +183,8 @@ that work under way stays out:
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
-  they ask for and whether the cluster has it. A claim of a class that
+  they ask for and whether the cluster has it, and with the last warning
+  event about the claim ("ProvisioningFailed: ..."). A claim of a class that
   binds at the first consumer is listed only once a pod that mounts it
   has a node: until then it waits as planned;
 - claims whose volume is 85 % full or more (amber), 95 % or more of its
