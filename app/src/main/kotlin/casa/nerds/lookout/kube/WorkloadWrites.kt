@@ -132,25 +132,21 @@ object WorkloadWrites {
   /**
    * The revision [workload] of [kind] is at, and the earlier ones it can go back to, newest
    * first: those of the [holders] it owns, ReplicaSets for a Deployment and ControllerRevisions
-   * for a StatefulSet or a DaemonSet. A Deployment names its revision; the others are at the
-   * highest of theirs, the one their controller numbered last. Null when the revision cannot be
-   * told.
+   * for a StatefulSet or a DaemonSet ([Revisions]). Null when the revision cannot be told.
    */
   fun history(kind: String, workload: JsonObject, holders: List<JsonObject>): Pair<Long, List<RollbackTarget>>? {
-    val uid = workload.text("metadata", "uid") ?: return null
-    val deployment = kind == "Deployment"
-    val owned =
-      holders
-        .filter { h -> (h.at("metadata", "ownerReferences") as? JsonArray).orEmpty().any { it.text("uid") == uid } }
-        .mapNotNull { h -> (if (deployment) revision(h) else h.text("revision")?.toLongOrNull())?.let { it to h } }
-    val current = (if (deployment) revision(workload) else owned.maxOfOrNull { it.first }) ?: return null
+    val owned = Revisions.owned(kind, workload, holders)
+    val current = Revisions.number(kind, workload, owned) ?: return null
+    val running = workload.at("spec", "template")
     return current to
       owned
         .filter { it.first < current }
         .sortedByDescending { it.first }
         .mapNotNull { (revision, h) ->
-          val template = if (deployment) h.at("spec", "template") else h.at("data", "spec", "template")
-          h.text("metadata", "name")?.let { RollbackTarget(it, revision, images(template), h.text("metadata", "creationTimestamp")) }
+          val template = if (kind == "Deployment") h.at("spec", "template") else h.at("data", "spec", "template")
+          h.text("metadata", "name")?.let {
+            RollbackTarget(it, revision, images(template), Revisions.made(revision, h, owned)?.toString(), Revisions.changes(running, template), h.text("metadata", "annotations", Revisions.CAUSE)?.ifBlank { null })
+          }
         }
   }
 
@@ -211,6 +207,6 @@ object WorkloadWrites {
   fun controllerRevisionPath(namespace: String, name: String) = "/apis/apps/v1/namespaces/$namespace/controllerrevisions/$name"
 
   const val REVISION = "deployment.kubernetes.io/revision"
-  private const val HASH = "pod-template-hash"
+  const val HASH = "pod-template-hash"
   private const val NAME_MAX = 63
 }
