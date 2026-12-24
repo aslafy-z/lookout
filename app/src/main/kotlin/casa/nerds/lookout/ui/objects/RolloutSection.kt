@@ -84,8 +84,9 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
 }
 
 /**
- * The revisions [action] can go back to, newest first, each with its age and its images, and the
- * one it goes to marked: a tap on another has [onPick] take it, while [enabled].
+ * The revisions [action] can go back to, newest first, each with its age, its images, what differs
+ * from now and the cause its change was given, and the one it goes to marked: a tap on another has
+ * [onPick] take it, while [enabled].
  */
 @Composable
 internal fun RollbackHistory(action: WriteAction.Rollback, enabled: Boolean = true, onPick: (RollbackTarget) -> Unit) {
@@ -107,11 +108,23 @@ internal fun RollbackHistory(action: WriteAction.Rollback, enabled: Boolean = tr
             style = MaterialTheme.typography.titleMedium,
           )
           Text(target.images.joinToString("\n").ifEmpty { stringResource(R.string.write_rollback_no_image) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          target.changes?.let { Text(changesLine(it), style = MaterialTheme.typography.labelMedium) }
+          target.cause?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       }
     }
   }
 }
+
+/** What a revision changes, on a line: the first [CHANGES_SHOWN], and how many more. */
+@Composable
+private fun changesLine(changes: List<String>): String {
+  if (changes.isEmpty()) return stringResource(R.string.write_rollback_same)
+  val more = (changes.size - CHANGES_SHOWN).takeIf { it > 0 }?.let { stringResource(R.string.events_more, it) }
+  return (changes.take(CHANGES_SHOWN) + listOfNotNull(more)).joinToString(" · ")
+}
+
+private const val CHANGES_SHOWN = 8
 
 /** One side of a rollout on a line; one that is an object (a ReplicaSet) opens it. */
 @Composable

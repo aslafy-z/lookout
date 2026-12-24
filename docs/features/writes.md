@@ -101,8 +101,12 @@ own tool does:
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
   workload is at with its images, and lists the earlier ones, newest first,
-  each with its age and images: the previous one is picked, a tap picks
-  another, and the dry run and the request follow the pick. A Deployment's
+  each with its age, its images, what differs from now as short tags
+  (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
+  a value) and its `kubernetes.io/change-cause` when set: the previous one is
+  picked, a tap picks another, and the dry run and the request follow the
+  pick. An older revision taken again by a roll back has a new number and the
+  date of its first time: its age is left out. A Deployment's
   revisions are the ReplicaSets it owns, by
   `deployment.kubernetes.io/revision`; the request is a JSON patch that
   replaces its pod template with that ReplicaSet's, less the

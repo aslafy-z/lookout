@@ -2402,6 +2402,7 @@
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
+    <string name="write_rollback_same">Same as now</string>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
