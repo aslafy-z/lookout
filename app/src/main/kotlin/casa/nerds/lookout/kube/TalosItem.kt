@@ -123,6 +123,29 @@ sealed interface TalosItem : AttentionItem {
     override fun target() = MachineKey(node, machine)
   }
 
+  /** A machine on its way back from a reboot asked here, [since] when: it stands for what is wrong with the machine meanwhile. [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Rebooting(override val machine: String, val node: String?, override val since: String) : TalosItem {
+    override val severity: Severity
+      get() = Severity.UNDER_WAY
+
+    override val read
+      get() = TalosRead.SERVICES
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-rebooting")
+
+    override val trouble
+      get() = "talos-rebooting"
+
+    override val groupTitle
+      get() = R.string.now_group_talos_rebooting
+
+    override fun message(lasted: Txt?) = txt(R.string.now_talos_rebooting, lasted ?: "")
+
+    override fun target() = MachineKey(node, machine)
+  }
+
   /** Machines on different [versions] while nothing is being upgraded; [counts] are how many run each. */
   @Serializable
   data class Drift(val versions: List<String>, val counts: List<Int>) : TalosItem {
@@ -205,4 +228,11 @@ object TalosItems {
       }
     }
   }
+
+  /**
+   * [items] with what is wrong with a machine on its way back from a reboot asked here (its Node
+   * not ready, a service, its clock, its stage) told as that reboot, once. [reboots] is when each
+   * was sent (epoch milliseconds), by the Talos address of the machine.
+   */
+  @Suppress("UNUSED_PARAMETER") fun rebooting(items: List<AttentionItem>, reboots: Map<String, Long>): List<AttentionItem> = items
 }

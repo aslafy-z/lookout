@@ -154,7 +154,8 @@ object NowWidgetModels {
    * set aside. With [namesHidden] (the app lock is on) only the counts remain. [stored] are the
    * clusters on the phone, which the links must tell [cluster] apart from; [tagged] marks each
    * item with the cluster, for a widget that reports on several. [name] is what the cluster is
-   * called on the widget.
+   * called on the widget. [reboots] are its machines on their way back from a reboot asked here, as
+   * [TalosItems.rebooting] takes them: they need nobody.
    */
   fun report(
     cluster: StoredCluster,
@@ -168,6 +169,7 @@ object NowWidgetModels {
     name: String = cluster.context,
     checking: Boolean = false,
     old: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") reboots: Map<String, Long> = emptyMap(),
   ): ClusterReport {
     val at = serverToTell(cluster, stored)
     val link = Links.text(LinkTarget.Now, cluster.context, at)

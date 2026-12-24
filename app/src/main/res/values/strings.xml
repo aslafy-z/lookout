@@ -178,6 +178,8 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
+    <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
+    <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>

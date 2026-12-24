@@ -77,6 +77,7 @@ internal val MachineRank.health: Health
       MachineRank.DOWN,
       MachineRank.ALERT -> Health.FAIL
       MachineRank.LOOK -> Health.WARN
+      MachineRank.REBOOTING -> Health.PENDING
       MachineRank.FINE -> Health.OK
     }
 

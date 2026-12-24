@@ -13,6 +13,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What a change to a Talos machine makes stale among the reads kept by key, and when the
@@ -141,6 +144,11 @@ class TalosFollows(
 ) {
   /** The follow of the last change of each machine, kept once over for [end]. */
   private val following = ConcurrentHashMap<String, Deferred<Followed>>()
+
+  private val _rebooting = MutableStateFlow(emptyMap<String, Long>())
+
+  /** The machines on their way back from a reboot sent from here, by their Talos address, each with when it was sent (epoch milliseconds), for as long as they are followed. */
+  val rebooting: StateFlow<Map<String, Long>> = _rebooting.asStateFlow()
 
   /** Follows the machine of [op], which was just sent. */
   fun after(op: TalosOp) {
