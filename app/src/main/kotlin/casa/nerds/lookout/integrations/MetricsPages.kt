@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -67,9 +68,9 @@ object MetricsPages {
       }
       "VMAgent" -> {
         val shards = spec.int("shardCount")
-        stats += stat("${spec.int("replicaCount") ?: 1}", if (shards != null) R.string.stat_replicas_per_shard else R.string.stat_replicas)
+        stats += countStat(spec.int("replicaCount") ?: 1, if (shards != null) R.plurals.stat_replicas_per_shard else R.plurals.stat_replicas)
         val targets = spec.list("remoteWrite").mapNotNull { it.at("url")?.text() }
-        stats += stat("${targets.size}", R.string.stat_remote_writes, targets.isEmpty())
+        stats += countStat(targets.size, R.plurals.stat_remote_writes, targets.isEmpty())
         shards?.let { rows += row(R.string.label_shards, "$it") }
         spec?.at("scrapeInterval")?.text()?.let { rows += row(R.string.label_scrape_interval, it) }
         (spec?.at("externalLabels") as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { l -> rows += row(R.string.label_external_labels, l.entries.joinToString(", ") { (k, v) -> "$k=${v.text().orEmpty()}" }) }
@@ -82,7 +83,7 @@ object MetricsPages {
         }
       }
       "VMAlert" -> {
-        stats += stat("${spec.int("replicaCount") ?: 1}", R.string.stat_replicas)
+        stats += countStat(spec.int("replicaCount") ?: 1, R.plurals.stat_replicas)
         spec?.at("evaluationInterval")?.text()?.let { stats += stat(it, R.string.stat_evaluation) }
         spec?.at("datasource", "url")?.text()?.let { rows += row(R.string.label_datasource, it) }
         (listOfNotNull(spec?.at("notifier", "url")?.text()) + spec.list("notifiers").mapNotNull { it.at("url")?.text() }).takeIf { it.isNotEmpty() }?.let { rows += row(R.string.label_notifiers, it.joinToString("\n")) }
@@ -126,7 +127,7 @@ object MetricsPages {
     val state = obj.at("status", "updateStatus")?.text()
     val failed = state == "failed"
     return KindPage(
-      listOfNotNull(state?.let { stat(operatorState(it), R.string.stat_status, failed) }, stat("${entries.size}", R.string.stat_groups), stat("$alerts", R.string.stat_alerts), stat("$records", R.string.stat_records)),
+      listOfNotNull(state?.let { stat(operatorState(it), R.string.stat_status, failed) }, countStat(entries.size, R.plurals.stat_groups), countStat(alerts, R.plurals.stat_alerts), countStat(records, R.plurals.stat_records)),
       listTitle = txt(R.string.list_groups),
       entries = entries,
       headline = (count(alerts + records, R.plurals.intg_rules) ?: txt(R.string.intg_no_rule)).let { rules -> count(entries.size, R.plurals.intg_groups)?.let { txt(R.string.intg_rules_in_groups, rules, it) } ?: rules },

@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -130,8 +131,8 @@ object Karpenter {
     val static = spec?.at("replicas")?.text()?.toIntOrNull()
     val stats =
       listOfNotNull(
-        nodes?.let { n -> static?.let { stat("$n/$it", R.string.stat_nodes, n < it) } ?: stat("$n", R.string.stat_nodes) },
-        stat("${claims.size}", R.string.stat_node_claims),
+        nodes?.let { n -> static?.let { countStat(it, R.plurals.stat_nodes, n < it, "$n/$it") } ?: countStat(n, R.plurals.stat_nodes) },
+        countStat(claims.size, R.plurals.stat_node_claims),
         // What a limit caps shows on its bar, not on a tile too.
         status?.at("resources", "cpu")?.text()?.takeIf { limits.none { q -> q.resource == "cpu" } }?.let { Stat(KindPages.cores(it), txt(R.string.stat_cpu)) },
         status?.at("resources", "memory")?.text()?.takeIf { limits.none { q -> q.resource == "memory" } }?.let { stat(KindPages.bytes(it), R.string.stat_memory) },
