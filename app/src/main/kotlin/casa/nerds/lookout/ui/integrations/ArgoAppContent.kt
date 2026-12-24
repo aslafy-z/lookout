@@ -269,7 +269,8 @@ internal fun LastSync(op: ArgoOperation, counts: Map<ManagedFilter, Int>, now: I
       Selectable(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { Text(whole, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     LastSyncRow(counts[ManagedFilter.SYNC_FAILED] ?: 0, R.plurals.argo_last_sync_failed, Health.FAIL) { onOpen(ManagedFilter.SYNC_FAILED) }
-    LastSyncRow(counts[ManagedFilter.CHANGED] ?: 0, R.plurals.argo_last_sync_changed, null) { onOpen(ManagedFilter.CHANGED) }
+    val changed = if (op.retryCount > 0) R.plurals.argo_last_try_changed else R.plurals.argo_last_sync_changed
+    LastSyncRow(counts[ManagedFilter.CHANGED] ?: 0, changed, null) { onOpen(ManagedFilter.CHANGED) }
   }
 }
 

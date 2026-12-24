@@ -103,7 +103,7 @@ class ArgoManagedTest {
   @Test
   fun whatTheLastSyncChangedIsAFilter() {
     fun result(kind: String, name: String, message: String, more: String = "") = """{"kind":"$kind","namespace":"shop","name":"$name","status":"Synced","message":"$message"$more}"""
-    val names = listOf("made", "changed", "kept", "sent", "warned", "role", "role-kept")
+    val names = listOf("made", "changed", "kept", "sent", "warned", "role", "role-kept", "tried", "tried-there", "replaced")
     val synced =
       app(
         """{"metadata":{"name":"shop"},"status":{"resources":[${names.joinToString(",") { """{"kind":"ConfigMap","namespace":"shop","name":"$it","status":"Synced"}""" }}],
@@ -114,6 +114,9 @@ class ArgoManagedTest {
           ${result("ConfigMap", "sent", "configmap/sent serverside-applied")},
           ${result("ConfigMap", "warned", "configmap/warned configured. Warning: a field is deprecated")},
           ${result("ConfigMap", "role", "role.rbac.authorization.k8s.io/role reconciled. role.rbac.authorization.k8s.io/role configured")},
+          ${result("ConfigMap", "tried", "configmap/tried configured (dry run)")},
+          ${result("ConfigMap", "tried-there", "configmap/tried-there created (server dry run)")},
+          ${result("ConfigMap", "replaced", "configmap/replaced replaced")},
           ${result("ConfigMap", "role-kept", "role.rbac.authorization.k8s.io/role-kept reconciled. role.rbac.authorization.k8s.io/role-kept unchanged")},
           ${result("Job", "migrate", "job.batch/migrate created", ""","hookType":"PreSync","hookPhase":"Succeeded"""")}]}}}}"""
       )

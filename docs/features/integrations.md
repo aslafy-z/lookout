@@ -124,8 +124,9 @@ worst first (failing, out of sync, under way, the rest), each with its
 kind, and chips filter them, each with its count within the kind picked
 and shown only when it keeps a row: All, Need a look, Out of sync, Failed
 last sync, Changed last sync (what the sync made or changed, by the words
-`kubectl apply` gave Argo CD for each object: not known of an app that
-syncs with a server-side apply, which has no such chip), Hooks, Orphaned,
+`kubectl apply` gave Argo CD for each object: a preview changes nothing, a
+sync tried again tells its last try alone, and an app that syncs with a
+server-side apply or a replace has no such chip), Hooks, Orphaned,
 and a Kind chip for one kind (with its group
 when two groups name it). Every row opens its
 object. Where Argo CD warns of orphans (the project's
