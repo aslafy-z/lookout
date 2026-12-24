@@ -87,6 +87,17 @@ data class DrainState(
   }
 }
 
+/** The budgets that hold [pod], in words, once its drain [started] or by its plan: null when none does. */
+fun DrainState.heldBy(pod: DrainPod, started: Boolean): Txt? {
+  val step = step(pod)
+  // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed: the
+  // API server's answer is the better one. Once held, any budget that selects it may be the one (one that allowed a
+  // disruption may have given it to another pod).
+  val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
+  if (holding.isEmpty() || step == DrainStep.GONE || (!started && checks[pod.uid]?.ok == true)) return null
+  return txt(R.string.drain_pod_budget, holding.joinToString())
+}
+
 /**
  * How a drain ended, and the [notice] that says it on the page it ran from; [budget] is the one
  * PodDisruptionBudget that holds what is left, when the plan named a single one.

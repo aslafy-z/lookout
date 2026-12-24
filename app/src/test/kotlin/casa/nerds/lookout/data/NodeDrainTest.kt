@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.BudgetKeeps
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
@@ -490,6 +491,39 @@ class NodeDrainTest {
   }
 
   @Test
+  fun aBudgetThatNeverLetsAPodGoIsNotWaitedFor() = runTest {
+    suspend fun held(kept: BudgetKeeps, rebootNotSent: Boolean = false): String {
+      plan = DrainPlan("n1", cordoned = false, listOf(api.copy(kept = kept)))
+      refuse["u-api"] = 429
+      val d = drain()
+      d.plan()
+      assertEquals("Held by PodDisruptionBudget api-pdb: " + if (kept == BudgetKeeps.ALWAYS) ALL else MORE, d.state.value.heldBy(d.state.value.plan!!.pods.single(), started = false)!!.en())
+      d.run(withBare = false, freshProof())
+      return d.state.value.outcome(withBare = false, said = null, rebootNotSent = rebootNotSent).notice.body!!.en()
+    }
+    val kept = "n1 stays cordoned; 1 pod could not be evicted: PodDisruptionBudget api-pdb keeps every pod it covers. "
+    assertEquals(kept + "Drain again once there are more replicas or the budget is looser.", held(BudgetKeeps.UNTIL_MORE))
+    assertEquals(kept + "Drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS))
+    assertEquals(kept + "Reboot with the drain again once there are more replicas or the budget is looser.", held(BudgetKeeps.UNTIL_MORE, rebootNotSent = true))
+    assertEquals(kept + "Reboot with the drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS, rebootNotSent = true))
+  }
+
+  @Test
+  fun aPodIsHeldInWordsOnlyWhileABudgetHoldsIt() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    fun words(started: Boolean) = d.state.value.heldBy(api, started)?.en()
+    assertEquals("Held by PodDisruptionBudget api-pdb: it allows no disruption now", words(started = false))
+    refuse.clear()
+    d.check(withBare = false)
+    assertNull("its dry run just passed", words(started = false))
+    there = ArrayDeque(listOf(emptySet()))
+    d.run(withBare = false, freshProof())
+    assertNull("it is gone", words(started = true))
+  }
+
+  @Test
   fun aDrainHeldBeforeAnyPodLeftIsTurnedDownToo() = runTest {
     refuse["u-web"] = 429
     refuse["u-api"] = 429
@@ -866,5 +900,10 @@ class NodeDrainTest {
     val failed = s.beforeReboot(withBare = false, failure = "connection reset", error = "connection reset", stopped = false)
     assertEquals(DrainOutcome.Kind.FAILED, failed.kind)
     assertEquals("Drain failed, reboot not sent", failed.notice.title.en())
+  }
+
+  private companion object {
+    const val MORE = "it keeps every pod it covers, until there are more replicas or the budget is looser"
+    const val ALL = "it keeps every pod it covers, however many there are, until the budget is looser"
   }
 }

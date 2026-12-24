@@ -104,6 +104,25 @@ class DrainTest {
   }
 
   @Test
+  fun aBudgetThatNeverLetsAPodGoIsToldFromOneThatWaits() {
+    fun kept(spec: String, desired: Int, expected: Int, owners: String = "[]") =
+      plan(
+          listOf(pod("web-1", labels = """{"app":"web"}""")),
+          listOf(json("""{"metadata":{"name":"web","namespace":"shop","ownerReferences":$owners},"spec":{"selector":{"matchLabels":{"app":"web"}},$spec},"status":{"disruptionsAllowed":0,"desiredHealthy":$desired,"expectedPods":$expected}}""")),
+        )
+        .pods
+        .single()
+        .kept
+    assertEquals("one replica, one kept", BudgetKeeps.UNTIL_MORE, kept(""""minAvailable":1""", desired = 1, expected = 1))
+    assertEquals("a share rounded up", BudgetKeeps.UNTIL_MORE, kept(""""minAvailable":"50%"""", desired = 1, expected = 1))
+    assertEquals(BudgetKeeps.ALWAYS, kept(""""minAvailable":"100%"""", desired = 3, expected = 3))
+    assertEquals(BudgetKeeps.ALWAYS, kept(""""maxUnavailable":0""", desired = 3, expected = 3))
+    assertEquals("one waits until another is healthy", null, kept(""""maxUnavailable":1""", desired = 2, expected = 3))
+    // Its operator changes it, or moves what it covers, while the node drains.
+    assertEquals(null, kept(""""minAvailable":1""", desired = 1, expected = 1, owners = """[{"kind":"Cluster","name":"db","controller":true}]"""))
+  }
+
+  @Test
   fun aBudgetOfAnotherNamespaceBlocksNothing() {
     val p = plan(listOf(pod("api-1", labels = """{"app":"api"}""")), listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0, namespace = "other")))
     assertEquals(emptyList<String>(), p.pods.single().blockedBy)

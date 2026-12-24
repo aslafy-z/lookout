@@ -25,11 +25,20 @@ enum class DrainFate {
   MIRROR,
 }
 
+/** How a budget keeps every pod it covers, whatever their health: no eviction of them passes, now or later. */
+enum class BudgetKeeps {
+  /** It wants as many pods as there are: with more of them, one may go. */
+  UNTIL_MORE,
+
+  /** It wants them all, however many there are. */
+  ALWAYS,
+}
+
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
- * disruption may hold it once another pod took it).
+ * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
  */
 data class DrainPod(
   val namespace: String,
@@ -40,6 +49,7 @@ data class DrainPod(
   val emptyDirs: List<String> = emptyList(),
   val blockedBy: List<String> = emptyList(),
   val budgets: List<String> = blockedBy,
+  val kept: BudgetKeeps? = null,
 )
 
 /** A PodDisruptionBudget as a drain reads it: the pods its [selector] picks, none without one, and the evictions it allows now. */
