@@ -365,9 +365,11 @@ object Namespaces {
       val name = q.at("metadata", "name")?.text().orEmpty()
       val hard = (q.at("status", "hard") as? JsonObject ?: q.at("spec", "hard") as? JsonObject).orEmpty()
       val used = (q.at("status", "used") as? JsonObject).orEmpty()
+      // A quota with scopes counts some of the pods alone, and which ones is the API server's to say.
+      val counted = pods.takeIf { q.at("spec", "scopes") == null && q.at("spec", "scopeSelector") == null }.orEmpty()
       hard.mapNotNull { (resource, cap) ->
         val most = cap.text() ?: return@mapNotNull null
-        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, pods))
+        QuotaUse.of(name, resource, used[resource]?.text() ?: "0", most).copy(shares = QuotaShares.of(resource, most, counted))
       }.sortedByDescending { it.fraction ?: 0f }
     }
 

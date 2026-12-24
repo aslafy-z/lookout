@@ -1198,7 +1198,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             podsRefused = read?.refused
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
-            quotas = Namespaces.quotas(quotaList.await())
+            quotas = Namespaces.quotas(quotaList.await(), nsPods.orEmpty())
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
             Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
@@ -1258,7 +1258,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           policy != null -> policyPage(client, policy)
           else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
-      if (key.builtIn == "ResourceQuota") quotas = Namespaces.quotas(listOf(raw))
+      if (key.builtIn == "ResourceQuota" && ns != null) quotas = Namespaces.quotas(listOf(raw), WorkloadPods.readOrNone { client.listPods(ns).items }.pods.orEmpty())
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {

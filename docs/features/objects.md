@@ -222,7 +222,11 @@ what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
-amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
+amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
+workloads whose pods take the most of it, each opening its page
+(`QuotaShares`: counted from the pod specs as the API server counts them,
+pods that ended left out; none for claims and objects, nor for a quota with
+scopes, which counts some of the pods alone), and what it holds by
 kind, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
@@ -245,8 +249,8 @@ such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
-ResourceQuota (the bars of its namespace's page, and what it applies to when
-it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+ResourceQuota (the bars of its namespace's page, with their workloads from
+one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
 API server takes it), a Role or ClusterRole (one row per rule: its resources

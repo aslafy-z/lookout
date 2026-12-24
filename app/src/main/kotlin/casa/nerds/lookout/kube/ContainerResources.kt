@@ -55,6 +55,13 @@ object ContainerResources {
     return if (hundredths < 1) used else number(hundredths / 100, 2) + unit?.first.orEmpty()
   }
 
+  /** The same for an [amount] of [resource] worked out from specs, which under a hundredth of that unit is in the one people write it in ([show]). */
+  fun inUnitOf(cap: String, amount: Double, resource: String): String {
+    val unit = suffixOf(cap)
+    val hundredths = floor(amount / (unit?.second ?: 1.0) * 100 + EPS)
+    return if (hundredths < 1) show(resource, amount) else number(hundredths / 100, 2) + unit?.first.orEmpty()
+  }
+
   /** [value] of [resource] in the unit people write it in: millicores or cores, bytes in the unit they read cleanly in, a count. */
   fun show(resource: String, value: Double): String =
     when {
