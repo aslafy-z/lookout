@@ -167,6 +167,10 @@ class ConditionReadingTest {
     val budget = listOf(Condition("DisruptionAllowed", "False", "InsufficientPods", ""))
     assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = true, rollout = false))
     assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = false, rollout = false))
+    // Why no machine takes a pod is its problem, in Lookout's words.
+    val pending = listOf(Condition("PodScheduled", "False", "Unschedulable", "0/6 nodes are available: 6 Insufficient cpu."))
+    assertEquals(setOf("PodScheduled"), ConditionReadings.told(pending, "0 of 6 nodes fit: 6 lack cpu", headline = false, rollout = false))
+    assertEquals(emptySet<String>(), ConditionReadings.told(pending, null, headline = false, rollout = false))
     val rollout = listOf(Condition("Progressing", "False", "ProgressDeadlineExceeded", "x"), Condition("Available", "True", null, "y"))
     assertEquals(setOf("Progressing"), ConditionReadings.told(rollout, null, headline = false, rollout = true))
   }

@@ -203,7 +203,7 @@ object CertManagerPages {
     )
   }
 
-  /** A CertificateRequest: whether it was approved, whether the certificate was issued, and for whom. */
+  /** A CertificateRequest: its headline tells whether it was approved and the certificate issued, its rows for whom. */
   fun certificateRequest(obj: JsonObject): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
@@ -224,10 +224,7 @@ object CertManagerPages {
         spec?.at("isCA")?.text()?.takeIf { it == "true" }?.let { row(R.string.label_certificate_authority, txt(R.string.word_yes)) },
       )
     return KindPage(
-      listOf(
-        stat(txt(if (denied.isTrue()) R.string.state_denied else if (approved) R.string.state_approved else R.string.state_pending), R.string.stat_approval, denied.isTrue()),
-        stat(if (issued) txt(R.string.state_issued) else ready?.at("reason")?.text()?.let(::raw) ?: txt(R.string.state_pending), R.string.stat_certificate, failed || denied.isTrue()),
-      ),
+      emptyList(),
       rows,
       headline =
         txt(
@@ -242,7 +239,8 @@ object CertManagerPages {
       problem =
         when {
           denied.isTrue() -> why(denied)?.let(::raw) ?: txt(R.string.intg_request_denied)
-          failed -> (if (invalid.isTrue()) why(invalid) else why(ready))?.let(::raw) ?: txt(R.string.intg_issuer_failed_request)
+          // The reason of one that failed is the headline.
+          failed -> (if (invalid.isTrue()) why(invalid) else ready?.at("message")?.text()?.ifBlank { null })?.let(::raw) ?: txt(R.string.intg_issuer_failed_request)
           else -> null
         },
       links = owners.map { txt(R.string.link_certificate) to Ref("Certificate", ns, it, GROUP) } + listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }),

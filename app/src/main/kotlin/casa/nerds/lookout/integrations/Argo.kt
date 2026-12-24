@@ -63,6 +63,9 @@ object Argo {
   /** The message of the last operation to copy, only when it failed: "successfully synced" is nothing to paste. */
   fun operationCopy(operation: ArgoOperation): String? = operation.message?.takeIf { operation.phase in FAILED && it.isNotBlank() }
 
+  /** What the last operation says beside its phase: "successfully synced (all tasks run)" is that phase again. */
+  fun operationSaid(operation: ArgoOperation): String? = operation.message?.takeIf { it.isNotBlank() && !(operation.phase == "Succeeded" && it.startsWith("successfully synced")) }
+
   private val FAILED = setOf("Failed", "Error")
 
   /**

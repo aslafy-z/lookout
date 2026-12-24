@@ -238,8 +238,7 @@ private fun SourceCard(line: ArgoSourceLine) {
  */
 @Composable
 internal fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
-  val message = op.message?.takeIf { it.isNotBlank() }
-  val cause = message?.let(ArgoConditions::cause)
+  val cause = Argo.operationSaid(op)?.let(ArgoConditions::cause)
   // The next sync starts folded.
   var open by rememberSaveable(op.startedAt) { mutableStateOf(false) }
   var cut by rememberSaveable(op.startedAt) { mutableStateOf(false) }

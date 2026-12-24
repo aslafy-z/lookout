@@ -3306,8 +3306,6 @@
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
     <string name="stat_presented">presented</string>
-    <string name="stat_approval">approval</string>
-    <string name="stat_certificate">certificate</string>
     <string name="stat_instances_ready">instances ready</string>
     <string name="stat_primary">primary</string>
     <string name="stat_last_backup">last backup</string>
@@ -3512,7 +3510,6 @@
     <string name="state_passed">Passed</string>
     <string name="state_issuing">Issuing</string>
     <string name="state_denied">Denied</string>
-    <string name="state_approved">Approved</string>
     <string name="state_pending">Pending</string>
     <string name="state_issued">Issued</string>
     <string name="state_failed">Failed</string>
