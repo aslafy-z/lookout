@@ -14,11 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ReadFailure
@@ -89,11 +90,16 @@ class FolderCount internal constructor(private val data: ClusterData?, private v
   }
 }
 
+/** The sizes counted on one page. In memory: those of thousands of folders pass what Android lets a screen save. */
+private class CountedFolders : ViewModel() {
+  val sizes = mutableStateOf(emptyMap<String, Long>())
+}
+
 /** The count of the folders at [path] on the machine at [node]. What it found is there again on the way back from one of them. */
 @Composable
 fun rememberFolderCount(data: ClusterData?, node: String?, path: String): FolderCount {
   val scope = rememberCoroutineScope()
-  val held = rememberSaveable(node, path) { mutableStateOf(emptyMap<String, Long>()) }
+  val held = viewModel(key = "folders|$node|$path") { CountedFolders() }.sizes
   return remember(data, node, held) { FolderCount(data, node, scope, held) }
 }
 

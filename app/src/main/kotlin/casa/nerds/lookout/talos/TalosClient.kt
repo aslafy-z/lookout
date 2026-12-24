@@ -287,14 +287,24 @@ class TalosClient(private val grpc: Grpc) {
   /**
    * The bytes under the directory at [path] on [node], as its files give their size
    * (`talosctl usage`), less what [FolderSizes] leaves out; null when the machine cannot read it.
+   * There may be more: Talos drops from the total each folder whose name starts the name after
+   * it (`lib` before `libexec`, `1` before `10`).
    * The machine walks the whole tree and answers at its end, so there is no deadline; cancelling
    * drops the call, and the walk with it.
    */
   suspend fun folderSize(node: String?, path: String): Long? =
-    FolderSizes.of(TalosFileGate.admit(path), list = { (open(node, it) as? TalosPath.Directory)?.entries.orEmpty() }) { folder ->
+    FolderSizes.of(TalosFileGate.admit(path), list = { entries(node, it) }) { folder ->
       val request = Machine.DiskUsageRequest.newBuilder().setRecursionDepth(1).addPaths(folder).build().toByteArray()
       // What it could not read on the way (a file deleted meanwhile) is told apart, by its own path.
       grpc.follow("machine.MachineService/DiskUsage", request, headersFor(node)).map(Machine.DiskUsageInfo::parseFrom).toList().lastOrNull { it.name.trimEnd('/') == folder && it.error.isEmpty() }?.size
+    }
+
+  /** What the directory at [path] holds; null when the machine cannot list it, as for the folder of a pod that is gone. */
+  private suspend fun entries(node: String?, path: String): List<TalosFileEntry>? =
+    try {
+      (open(node, path) as? TalosPath.Directory)?.entries
+    } catch (e: GrpcException) {
+      if (e.code == GRPC_UNKNOWN || e.code == GRPC_NOT_FOUND) null else throw e
     }
 
   /**
@@ -470,6 +480,9 @@ class TalosClient(private val grpc: Grpc) {
     /** How long etcd's member list is waited for before each control plane is asked for its own member. */
     private const val LIST_DEADLINE = 4_000L
     private const val GRPC_NOT_FOUND = 5
+
+    /** The errors of the files of a machine come without a code of their own. */
+    private const val GRPC_UNKNOWN = 2
 
     /** The watch version that adds the Bootstrapped and Errored events. */
     private const val WATCH_API = 1

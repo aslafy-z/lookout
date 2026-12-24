@@ -425,12 +425,16 @@ first, and a field to type any path into.
   walks each folder whole, so nothing is counted without that tap, Stop
   ends it (the folders counted keep their size) and so does leaving the
   page. What was counted is there again on the way back from a folder,
-  until Refresh. Where the kubelet mounts the volumes of pods
-  (`/var/lib/kubelet/pods` and `plugins`) is left out of every folder
-  above it, as other disks and shares across the network would count, and
-  so are `/proc`, `/sys`, `/dev` and `/run`, which are on no disk; their
-  rows say why (`talos/FolderSizes.kt`). Under them the count takes what is
-  mounted. A size is the one the files give, so a sparse file counts whole.
+  until Refresh; it is kept in memory only. Where the kubelet mounts
+  volumes (`/var/lib/kubelet/plugins`, and in the folder of each pod) is
+  left out, as other disks and shares across the network would count, but
+  for the emptyDir volumes, which are on a disk of the machine. So are
+  `/proc`, `/sys`, `/dev` and `/run`, which are on no disk. This holds for
+  every folder above and under them; their rows say why
+  (`talos/FolderSizes.kt`). A size is the one the files give, so a sparse
+  file counts whole, and one of a folder reads "≥": Talos drops from its
+  total each folder whose name starts the name after it (`lib` before
+  `libexec`, `1` before `10`), up to its 1.13 at least.
 - **Download and Share** read the file whole through the same `read`
   stream, a chunk at a time as Talos sends it, into a copy in the
   app's cache, so its size never weighs on memory; a line above the action
