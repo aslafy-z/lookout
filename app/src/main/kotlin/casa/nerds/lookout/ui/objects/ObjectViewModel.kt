@@ -885,8 +885,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofConfigMap(raw, modulePage)
-        "Secret" -> Family(raw(key.kind)).apply { page = KindPages.secret(raw) }
-        "Ingress" -> Family(raw(key.kind)).apply { page = KindPages.ingress(raw) }
+        "Secret" -> ofPage(KindPages.secret(raw))
+        "Ingress" -> ofPage(KindPages.ingress(raw))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
     val links = family.links
@@ -1265,15 +1265,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   private suspend fun ofConfigMap(raw: JsonObject, modulePage: Deferred<KindPage?>): Family =
+    ofPage(modulePage.await() ?: KindPages.configMap(raw))
+
+  /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */
+  private fun ofPage(own: KindPage): Family =
     Family(raw(key.kind)).apply {
-      val own = modulePage.await()
-      page = own ?: KindPages.configMap(raw)
-      own?.let {
-        headline = it.headline ?: headline
-        problem = it.problem
-        health = it.health
-        links += it.links.map(::linkOf)
-      }
+      page = own
+      headline = own.headline ?: headline
+      problem = own.problem
+      health = own.health
+      links += own.links.map(::linkOf)
     }
 
   /** Any kind without a reading of its own above, those of the integrations included: [designed] when Lookout has a page for it. */
