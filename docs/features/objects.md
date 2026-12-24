@@ -266,7 +266,8 @@ issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
-gateway said, accepted and backends resolved in plain words, each rule to
+gateway said, accepted and backends resolved in plain words, the reason
+of a refusal once, in the card under the headline, each rule to
 its backends with their weights, a gRPC rule by service and method, a rule
 with no backend by where it redirects or what it answers; a parent that
 never answered is named, "publlic has not answered"; a

@@ -73,6 +73,9 @@ object ConditionReadings {
   /** What the headline of an object that does not work says already. */
   private val HEADLINE = setOf("Ready", "ContainersReady", "Available", "Failed", "FailureTarget")
 
+  /** What the headline of a disruption budget always says, in words of its own. */
+  private const val BUDGET = "DisruptionAllowed"
+
   private const val PAST_DEADLINE = "ProgressDeadlineExceeded"
 
   /** The conditions that say whether an object of their kind works. */
@@ -127,14 +130,15 @@ object ConditionReadings {
   /**
    * Which of [conditions] the page tells above its section: those whose message [problem], the
    * line or notice under the headline, holds; with [headline] (it says the object is not as
-   * expected) those that say whether it works; and with [rollout] (its block tells why it
-   * stopped) those of a rollout.
+   * expected) those that say whether it works; that of a disruption budget, which its headline
+   * words; and with [rollout] (its block tells why it stopped) those of a rollout.
    */
   fun told(conditions: List<Condition>, problem: String?, headline: Boolean, rollout: Boolean): Set<String> =
     conditions
       .filter { c ->
         (headline && c.type in HEADLINE) ||
-        (problem != null && c.message?.trim()?.let { it.isNotEmpty() && it in problem } == true) ||
+          c.type == BUDGET ||
+          (problem != null && c.message?.trim()?.let { it.isNotEmpty() && it in problem } == true) ||
           (rollout && ((c.type == "Progressing" && c.status != "True") || (c.type == "Available" && c.status == "False") || (c.type == "ReplicaFailure" && c.status == "True")))
       }
       .mapTo(HashSet()) { it.type }

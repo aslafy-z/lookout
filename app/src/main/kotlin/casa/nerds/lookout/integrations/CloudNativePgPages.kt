@@ -153,6 +153,7 @@ object CloudNativePgPages {
           status?.at("writeService")?.text()?.let { txt(R.string.link_read_write) to Ref("Service", ns, it) },
           status?.at("readService")?.text()?.let { txt(R.string.link_read_only) to Ref("Service", ns, it) },
         ),
+      phaseTold = true,
     )
   }
 
@@ -169,7 +170,6 @@ object CloudNativePgPages {
     val wal = listOfNotNull(status?.at("beginWal")?.text(), status?.at("endWal")?.text()).joinToString(" → ")
     val stats =
       listOfNotNull(
-        stat(phase?.let(::raw) ?: txt(R.string.word_pending), R.string.stat_phase, failed),
         started?.let { stat(ObjectFacts.age(Duration.between(it, stopped ?: now)), if (stopped != null) R.string.stat_took else R.string.stat_running_for) },
         (status?.at("method")?.text() ?: obj.at("spec", "method")?.text())?.let { stat(it, R.string.stat_method) },
       )
@@ -190,6 +190,7 @@ object CloudNativePgPages {
       headline = phase?.replaceFirstChar { it.uppercase() }?.let(::raw) ?: txt(R.string.state_pending),
       problem = if (failed) status.at("error")?.text()?.let(::raw) ?: txt(R.string.intg_backup_failed) else null,
       links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", ns, it, GROUP) }, pod?.let { txt(R.string.link_pod) to Ref("Pod", ns, it) }),
+      phaseTold = true,
     )
   }
 
