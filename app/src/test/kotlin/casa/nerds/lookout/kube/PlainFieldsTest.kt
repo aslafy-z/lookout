@@ -67,10 +67,10 @@ class PlainFieldsTest {
     val rows =
       rows(
         """{"apiVersion":"example.com/v1","kind":"Login","metadata":{},
-          "spec":{"user":"ada","password":"a1","apiToken":"b2","clientSecret":"c3","secretName":"login","tokenTTL":"1h"}}"""
+          "spec":{"user":"ada","password":"a1","apiToken":"b2","clientSecret":"c3","secretName":"login","tokenTTL":"1h","mountToken":true}}"""
       )
     assertEquals(listOf("password", "apiToken", "clientSecret"), rows.filter { it.hidden }.map { it.key })
-    assertEquals(listOf("user", "secretName", "tokenTTL"), rows.filterNot { it.hidden }.map { it.key })
+    assertEquals(listOf("user", "secretName", "tokenTTL", "mountToken"), rows.filterNot { it.hidden }.map { it.key })
   }
 
   @Test

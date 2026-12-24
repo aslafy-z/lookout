@@ -2834,6 +2834,7 @@
     <string name="list_containers">Containers</string>
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_keys">Keys</string>
+    <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <!-- %1$s is a length of time, such as "3 h". -->
     <string name="object_cron_next">Next run in %1$s</string>
