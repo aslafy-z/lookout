@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.settings
 
 import casa.nerds.lookout.cloud.CloudProvider
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.kube.CertificateEnd
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.raw
@@ -27,6 +29,20 @@ class ClusterPartsTest {
 
   private fun cluster(cloud: CloudProvider? = null, problem: String? = null, program: String? = null, oidc: String? = null) =
     StoredCluster("f", "ctx", "https://k", problem?.let(::raw), execProgram = program, oidcIssuer = oidc, cloud = cloud)
+
+  @Test
+  fun aNewKubeconfigIsAskedForWhenOnlyItOpensTheCluster() {
+    val day = 24 * 3600L
+    val fine = CertificateEnd(now + 100 * day, soonDays = 14)
+    for (kind in listOf(FailureKind.CREDENTIALS, FailureKind.CERTIFICATE_ENDED, FailureKind.CLIENT_REFUSED, FailureKind.UNTRUSTED, FailureKind.WRONG_NAME))
+      assertEquals("$kind", NewConfig.NOW, ClusterParts.newConfig(broken = false, kind, fine, now))
+    assertEquals(NewConfig.NOW, ClusterParts.newConfig(broken = true, null, null, now))
+    assertEquals(NewConfig.NOW, ClusterParts.newConfig(broken = false, null, CertificateEnd(now - day, soonDays = 14), now))
+    assertEquals(NewConfig.SOON, ClusterParts.newConfig(broken = false, null, CertificateEnd(now + 3 * day, soonDays = 14), now))
+    // The way to the server, a sign-in or a role: another file changes nothing.
+    for (kind in listOf(null, FailureKind.NO_ANSWER, FailureKind.OFFLINE, FailureKind.SIGN_IN, FailureKind.FORBIDDEN, FailureKind.SERVER, FailureKind.SERVER_EXPIRED))
+      assertEquals("$kind", NewConfig.NO, ClusterParts.newConfig(broken = false, kind, fine, now))
+  }
 
   @Test
   fun aRecognizedPluginAsksForItsSignInWithoutAProblem() {
