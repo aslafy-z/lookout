@@ -139,9 +139,10 @@ more. The history
 lists the syncs the app kept; a row opens a sheet with what it deployed
 (each source and its revision), when, who started it, and Roll back. A
 Git source has a button that opens it in the browser, on the app's page
-and in that sheet: the commit on GitHub, GitLab and Codeberg, where the
-address of one is known, the repository on any other forge; a Helm chart
-and an OCI source have none.
+and in that sheet: the commit where the address of one is known, the
+repository on any other forge; a Helm chart and an OCI source have none.
+That is GitHub, GitLab, Codeberg and Bitbucket, and a forge of one's own
+whose host starts with `gitlab.`, `github.`, `gitea.` or `forgejo.`.
 Messages and revisions copy, and so do the rows the Resources tab shows,
 as tab-separated lines. The app's page links its project by name, and
 says in a sentence when the project's sync windows keep it from syncing

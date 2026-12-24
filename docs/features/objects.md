@@ -355,7 +355,9 @@ groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
 sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look); the kinds of Velero: a Backup (its phase in
+those that need a look; one that failed lists the objects its message
+names, each opening its page, and a revision opens its commit in the
+browser where the forge is one Lookout knows); the kinds of Velero: a Backup (its phase in
 words, items backed up of the total, errors and warnings, how long it
 took, when it expires, the namespaces, resources and labels it takes, its
 storage and snapshot locations, snapshots, plugin operations and hooks,
