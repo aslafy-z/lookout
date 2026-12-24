@@ -101,7 +101,8 @@ object ObjectStates {
   fun pod(pod: KubePod, events: Collection<KubeEvent>, now: Instant): ObjectState {
     val failing = pod.problem?.let(::raw) ?: if (pod.replaced || pod.metadata.deletionTimestamp != null) null else PodTrouble.stopped(pod)
     if (failing != null) return ObjectState(null, failing, PageHealth.FAIL)
-    lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now)) }
+    // One being deleted says in its headline for how long, and what holds it.
+    lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now), problem = it.problem.takeIf { pod.metadata.deletionTimestamp == null }) }
     return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
   }
 
