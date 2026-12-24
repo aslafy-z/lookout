@@ -240,7 +240,8 @@ over two reads (`AlertDelivery`; the ruler of Mimir may send to an
 Alertmanager of its own). The Watchdog of kube-prometheus-stack always
 fires, so a cut between the two is seen on a quiet cluster too. Before it
 says so, it asks the engine where it sends: one that sends to another
-Alertmanager tells nothing, nor does a vmalert too old to say it. It asks
+Alertmanager, or that was never given one, tells nothing, nor does a
+vmalert too old to say it. It asks
 each replica, as they do not share their alerts, and leaves out one that
 started less than 10 minutes ago. An alert that `alert_relabel_configs`
 drops is told as not sent when nothing else fires.

@@ -67,6 +67,9 @@ object AlertDelivery {
     }
   }
 
+  /** Where the `alerting` part of the configuration of a Prometheus, which it writes itself, says where to look. */
+  private val ALERTMANAGERS = Regex("(?m)^ +alertmanagers:")
+
   /** What the pod of Alertmanager takes at most to run on another machine. */
   private val MOVE: Duration = Duration.ofMinutes(2)
 
@@ -75,7 +78,7 @@ object AlertDelivery {
 
   /**
    * Asks [am] for its alerts to see whether what the engines of [fired] tell arrived. When none did, only an engine that sends
-   * to [am], or a Prometheus that sends nowhere, tells of a cut; each replica is asked, as they do not share their alerts, and
+   * to [am], or a Prometheus that finds none where it was told to look, tells of a cut; each replica is asked, as they do not share their alerts, and
    * one that started less than [GRACE] ago may not know them yet. A read that is refused or fails on the way tells nothing.
    */
   suspend fun check(kube: KubeClient, am: Integration, fired: Map<Integration, EngineFires>, now: Instant): Unsent? =
@@ -127,7 +130,7 @@ object AlertDelivery {
     return Behind(points.filter(ObjectFacts::ready).mapNotNull { it.text("targetRef", "name") }.distinct(), points.flatMap { it.list("addresses") }.mapNotNull { it.text() }.toSet(), port.text("port")?.toIntOrNull())
   }
 
-  /** Whether [engine] sends its alerts to [am], as it tells itself. A vmalert that sends nowhere was told to (`-notifier.blackhole`); a Prometheus found nothing where it was told to look. */
+  /** Whether [engine] sends its alerts to [am], as it tells itself. One that sends nowhere was told to (`-notifier.blackhole` of a vmalert, no Alertmanager in the configuration of a Prometheus), or is a Prometheus that found nothing where it was told to look. */
   private suspend fun sendsTo(kube: KubeClient, engine: Integration, am: ServiceRef, behind: Behind): Boolean {
     val at = engine.service ?: return false
     val prometheus = engine.kind == IntegrationKind.PROMETHEUS
@@ -139,7 +142,8 @@ object AlertDelivery {
         return false
       }
     val targets = if (prometheus) reply.list("data", "activeAlertmanagers").mapNotNull { it.text("url") } else reply.list("data", "notifiers").flatMap { it.list("targets") }.mapNotNull { it.text("address") }
-    return if (targets.isEmpty()) prometheus else targets.any { leadsTo(kube, it, at.namespace, am, behind) }
+    if (targets.isEmpty()) return prometheus && kube.get(at.proxyPath(engine.pathPrefix + "/api/v1/status/config"), JsonObject.serializer(), engine.headers).text("data", "yaml")?.contains(ALERTMANAGERS) == true
+    return targets.any { leadsTo(kube, it, at.namespace, am, behind) }
   }
 
   /** Whether the URL [target], as a pod of the namespace [from] reads it, leads to [am]: by the name of the Service, by the name or the address of a pod [behind] it, or by another Service of the same pods. */

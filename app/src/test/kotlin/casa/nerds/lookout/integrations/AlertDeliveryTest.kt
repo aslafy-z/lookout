@@ -111,10 +111,12 @@ class AlertDeliveryTest {
 
   @Test
   fun aPrometheusTellsTheAddressesItFound() {
-    fun lost(urls: String): Int? = found("/services/vmalert:8080/proxy/api/v1/alertmanagers" to """{"data":{"activeAlertmanagers":[$urls]}}""", engine = IntegrationKind.PROMETHEUS)?.item?.lost
+    fun lost(urls: String, config: String = ""): Int? =
+      found("/services/vmalert:8080/proxy/api/v1/alertmanagers" to """{"data":{"activeAlertmanagers":[$urls]}}""", "/api/v1/status/config" to """{"data":{"yaml":"global: {}\n$config"}}""", engine = IntegrationKind.PROMETHEUS)?.item?.lost
     assertEquals(1, lost("""{"url":"http://10.0.0.7:9093/api/v2/alerts"}"""))
     assertNull(lost("""{"url":"http://10.9.9.9:9093/api/v2/alerts"}"""))
-    assertEquals("it looks for one and finds none", 1, lost(""))
+    assertEquals("it looks for one and finds none", 1, lost("", config = "alerting:\\n  alertmanagers:\\n  - scheme: http\\n"))
+    assertNull("its rules feed charts only", lost(""))
   }
 
   @Test
