@@ -137,6 +137,25 @@ object ObjectStates {
       ObjectState(null, said, if (v.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
     }
 
+  /**
+   * A bound claim, by its [growth] and by how full its volume is ([filling]): one that grows says
+   * from what to what, and why it does not get there by the last of its [events]. A volume that
+   * fills stays as Now lists it until it has grown. [mounted] is whether a pod mounts it, which
+   * the filesystem waits for; null when that is not known.
+   */
+  fun bound(growth: ClaimGrowth?, mounted: Boolean?, filling: ObjectState?, events: Collection<KubeEvent>): ObjectState? {
+    if (growth == null) return filling
+    val said = if (growth.onNode && mounted == false) txt(R.string.object_claim_grows_mounted, growth.to) else txt(R.string.object_claim_growing, growth.from, growth.to)
+    val failure = EventFold.lastClaimWarnings(events.filter { it.reason in ClaimGrowth.FAILURES }).values.firstOrNull()
+    val health =
+      when {
+        growth.refused || filling?.health == PageHealth.FAIL -> PageHealth.FAIL
+        failure != null || filling != null -> PageHealth.WARN
+        else -> PageHealth.PENDING
+      }
+    return ObjectState(said, failure?.let(::raw) ?: txt(R.string.object_claim_growth_refused).takeIf { growth.refused } ?: filling?.problem, health)
+  }
+
   /** How far ahead a CronJob's next run is looked for. */
   private val RUN_WITHIN: Duration = Duration.ofDays(31)
 }
