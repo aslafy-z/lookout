@@ -3864,6 +3864,7 @@
     <string name="widget_cluster_trouble">%1$s: %2$s</string>
     <string name="widget_cluster_refreshing">%1$s %2$d, refreshing…</string>
     <string name="widget_not_read">Not read yet</string>
+    <string name="widget_not_all_read">Not all read</string>
     <string name="widget_gone">Cluster removed</string>
     <string name="widget_gone_choose">Touch and hold this widget to choose another.</string>
     <string name="widget_setup_title">Widget</string>
