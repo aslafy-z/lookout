@@ -22,6 +22,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # The runner has 16 GB: in the 2 GB of gradle.properties R8 mostly collects garbage.
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,12 +37,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Unit tests
-        # Of the release build, which the next step packages: its sources are compiled once.
-        run: ./gradlew testReleaseUnitTest -Plookout.channel=dev
-
-      - name: Release build
-        run: ./gradlew assembleRelease -Plookout.channel=dev
+      - name: Unit tests and release build
+        # In one call, so the tests run beside R8, on sources compiled once.
+        run: ./gradlew testReleaseUnitTest assembleRelease -Plookout.channel=dev
 
       # What makes the APK jump (a library that ships its debug symbols) shows here, not on a phone's data plan.
       - name: Size of the APK

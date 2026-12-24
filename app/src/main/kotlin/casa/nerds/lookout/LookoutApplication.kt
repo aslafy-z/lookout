@@ -82,6 +82,7 @@ import casa.nerds.lookout.store.Snapshots
 import casa.nerds.lookout.store.SnoozeStore
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.KeystoreBox
+import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.ui.objects.YamlDrafts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.store.TalosStore
@@ -346,10 +347,10 @@ class LookoutApplication : Application() {
   }
 
   /**
-   * Keys of the clusters a kubeconfig just brought that sign in at a cloud and have no
-   * credentials yet: each is asked for them once, by its sheet, first to last.
+   * Key of the cluster a kubeconfig just brought that signs in at a cloud and has no credentials
+   * yet, whose sheet asks for them once ([KubeImport.toSignIn]).
    */
-  val cloudToAsk = MutableStateFlow<List<String>>(emptyList())
+  val cloudToAsk = MutableStateFlow<String?>(null)
 
   /** What failed for want of a token is read again, and integrations are looked for again. */
   private fun signedIn(clusterKey: String) {
@@ -508,7 +509,7 @@ class LookoutApplication : Application() {
       clusterData.values.forEach { it.credentialsChanged() }
       val added = clusters.clusters.value.filter { it.cloud != null && it.context in names }
       val ask = added.filter { cloudSession(it)?.status?.value == OidcStatus.SignedOut }.map { it.key }
-      cloudToAsk.value = (cloudToAsk.value + ask).distinct()
+      KubeImport.toSignIn(ask, clusters.selected.value?.key)?.let { cloudToAsk.value = it }
       clusters.clusters.value.filter { clusterData.containsKey(it.key) && acted[it.key].let { was -> was != null && was != clusters.actAsOf(it) } }.forEach { startOver(it) }
     }
   }
@@ -587,7 +588,7 @@ class LookoutApplication : Application() {
     oidcTokens.forget(gone)
     cloudSignIns.forget(gone)
     cloudCredentials.forget(gone)
-    cloudToAsk.value -= gone.toSet()
+    if (cloudToAsk.value in gone) cloudToAsk.value = null
   }
 
   /**

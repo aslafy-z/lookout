@@ -76,7 +76,7 @@ object NowRefresh {
     val standing = clusters.associate { c -> c.key to statuses[c.key].let { s -> if (s?.trouble == null) s else RefreshSchedule.standing(s, app.nowSnapshots.read(c.key)?.savedAt) } }
     val due = clusters.filter { RefreshSchedule.due(standing[it.key], now, interval) }
     if (due.isEmpty()) NowWidgets.draw(app)
-    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
+    else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> if (app.clusters.clusters.value.any { it.key == cluster.key }) statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
   }
 
   private val _reading = MutableStateFlow(emptySet<String>())
@@ -139,11 +139,11 @@ object NowRefresh {
     return try {
       withTimeout(READ_TIMEOUT) {
         val data = app.data(cluster)
-        val generation = data.generation.value
+        val epoch = app.nowSnapshots.epoch(cluster.key)
         val previous = app.nowSnapshots.read(cluster.key)
         val reads = reads(data, app.integrations.knownFor(cluster.key))
-        // The cache was cleared meanwhile (another Act as identity): these reads are not saved over the forget.
-        if (data.generation.value == generation) app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()))
+        // With the epoch, not saved over a forget made meanwhile: the cluster removed, or its cache cleared (another Act as identity).
+        val _ = app.nowSnapshots.write(cluster.key, reads.snapshot(previous, Instant.now()), epoch)
       }
       null
     } catch (e: TimeoutCancellationException) {

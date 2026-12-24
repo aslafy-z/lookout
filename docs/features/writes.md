@@ -196,8 +196,9 @@ own tool does:
     `allowVolumeExpansion`, or the claim was bound by hand without one, the
     line says so and stays off; a class that cannot be read leaves the dry
     run to tell. Sent as a JSON merge patch of that one field, as a label is;
-    the StorageClass's driver then grows the volume, and the claim's
-    conditions say while the filesystem waits for a pod to be resized.
+    the StorageClass's driver then grows the volume, and the claim's page
+    says from what to what until it has. The page of a claim that fills
+    opens this form from its bar.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)

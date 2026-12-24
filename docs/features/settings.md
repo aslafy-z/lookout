@@ -276,9 +276,10 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
 `region`. A Rancher kubeconfig that holds its token
 (Rancher's default) needs nothing of this.
 
-- **When it asks**: importing a kubeconfig, once past the first run, opens the sheet of each of its
-  clusters that signs in at a cloud and has no credentials yet, one after
-  the other. Cancel leaves it for later: the cluster's row says "AWS
+- **When it asks**: importing a kubeconfig, once past the first run, opens
+  one sheet at most, for a cluster that signs in at a cloud and has no
+  credentials yet: the only one, or the one in use. The others, and one
+  left with Cancel, are for later: the cluster's row says "AWS
   sign-in needed" (Google, Azure, DigitalOcean, Rancher) with a **Sign in**
   button, in the first run and in the cluster switcher of Now, and Now
   and the cluster's page show a card "Sign in to AWS to reach this
@@ -349,8 +350,10 @@ in Settings.
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its
-  Kubernetes version and nodes, or why it does not answer. Another can be
-  picked to open first, and one that signs in has its **Sign in** button.
+  Kubernetes version and nodes, or why it does not answer, with Retry and
+  the setting of the device that may help (VPN, date), and **Add a
+  kubeconfig** goes back to the ways in. Another can be picked to open
+  first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
   or could not be read, the app lock and, on a build that follows a
   release channel, automatic updates.

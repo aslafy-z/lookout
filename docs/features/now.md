@@ -417,7 +417,8 @@ refreshing…", "prod 3, refreshing…" on the line of several, or
 way (Android stops it when the network goes) draws once more.
 Several clusters (all of them, or a chosen few, in the setup) make one
 report: the headline counts every item, a line gives each cluster's
-count (or why it was not read), and the items are mixed worst first,
+count (or why it was not read; the headline then says "Not all read"
+where it would say that nothing needs you), and the items are mixed worst first,
 each cluster in turn within a severity, tagged with their cluster.
 Sizes: small (the count, the worst item, the cluster), medium (the three
 worst items with their glyph, kind and namespace, five when it is a row
@@ -461,7 +462,8 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
 Any link takes `?cluster=<context or server>`. It opens at once when that is
 the cluster in use; another stored cluster is asked for first ("Switch to
 X?"), and a cluster that is not on the device is said in one line on Now.
-Without it the cluster in use is used.
+Without it the cluster in use is used. `&server=<address>` beside it tells
+two clusters of the same context name apart, as the widget does.
 
 A link only navigates: none writes or opens a shell. One Lookout does not
 read opens Now with a line that shows it. The app lock, when on, asks before
