@@ -521,7 +521,11 @@ differs from the one before on that forge), and what they are made from
 (GitRepository, OCIRepository, Bucket, HelmRepository, HelmChart: the
 address without a password in it, the branch, tag or range followed, the
 revision held and since when, and the Kustomizations and HelmReleases of
-any namespace made from it, those that fail first); the kinds of Velero: a Backup (its phase in
+any namespace made from it, those that fail first), and what brings a new
+image to Git (`integrations/FluxImages.kt`): an ImageRepository with its tags
+and its last scan, an ImagePolicy with the image it picked, the one before
+and its rule, an ImageUpdateAutomation with its last push and the images it
+updates; the kinds of Velero: a Backup (its phase in
 words, items backed up of the total, errors and warnings, how long it
 took, when it expires, the namespaces, resources and labels it takes, its
 storage and snapshot locations, snapshots, plugin operations and hooks,

@@ -3234,6 +3234,7 @@
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>
+    <string name="link_image_repository">image repository</string>
     <string name="link_depends_on">depends on</string>
 
     <!-- Kind pages: the title of a kind's own list -->
@@ -3491,6 +3492,23 @@
     <string name="list_flux_history">Last changes</string>
     <string name="stat_revision">revision</string>
     <string name="stat_fetched">fetched</string>
+    <plurals name="stat_tags"><item quantity="one">tag</item><item quantity="other">tags</item></plurals>
+    <string name="stat_scanned">scanned</string>
+    <string name="stat_latest_tag">latest tag</string>
+    <string name="stat_last_push">last push</string>
+    <string name="list_latest_tags">Latest tags</string>
+    <string name="list_image_policies">Images it updates</string>
+    <string name="label_latest_image">Latest image</string>
+    <string name="label_image_before">Image before</string>
+    <string name="label_tag_filter">Tag filter</string>
+    <!-- The tag a policy of Flux takes: "Takes: the highest number". -->
+    <string name="label_takes">Takes</string>
+    <string name="takes_highest_number">the highest number</string>
+    <string name="takes_lowest_number">the lowest number</string>
+    <string name="takes_last_name">the last name, from A to Z</string>
+    <string name="takes_first_name">the first name, from A to Z</string>
+    <string name="label_push_branch">Pushes to</string>
+    <string name="label_last_commit">Last commit</string>
     <string name="label_flux_bucket">Bucket</string>
     <string name="label_endpoint">Endpoint</string>
     <string name="label_branch">Branch</string>
