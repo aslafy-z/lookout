@@ -179,6 +179,8 @@ health it leaves, "Synced to 1a2b3c4", then "· Progressing", then
 Argo CD has compared the app after the sync (the app is watched up to
 30 s for it): until then it is the one of before, and the line stays gray
 at "Synced to 1a2b3c4". It turns only while the page follows the app.
+Once the app has been healthy for 2 min the line keeps "Healthy": what
+breaks the app later is told by its state, not put on the sync.
 
 - **An AppProject** has its page, for argoproj.io/v1alpha1: its
   description, source repositories and the namespaces its apps may live
