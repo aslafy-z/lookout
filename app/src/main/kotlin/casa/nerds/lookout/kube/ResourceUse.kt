@@ -125,13 +125,13 @@ data class PodShare(val pod: String, val lines: List<ResourceLine>) {
     get() = lines.filter { it.ofLimit != null }.maxByOrNull { it.ofLimit!! }
 }
 
-/** The Resources section of a page: what its pods use, ask for and may use, added up and split. */
 /** A [container] that runs and is not ready, [used] of memory being all of its [limit]: too little left for what it is asked. [alone] is whether its pod has no other. */
 data class MemoryFull(val container: String, val used: Double, val limit: Double, val alone: Boolean) {
   val said: Txt
     get() = txt(R.string.pod_memory_full, ContainerResources.showUse(ContainerResources.MEMORY, used), ContainerResources.show(ContainerResources.MEMORY, limit)).let { if (alone) it else raw("$container: ") + it }
 }
 
+/** The Resources section of a page: what its pods use, ask for and may use, added up and split. */
 object ResourceUse {
 
   /** From this share of its limit on, a container's memory is full: the kernel takes back what it can before it kills. */
