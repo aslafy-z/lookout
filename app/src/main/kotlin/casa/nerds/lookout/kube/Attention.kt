@@ -354,10 +354,10 @@ object Attention {
   /** A new app is assessed within this: until then its health is not known yet. */
   val NEW_APP_GRACE: Duration = Duration.ofMinutes(2)
 
-  private const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
+  internal const val WAIT_FOR_CONSUMER = "WaitForFirstConsumer"
 
   /** Set by the scheduler on a claim once a pod that mounts it has a node. */
-  private const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
+  internal const val SELECTED_NODE = "volume.kubernetes.io/selected-node"
 
   /**
    * [cronJobs] names the CronJob of each Job it started, by the Job's namespace and name: the
