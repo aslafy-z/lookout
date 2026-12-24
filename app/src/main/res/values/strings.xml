@@ -2813,6 +2813,7 @@
     <string name="link_read_only">read-only</string>
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
+    <string name="link_volume">volume</string>
     <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
@@ -2916,7 +2917,6 @@
     <string name="label_storage_class">Storage class</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
-    <string name="label_volume">Volume</string>
     <string name="label_class">Class</string>
     <string name="label_address">Address</string>
     <string name="label_tls">TLS</string>

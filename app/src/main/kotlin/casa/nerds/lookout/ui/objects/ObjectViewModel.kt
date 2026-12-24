@@ -1101,6 +1101,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim
+      links += claim.links.map(::linkOf)
       headline = claim.stats.first().value
       if (raw.path("status", "phase")?.str() != "Bound")
         ObjectStates.unbound(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now()).let {

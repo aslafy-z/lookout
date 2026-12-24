@@ -433,6 +433,10 @@ object Attention {
       .sortedBy { it.since }
   }
 
+  /** [claims] with the last warning about each ([EventFold.lastClaimWarnings]); a class the cluster does not have says why by itself. */
+  fun warned(claims: List<AttentionItem>, warnings: Map<Pair<String, String>, String>): List<AttentionItem> =
+    claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
+
   /**
    * The claims of [claims] Pending for over [CLAIM_GRACE] that nothing will bind as things are,
    * the oldest first. A claim of a class that binds at the first consumer is waiting as planned
