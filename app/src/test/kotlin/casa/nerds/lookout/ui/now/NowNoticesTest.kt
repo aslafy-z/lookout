@@ -8,6 +8,7 @@ import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -27,6 +28,17 @@ class NowNoticesTest {
     assertEquals(Freshness.Stale(Instant.ofEpochMilli(since)), n.freshness)
     assertEquals("Connection timed out", n.title.en())
     assertEquals(listOf(Fix.RETRY), n.fixes)
+  }
+
+  @Test
+  fun aQuietNowSaysWhenTheVolumesWereNotMeasured() {
+    val read = NowSummary(limited = false)
+    assertNull(NowNotices.quiet(read, unmeasured = false))
+    val n = NowNotices.quiet(read, unmeasured = true)
+    assertEquals("Volumes not measured: needs nodes/proxy or a metrics store", n?.title?.en())
+    assertEquals(Tone.NEUTRAL, n?.tone)
+    assertEquals("one line is enough", "These credentials may not read everything", NowNotices.quiet(NowSummary(limited = true), unmeasured = true)?.title?.en())
+    assertNull("still checking", NowNotices.quiet(NowSummary(), unmeasured = true))
   }
 
   @Test

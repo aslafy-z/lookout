@@ -1,5 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.Point
+import casa.nerds.lookout.integrations.Series
+import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
@@ -76,6 +80,73 @@ class VolumeStatsTest {
     assertEquals("n1", fill.node)
     assertEquals("web-a", fill.pod)
     assertEquals(listOf("web-a", "web-c", "web-b"), fill.pods)
+  }
+
+  /** The series of a claim of `shop` in a metrics store, each with an older point before its last. */
+  private fun stored(claim: String, node: String?, vararg values: Pair<String, Long>) =
+    values.map { (metric, value) ->
+      val labels = mapOf("__name__" to "kubelet_volume_stats_$metric", "namespace" to "shop", "persistentvolumeclaim" to claim) + node?.let { mapOf("node" to it) }.orEmpty()
+      Series(labels, listOf(Point(Instant.EPOCH, 1.0), Point(Instant.EPOCH.plusSeconds(60), value.toDouble())))
+    }
+
+  @Test
+  fun aRefusedKubeletIsMadeUpForByTheMetricsStore() = runBlocking {
+    val claims = listOf(claim("shop", "data-db-0", "20Gi"), claim("shop", "local", "1Gi"), claim("shop", "half", "1Gi"))
+    val series =
+      stored("data-db-0", "n1", "used_bytes" to 20_000_000_000, "capacity_bytes" to 21_000_000_000, "inodes_used" to 10, "inodes" to 1_000) +
+        stored("local", null, "used_bytes" to 5_000_000_000, "capacity_bytes" to 100_000_000_000) +
+        stored("half", null, "used_bytes" to 5) +
+        stored("of-another-cluster", null, "used_bytes" to 9, "capacity_bytes" to 10)
+    val use = VolumeStats.completed(VolumeUse(refused = true), claims) { StoredVolumes("Prometheus", series) }
+    assertEquals(setOf("shop/data-db-0", "shop/local"), use.fills.keys)
+    val fill = use.of("shop", "data-db-0")!!
+    assertEquals(95.238, fill.percent, 0.001)
+    assertEquals(1.0, fill.inodePercent!!, 0.001)
+    assertEquals("Prometheus", fill.store)
+    assertEquals("n1", fill.node)
+    assertEquals(emptyList<String>(), fill.pods)
+    assertFalse(fill.shared)
+    assertTrue("a disk far larger than its claim", use.of("shop", "local")!!.shared)
+    assertEquals(listOf("data-db-0"), Attention.volumes(use).map { (it as AttentionItem.VolumeFilling).name })
+    assertFalse(use.unmeasured)
+  }
+
+  @Test
+  fun aClaimSeveralNodesMountIsReadOnOneOfThem() = runBlocking {
+    val series = stored("shared", "n2", "used_bytes" to 9, "capacity_bytes" to 10) + stored("shared", "n1", "used_bytes" to 4, "capacity_bytes" to 10)
+    val fill = VolumeStats.completed(VolumeUse(refused = true), listOf(claim("shop", "shared", "10"))) { StoredVolumes("Mimir", series) }.of("shop", "shared")
+    assertEquals("n1", fill?.node)
+    assertEquals(40.0, fill!!.percent, 0.001)
+  }
+
+  @Test
+  fun theStoreIsAskedForWhatNoKubeletToldOnly() = runBlocking {
+    val claims = listOf(claim("shop", "a", "10"), claim("shop", "b", "10"))
+    val told = VolumeStats.fills(listOf(summary(summaryOf("n1", Triple("web-0", "a", 5L to 10L)))), claims)
+    var asked = 0
+    val ask: suspend () -> StoredVolumes? = {
+      asked++
+      StoredVolumes("Prometheus", stored("a", null, "used_bytes" to 9, "capacity_bytes" to 10) + stored("b", null, "used_bytes" to 8, "capacity_bytes" to 10))
+    }
+    val whole = VolumeUse(told)
+    assertEquals(whole, VolumeStats.completed(whole, claims, ask))
+    assertEquals("every kubelet answered", 0, asked)
+    val use = VolumeStats.completed(VolumeUse(told, unread = listOf("n2")), claims, ask)
+    assertEquals(1, asked)
+    assertEquals("web-0", use.of("shop", "a")?.pod)
+    assertEquals(80.0, use.of("shop", "b")!!.percent, 0.001)
+    assertEquals(listOf("n2"), use.unread)
+  }
+
+  @Test
+  fun aStoreThatFailsOrIsMissingLeavesTheVolumesUnmeasured() = runBlocking {
+    val refused = VolumeUse(refused = true)
+    val claims = listOf(claim("shop", "a", "10"))
+    assertEquals(refused, VolumeStats.completed(refused, claims) { null })
+    assertEquals(refused, VolumeStats.completed(refused, claims) { throw IOException("timeout") })
+    assertTrue(refused.unmeasured)
+    assertFalse("one node did not answer: it is told as such", VolumeUse(unread = listOf("n1")).unmeasured)
+    assertFalse(VolumeUse().unmeasured)
   }
 
   @Test

@@ -282,9 +282,12 @@ object VeleroPages {
     )
   }
 
-  /** The first namespaces the restore of [spec] put things in, by the names it gave them there; none when it took them all. */
-  private fun restoredInto(spec: JsonElement?): List<String> =
-    spec.list("includedNamespaces").mapNotNull { it.text() }.filter { it != "*" }.map { spec?.at("namespaceMapping").text(it) ?: it }.distinct().take(NAMESPACES)
+  /** The first namespaces the restore of [spec] put things in, by the names it gave them there; when it took every one of the backup, those it gave a new name. */
+  private fun restoredInto(spec: JsonElement?): List<String> {
+    val renamed = (spec?.at("namespaceMapping") as? JsonObject).orEmpty().mapValues { (_, to) -> to.text() }
+    val named = spec.list("includedNamespaces").mapNotNull { it.text() }.filter { it != "*" }
+    return (if (named.isEmpty()) renamed.values.filterNotNull() else named.map { renamed[it] ?: it }).distinct().take(NAMESPACES)
+  }
 
   private fun restoreFailure(status: JsonElement?): Txt =
     status.text("failureReason")?.let(::raw) ?: status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.joinToString("\n")?.let(::raw) ?: txt(R.string.velero_restore_failed)

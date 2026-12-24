@@ -18,21 +18,30 @@ object IngressPages {
 
   /**
    * What the page of an Ingress is read with: what answers [behind] the Services that could be read,
-   * what the Secrets of its certificates hold ([held], by name), and whether the class it names is in
+   * what the Secrets of its certificates hold ([held]), and whether the class it names is in
    * the cluster ([classFound], null when that is not known).
    */
-  data class Related(val behind: Map<Ref, Backend> = emptyMap(), val held: Map<String, IngressTls.Held> = emptyMap(), val classFound: Boolean? = null)
+  data class Related(val behind: Map<Ref, Backend> = emptyMap(), val held: Map<Ref, HostTls.Held> = emptyMap(), val classFound: Boolean? = null)
 
   /** Each read stands on its own: one that fails is left out. */
   suspend fun related(client: KubeClient, obj: JsonObject, versionOf: VersionOf): Related = coroutineScope {
     val behind = async { Backends.read(client, page(obj).entries.mapNotNull { it.target }, versionOf) }
-    val held = async { IngressTls.read(client, obj) }
+    val held = async { HostTls.read(client, served(obj)) }
     val classFound = async { obj.text("spec", "ingressClassName")?.ifEmpty { null }?.let { found(client, it) } }
     Related(behind.await(), held.await(), classFound.await())
   }
 
   private suspend fun found(client: KubeClient, name: String): Boolean? =
     runCatching { client.raw("/apis/$GROUP/v1/ingressclasses/$name") }.fold({ true }, { e -> false.takeIf { (e as? KubeApiException)?.code == 404 } })
+
+  /** The hosts of each TLS section of [ingress], and the Secret it names. */
+  private fun served(ingress: JsonObject): List<HostTls.Served> {
+    val namespace = ingress.text("metadata", "namespace")
+    return ingress.list("spec", "tls").flatMap { section ->
+      val secrets = listOfNotNull(section.text("secretName")?.ifEmpty { null }?.let { Ref("Secret", namespace, it) })
+      section.list("hosts").mapNotNull { it.text() }.map { HostTls.Served(it, it, secrets) }.ifEmpty { listOf(HostTls.Served(null, "*", secrets)) }
+    }
+  }
 
   /**
    * An Ingress: class, address, each host and path to its Service, with the address a browser opens
@@ -69,10 +78,10 @@ object IngressPages {
           line("${host ?: "*"}${path ?: "/"}", p.at("backend"), HostUrl.ingress(host, path, sections))
         }
       } + listOfNotNull(line("defaultBackend", obj.at("spec", "defaultBackend")))
-    val certificates = IngressTls.lines(obj, related.held, now)
+    val certificates = HostTls.lines(served(obj), related.held, now)
     val served = certificates.count { it.state?.health != PageHealth.FAIL }
     val unclassed = named?.takeIf { noClass && address.isEmpty() }?.let { ObjectState(txt(R.string.ingress_no_class, it), null, PageHealth.FAIL) }
-    val told = listOfNotNull(unclassed, Backends.lead(lines), IngressTls.lead(certificates))
+    val told = listOfNotNull(unclassed, Backends.lead(lines), HostTls.lead(certificates))
     val lead = told.firstOrNull { it.health == PageHealth.FAIL } ?: told.firstOrNull()
     return KindPage(
       listOf(
