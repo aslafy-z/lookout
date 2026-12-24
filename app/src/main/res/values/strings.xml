@@ -3456,6 +3456,8 @@
     <string name="label_port_named">Port %1$s</string>
     <string name="label_selector">Selector</string>
     <string name="label_session_affinity">Session affinity</string>
+    <string name="label_traffic_inside">From inside</string>
+    <string name="label_traffic_outside">From outside</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -3687,6 +3689,9 @@
     <string name="fact_no_address_yet">none yet</string>
     <string name="fact_headless">None (headless)</string>
     <string name="fact_node_port">node %1$s</string>
+    <string name="fact_port_undeclared">no container declares it</string>
+    <string name="fact_traffic_inside_local">only to pods of the same machine</string>
+    <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>

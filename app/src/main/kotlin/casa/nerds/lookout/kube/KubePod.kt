@@ -219,7 +219,10 @@ data class PodSpec(
 
 /** [restartPolicy] is "Always" on an init container that keeps running next to the others (a sidecar). */
 @Serializable
-data class ContainerSpec(val name: String = "", val image: String = "", val resources: ResourceBounds = ResourceBounds(), val restartPolicy: String? = null)
+data class ContainerSpec(val name: String = "", val image: String = "", val resources: ResourceBounds = ResourceBounds(), val restartPolicy: String? = null, val ports: List<ContainerPort> = emptyList())
+
+/** A port a container says it opens; it may open others without a word. */
+@Serializable data class ContainerPort(val containerPort: Int = 0, val protocol: String = "TCP")
 
 /** Quantities by resource name ("cpu", "memory"), as written in the spec ("250m", "128Mi"). */
 @Serializable data class ResourceBounds(val requests: Map<String, String> = emptyMap(), val limits: Map<String, String> = emptyMap())

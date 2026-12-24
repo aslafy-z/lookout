@@ -39,6 +39,38 @@ class ServicesTest {
   private val metrics = """{"name":"metrics","port":9090}"""
   private val admin = """{"name":"admin","port":8081}"""
 
+  /** A pod of the ReplicaSet or the StatefulSet [owner], whose container declares [ports]. */
+  private fun podOf(kind: String, owner: String, vararg ports: ContainerPort) =
+    KubePod(PodMeta(name = "$owner-1", namespace = "media", labels = mapOf("pod-template-hash" to "5d9c"), ownerReferences = listOf(OwnerReference(kind = kind, name = owner, controller = true))), PodSpec(containers = listOf(ContainerSpec("app", ports = ports.toList()))))
+
+  @Test
+  fun theWorkloadsBehindAServiceComeByTheirPods() {
+    val pods = listOf(podOf("StatefulSet", "cache"), podOf("ReplicaSet", "web-5d9c"), podOf("ReplicaSet", "web-5d9c"), pod)
+    assertEquals(listOf(WorkloadRef("Deployment", "media", "web"), WorkloadRef("StatefulSet", "media", "cache")), Services.workloads(pods))
+    assertEquals(emptyList<WorkloadRef>(), Services.workloads(listOf(pod)))
+  }
+
+  @Test
+  fun aPortNoContainerDeclaresSaysSo() {
+    fun ports(spec: String, vararg pods: KubePod) = ObjectFacts.service(service(spec), pods.toList()).en().filter { it.first.startsWith("Port") }.map { it.second }
+    val port = """{"ports":[{"port":80,"targetPort":8080,"nodePort":30080}]}"""
+    val web = podOf("ReplicaSet", "web-5d9c", ContainerPort(3000), ContainerPort(8080, "UDP"))
+    assertEquals(listOf("80 → 8080/TCP · node 30080 · no container declares it"), ports(port, web))
+    assertEquals(listOf("80/TCP · no container declares it"), ports("""{"ports":[{"port":80}]}""", web))
+    val said = listOf("80 → 8080/TCP · node 30080")
+    assertEquals("one of them does", said, ports(port, web, podOf("ReplicaSet", "web-5d9c", ContainerPort(8080))))
+    assertEquals("they declare none", said, ports(port, web, pod))
+    assertEquals("no pod", said, ports(port))
+    assertEquals("headless", listOf("80 → 8080/TCP"), ports("""{"clusterIP":"None","ports":[{"port":80,"targetPort":8080}]}""", web))
+  }
+
+  @Test
+  fun trafficKeptToTheMachineIsSaid() {
+    val rows = ObjectFacts.service(service("""{"type":"NodePort","externalTrafficPolicy":"Local","internalTrafficPolicy":"Local"}""")).en()
+    assertEquals(listOf("Type" to "NodePort", "From outside" to "only to pods of the machine it reaches", "From inside" to "only to pods of the same machine"), rows)
+    assertEquals(listOf("Type" to "NodePort"), ObjectFacts.service(service("""{"type":"NodePort","externalTrafficPolicy":"Cluster","internalTrafficPolicy":"Cluster"}""")).en())
+  }
+
   @Test
   fun aSelectorThatPicksNoPodIsNamed() {
     val no = "No pod has app=web, tier=front: connections to this Service fail."
