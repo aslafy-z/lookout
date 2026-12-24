@@ -1,0 +1,85 @@
+package casa.nerds.lookout.kube
+
+import java.time.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RevisionsTest {
+  private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun template(spec: String, metadata: String = "{}") = """{"metadata":$metadata,"spec":$spec}"""
+
+  private fun web(rest: String = "", image: String = "web:2") = """{"containers":[{"name":"web","image":"$image"$rest}]}"""
+
+  private fun deployment(revision: Long, template: String = template(web()), status: String = "{}") =
+    json("""{"metadata":{"name":"web","namespace":"shop","uid":"d-1","annotations":{"deployment.kubernetes.io/revision":"$revision"}},"spec":{"template":$template},"status":$status}""")
+
+  private fun replicaSet(revision: Long, created: String, template: String = template(web()), annotations: String = "") =
+    json(
+      """{"metadata":{"name":"web-$revision","namespace":"shop","creationTimestamp":"$created","annotations":{"deployment.kubernetes.io/revision":"$revision"$annotations},
+      "ownerReferences":[{"kind":"Deployment","name":"web","uid":"d-1"}]},"spec":{"template":$template}}"""
+    )
+
+  private fun kept(revision: Long, created: String) =
+    json(
+      """{"metadata":{"name":"db-$revision","namespace":"shop","creationTimestamp":"$created","ownerReferences":[{"kind":"StatefulSet","name":"db","uid":"s-1"}]},
+      "revision":$revision,"data":{"spec":{"template":${template(web())}}}}"""
+    )
+
+  private fun revisionRow(kind: String, workload: JsonObject, vararg holders: JsonObject) =
+    KindPages.workload(workload, kind, holders.toList(), now).en().rows.toMap()["Revision"]
+
+  @Test
+  fun theOverviewSaysWhenTheRevisionCame() {
+    assertEquals("14 · 12 min ago", revisionRow("Deployment", deployment(14), replicaSet(13, "2026-12-20T12:00:00Z"), replicaSet(14, "2026-12-24T11:48:00Z")))
+    val db = json("""{"metadata":{"name":"db","namespace":"shop","uid":"s-1"},"spec":{"template":${template(web())}}}""")
+    assertEquals("3 · 2 d ago", revisionRow("StatefulSet", db, kept(2, "2026-12-01T12:00:00Z"), kept(3, "2026-12-22T12:00:00Z")))
+  }
+
+  @Test
+  fun aRevisionTakenAgainIsNotAsOldAsItsReplicaSet() {
+    val again = replicaSet(15, "2026-12-01T12:00:00Z", annotations = ""","deployment.kubernetes.io/revision-history":"13"""")
+    val done = """{"conditions":[{"type":"Progressing","status":"True","reason":"NewReplicaSetAvailable","lastUpdateTime":"2026-12-24T11:55:00Z"}]}"""
+    assertEquals("15 · 5 min ago", revisionRow("Deployment", deployment(15, status = done), replicaSet(14, "2026-12-24T11:00:00Z"), again))
+    assertEquals("15", revisionRow("Deployment", deployment(15), replicaSet(14, "2026-12-24T11:00:00Z"), again))
+    // A ControllerRevision keeps no such history: one made after it has a lower number.
+    val db = json("""{"metadata":{"name":"db","namespace":"shop","uid":"s-1"}}""")
+    assertEquals("3", revisionRow("StatefulSet", db, kept(2, "2026-12-22T12:00:00Z"), kept(3, "2026-12-01T12:00:00Z")))
+  }
+
+  /** What going back from [now] to [then] changes. */
+  private fun changes(now: String, then: String) = WorkloadWrites.rollbackTarget(deployment(2, now), listOf(replicaSet(1, "2026-12-01T12:00:00Z", then)))!!.changes
+
+  @Test
+  fun aRevisionSaysWhatDiffersFromNow() {
+    val running = template(web(""","env":[{"name":"LOG_LEVEL","value":"debug"},{"name":"REGION","value":"eu"}],"resources":{"requests":{"cpu":"100m"},"limits":{"cpu":"1"}},"readinessProbe":{"httpGet":{"path":"/ready","port":80}}"""))
+    val before = template(web(""","env":[{"name":"LOG_LEVEL","value":"info"},{"name":"REGION","value":"eu"},{"name":"TOKEN","value":"s3cret"}],"resources":{"requests":{"cpu":"100m"},"limits":{"cpu":"2"}},"readinessProbe":{"httpGet":{"path":"/","port":80}}""", image = "web:1"))
+    assertEquals("names, never a value", listOf("image", "env LOG_LEVEL", "env TOKEN", "limits", "readinessProbe"), changes(running, before))
+  }
+
+  @Test
+  fun aRevisionSaysWhichContainerAndWhichFieldOfThePodDiffer() {
+    fun pod(proxy: String, volume: String) = """{"containers":[{"name":"web","image":"web:2"},{"name":"proxy","image":"$proxy"}],"volumes":[{"name":"conf","configMap":{"name":"$volume"}}],"nodeSelector":{"disk":"$volume"}}"""
+    assertEquals(listOf("proxy image", "volume conf", "nodeSelector"), changes(template(pod("proxy:2", "b")), template(pod("proxy:1", "a"))))
+    assertEquals(listOf("container proxy"), changes(template("""{"containers":[{"name":"web","image":"web:2"},{"name":"proxy","image":"proxy:2"}]}"""), template(web())))
+  }
+
+  @Test
+  fun aRestartDiffersByItsAnnotationAndTheHashOfTheControllerIsNoDifference() {
+    val restarted = template(web(), """{"labels":{"app":"web"},"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-24T11:48:00Z"}}""")
+    val before = template(web(), """{"creationTimestamp":null,"labels":{"app":"web","pod-template-hash":"abc"}}""")
+    assertEquals(listOf("restartedAt"), changes(restarted, before))
+    assertEquals(emptyList<String>(), changes(before, before))
+  }
+
+  @Test
+  fun aRevisionKeepsTheCauseItsChangeWasGiven() {
+    val sets = listOf(replicaSet(1, "2026-12-01T12:00:00Z", annotations = ""","kubernetes.io/change-cause":"new checkout""""))
+    assertEquals("new checkout", WorkloadWrites.rollbackTarget(deployment(2), sets)?.cause)
+  }
+}

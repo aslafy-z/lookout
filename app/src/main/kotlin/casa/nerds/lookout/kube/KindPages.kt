@@ -127,9 +127,10 @@ data class KindPage(
 object KindPages {
 
   /**
-   * Deployment, StatefulSet, DaemonSet: how a rollout goes and the containers. How many are ready is the headline of the page.
+   * Deployment, StatefulSet, DaemonSet: how a rollout goes, the revision it is at, which the
+   * [holders] date, and the containers. How many are ready is the headline of the page.
    */
-  fun workload(obj: JsonObject, kind: String): KindPage {
+  fun workload(obj: JsonObject, kind: String, holders: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
     val stats =
@@ -159,7 +160,7 @@ object KindPages {
     val rows =
       listOfNotNull(
         row(R.string.label_strategy, how),
-        obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
+        Revisions.current(kind, obj, holders)?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
     val template = spec?.at("template", "spec")

@@ -832,7 +832,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, autoscalerList, moduleGuards, budgetList)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
@@ -862,7 +862,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
-    val revisions = family.replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     val owner = ownerRead.await()
@@ -874,7 +873,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {
@@ -960,6 +959,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicas: Int? = null
     var replicaSets: List<JsonObject> = emptyList()
+    var revisions: List<JsonObject> = emptyList()
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
@@ -1024,6 +1024,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     workloadPods: Deferred<WorkloadPods?>,
     eventRead: Deferred<Result<List<KubeEvent>>>,
     replicaSetList: Deferred<JsonObject?>,
+    revisionList: Deferred<JsonObject?>,
     autoscalerList: Deferred<List<JsonObject>>,
     moduleGuards: Deferred<List<WorkloadGuard>>,
     budgetList: Deferred<List<JsonObject>>,
@@ -1073,10 +1074,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         }
       }
+      // The revisions it can go back to, and the one it is at.
+      replicaSets = items(replicaSetList.await())
+      revisions = replicaSets.ifEmpty { items(revisionList.await()) }
       page = when (key.kind) {
         "Job" -> KindPages.job(raw)
         "ReplicaSet" -> KindPages.replicaSet(raw)
-        else -> KindPages.workload(raw, key.kind)
+        else -> KindPages.workload(raw, key.kind, revisions)
       }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {
@@ -1086,8 +1090,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         // Those of the integrations sit next to the HPA one may fight, before the budgets.
         guards = listOfNotNull(hpa?.let(Autoscalers::row)) + moduleGuards.await().map { it.row(pods, autoscalerList.await()) } + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
       }
-      // The revisions a Deployment can go back to.
-      replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
     }
   }
 
