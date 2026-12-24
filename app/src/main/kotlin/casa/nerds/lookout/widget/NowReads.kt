@@ -62,6 +62,8 @@ data class NowReads(
   val refused: Set<NowTile> = emptySet(),
   /** The credentials may not read the nodes or every namespace; null when the access could not be read. */
   val limited: Boolean? = false,
+  /** The namespaces read whole in place of the cluster ([NowSummary.within]). */
+  val within: List<String> = emptyList(),
 ) {
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
@@ -122,6 +124,7 @@ data class NowReads(
         etcdNoLeader = previous?.summary?.etcdNoLeader ?: false,
         refused = refused,
         limited = limited,
+        within = within,
       )
         .withPods(pods, jobs.over)
     return NowSnapshot(

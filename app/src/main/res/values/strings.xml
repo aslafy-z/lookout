@@ -34,6 +34,11 @@
     <string name="now_talos_answers">Talos answers</string>
     <string name="now_talos_answers_body">Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
+    <string name="now_quiet_within">Nothing needs you in %1$s</string>
+    <plurals name="now_quiet_within_count">
+        <item quantity="one">Nothing needs you in %1$d namespace</item>
+        <item quantity="other">Nothing needs you in %1$d namespaces</item>
+    </plurals>
     <string name="now_quiet_limited">Nothing found in what you may read</string>
     <string name="now_limited">These credentials may not read everything</string>
     <string name="now_tile_not_allowed">Not allowed</string>

@@ -473,10 +473,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       val after = System.currentTimeMillis()
       data.access.stale(Priority.BACKGROUND)
       // While the nodes or the pods fail (offline, say), what the access tells is not taken: the saved headline stays.
-      combine(data.access.state.filter { it.fetchedAt >= after }, data.nodes.state, data.pods.state) { a, n, p -> a.value?.takeIf { NowRefusals.problem(n, p) == null }?.let(NowRefusals::limited) }
+      combine(data.access.state.filter { it.fetchedAt >= after }, data.nodes.state, data.pods.state) { a, n, p -> a.value?.takeIf { NowRefusals.problem(n, p) == null }?.let { NowRefusals.limited(it) to NowRefusals.within(it) } }
         .filterNotNull()
         .distinctUntilChanged()
-        .collect { l -> update { it.copy(summary = it.summary.copy(limited = l)) } }
+        .collect { (limited, within) -> update { it.copy(summary = it.summary.copy(limited = limited, within = within)) } }
     }
     launch {
       // The access is looked at again after each read.

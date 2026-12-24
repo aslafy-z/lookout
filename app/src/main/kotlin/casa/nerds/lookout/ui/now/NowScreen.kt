@@ -418,7 +418,7 @@ private fun NowContent(
           // Nothing is read before a sign-in, so "Checking" would never end; nor after a read that failed, which the line under says.
           null -> stringResource(if (signedOut) R.string.oidc_state_signed_out else if (s.problem != null) R.string.now_not_read else R.string.now_checking)
           // Nothing found where the credentials may not read everything is not a quiet cluster.
-          0 -> stringResource(NowRefusals.quiet(s.summary))
+          0 -> NowRefusals.quietLine(s.summary).text()
           else -> pluralStringResource(R.plurals.now_need_you, count, count)
         },
         style = if (pane.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
@@ -450,7 +450,8 @@ private fun NowContent(
     if (!pane.compact) {
       val firstTiles: @Composable RowScope.() -> Unit = {
           val m = s.summary
-          Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
+          // Who reads some namespaces only is not told every day that the nodes are not theirs to see.
+          if (NowTile.NODES !in m.refused || m.within.isEmpty()) Tile(fraction(m.nodesReady, m.nodes), pluralStringResource(R.plurals.now_tile_machines, m.nodes ?: 0), Modifier.weight(1f), refused = NowTile.NODES in m.refused, checking = checking.nodes) { openTab(TopLevel.ORBIT) }
           Tile(fraction(m.podsRunning, m.pods), pluralStringResource(R.plurals.now_tile_pods, m.pods ?: 0), Modifier.weight(1f), refused = NowTile.PODS in m.refused, checking = checking.pods) {
             navigate(SearchKey(if ((m.podsFailing ?: 0) > 0) "is:failing " else "pod/"))
           }
