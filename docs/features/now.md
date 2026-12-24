@@ -59,7 +59,7 @@ What needs a person in the selected cluster, polled every 30 s
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
 failing workloads (the one that broke last comes first, told in full: what is wrong, when the
-kubelet tries again, the last error of its log or, for a container that cannot
+kubelet tries again, the line of its log that says why or, for a container that cannot
 start, what the kubelet says, how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
 that opens the app), CronJobs with failed runs (one
