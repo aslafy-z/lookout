@@ -35,6 +35,9 @@ data class CustomKind(val kind: String, val group: String, val plural: String, v
 enum class InstanceHealth {
   OK,
   PENDING,
+
+  /** It answers and asks for a look: a schedule whose last backup was partial. */
+  LOOK,
   FAIL,
 }
 
@@ -154,6 +157,22 @@ object CustomKinds {
   }
 
   /**
+   * One object of a list, as the [page] Lookout has for its kind tells it: a route its Gateway refused, whose
+   * status has neither a Ready condition nor a phase. One that no controller answered yet is not said to be fine.
+   */
+  fun instance(obj: JsonObject, page: KindPage?): Instance {
+    val own = instance(obj)
+    if (page == null || (page.headline == null && page.health == null) || obj.text("metadata", "deletionTimestamp") != null) return own
+    val state = ObjectStates.designed(ObjectStates.custom(obj), page)
+    return when (PageHealth.of(state.health, state.problem)) {
+      PageHealth.FAIL -> own.copy(health = InstanceHealth.FAIL, state = state.problem ?: state.headline)
+      PageHealth.WARN -> own.copy(health = InstanceHealth.LOOK, state = state.problem ?: state.headline)
+      PageHealth.PENDING -> own.copy(health = InstanceHealth.PENDING, state = state.problem ?: own.state ?: state.headline)
+      null -> if (page.headline == null || obj["status"] == null || (own.health == null && own.state != null)) own else own.copy(health = InstanceHealth.OK, state = null)
+    }
+  }
+
+  /**
    * Which of [conditions] decides the health [instance] gives: Ready, else one that says
    * something is wrong, else one that says it serves, else that it was applied. Null when none does.
    */
@@ -165,19 +184,20 @@ object CustomKinds {
 
   private fun bad(c: Condition): Boolean = (c.trouble && c.status == "True") || ((c.type in AVAILABLE || c.type in APPLIED) && c.status == "False")
 
-  /** Worst first (failing, then under way), then by namespace and name: what needs a look is at the top of a long list. */
+  /** Worst first (failing, then to look at, then under way), then by namespace and name: what needs a look is at the top of a long list. */
   fun sorted(rows: List<Instance>): List<Instance> = rows.sortedWith(compareBy<Instance> { rank(it.health) }.thenBy { it.namespace.orEmpty() }.thenBy { it.name })
 
   private fun rank(health: InstanceHealth?) =
     when (health) {
       InstanceHealth.FAIL -> 0
-      InstanceHealth.PENDING -> 1
-      else -> 2
+      InstanceHealth.LOOK -> 1
+      InstanceHealth.PENDING -> 2
+      else -> 3
     }
 
   /**
    * The line over the list: where the objects are (all in one namespace, or in how many) and how
-   * many fail or are under way. Null when it has nothing to say: objects without namespaces that
+   * many fail, ask for a look or are under way. Null when it has nothing to say: objects without namespaces that
    * are all as expected.
    */
   fun summary(list: InstanceList): Txt? {
@@ -191,8 +211,9 @@ object CustomKinds {
         else -> null
       }
     val failing = list.rows.count { it.health == InstanceHealth.FAIL }.takeIf { it > 0 }?.let { plural(R.plurals.instances_failing, it, it) }
+    val look = list.rows.count { it.health == InstanceHealth.LOOK }.takeIf { it > 0 }?.let { plural(R.plurals.instances_look, it, it) }
     val pending = list.rows.count { it.health == InstanceHealth.PENDING }.takeIf { it > 0 }?.let { plural(R.plurals.instances_pending, it, it) }
-    return joined(" · ", where, failing, pending)
+    return joined(" · ", where, failing, look, pending)
   }
 
   /** What a list stopped at its cap says under its rows. */
@@ -206,14 +227,22 @@ object CustomKinds {
   /**
    * The objects at [path] (a list of one namespace or of the whole cluster), read [pageSize] at a
    * time with [read] and kept as rows only, up to [cap]. The total counts what the API server
-   * says remains past the cap.
+   * says remains past the cap. [page] is what the page of the kind says of an object, for one
+   * Lookout has a page for; an object it cannot read is told as those of any kind are.
    */
-  suspend fun readPages(path: String, pageSize: Int = PAGE, cap: Int = CAP, budget: AtomicInteger? = null, read: suspend (String) -> JsonObject): InstanceList {
+  suspend fun readPages(
+    path: String,
+    pageSize: Int = PAGE,
+    cap: Int = CAP,
+    budget: AtomicInteger? = null,
+    page: (JsonObject) -> KindPage? = { null },
+    read: suspend (String) -> JsonObject,
+  ): InstanceList {
     val rows = ArrayList<Instance>()
     var next: String? = null
     var restarted = false
     while (true) {
-      val page =
+      val chunk =
         try {
           read("$path?limit=$pageSize" + (next?.let { "&continue=" + URLEncoder.encode(it, "UTF-8") } ?: ""))
         } catch (e: KubeApiException) {
@@ -226,13 +255,13 @@ object CustomKinds {
           continue
         }
       val before = rows.size
-      (page["items"] as? JsonArray).orEmpty().mapNotNullTo(rows) { (it as? JsonObject)?.let(::instance) }
+      (chunk["items"] as? JsonArray).orEmpty().mapNotNullTo(rows) { item -> (item as? JsonObject)?.let { obj -> instance(obj, runCatching { page(obj) }.getOrNull()) } }
       // The namespaces of one list share one cap ([budget]): read side by side, they stop together.
       val spent = budget?.addAndGet(-(rows.size - before))?.let { it <= 0 } ?: false
-      next = page.text("metadata", "continue")?.takeIf { it.isNotEmpty() }
+      next = chunk.text("metadata", "continue")?.takeIf { it.isNotEmpty() }
       if (next == null) return InstanceList(rows, rows.size)
       if (rows.size >= cap || spent) {
-        val remaining = page.text("metadata", "remainingItemCount")?.toIntOrNull()
+        val remaining = chunk.text("metadata", "remainingItemCount")?.toIntOrNull()
         return InstanceList(rows, rows.size + (remaining ?: 0), more = true)
       }
     }

@@ -151,6 +151,7 @@ private fun InstanceRow(i: Instance, glyphs: Boolean, showNamespace: Boolean, on
     when (i.health) {
       InstanceHealth.OK -> Health.OK
       InstanceHealth.FAIL -> Health.FAIL
+      InstanceHealth.LOOK -> Health.WARN
       InstanceHealth.PENDING -> Health.PENDING
       null -> Health.PENDING.takeIf { glyphs }
     }

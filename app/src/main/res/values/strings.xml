@@ -1019,6 +1019,10 @@
         <item quantity="one">%1$d failing</item>
         <item quantity="other">%1$d failing</item>
     </plurals>
+    <plurals name="instances_look">
+        <item quantity="one">%1$d to look at</item>
+        <item quantity="other">%1$d to look at</item>
+    </plurals>
     <plurals name="instances_pending">
         <item quantity="one">%1$d under way</item>
         <item quantity="other">%1$d under way</item>
@@ -2444,6 +2448,9 @@
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
     <string name="write_lift_fence">Lift fence</string>
+    <string name="cnpg_applied">Applied</string>
+    <string name="cnpg_not_applied">Not applied</string>
+    <string name="cnpg_not_applied_yet">Not applied yet</string>
     <string name="cnpg_recover">Recover into a new cluster</string>
     <string name="cnpg_recover_new">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw.</string>
     <string name="cnpg_recover_new_secret">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw, with the secret %2$s-app.</string>

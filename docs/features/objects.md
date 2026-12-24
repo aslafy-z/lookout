@@ -434,7 +434,10 @@ Certificate; CloudNativePG Clusters
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
-`pods/proxy` and is left out without it) and Backups; Gateways
+`pods/proxy` and is left out without it), Backups, and what is declared
+inside a database (Database, Publication, Subscription: applied or not as it
+is written now, the operator's reason, the extensions, schemas and foreign
+servers it refused, then its fields); Gateways
 (listeners with their state, the certificate of each host as an Ingress
 tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
 with its names where the listener takes any host, and the routes of every
@@ -786,15 +789,18 @@ most 2,000 per list read (past that a line says how many were left out,
 or that the cluster did not say, and the tab counts "2000+"), at the
 version discovery prefers, else the stored version when it is served,
 and per namespace under credentials that may not list the whole cluster.
-Each row is the object's name, opening its page, with a glyph from its
+Each row is the object's name, opening its page, with the glyph and the
+line that page has where Lookout designed one (an HTTPRoute its Gateway
+refused, a Velero backup that left volumes out), amber for one that asks for
+a look. For any other kind the glyph comes from its
 Ready condition (not ready while Issuing, Reconciling or Progressing is
 under way, not failing), else a condition named after a problem
 (Degraded, Stalled) or Available, else an Argo CD app's health, else its
 phase, the blue ring for one that tells
 nothing when others do, and under it why it is not as expected in the
-cluster's words. Failing ones come first, then those under way, then by
-namespace and name. The line over the list says where they are ("All in
-shop", "In 4 namespaces") and how many fail or are under way; the
+cluster's words. Failing ones come first, then those to look at, then those
+under way, then by namespace and name. The line over the list says where they are ("All in
+shop", "In 4 namespaces") and how many fail, ask for a look or are under way; the
 namespace is on each row only when they are in several. A kind served at
 no version, or whose definition is not established (names refused), says
 so in place of the list; a list that fails on a kind with a conversion

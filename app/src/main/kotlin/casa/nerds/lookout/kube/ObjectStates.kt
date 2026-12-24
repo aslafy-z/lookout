@@ -42,6 +42,15 @@ object ObjectStates {
     }
   }
 
+  /**
+   * The state of an object that reads as [own], as any kind does, once Lookout has a [page] for its kind: the page's
+   * own reading replaces it, and what is under way stays so unless the page says more.
+   */
+  fun designed(own: ObjectState, page: KindPage): ObjectState {
+    val headline = page.headline ?: return own.copy(health = page.health ?: own.health)
+    return ObjectState(headline, page.problem, page.health ?: own.health.takeIf { it == PageHealth.PENDING })
+  }
+
   /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], and in need of a look when it missed a run, as Now lists it. */
   fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant, pods: List<KubePod> = emptyList()): ObjectState {
     val next = obj.text("spec", "schedule")?.let { CronSchedule.parse(it, obj.text("spec", "timeZone")) }?.next(now, RUN_WITHIN)

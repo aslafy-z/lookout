@@ -123,6 +123,7 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.WriteFollow
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.SetClaims
 import casa.nerds.lookout.kube.PodDeletion
@@ -1524,13 +1525,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {
         page = it
-        it.headline?.let { h ->
-          headline = h
-          problem = it.problem
-          // Its own reading of the state replaces the one of any kind; what is under way stays so unless it says more.
-          health = health.takeIf { it == PageHealth.PENDING }
+        ObjectStates.designed(ObjectState(headline, problem, health), it).let { state ->
+          headline = state.headline ?: headline
+          problem = state.problem
+          health = state.health
         }
-        health = it.health ?: health
         facts = facts + it.details
         links += it.links.map(::linkOf)
         it.pods?.let { running -> pods = ObjectLists.pods(running) }

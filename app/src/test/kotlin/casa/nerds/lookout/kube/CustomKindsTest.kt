@@ -1,6 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.DesignedObjects
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -199,6 +203,38 @@ class CustomKindsTest {
     assertEquals("The first 1 of 3000 are listed.", CustomKinds.capped(capped)?.en())
     assertNull(CustomKinds.capped(InstanceList(listOf(Instance(null, "a", null, null)), total = 1)))
     assertEquals("The first 1 are listed; the cluster did not say how many more there are.", CustomKinds.capped(InstanceList(listOf(Instance(null, "a", null, null)), total = 1, more = true))?.en())
+  }
+
+  @Test
+  fun aRowTellsWhatThePageOfItsKindTells() {
+    val type = ResourceType("HTTPRoute", "gateway.networking.k8s.io", "v1", "httproutes", namespaced = true)
+    fun route(status: String) = json("""{"metadata":{"name":"web","namespace":"shop"},"spec":{"parentRefs":[{"name":"main"}],"rules":[{"backendRefs":[{"name":"web","port":80}]}]}$status}""")
+    fun told(status: String, of: ResourceType = type) = route(status).let { CustomKinds.instance(it, DesignedObjects.page(of, it, Instant.parse("2026-12-24T20:00:00Z"))) }
+    fun answer(accepted: String, reason: String, message: String) =
+      ""","status":{"parents":[{"parentRef":{"name":"main"},"controllerName":"x","conditions":[{"type":"Accepted","status":"$accepted","reason":"$reason","message":"$message"},{"type":"ResolvedRefs","status":"True"}]}]}"""
+    val refused = told(answer("False", "NoMatchingListenerHostname", "No listener takes web.example.com"))
+    assertEquals(InstanceHealth.FAIL, refused.health)
+    assertTrue(refused.state?.en().orEmpty(), "No listener takes web.example.com" in refused.state?.en().orEmpty())
+    assertEquals(Instance("shop", "web", InstanceHealth.OK, null), told(answer("True", "Accepted", "")))
+    // At a version the page does not know, the row is that of any kind.
+    assertEquals(Instance("shop", "web", null, null), told(answer("False", "NotAllowedByListeners", "x"), type.copy(version = "v1alpha9")))
+  }
+
+  @Test
+  fun aRowKeepsWhatAnyKindTellsWhereThePageSaysNoMore() {
+    val ready = item("a", status = """{"conditions":[{"type":"Ready","status":"False","reason":"Creating"},{"type":"Reconciling","status":"True"}]}""")
+    assertEquals(CustomKinds.instance(ready), CustomKinds.instance(ready, KindPage()))
+    assertEquals(CustomKinds.instance(ready), CustomKinds.instance(ready, null))
+    // Under way stays so when the page heads it in its own words; nothing answered yet is not fine.
+    assertEquals(InstanceHealth.PENDING, CustomKinds.instance(ready, KindPage(headline = raw("Creating"))).health)
+    assertNull(CustomKinds.instance(json("""{"metadata":{"name":"b"}}"""), KindPage(headline = raw("Pending"))).health)
+    // Amber on the page is amber in the list, counted apart.
+    val look = CustomKinds.instance(item("c", status = """{"phase":"Completed"}"""), KindPage(headline = raw("Completed"), problem = raw("2 of 40 volumes left out"), health = PageHealth.WARN))
+    assertEquals(InstanceHealth.LOOK, look.health)
+    assertEquals("2 of 40 volumes left out", look.state?.en())
+    val rows = CustomKinds.sorted(listOf(Instance("shop", "d", InstanceHealth.PENDING, null), look.copy(namespace = "shop"), Instance("shop", "e", InstanceHealth.FAIL, null)))
+    assertEquals(listOf("e", "c", "d"), rows.map { it.name })
+    assertEquals("All in shop · 1 failing · 1 to look at · 1 under way", CustomKinds.summary(InstanceList(rows, 3))?.en())
   }
 
   private fun page(names: List<String>, next: String? = null, remaining: Int? = null) =

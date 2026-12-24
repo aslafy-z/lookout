@@ -11,6 +11,7 @@ import casa.nerds.lookout.integrations.Conditions.why
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
@@ -31,7 +32,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-/** The pages of CloudNativePG's Cluster and Backup and what is wrong with a Cluster, each read from one object's JSON. */
+/** The pages of CloudNativePG's Cluster and Backup, of what is declared inside a database, and what is wrong with a Cluster, each read from one object's JSON. */
 object CloudNativePgPages {
   const val GROUP = "postgresql.cnpg.io"
 
@@ -208,6 +209,32 @@ object CloudNativePgPages {
       phaseTold = true,
     )
   }
+
+  /** The kinds a person declares for what is inside PostgreSQL: the operator makes it, and says in the status whether it could. */
+  internal val DECLARED = setOf("Database", "Publication", "Subscription")
+
+  /**
+   * An object of [DECLARED]: whether the operator applied it as it is written now, why it could not, the parts of a
+   * Database it refused (an extension its image has not), and what the object asks for, field by field.
+   */
+  fun declared(obj: JsonObject): KindPage {
+    val status = obj.at("status")
+    val applied = status?.at("applied")?.text()?.toBooleanStrictOrNull().takeIf { obj.text("metadata", "generation").let { g -> g == null || g == obj.text("status", "observedGeneration") } }
+    val parts =
+      PARTS.flatMap { (field, part) ->
+        obj.list("status", field).filter { it.at("applied")?.text() == "false" }.map { raw(listOfNotNull("$part ${it.at("name")?.text().orEmpty()}", it.at("message")?.text()).joinToString(": ")) }
+      }
+    val fields = PlainFields.page(obj) ?: KindPage()
+    return fields.copy(
+      headline = txt(if (applied == null) R.string.cnpg_not_applied_yet else if (applied) R.string.cnpg_applied else R.string.cnpg_not_applied),
+      problem = if (applied == true) null else (listOfNotNull(status?.at("message")?.text()?.ifEmpty { null }?.let(::raw)) + parts).takeIf { it.isNotEmpty() }?.joined("\n"),
+      health = if (applied == null) PageHealth.PENDING else if (applied) null else PageHealth.FAIL,
+      links = listOfNotNull(obj.text("spec", "cluster", "name")?.let { txt(R.string.link_cluster) to Ref("Cluster", obj.namespace(), it, GROUP) }),
+    )
+  }
+
+  /** The parts of a Database its status tells one by one. */
+  private val PARTS = listOf("extensions" to "extension", "schemas" to "schema", "fdws" to "foreign data wrapper", "servers" to "foreign server")
 
   private fun instances(obj: JsonObject): List<String> = obj.list("status", "instanceNames").mapNotNull { it.text() }
 
