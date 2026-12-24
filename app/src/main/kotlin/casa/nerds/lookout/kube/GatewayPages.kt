@@ -153,7 +153,7 @@ object GatewayPages {
     return KindPage(
       listOf(
         stat("$ok/${listeners.size}", R.string.stat_listeners_ready, ok < listeners.size),
-        stat("$attached", R.string.stat_routes_attached),
+        countStat(attached, R.plurals.stat_routes_attached),
       ),
       listOfNotNull(addresses.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) }),
       txt(R.string.list_listeners),
@@ -271,8 +271,8 @@ object GatewayPages {
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
       listOfNotNull(
-        stat("$backends", R.string.stat_backends).takeIf { backends > 0 || redirects == 0 },
-        stat("$redirects", R.string.stat_redirects).takeIf { redirects > 0 },
+        countStat(backends, R.plurals.stat_backends).takeIf { backends > 0 || redirects == 0 },
+        countStat(redirects, R.plurals.stat_redirects).takeIf { redirects > 0 },
         stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size),
       ),
       hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },

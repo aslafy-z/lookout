@@ -120,7 +120,7 @@ class NetworkPoliciesTest {
     assertEquals("To pods k8s-app=kube-dns in namespace kube-system", dns.detail)
     assertEquals(listOf("DNS" to "*", "Matches" to "kube-system/coredns-559f6c778d-kcfcc, kube-system/coredns-559f6c778d-m6j4w"), dns.facts)
     assertEquals("To api.example.com", name.detail)
-    assertEquals(listOf("namespace" to Ref("Namespace", null, "kube-system")), page.links)
+    assertEquals(listOf("ns" to Ref("Namespace", null, "kube-system")), page.links)
   }
 
   @Test

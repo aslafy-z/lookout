@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
@@ -153,12 +154,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -261,6 +264,8 @@ data class ObjectDetail(
   val managedBy: Ref? = null,
   /** The newest Job a CronJob started, whose log its page opens. */
   val latestRun: String? = null,
+  /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
+  val blamed: KubePod? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** Where the object is read and deleted, and its uid, which holds a delete to it. */
@@ -562,6 +567,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     services(data)?.refresh(Priority.USER)
     reading?.cancel()
     reading = read(Wait.PERSON)
+  }
+
+  private val _growing = MutableStateFlow(false)
+
+  /** Whether the claim of the page grows, which takes its driver a few seconds: the page on screen reads it again sooner. */
+  val growing: StateFlow<Boolean> = _growing.asStateFlow()
+
+  /** The claim has grown: how full it is, is read again at once, and once the kubelet has measured it anew. */
+  private suspend fun measured() {
+    val use = data?.volumeUse ?: return
+    use.stale()
+    delay(KUBELET_MEASURES)
+    use.stale()
   }
 
   /** The periodic read: skipped while another read is still under way. */
@@ -887,7 +905,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
         "ServiceAccount" -> ofAccount(client, raw, namespacePods)
-        "CronJob" -> ofCronJob(raw, jobList)
+        "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(raw, endpointSlices, workloadPods)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
@@ -956,6 +974,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       podsRefused = family.podsRefused,
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
+      blamed = family.blamed,
       replicas = family.replicas,
       volume = family.volume,
       events = told.rows,
@@ -1018,6 +1037,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
     var latestRun: String? = null
+    var blamed: KubePod? = null
     var endpoints: List<Endpoint>? = null
     var endpointsUnread: ReadFailure? = null
     var urls: Map<Txt, String> = emptyMap()
@@ -1166,21 +1186,38 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           problem = it.problem
           health = it.health
         }
-      else if (ns != null)
-        ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
+      else if (ns != null) {
+        val growth = ClaimGrowth.of(raw)
+        val filling = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
+        ObjectStates.bound(growth, users.isNotEmpty().takeIf { read != null && read.refused == null }, filling, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid))?.let {
+          headline = it.headline ?: headline
           problem = it.problem
           health = it.health
         }
+        if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
+      }
     }
   }
 
-  private suspend fun ofCronJob(raw: JsonObject, jobList: Deferred<List<JsonObject>?>): Family {
+  /** The pod a [line] of the shared list tells, with its containers named and how they ended; null when it is gone, not readable, or fails no more. */
+  private suspend fun whole(client: KubeClient, line: KubePod): KubePod? =
+    try {
+      client.getPod(line.metadata.namespace.orEmpty(), line.metadata.name).takeIf { it.problem != null }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
+  private suspend fun ofCronJob(client: KubeClient, raw: JsonObject, jobList: Deferred<List<JsonObject>?>): Family {
     val ns = key.namespace
     return Family(raw(key.kind)).apply {
       val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
       latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
       page = KindPages.cronJob(raw, jobs)
-      ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }).let { state ->
+      val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
+      blamed = ObjectStates.cronJobBlames(jobs, runs)?.let { line -> whole(client, line) ?: line }
+      ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), runs).let { state ->
         headline = state.headline ?: headline
         problem = state.problem
         health = state.health
@@ -1443,6 +1480,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   companion object {
     /** The least time between two reads of a page whose rollout or operation moves. */
     private const val LIVE_GAP = 5_000L
+
+    /** How often a kubelet measures its volumes, with a little more for the read to come after it. */
+    private const val KUBELET_MEASURES = 75_000L
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")

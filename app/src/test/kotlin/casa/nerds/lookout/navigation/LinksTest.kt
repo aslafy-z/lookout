@@ -213,6 +213,10 @@ class LinksTest {
     val other = StoredCluster("f3", "lab", "https://10.0.0.9:6443", null)
     assertEquals(other, Links.cluster("lab", stored + other, other))
     assertEquals(lab, Links.cluster("lab", stored + other, prod))
+    // Its server tells which one is named.
+    assertEquals(lab, Links.cluster("lab", stored + other, other, "10.0.0.1:6443"))
+    assertNull(Links.cluster("lab", stored + other, other, "10.0.0.7:6443"))
+    assertEquals(DeepLink(LinkTarget.Now, "lab", "10.0.0.1:6443"), Links.parse(Links.text(LinkTarget.Now, "lab", "10.0.0.1:6443")))
   }
 
   @Test
