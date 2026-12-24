@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.kube.ResolvedContext
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -68,6 +69,29 @@ class ReadFailureTest {
   private fun failureOf(context: ResolvedContext): Throwable = runCatching { KubeTls.client(context).newCall(Request.Builder().url(context.server + "/api/v1/nodes").build()).execute().close() }.exceptionOrNull()!!
 
   private fun kind(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false) = ReadFailure.of(e, online, signIn, certificateEnded).kind
+
+  @Test
+  fun aVpnThatIsOffIsToldWhereItMayBeTheCause() {
+    val timeout = SocketTimeoutException("failed to connect to /10.0.0.1 (port 6443) from /192.0.2.7 (port 41000) after 10000ms")
+    val off = ReadFailure.of(timeout, onVpn = false)
+    assertEquals(txt(R.string.read_no_answer_no_vpn), off.sentence)
+    assertEquals(listOf(Fix.RETRY, Fix.VPN_SETTINGS), off.toNotice().fixes)
+    // A name the DNS of the VPN alone knows.
+    val name = ReadFailure.of(UnknownHostException("k8s.lab.internal"), onVpn = false)
+    assertEquals(listOf(Fix.RETRY, Fix.VPN_SETTINGS, Fix.CLUSTER_SETTINGS), name.toNotice().fixes)
+    // On a VPN, not known, offline, or a public server: nothing says a VPN is missing.
+    for (f in listOf(
+      ReadFailure.of(timeout, onVpn = true),
+      ReadFailure.of(timeout),
+      ReadFailure.of(timeout, online = false, onVpn = false),
+      ReadFailure.of(SocketTimeoutException("failed to connect to /192.0.2.1 (port 6443) after 10000ms"), onVpn = false, server = "https://k8s.example.com:6443"),
+      ReadFailure.of(KubeApiException(401, "Unauthorized"), onVpn = false, server = "https://10.0.0.1:6443"),
+      ReadFailure.of(GrpcException(14, "connection error: desc = \"transport: Error while dialing: dial tcp 10.5.0.3:50000: i/o timeout\""), onVpn = false, server = "https://10.0.0.1:6443"),
+    )) {
+      assertEquals(f.kind.sentence, (f.sentence as Txt.Res).id)
+      assertEquals(false, Fix.VPN_SETTINGS in f.toNotice().fixes)
+    }
+  }
 
   @Test
   fun aNameThatDoesNotResolveIsTheVpnOrTheDns() {

@@ -8,7 +8,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.Crossplane
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Managed
@@ -44,7 +43,7 @@ object CrossplaneResources : ModuleResources {
     val refs = remember(obj) { Crossplane.parts(obj) }
     if (refs.isEmpty()) return owned
     val catalog = data.catalog.collectOnPage().value.value
-    val parts = rememberParts(data, refs, key, uid)?.collectOnPage()?.value?.value
+    val parts = rememberRead("composite|$uid|${refs.hashCode()}") { parts(data, refs, key.namespace) }?.collectOnPage()?.value?.value
     val made by
       produceState<Managed?>(null, parts, catalog) {
         value = parts?.let { withContext(Dispatchers.Default) { Crossplane.managed(it, { ref -> objectKeyOf(ref.group.orEmpty(), ref.kind, ref.namespace, ref.name, catalog) }, Instant.now()) } }
@@ -56,15 +55,6 @@ object CrossplaneResources : ModuleResources {
       }
     }
   }
-
-  @Composable
-  override fun reads(key: ObjectKey, uid: String, obj: JsonObject): List<Resource<*>> {
-    val data = rememberClusterData() ?: return emptyList()
-    val refs = remember(obj) { Crossplane.parts(obj) }
-    return if (refs.isEmpty()) emptyList() else listOfNotNull(rememberParts(data, refs, key, uid))
-  }
-
-  @Composable private fun rememberParts(data: ClusterData, refs: List<Ref>, key: ObjectKey, uid: String): Resource<List<Crossplane.Part>>? = rememberRead("composite|$uid|${refs.hashCode()}") { parts(data, refs, key.namespace) }
 }
 
 /** Each of [refs] read whole, one of a kind in a namespace in that of the composite, [namespace], unless it names another. */

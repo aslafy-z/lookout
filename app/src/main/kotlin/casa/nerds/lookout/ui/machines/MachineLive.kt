@@ -82,9 +82,10 @@ fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, 
 }
 
 @Composable
-private fun Choice(selected: Boolean, label: String, onClick: () -> Unit) {
+internal fun Choice(selected: Boolean, label: String, enabled: Boolean = true, onClick: () -> Unit) {
   FilterChip(
     selected = selected,
+    enabled = enabled,
     onClick = onClick,
     label = { Text(label) },
     leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(20.dp)) }) else null,

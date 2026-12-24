@@ -7,14 +7,28 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The part of a kubelet's `stats/summary` that tells what each pod's volumes hold. */
+/** The part of a kubelet's `stats/summary` that tells what each pod uses and what its volumes hold. */
 @Serializable data class StatsSummary(val node: SummaryNode = SummaryNode(), val pods: List<PodStats> = emptyList())
 
 @Serializable data class SummaryNode(val nodeName: String = "")
 
-@Serializable data class PodStats(val podRef: StatsPodRef = StatsPodRef(), val volume: List<VolumeStat> = emptyList())
+@Serializable
+data class PodStats(
+  val podRef: StatsPodRef = StatsPodRef(),
+  val volume: List<VolumeStat> = emptyList(),
+  val memory: StatsMemory? = null,
+  val cpu: StatsCpu? = null,
+  @SerialName("ephemeral-storage") val ephemeral: StatsDisk? = null,
+)
+
+@Serializable data class StatsMemory(val workingSetBytes: Long? = null)
+
+@Serializable data class StatsCpu(val usageNanoCores: Long? = null)
+
+@Serializable data class StatsDisk(val usedBytes: Long? = null)
 
 @Serializable data class StatsPodRef(val name: String = "", val namespace: String = "")
 

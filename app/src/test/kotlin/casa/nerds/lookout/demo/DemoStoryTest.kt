@@ -2,6 +2,7 @@ package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.ArgoApp
+import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoLists
 import casa.nerds.lookout.integrations.ArgoModule
 import casa.nerds.lookout.integrations.ArgoOpStage
@@ -127,6 +128,8 @@ class DemoStoryTest {
     assertEquals(PodState.OK, kube.podSummaries(namespace = "media").first { it.name == DemoStory.RUNNING_POD }.state)
     val app = media(kube)
     assertEquals("OutOfSync" to "Healthy", app.sync to app.health)
+    // Compared again after its sync, as Argo CD does: the page tells how the sync left it.
+    assertEquals("Healthy", ArgoProgress.told(app, ArgoFollow(followed = ArgoProgress.sync(app)!!.startedAt), now)!!.health)
     assertFalse(app.busy)
     assertEquals(listOf(88L to entry.revision, 87L to Argo.history(app)[1].revision), Argo.history(app).take(2).map { it.id to it.revision })
     assertEquals(now.toString(), Argo.history(app).first().deployedAt)

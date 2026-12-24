@@ -112,6 +112,9 @@ enum class Fix {
   /** The Talos page, where a new talosconfig is imported. */
   TALOS_SETTINGS,
 
+  /** Android's VPN settings, for a server that a VPN reaches and none is on. */
+  VPN_SETTINGS,
+
   /** The cluster page's Access section: what these credentials may read. */
   SEE_ACCESS,
 
@@ -312,6 +315,8 @@ fun ReadFailure.toNotice(scope: Scope = Scope.PAGE, title: Txt? = null, source: 
     scope = scope,
     freshness = Freshness.Missing,
     source = source,
+    // Beside Retry: the address, which may be wrong too, comes after the VPN.
+    fixes = if (vpnOff) shape.fixes.flatMap { if (it == Fix.RETRY) listOf(it, Fix.VPN_SETTINGS) else listOf(it) } else shape.fixes,
   )
 }
 

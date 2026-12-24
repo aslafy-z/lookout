@@ -105,15 +105,13 @@ object Revisions {
     return (x.keys + y.keys).filter { x[it] != y[it] }
   }
 
-  /** [e] without what is null or empty, which says the same as a field left out. */
+  /** [e] without its nulls, which say the same as a field left out. An empty object may not: a selector `{}` picks everything. */
   private fun bare(e: JsonElement): JsonElement =
     when (e) {
-      is JsonObject -> JsonObject(e.mapValues { bare(it.value) }.filterValues { !empty(it) })
+      is JsonObject -> JsonObject(e.filterValues { it !is JsonNull }.mapValues { bare(it.value) })
       is JsonArray -> JsonArray(e.map(::bare))
       else -> e
     }
-
-  private fun empty(e: JsonElement) = e is JsonNull || (e as? JsonObject)?.isEmpty() == true || (e as? JsonArray)?.isEmpty() == true
 
   private fun time(at: String?): Instant? = at?.let { runCatching { Instant.parse(it) }.getOrNull() }
 

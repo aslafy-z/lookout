@@ -3,8 +3,10 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.kube.Services
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.ui.components.Health
+import kotlinx.serialization.json.JsonObject
 
 /**
  * How the lists of an object's page are ordered and cut: worst first, so what fails is never
@@ -37,6 +39,9 @@ object ObjectLists {
 
   /** The Search query that lists the pods of [key], a workload or a Job: what it owns, at any depth. */
   fun podsQuery(key: ObjectKey): String = listOfNotNull("kind:pod", "of:" + Search.short(key.kind) + "/" + key.name, key.namespace?.let { "ns:$it" }).joinToString(" ", postfix = " ")
+
+  /** The Search query that lists the pods the Service [key], read as [service], picks by their labels. */
+  fun pickedQuery(key: ObjectKey, service: JsonObject): String = (listOfNotNull("kind:pod", key.namespace?.let { "ns:$it" }) + Services.selector(service).map { (k, v) -> "$k=$v" }).joinToString(" ", postfix = " ")
 
   /**
    * The Search query that lists the entries of [key]'s page, where Search can name them: the
