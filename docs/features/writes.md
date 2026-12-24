@@ -300,9 +300,11 @@ own tool does:
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)
-    are refused: Kubernetes and its components own them. The recommended
-    labels (`app.kubernetes.io/name`) and node roles
-    (`node-role.kubernetes.io/worker`) are meant for people and stay editable.
+    are refused: Kubernetes and its components own them. Those meant for
+    people stay editable: the recommended labels (`app.kubernetes.io/name`),
+    node roles, Pod Security levels, the default class of a StorageClass or
+    an IngressClass, a node's zone and region, and the annotations of the
+    ingress controllers, ExternalDNS and the cloud load balancers.
   - Data key (ConfigMap, Secret): the value of one key of `data`, in a field
     of several lines; pick a key of the object, or type a new one to add
     it, or remove one. A Secret's value is decoded for the form and sent

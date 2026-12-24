@@ -478,12 +478,13 @@ object ObjectEdits {
 
   /**
    * Whether [key] is under `kubernetes.io/` or `k8s.io/`, or a subdomain of either: the prefixes
-   * reserved for Kubernetes itself. The recommended labels (`app.kubernetes.io/`) and node roles
-   * (`node-role.kubernetes.io/`) are meant for people and tools to set, so they stay editable.
+   * reserved for Kubernetes itself. Those its reference of well-known keys gives to people to set
+   * (the recommended labels, node roles, Pod Security levels) and those of the ingress
+   * controllers stay editable.
    */
   fun systemOwned(key: String): Boolean {
     val prefix = key.substringBefore('/', "")
-    if (prefix in USER_PREFIXES) return false
+    if (prefix in USER_PREFIXES || key in USER_KEYS || prefix.endsWith(INGRESS)) return false
     return SYSTEM.any { prefix == it || prefix.endsWith(".$it") }
   }
 
@@ -536,7 +537,38 @@ object ObjectEdits {
   private val LISTS = listOf("containers", INIT)
   private val ENDED = setOf("Succeeded", "Failed")
   private val SYSTEM = listOf("kubernetes.io", "k8s.io")
-  private val USER_PREFIXES = setOf("app.kubernetes.io", "node-role.kubernetes.io")
+  private val USER_PREFIXES =
+    setOf(
+      "app.kubernetes.io",
+      "cluster-autoscaler.kubernetes.io",
+      "external-dns.alpha.kubernetes.io",
+      "ingress.kubernetes.io",
+      "ingressclass.kubernetes.io",
+      "node-role.kubernetes.io",
+      "pod-security.kubernetes.io",
+      "service.beta.kubernetes.io",
+      "snapshot.storage.kubernetes.io",
+      "storageclass.kubernetes.io",
+    )
+
+  /** Keys for people under a prefix whose other keys a component writes. */
+  private val USER_KEYS =
+    setOf(
+      "controller.kubernetes.io/pod-deletion-cost",
+      "kubectl.kubernetes.io/default-container",
+      "kubernetes.io/change-cause",
+      "kubernetes.io/description",
+      "kubernetes.io/egress-bandwidth",
+      "kubernetes.io/ingress-bandwidth",
+      "kubernetes.io/ingress.class",
+      "node.kubernetes.io/exclude-from-external-load-balancers",
+      "service.kubernetes.io/topology-mode",
+      "topology.kubernetes.io/region",
+      "topology.kubernetes.io/zone",
+    )
+
+  /** The end of the prefix of an ingress controller (`nginx.ingress.kubernetes.io`). */
+  private const val INGRESS = ".ingress.kubernetes.io"
   val RESOURCES = listOf("cpu", "memory")
   private const val NAME_MAX = 63
   internal val NAME = Regex("[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?")
