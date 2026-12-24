@@ -209,7 +209,7 @@ object VolumeStats {
   }
 
   /** What each of [claims] was given, by `namespace/name`. */
-  private fun sizes(claims: List<Claim>): Map<String, Long?> = claims.associate { "${it.metadata.namespace}/${it.metadata.name}" to it.status.capacity["storage"]?.let(NodeUsageParse::bytes) }
+  private fun sizes(claims: List<Claim>): Map<String, Long?> = claims.associate { "${it.metadata.namespace}/${it.metadata.name}" to it.status.capacity["storage"]?.let(NodeUsageParse::bytes)?.toLong() }
 
   private fun shared(capacity: Long, size: Long?): Boolean = size != null && size > 0 && capacity > size * SHARED_FACTOR
 
