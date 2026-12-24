@@ -178,7 +178,9 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) or its last warning event, "FailedMount: ..."; a pod
+conditions), the scheduling gates that hold it before that ("Held before
+scheduling by example.com/queue", under way however long, as a queue may
+take its time) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line

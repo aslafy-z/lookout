@@ -4128,6 +4128,7 @@
     <string name="pod_lost_next">Once it is deleted, Create again makes it on a node that takes it.</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
+    <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
