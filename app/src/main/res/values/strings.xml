@@ -2578,6 +2578,10 @@
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
     <string name="write_rollback_same">Same as now</string>
+    <plurals name="write_rollback_lacks">
+        <item quantity="one">%1$s is gone: the pods of this revision do not start without it.</item>
+        <item quantity="other">%1$s are gone: the pods of this revision do not start without them.</item>
+    </plurals>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
