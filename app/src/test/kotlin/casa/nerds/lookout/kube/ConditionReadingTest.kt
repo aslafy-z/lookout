@@ -53,6 +53,15 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aConditionNamedBesideOthersNeverReadsAsItsContrary() {
+    assertEquals("In use", read("Unused", "False").short.en())
+    assertEquals("Last issuance failed", read("Issuing", "False", "Failed").short.en())
+    assertEquals("ContainersReady", read("ContainersReady", "True").short.en())
+    assertEquals("PolicyApproved=False", read("PolicyApproved", "False").short.en())
+    assertEquals("Ready=Unknown", read("Ready", "Unknown").short.en())
+  }
+
+  @Test
   fun aResumedJobAndANamespaceGoneAskForNothing() {
     // As the Job controller and the namespace controller write them.
     assertEquals(Verdict.FINE, read("Suspended", "False", "JobResumed").verdict)

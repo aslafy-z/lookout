@@ -4182,6 +4182,7 @@
     <!-- A workload's autoscaler and disruption budgets, and the change of an autoscaler's range -->
     <string name="object_guards">Autoscalers and budgets</string>
     <string name="guard_autoscaler">autoscaler</string>
+    <string name="guard_vpa">vertical autoscaler</string>
     <string name="guard_budget">disruption budget</string>
     <string name="guard_row">%1$s · %2$s</string>
     <plurals name="hpa_row_sets">

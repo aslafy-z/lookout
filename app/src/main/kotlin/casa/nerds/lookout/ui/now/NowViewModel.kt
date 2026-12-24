@@ -5,7 +5,7 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.kube.TalosRead
-import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
@@ -476,7 +476,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         // The container and run its Logs opens on, so the line shown is the first one read there.
         val target = PodLogs.target(firstFailing, preferPrevious = true)
-        val log = runCatching { data.call { it.lastLogLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
+        val log = runCatching { data.call { it.crashLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
         update { it.copy(firstFailureLog = log, firstFailureOf = it.core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull { f -> f.pods.any { p -> p.metadata.name == firstFailing.metadata.name && p.metadata.namespace == firstFailing.metadata.namespace } }?.workload) }
       }
     }

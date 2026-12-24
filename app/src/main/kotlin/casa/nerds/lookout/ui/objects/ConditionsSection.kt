@@ -117,7 +117,7 @@ private fun ConditionMessage(message: String, key: String) {
   }
 }
 
-/** The conditions that ask for nothing more, those the page tells above first: each its glyph and its type as the cluster writes it. */
+/** The conditions that ask for nothing more, those the page tells above first: each its glyph and its name ([ConditionReading.short]). */
 @Composable
 private fun NamesRow(folded: List<ConditionReading>, open: Boolean, onToggle: () -> Unit) {
   Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -125,7 +125,7 @@ private fun NamesRow(folded: List<ConditionReading>, open: Boolean, onToggle: ()
       folded.forEach { r ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           HealthGlyph(r.verdict.health)
-          Text(r.type, style = MaterialTheme.typography.bodySmall)
+          Text(r.short.text(), style = MaterialTheme.typography.bodySmall)
         }
       }
     }
