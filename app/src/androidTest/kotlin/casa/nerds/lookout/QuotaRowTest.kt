@@ -32,19 +32,20 @@ class QuotaRowTest {
     rule.setContent { LookoutTheme(dark = true) { Box(Modifier.width(360.dp)) { QuotaRow(quota, named = false, navigate = opened::add) } } }
   }
 
+  /** The one text that holds [text]; the name of a resource has places to break after its dots, so it is looked for by its first word. */
   private fun text(text: String) = rule.onNodeWithText(text, substring = true, useUnmergedTree = true)
 
   @Test
   fun aTapNamesTheWorkloadsThatFillItAndEachOpens() {
     show(listOf(QuotaShare(WorkloadRef("StatefulSet", "media", "index"), 2, "6Gi"), QuotaShare(WorkloadRef("Deployment", "media", "video"), 1, "4Gi")))
     text("index").assertDoesNotExist()
-    text("limits.memory").performClick()
+    text("limits").performClick()
     rule.waitForIdle()
     text("6Gi").assertExists()
     text("2 pods").assertExists()
     text("video").performClick()
     rule.runOnIdle { assertEquals(listOf<NavKey>(ObjectKey("Deployment", "media", "video")), opened) }
-    text("limits.memory").performClick()
+    text("limits").performClick()
     rule.waitForIdle()
     text("index").assertDoesNotExist()
   }
