@@ -62,7 +62,7 @@ class FluxWritesTest {
     assertEquals("both requests are shown", api.patched, (sent.ahead + sent).map { it.path })
     assertTrue((sent.ahead + sent).all { it.body == FluxWrites.reconcile(now) })
     val alone = Api(emptyMap())
-    val asked = apps.copy(fetch = false).askedAt(now).send(alone)
+    val asked = apps.copy(fetchFirst = false).askedAt(now).send(alone)
     assertEquals(listOf("/x/Kustomization"), alone.patched)
     assertTrue(asked.ahead.isEmpty())
   }

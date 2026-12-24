@@ -33,7 +33,7 @@ object FluxWrites {
 
   /**
    * Asks Flux to reconcile the object at [path] now, [at] being the mark it answers to. With
-   * [fetch] it first fetches [source], what the object is made from: else it applies again what
+   * [fetchFirst] it first fetches [source], what the object is made from: else it applies again what
    * it fetched last. A HelmRelease that [gaveUp] has its failures cleared, without which Flux
    * leaves it as it is; [force] makes one upgrade even when nothing changed.
    */
@@ -43,7 +43,7 @@ object FluxWrites {
     override val name: String,
     val of: Of,
     val source: Ref? = null,
-    val fetch: Boolean = source != null,
+    val fetchFirst: Boolean = source != null,
     val gaveUp: Boolean = false,
     val force: Boolean = false,
     val at: Instant? = null,
@@ -69,7 +69,7 @@ object FluxWrites {
     override val parts
       get() =
         listOfNotNull(
-            if (source != null) WritePart.Option(R.string.write_option_fetch, fetch, copy(fetch = !fetch)) else null,
+            if (source != null) WritePart.Option(R.string.write_option_fetch, fetchFirst, copy(fetchFirst = !fetchFirst)) else null,
             if (of == Of.RELEASE) WritePart.Option(R.string.write_option_force, force, copy(force = !force)) else null,
           )
           .let { if (it.isEmpty()) emptyList() else listOf(WritePart.Options(it)) }
@@ -87,7 +87,7 @@ object FluxWrites {
 
     override suspend fun send(api: WriteApi): Sent {
       val at = at ?: Instant.now()
-      val ahead = if (fetch && source != null) fetched(api, source, at) else emptyList()
+      val ahead = if (fetchFirst && source != null) fetched(api, source, at) else emptyList()
       return api.patch(path, reconcile(at, reset = gaveUp, force = force)).copy(ahead = ahead)
     }
   }
