@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -178,7 +179,7 @@ object KopiurPages {
         stat(last?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_last_run, trouble != null),
         stat("${snapshots.size}", R.string.stat_kopiur_snapshots),
         // Kopiur counts the fires that failed, not the snapshots: a zero beside failed snapshots would contradict them.
-        failures.takeIf { it > 0 }?.let { stat("$it", R.string.stat_kopiur_failures, true) },
+        failures.takeIf { it > 0 }?.let { failedStat(it, R.string.stat_kopiur_failures) },
       )
     val rows =
       listOfNotNull(
@@ -637,7 +638,7 @@ object KopiurPages {
       listOfNotNull(
         stat(time(quick?.at("lastRunAt"))?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_quick),
         stat(time(full?.at("lastRunAt"))?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_full),
-        stat("$failures", R.string.stat_kopiur_failures, failures > 0),
+        failedStat(failures, R.string.stat_kopiur_failures),
       ),
       listOfNotNull(
         repository?.let { row(R.string.label_kopiur_repository, listOfNotNull(it.namespace, it.name).joinToString("/")) },
@@ -683,7 +684,7 @@ object KopiurPages {
         next?.let { stat(if (it.isAfter(now)) raw(ObjectFacts.age(Duration.between(now, it))) else txt(R.string.time_now), R.string.stat_velero_next_run) },
         status.long("lastReplicatedBytes")?.let { stat(KindPages.bytes(it.toString()), R.string.stat_kopiur_copied) },
         run.int("snapshotsCopied")?.let { stat("$it", R.string.stat_kopiur_snapshots_copied) },
-        run.int("failed")?.takeIf { it > 0 }?.let { stat("$it", R.string.stat_kopiur_copies_failed, true) },
+        run.int("failed")?.takeIf { it > 0 }?.let { failedStat(it, R.string.stat_kopiur_copies_failed) },
       ),
       listOfNotNull(
         source?.let { row(R.string.label_kopiur_source, listOfNotNull(it.namespace, it.name).joinToString("/")) },
