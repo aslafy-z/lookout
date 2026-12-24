@@ -241,6 +241,13 @@ class ArgoModuleTest {
   }
 
   @Test
+  fun aSetListedStaysWhileTheSetsCannotBeRead() {
+    val before = ArgoModule.problems(ArgoLists(listOf(app("api", health = "Degraded")), listOf(set("tenants", failed))), now)
+    assertEquals(listOf("tenants", "blog"), ArgoModule.problems(ArgoLists(listOf(app("blog", sync = "OutOfSync")), sets = null), now, before).map { it.name })
+    assertEquals(emptyList<AttentionItem>(), ArgoModule.problems(ArgoLists(emptyList()), now, before))
+  }
+
+  @Test
   fun anAppUnderWayIsToldWhenASetOfItsNameHasAnError() {
     val apps = listOf(app("tenants", health = "Progressing", since = "2026-12-06T11:50:00Z"))
     assertEquals(listOf("tenants"), ArgoModule.underWay(ArgoLists(apps, listOf(set("tenants", failed))), now).map { it.name })

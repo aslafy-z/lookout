@@ -14,6 +14,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -323,6 +324,7 @@ class NodeDrain(
     val targets = plan.targets(withBare)
     fun at(vararg steps: DrainStep) = targets.filter { _state.value.step(it) in steps }
     var still = 0
+    var unread = 0
     while (true) {
       // Also the pods asked again while the others were stopping.
       at(DrainStep.WAITING).forEach { evictNow(it, confirmed) }
@@ -331,8 +333,15 @@ class NodeDrain(
       val gone = at(DrainStep.GONE).size
       pause(REREAD_MS)
       if (leaving.isNotEmpty()) {
-        val there = podsThere()
-        _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
+        val there =
+          try {
+            podsThere().also { unread = 0 }
+          } catch (e: IOException) {
+            // The pods go on stopping while the phone changes network: the next look tells.
+            if (!passing(e) || ++unread >= UNREAD_MOST) throw e
+            null
+          }
+        if (there != null) _state.update { s -> s.copy(pods = s.pods.mapValues { (uid, p) -> if (p.step == DrainStep.LEAVING && uid !in there) PodDrain(DrainStep.GONE) else p }) }
       }
       if (still < patience && ++still % HELD_EVERY == 0) at(DrainStep.BLOCKED, DrainStep.BUSY).forEach { evictNow(it, confirmed) }
       if (at(DrainStep.GONE).size > gone || at(DrainStep.LEAVING).size > leaving.size) still = 0
@@ -374,6 +383,13 @@ class NodeDrain(
       DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
     }
 
+  /** Whether [e] says nothing of what was asked: the network, or an API server that could not answer or is too busy to. */
+  private fun passing(e: Exception): Boolean = e is IOException && (e !is KubeApiException || e.code >= SERVER_ERROR || e.code == TOO_MANY_REQUESTS)
+
+  /** What a try that failed on [e] leaves of a pod: held as it was [before] when nothing answered, for the next try, else failed. */
+  private fun left(before: PodDrain, e: Exception): PodDrain =
+    if (passing(e) && (before.step == DrainStep.BLOCKED || before.step == DrainStep.BUSY)) before else PodDrain(DrainStep.FAILED, e.message ?: e::class.simpleName)
+
   /** Asks for the eviction of [pod]. One held before keeps saying so until the answer: its line does not blink at each try. */
   private suspend fun evictNow(pod: DrainPod, confirmed: Confirmed) {
     val before = _state.value.pods[pod.uid] ?: PodDrain()
@@ -397,10 +413,10 @@ class NodeDrain(
           TOO_MANY_REQUESTS -> PodDrain(if (e.budget) DrainStep.BLOCKED else DrainStep.BUSY, e.message)
           // The pod is gone, or another one took its name: the one of the plan is off the node either way.
           NOT_FOUND, CONFLICT -> PodDrain(DrainStep.GONE)
-          else -> PodDrain(DrainStep.FAILED, e.message)
+          else -> left(before, e)
         }
       } catch (e: Exception) {
-        PodDrain(DrainStep.FAILED, e.message ?: e::class.simpleName)
+        left(before, e)
       }
     set(pod, after)
   }
@@ -419,9 +435,13 @@ class NodeDrain(
     /** Ten minutes without a pod that moves. */
     const val PATIENCE = 300
 
+    /** Looks at the node in a row that may fail before the drain ends on what they said. */
+    const val UNREAD_MOST = 30
+
     private const val CHECKS_AT_ONCE = 4
     private const val NOT_FOUND = 404
     private const val CONFLICT = 409
     private const val TOO_MANY_REQUESTS = 429
+    private const val SERVER_ERROR = 500
   }
 }

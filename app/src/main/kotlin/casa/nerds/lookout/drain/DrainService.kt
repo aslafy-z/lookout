@@ -15,14 +15,27 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.EndedDrain
-import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.data.RunningDrain
 import casa.nerds.lookout.text.resolve
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+/** Calls [hold] as soon as something is [running], then once [every] so many milliseconds until nothing is. */
+internal suspend fun holdWhile(running: Flow<Boolean>, every: Long, hold: () -> Unit) =
+  running.distinctUntilChanged().collectLatest { runs ->
+    while (runs) {
+      hold()
+      delay(every)
+    }
+  }
 
 /**
  * Keeps the process and the processor awake while a drain runs, so it goes on when the person
@@ -50,6 +63,7 @@ class DrainService : Service() {
     super.onCreate()
     channel(this)
     scope.launch { app.drains.running.collect(::show) }
+    scope.launch { holdWhile(app.drains.running.map { it.isNotEmpty() }, RENEW_MS) { awake.acquire(HELD_MS) } }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -78,8 +92,6 @@ class DrainService : Service() {
       stopSelf()
       return
     }
-    // Held a little longer than a drain may go without a pod that moves: each move takes it again.
-    awake.acquire(NodeDrain.PATIENCE * NodeDrain.REREAD_MS + MARGIN_MS)
     if (foreground != first.id) {
       enterForeground(RUNNING_ID + first.id, notification(first))
       foreground = first.id
@@ -118,7 +130,10 @@ class DrainService : Service() {
     private const val ACTION_STOP = "casa.nerds.lookout.action.STOP_DRAIN"
     private const val EXTRA_ID = "id"
     private const val CHANNEL = "drains"
-    private const val MARGIN_MS = 60_000L
+
+    /** The processor is held awake for three minutes, taken again every minute: a pod may take longer than any fixed time to stop. */
+    private const val HELD_MS = 180_000L
+    private const val RENEW_MS = 60_000L
     private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
     /** Notification ids of the drains that run and of those that ended start here, clear of the ones of updates and port-forwards. */

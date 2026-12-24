@@ -53,7 +53,10 @@ own tool does:
   Priority and Fairness: "the API server is busy, try again", in amber,
   never told as a budget), or failed. While the run goes on, a pod held or
   turned away is asked again every 6 s, as `kubectl drain` does; the run
-  ends once no pod has moved for 10 minutes. A held, turned away or failed pod has
+  ends once no pod has moved for 10 minutes. A try that gets no answer (the
+  phone changes network, a 5xx) leaves the pod held for the next one, and a
+  look at the node that fails so, or on a busy API server, is made again, up
+  to 30 in a row. A held, turned away or failed pod has
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
@@ -101,8 +104,12 @@ own tool does:
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
   workload is at with its images, and lists the earlier ones, newest first,
-  each with its age and images: the previous one is picked, a tap picks
-  another, and the dry run and the request follow the pick. A Deployment's
+  each with its age, its images, what differs from now as short tags
+  (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
+  a value) and its `kubernetes.io/change-cause` when set: the previous one is
+  picked, a tap picks another, and the dry run and the request follow the
+  pick. An older revision taken again by a roll back has a new number and the
+  date of its first time: its age is left out. A Deployment's
   revisions are the ReplicaSets it owns, by
   `deployment.kubernetes.io/revision`; the request is a JSON patch that
   replaces its pod template with that ReplicaSet's, less the
@@ -111,7 +118,8 @@ own tool does:
   ControllerRevisions; the request is the strategic merge patch the revision
   holds (`.data`), which replaces the pod template. Either is refused when the
   revision moved since the page read it. A workload without an earlier
-  revision has no such action. It stays in the menu of the action bar.
+  revision has no such action. It stays in the menu of the action bar, but
+  for a rollout that failed: there it is a button, the first of the changes.
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
@@ -264,7 +272,8 @@ own tool does:
   elsewhere; a change of a field being edited holds Review back until Start
   over or Keep my change. Left out: `status`, the name and namespace, the
   labels and annotations Kubernetes writes, credentials, and the fields set
-  once (the `selector` of a workload, the `type` of a Secret). A list whose texts hold a comma, and
+  once (the `selector` of a workload, the `type` of a Secret, the cluster IP
+  of a Service, all of a claim but its size). A list whose texts hold a comma, and
   what no control takes, are edited as YAML in their field. An object that
   sets more than 400 values has Edit YAML only.
 - A Secret: All its fields and Edit YAML open after the device unlock
@@ -382,14 +391,16 @@ own tool does:
   fields it requires and takes more of its own, an entry of a map with its
   key; several of one kind fold under a title with their count. The type
   gives the control: two or three choices are buttons, more a menu, a list
-  of texts goes on one line with commas, and what no control takes (a map of
+  of texts goes on one line with commas (`""` is an empty one, the core
+  group of `apiGroups`), and what no control takes (a map of
   maps, free JSON) is typed as YAML in its own field. A tap on the name
   opens what the schema says of it.
   What a kind has beyond its schema is its `FormCustom`
   (`kube/FormCustoms.kt`), each part optional: the fields shown from the
   start (`replicas`, the `app` a Service selects, the storage class of a
   claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
-  from a claim, a ConfigMap or a Secret and `args` on a workload; any other
+  from a claim, a ConfigMap or a Secret and `args` on a workload, for the
+  first container the form still has; any other
   kind offers its first optional fields), and another control for a field
   (the values of a ConfigMap take several lines). The schemas of built-in
   kinds leave out the values some fields take (`protocol`,
@@ -412,8 +423,9 @@ own tool does:
   the cluster knows (a quota, a webhook, a name taken) is left to the dry
   run. Review puts the cursor on the first field missing or wrong; then
   comes the same confirmation as for a text. Edit as YAML goes
-  on in the editor with what was typed, and does not come back: the next
-  Create from the same place opens on that text. What is typed in the form
+  on in the editor with what was typed, and does not come back: a text that
+  is no value of its field goes as it is, a value whose key is missing goes
+  under `<key>`, and the next Create from the same place opens on that text. What is typed in the form
   itself is not kept once it is closed, which asks first. The form of a kind
   that may hold a credential (a Secret) stays out of screenshots, and what is
   typed in it is not saved with the state of the screen. A kind whose schema

@@ -2402,6 +2402,7 @@
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
+    <string name="write_rollback_same">Same as now</string>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
@@ -2542,6 +2543,8 @@
     </plurals>
     <string name="copy_name">name</string>
     <string name="copy_link">link</string>
+    <string name="copy_runbook">runbook address</string>
+    <string name="copy_generator">generator address</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
     <string name="link_no_cluster">The link names the cluster %1$s, which is not on this device.</string>
     <string name="link_dismiss">Dismiss</string>
@@ -2813,6 +2816,7 @@
     <string name="link_read_only">read-only</string>
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
+    <string name="link_volume">volume</string>
     <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
@@ -2916,7 +2920,6 @@
     <string name="label_storage_class">Storage class</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
-    <string name="label_volume">Volume</string>
     <string name="label_class">Class</string>
     <string name="label_address">Address</string>
     <string name="label_tls">TLS</string>
@@ -4160,6 +4163,8 @@
 
     <!-- The page of a Namespace -->
     <string name="list_holds">What it holds</string>
+    <!-- Followed by delete_gap_unread. -->
+    <string name="ns_gap_all">Every kind but pods</string>
     <plurals name="ns_objects">
         <item quantity="one">%1$d object</item>
         <item quantity="other">%1$d objects</item>
@@ -4188,7 +4193,6 @@
     </plurals>
     <string name="write_scale_autoscaled">An autoscaler sets the replicas: a count set here is undone at its next sync.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
-    <string name="write_scale_effect_autoscaled">Changes how many pods run until the autoscaler sets them again.</string>
     <string name="write_range">Edit range</string>
     <string name="write_range_title">Change the autoscaler\'s range?</string>
     <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>

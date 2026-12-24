@@ -22,6 +22,7 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,8 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -158,7 +161,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 
-/** The page of the object [key]. [above] goes under its header: the chips that choose among the CephClusters of the Ceph view. */
+/** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
@@ -286,7 +289,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           @Composable { action: WriteAction, primary: Boolean ->
             // What an action only fetches is offered on a read-only cluster too: there the page gives a command instead of a request.
             val fetch = (action as? ModuleWrite)?.fetch
-            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action), busy = part.busy(action)) {
+            PageAction(stringResource(labelOf(action)), roleOf(action), primary, enabled = !readOnly || (gone == null && fetch != null && off == ActionsOff.READ_ONLY), menu = inMenu(action, rollout), busy = part.busy(action)) {
               if (fetch != null && off == ActionsOff.READ_ONLY) {
                 command = fetch.command
                 return@PageAction
@@ -305,10 +308,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
         // On a page without logs, what it is opened for comes first.
-        val integration =
-          (part.actions ?: d.actions).map {
-            ask(it, logPod == null && it is ModuleWrite && it.leads)
-          }
+        val (undo, others) = (part.actions ?: d.actions).partition { undoes(it, rollout) }
+        val integration = others.map { ask(it, logPod == null && it is ModuleWrite && it.leads) }
         val general =
           listOfNotNull(
             logPod?.let { pod ->
@@ -342,7 +343,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             removal(d, ns, readOnly) { removing = it },
           )
         // The actions of the integration a page is opened for come before the edits every object has.
-        val actions = if (integration.any { it.primary }) integration + general else general + integration
+        val actions = undo.map { ask(it, false) } + if (integration.any { it.primary }) integration + general else general + integration
         val dimmed =
           when {
             gone != null -> stringResource(R.string.object_gone_actions)
@@ -743,16 +744,38 @@ private fun LazyListScope.kindOverview(
   }
 }
 
-/** The big numbers of a kind, as tiles, four a row at most; the tiles of a row take the height of the tallest. */
+/** The big numbers of a kind, as tiles ([statsARow]); the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    stats.chunked(STATS_A_ROW).forEach { row -> StatRow(row) }
+  val words = stats.flatMap { it.label.text().split(' ') }
+  val style = MaterialTheme.typography.labelMedium
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val longest = remember(words, style, density) { words.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width / density.density } ?: 0f }
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = statsARow(stats.size, maxWidth.value, longest)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      stats.chunked(columns).forEach { row -> StatRow(row) }
+    }
   }
+}
+
+/**
+ * How many of [count] tiles share a row of [width] dp: four at most, fewer where the [longest]
+ * word of their labels, in dp, would be cut, and one fewer where the last row would hold a tile alone.
+ */
+internal fun statsARow(count: Int, width: Float, longest: Float): Int {
+  val least = STAT_PADDING + longest
+  val fit = ((width + STAT_GAP) / (least + STAT_GAP)).toInt().coerceIn(1, STATS_A_ROW)
+  return if (fit > 2 && count > fit && count % fit == 1) fit - 1 else fit
 }
 
 /** Tiles a row at most: four share a phone's width. */
 private const val STATS_A_ROW = 4
+private const val STAT_GAP = 8
+
+/** Both sides of a tile, in dp. */
+private const val STAT_PADDING = 24
 
 @Composable
 private fun StatRow(stats: List<Stat>) {

@@ -328,9 +328,6 @@ private fun Usage(m: FleetMachine) {
     parts.joinToString(" · "),
     style = MaterialTheme.typography.bodySmall,
     color = if (high) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
-    softWrap = false,
-    overflow = TextOverflow.Ellipsis,
   )
 }
 
@@ -343,9 +340,6 @@ private fun LoadLine(m: FleetMachine) {
   Text(
     stringResource(if (level == LoadLevel.OVERLOADED) R.string.fleet_load_over else R.string.fleet_load_high, "%.1f".format(load), m.cpus),
     style = MaterialTheme.typography.bodySmall,
-    maxLines = 1,
-    softWrap = false,
-    overflow = TextOverflow.Ellipsis,
   )
 }
 
@@ -356,8 +350,8 @@ private fun LoadLine(m: FleetMachine) {
  */
 @Composable
 private fun ShortLines(m: FleetMachine) {
-  m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-  m.usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+  m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall) }
+  m.usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall) }
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */

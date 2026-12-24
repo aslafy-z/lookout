@@ -5,7 +5,12 @@ import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmStatus
+import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.NodeAddress
+import casa.nerds.lookout.kube.NodeMeta
+import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.ui.objects.Link
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -122,6 +127,39 @@ class AlertTargetsTest {
       ),
       links.map { it.copy(label = raw(it.label.en())) },
     )
+  }
+
+  @Test
+  fun anAlertReadFromAMachineLinksToItFirst() {
+    fun node(name: String, address: String) = KubeNode(metadata = NodeMeta(name = name), status = NodeStatus(addresses = listOf(NodeAddress("InternalIP", address))))
+    val nodes = listOf(node("worker-1", "10.0.0.1"), node("worker-2", "2001:db8::2"))
+    fun targets(vararg labels: Pair<String, String>) = AlertTargets.objects(alert(*labels), nodes).map { it.target }
+    val worker1 = ObjectKey("Node", null, "worker-1")
+    assertEquals(listOf(worker1), targets("instance" to "10.0.0.1:9100"))
+    assertEquals(listOf(worker1), targets("instance" to "worker-1"))
+    assertEquals(listOf(ObjectKey("Node", null, "worker-2")), targets("instance" to "[2001:db8::2]:9100"))
+    assertEquals(
+      listOf(worker1, ObjectKey("Namespace", null, "monitoring"), ObjectKey("Pod", "monitoring", "node-exporter-x")),
+      targets("instance" to "10.0.0.1:9100", "job" to "node-exporter", "pod" to "node-exporter-x", "namespace" to "monitoring", "node" to "worker-1"),
+    )
+    // An address no node has, and the address of a pod's own metrics.
+    assertEquals(emptyList<ObjectKey>(), targets("instance" to "10.0.0.9:9100"))
+    assertEquals(listOf(ObjectKey("Namespace", null, "media"), ObjectKey("Pod", "media", "plex-0")), targets("instance" to "10.0.0.1:8080", "pod" to "plex-0", "namespace" to "media"))
+    assertEquals(emptyList<Link>(), AlertTargets.objects(alert("instance" to "10.0.0.1:9100").copy(elsewhere = "other"), nodes))
+  }
+
+  @Test
+  fun whatThePageTellsOnceIsNotAmongTheAnnotations() {
+    val runbook = "https://runbooks.example.com/disk"
+    val told = AmAlert(annotations = mapOf("summary" to "Disk full", "description" to "3% left", "message" to "Look", "runbook_url" to runbook, "dashboard" to "d1"), generatorURL = "http://prometheus/graph?g0")
+    assertEquals("3% left", AlertTargets.description(told))
+    assertEquals(mapOf("dashboard" to "d1", "message" to "Look"), AlertTargets.annotations(told))
+    assertEquals(listOf("runbook address" to runbook, "generator address" to "http://prometheus/graph?g0"), AlertTargets.addresses(told).map { it.what.en() to it.text })
+    // Without a description its message is told in its place; what is no web address has no button and stays.
+    val message = AmAlert(annotations = mapOf("message" to "Look", "runbook_url" to "wiki/disk"), generatorURL = "graph")
+    assertEquals("Look", AlertTargets.description(message))
+    assertEquals(mapOf("runbook_url" to "wiki/disk"), AlertTargets.annotations(message))
+    assertEquals(emptyList<PageCopy>(), AlertTargets.addresses(message))
   }
 
   @Test

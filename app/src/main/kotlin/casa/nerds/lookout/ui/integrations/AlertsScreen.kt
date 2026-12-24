@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.ModuleRead
+import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -216,7 +217,7 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
       Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         severityHealth(group.worst)?.let { HealthGlyph(it, size = 14.dp) }
         Column(Modifier.weight(1f)) {
-          Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(breakableKind(group.name), style = MaterialTheme.typography.titleMedium)
           Text(
             pluralStringResource(R.plurals.alerts_count, group.alerts.size, group.alerts.size) + " · " + group.severities.joinToString(", ") { (severity, count) -> if (group.severities.size == 1) severity else "$count $severity" },
             style = MaterialTheme.typography.bodySmall,

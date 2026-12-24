@@ -58,7 +58,7 @@ What needs a person in the selected cluster, polled every 30 s
 (the pods every minute from 2000 of them and every 2 min from 5000, the
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
-failing workloads (the first one told in full: what is wrong, when the
+failing workloads (the one that broke last comes first, told in full: what is wrong, when the
 kubelet tries again, the last log line or, for a container that cannot
 start, what the kubelet says, how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
@@ -73,7 +73,8 @@ with its message; such an app may be neither out of sync nor unhealthy,
 and fails only when it is also degraded or missing), Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
-their apps run on but no longer follow them), Ceph health (an item per CephCluster, named when the cluster
+their apps run on but no longer follow them; one listed stays while they
+cannot be read), Ceph health (an item per CephCluster, named when the cluster
 has several),
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,
@@ -183,7 +184,8 @@ that work under way stays out:
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
-  they ask for and whether the cluster has it. A claim of a class that
+  they ask for and whether the cluster has it, and with the last warning
+  event about the claim ("ProvisioningFailed: ..."). A claim of a class that
   binds at the first consumer is listed only once a pod that mounts it
   has a node: until then it waits as planned;
 - claims whose volume is 85 % full or more (amber), 95 % or more of its
@@ -219,7 +221,8 @@ that work under way stays out:
   source it is read from. It is one item by cause: it says how many objects
   wait for it ("12 objects wait for it"), through `dependsOn`, or for a
   source through what is made from it, and a Kustomization or HelmRelease
-  that stopped at a failing source has no item of its own. And the ones
+  that stopped at a failing source has no item of its own. Those that wait
+  for each other in a loop are each listed, after 30 min. And the ones
   suspended for over 24 h, dated by when `spec.suspend` was written (managed
   fields; not listed when they do not tell);
 - with Velero found: the backups that failed or partly failed in the last

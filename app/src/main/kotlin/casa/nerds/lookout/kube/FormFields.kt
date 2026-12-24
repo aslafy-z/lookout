@@ -82,12 +82,12 @@ object FormFields {
 
   /**
    * The fields the field [entry] of the schema adds to those [shown] over [body]; on the way to
-   * it each list is stepped into at its first item, or at the item of [under]. Empty when the
+   * it each list is stepped into at the first item of [draft], or at the item of [under]. Empty when the
    * form has it already.
    */
   fun add(draft: FormDraft, entry: SchemaEntry, under: List<String>? = null): List<Field> {
     val schema = draft.schema
-    val at = concrete(entry.path, under)
+    val at = concrete(entry.path, under, draft)
     val item = KindSchemas.item(schema, entry)
     val fields =
       when {
@@ -110,9 +110,9 @@ object FormFields {
   }
 
   /** Where [path] of the schema (`containers[].env`) is in the object: `containers`, `[0]`, `env`, or on from [under], the item it was asked in. */
-  private fun concrete(path: String, under: List<String>?): List<String> {
-    val steps = path.split('.').flatMap { s -> if (s.endsWith("[]")) listOf(s.removeSuffix("[]"), "[0]") else listOf(s) }
-    return if (under == null) steps else under + steps.drop(under.size)
+  private fun concrete(path: String, under: List<String>?, draft: FormDraft): List<String> {
+    val steps = path.split('.').flatMap { s -> if (s.endsWith("[]")) listOf(s.removeSuffix("[]"), ITEM) else listOf(s) }
+    return (if (under == null) steps else under + steps.drop(under.size)).fold(emptyList<String>()) { at, step -> if (step == ITEM) draft.item(at) else at + step }
   }
 
   /** The path of the schema for [path], a place of the object. */
@@ -193,6 +193,9 @@ object FormFields {
 
   private val DEPRECATED = Regex("^\\s*deprecated", RegexOption.IGNORE_CASE)
   private const val TEXTS = "[]string"
+
+  /** The step into an item of a list, before it is known which. */
+  private const val ITEM = "[]"
   private const val DEPTH = 10
 
   /** Schemas can hold themselves: a search reads no more fields than this. */

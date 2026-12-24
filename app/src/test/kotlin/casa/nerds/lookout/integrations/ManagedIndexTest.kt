@@ -1,7 +1,10 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.serialization.json.Json
@@ -74,6 +77,13 @@ class ManagedIndexTest {
     // Secrets are read in "other" only: in "web" the credentials may not read them.
     val manifest = listOf(HelmObject("v1", "Secret", "web", "s"), HelmObject("batch/v1", "Job", "web", "migrate"))
     assertTrue(ManagedIndex.helm(manifest, ::key, complete).rows.all { it.health == RowHealth.OK })
+  }
+
+  @Test
+  fun aPodHasTheStateItsPageGives() {
+    val leaving = KubePod(PodMeta("probe", "web", deletionTimestamp = Instant.now().toString(), deletionGracePeriodSeconds = 30), status = PodStatus(phase = "Running"))
+    val index = ManagedIndex.Index(objects + IndexedObject("Pod", "web", "probe"), complete = true, pods = listOf(leaving))
+    assertEquals(RowHealth.PENDING, ManagedIndex.helm(listOf(HelmObject("v1", "Pod", "web", "probe")), ::key, index).rows.single().health)
   }
 
   @Test

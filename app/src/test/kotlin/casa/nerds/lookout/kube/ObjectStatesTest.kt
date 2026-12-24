@@ -138,6 +138,20 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aClaimWithoutItsVolumeSaysWhyInTheWordsOfItsLastWarning() {
+    val claim = Claim(ClaimMeta("data", "shop", "2026-12-22T07:58:00Z"), ClaimSpec("fast"), ClaimStatus("Pending"))
+    fun event(reason: String, message: String, at: String, type: String = "Warning") =
+      KubeEvent(ObjectMeta(name = reason), ObjectReference("PersistentVolumeClaim", "data", "shop"), reason, message, type, lastTimestamp = at)
+    fun told(claim: Claim, vararg events: KubeEvent) = ObjectStates.unbound(claim, events.toList(), null, now).let { it.problem?.en() to it.health }
+    val refused = event("ProvisioningFailed", "failed to provision volume: pool is full\n", "2026-12-22T07:59:00Z")
+    val asked = event("ExternalProvisioning", "Waiting for a volume to be created", "2026-12-22T07:59:30Z", type = "Normal")
+    assertEquals("ProvisioningFailed: failed to provision volume: pool is full" to PageHealth.PENDING, told(claim, event("ProvisioningFailed", "timed out", "2026-12-22T07:58:30Z"), refused, asked))
+    assertEquals("Not bound: no volume holds this claim yet." to PageHealth.PENDING, told(claim, asked))
+    val lost = event("ClaimLost", "Bound claim has lost its PersistentVolume.", "2026-12-22T07:59:00Z")
+    assertEquals("ClaimLost: Bound claim has lost its PersistentVolume." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost")), lost))
+  }
+
+  @Test
   fun aTroubleGivesItsPageTheSeverityNowGivesIt() {
     // Ends in 2 days, its renewal overdue.
     val certificate = json("""{"metadata":{"name":"tv","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"notAfter":"2026-12-24T08:00:00Z","renewalTime":"2026-12-01T00:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""")

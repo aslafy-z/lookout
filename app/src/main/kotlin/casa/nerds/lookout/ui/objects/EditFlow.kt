@@ -34,6 +34,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.kube.AdmissionView
+import casa.nerds.lookout.kube.CreateForm
 import casa.nerds.lookout.kube.EditForm
 import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.InlineCredentials
@@ -282,8 +283,8 @@ private fun EditFormWindow(
   onClose: () -> Unit,
   onReview: (base: JsonObject, edited: JsonObject) -> Unit,
 ) {
-  // What is typed over a Secret stays out of the state saved for the screen.
-  val state = if (ObjectEdits.secret(live.obj)) remember { CreateFormState.of(live) } else rememberSaveable(saver = remember { CreateFormState.saver(live) }) { CreateFormState.of(live) }
+  // What is typed over a Secret, or where a credential can be, stays out of the state saved for the screen.
+  val state = if (ObjectEdits.secret(live.obj) || CreateForm.secret(type)) remember { CreateFormState.of(live) } else rememberSaveable(saver = remember { CreateFormState.saver(live) }) { CreateFormState.of(live) }
   LaunchedEffect(live) { state.follow(live) }
   val from = state.from ?: live
   val data = rememberClusterData()

@@ -301,11 +301,13 @@ Watchdog alert each sends. `cluster` names a database too: an alert whose
 value is not known for a cluster stays with this one. An alert opens on a page of its own: severity and state, summary
 and description, since when (age and time), the objects it names
 (namespace, pod, workload, CronJob, Job, claim, node) as chips that open
-them, the silences that hold it back (comment, author, end, matchers),
+them, first the machine an alert of a node exporter names only by its
+`instance`, the silences that hold it back (comment, author, end, matchers),
 the alerts that inhibit it, each opening its own page (one Alertmanager no
-longer lists shows as its fingerprint), every label and annotation with
-its copy button, and the generator address. Runbook (`runbook_url`) and
-Generator open in the browser. Silence, on an alert or a group, and
+longer lists shows as its fingerprint), every label with its copies, and
+the annotations not told above. Runbook (`runbook_url`) and
+Generator open in the browser; the copy menu of `alertname` has both
+addresses. Silence, on an alert or a group, and
 Expire, on a silence, are described under Actions.
 
 ## Silences

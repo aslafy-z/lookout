@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.IndexedObject
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
@@ -28,9 +29,11 @@ object ManagedIndex {
    * Search's index of the cluster: its [objects], [complete] when this run read every kind of it,
    * none refused, and [readAt], when its oldest list was read. An object it does not hold is then
    * not there, in a namespace it holds objects of that kind in: credentials that may read a kind in
-   * some namespaces only leave the others out without a refusal.
+   * some namespaces only leave the others out without a refusal. [pods] are those among the
+   * objects, for the state of each.
    */
-  class Index(objects: List<IndexedObject>, val complete: Boolean, val readAt: Instant? = null) {
+  class Index(objects: List<IndexedObject>, val complete: Boolean, val readAt: Instant? = null, pods: List<KubePod> = emptyList()) {
+    internal val pods: Map<Pair<String, String>, KubePod> = pods.associateBy { it.metadata.namespace.orEmpty() to it.metadata.name }
     internal val byKey: Map<Triple<String, String, String>, IndexedObject> = objects.associateBy { Triple(it.kind, it.namespace.orEmpty(), it.name) }
     private val namespaces: Map<String, Set<String>> = objects.filter { it.namespace != null }.groupBy({ it.kind }, { it.namespace!! }).mapValues { it.value.toHashSet() }
 
@@ -85,13 +88,15 @@ object ManagedIndex {
     return Managed(Managed.sorted(rows), txt(R.string.managed_source_lookout))
   }
 
-  /** A row of one object, with the problem [index] holds of it, or that it is missing where the index holds every object of its kind. */
+  /** A row of one object, with the state of a pod, the problem [index] holds of another, or that it is missing where the index holds every object of its kind. */
   private fun row(group: String, kind: String, namespace: String?, name: String, target: ObjectKey?, index: Index?, since: Instant?): ManagedRow {
     val found = index?.byKey?.get(Triple(kind, namespace.orEmpty(), name))
     val problem = found?.problem
+    val pod = if (kind == "Pod" && group.isEmpty()) index?.pods?.get(namespace.orEmpty() to name) else null
     return when {
+      pod != null -> Managed.pod(pod, target, Instant.now())
       index != null && found == null && index.lists(group, kind, namespace, since) -> ManagedRow(group, kind, namespace, name, RowHealth.FAIL, listOf(txt(R.string.managed_missing)), null, setOf(ManagedFilter.LOOK), target)
-      problem != null -> ManagedRow(group, kind, namespace, name, if (kind == "Pod") RowHealth.FAIL else RowHealth.WARN, emptyList(), raw(problem), setOf(ManagedFilter.LOOK), target)
+      problem != null -> ManagedRow(group, kind, namespace, name, RowHealth.WARN, emptyList(), raw(problem), setOf(ManagedFilter.LOOK), target)
       else -> ManagedRow(group, kind, namespace, name, RowHealth.OK, target = target)
     }
   }

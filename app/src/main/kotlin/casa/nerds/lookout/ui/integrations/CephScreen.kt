@@ -93,6 +93,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.UnreadLine
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
@@ -127,7 +128,8 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val clusters = cluster?.let { app.data(it).cephRead }
-  val all = loaded(clusters).value?.of(RookCephModule)
+  val read = loaded(clusters).value
+  val all = read?.of(RookCephModule)
   val ordered = remember(all) { all?.let(Ceph::byTrouble) }
   var chosen by rememberSaveable { mutableStateOf<String?>(null) }
   val shown = ordered?.let { list -> list.firstOrNull { it.metadata.namespace == chosen } ?: list.firstOrNull() }
@@ -148,7 +150,10 @@ fun CephScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLeve
       onBack = onBack,
       navigate = navigate,
       openTab = openTab,
-      above = { if (ordered.size > 1) ClusterChips(ordered, shown) { chosen = it } },
+      above = {
+        UnreadLine(read)
+        if (ordered.size > 1) ClusterChips(ordered, shown) { chosen = it }
+      },
     )
   }
 }

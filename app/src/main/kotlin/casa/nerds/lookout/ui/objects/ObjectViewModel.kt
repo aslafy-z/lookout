@@ -35,6 +35,7 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.data.heldIn
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -831,8 +832,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val family =
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
-        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, autoscalerList, moduleGuards, budgetList)
-        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods)
+        "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
+        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
         "Node" -> ofNode(raw)
@@ -861,7 +862,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
     // A ReplicaSet of a Deployment is changed through it: its banner opens the Deployment, and its page offers no change.
     val managedBy = if (key.kind == "ReplicaSet" && type.group == "apps") WorkloadWrites.controller(raw)?.takeIf { it.kind == "Deployment" } else null
-    val revisions = family.replicaSets.ifEmpty { revisionList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject } }
     val conditions = ObjectFacts.conditions(raw)
     // What made the object and keeps it (a claim of a database): a pod names its workload, a managed ReplicaSet has its banner.
     val owner = ownerRead.await()
@@ -873,7 +873,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     }
 
-    val actions = WorkloadWrites.actions(type.group, key.kind, raw, revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
+    val actions = WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) + if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
     when (rollout?.told) {
@@ -959,6 +959,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var page: KindPage? = null
     var replicas: Int? = null
     var replicaSets: List<JsonObject> = emptyList()
+    var revisions: List<JsonObject> = emptyList()
     var guards: List<Entry> = emptyList()
     var autoscaler: AutoscalerHold? = null
     var volume: ClaimVolume? = null
@@ -996,13 +997,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
       val now = Instant.now()
-      headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: containersReady(p)
+      headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
-      val lasting = if (p.problem == null) ObjectStates.lasting(listOf(p), null, about, now) else null
-      if (p.starting != null || p.notReadySince != null) lasting?.let { problem = it.problem }
-      // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. What a pod
-      // that does not fail waits for is broken in no way: it is under way, then asks for a look.
-      health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming } ?: lasting?.health ?: PageHealth.PENDING.takeIf { underWay && p.problem == null }
+      val state = ObjectStates.pod(p, about, now)
+      if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
+      // is told by its problem ([PageHealth.of]).
+      health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
       val w = p.workload
       if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -1023,6 +1024,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     workloadPods: Deferred<WorkloadPods?>,
     eventRead: Deferred<Result<List<KubeEvent>>>,
     replicaSetList: Deferred<JsonObject?>,
+    revisionList: Deferred<JsonObject?>,
     autoscalerList: Deferred<List<JsonObject>>,
     moduleGuards: Deferred<List<WorkloadGuard>>,
     budgetList: Deferred<List<JsonObject>>,
@@ -1072,10 +1074,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           }
         }
       }
+      // The revisions it can go back to, and the one it is at.
+      replicaSets = items(replicaSetList.await())
+      revisions = replicaSets.ifEmpty { items(revisionList.await()) }
       page = when (key.kind) {
         "Job" -> KindPages.job(raw)
         "ReplicaSet" -> KindPages.replicaSet(raw)
-        else -> KindPages.workload(raw, key.kind)
+        else -> KindPages.workload(raw, key.kind, revisions)
       }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {
@@ -1085,13 +1090,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         // Those of the integrations sit next to the HPA one may fight, before the budgets.
         guards = listOfNotNull(hpa?.let(Autoscalers::row)) + moduleGuards.await().map { it.row(pods, autoscalerList.await()) } + Budgets.covering(budgetList.await(), templateLabels).map(Budgets::row)
       }
-      // The revisions a Deployment can go back to.
-      replicaSets = replicaSetList.await()?.get("items")?.let { it as? kotlinx.serialization.json.JsonArray }.orEmpty().mapNotNull { it as? JsonObject }
     }
   }
 
-  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
+  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
     val ns = key.namespace
+    val uid = raw.path("metadata", "uid")?.str().orEmpty()
     return Family(raw(key.kind)).apply {
       val read = namespacePods.await()
       podsRefused = read?.refused
@@ -1100,11 +1104,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim
+      links += claim.links.map(::linkOf)
       headline = claim.stats.first().value
-      if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
-      // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
-      if (raw.path("status", "phase")?.str() == "Pending") health = ObjectStates.pending(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), data?.pendingClaims?.last?.value?.value, java.time.Instant.now())
-      else if (problem == null && ns != null)
+      if (raw.path("status", "phase")?.str() != "Bound")
+        ObjectStates.unbound(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now()).let {
+          problem = it.problem
+          health = it.health
+        }
+      else if (ns != null)
         ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
           problem = it.problem
           health = it.health
@@ -1191,9 +1198,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
             quotas = Namespaces.quotas(quotaList.await())
-            val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
-            Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
+            Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
           else -> null
         }
@@ -1386,9 +1392,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
      * than wanted: the headline then says all are, and the rollout block tells new pods from old.
      */
     fun readyOf(ready: Int, want: Int): Txt = txt(R.string.object_ready_of, ready.coerceAtMost(want), want)
-
-    /** A pod's headline: how many of its containers are ready, its sidecars counted as Kubernetes counts them. */
-    fun containersReady(p: KubePod): Txt = p.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
     /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
     fun services(list: List<ServiceSelector>?, namespace: String?, podLabels: Map<String, String>): List<Link> {

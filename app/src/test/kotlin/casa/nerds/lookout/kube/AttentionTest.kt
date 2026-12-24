@@ -55,6 +55,33 @@ class AttentionTest {
   }
 
   @Test
+  fun theWorkloadThatBrokeLastComesFirst() {
+    fun crashing(name: String, created: String, restarts: Int, ended: String) =
+      pod(name, rs = null, hash = null, waiting = "CrashLoopBackOff", restarts = restarts, created = created).let { p ->
+        p.copy(status = p.status.copy(containerStatuses = p.status.containerStatuses.map { it.copy(lastState = ContainerState(terminated = StateTerminated(exitCode = 1, finishedAt = ended))) }))
+      }
+    val oldLoop = crashing("old-loop", "2026-11-01T08:00:00Z", 2000, "2026-12-04T14:04:00Z")
+    val release = crashing("release", "2026-12-04T14:00:00Z", 3, "2026-12-04T14:05:00Z")
+    // Made weeks ago, crashing for the last ten minutes.
+    val lately = crashing("lately", "2026-11-01T08:00:00Z", 6, "2026-12-04T14:05:30Z")
+    val noImage = pod("no-image", rs = null, hash = null, waiting = "ImagePullBackOff", created = "2026-12-04T13:00:00Z")
+    val items = Attention.items(listOf(oldLoop, noImage, lately, release), emptyList(), now).map { (it as AttentionItem.FailingWorkload).workload.name }
+    assertEquals(listOf("release", "lately", "no-image", "old-loop"), items)
+  }
+
+  @Test
+  fun whenAPodStartedToFailIsNotBeforeItWasMade() {
+    fun failing(restarts: Int, ended: String?) =
+      KubePod(PodMeta(creationTimestamp = "2026-12-04T13:00:00Z"), status = PodStatus(containerStatuses = listOf(ContainerStatus(restartCount = restarts, lastState = ContainerState(terminated = ended?.let { StateTerminated(finishedAt = it) })))))
+    assertEquals(Instant.parse("2026-12-04T13:00:00Z"), failing(0, null).failingSince)
+    assertEquals(Instant.parse("2026-12-04T13:00:00Z"), failing(2000, "2026-12-04T14:00:00Z").failingSince)
+    // 10 s, 20 s and 40 s; then 310 s and two more of 5 min.
+    assertEquals(Instant.parse("2026-12-04T13:58:50Z"), failing(3, "2026-12-04T14:00:00Z").failingSince)
+    assertEquals(Instant.parse("2026-12-04T13:44:50Z"), failing(7, "2026-12-04T14:00:00Z").failingSince)
+    assertEquals(null, KubePod().failingSince)
+  }
+
+  @Test
   fun ignoresPodsPendingForLessThanTheGrace() {
     val fresh = pod("p", rs = null, hash = null, unschedulable = true, created = "2026-12-04T14:05:30Z")
     val old = pod("q", rs = null, hash = null, unschedulable = true, created = "2026-12-04T13:00:00Z")

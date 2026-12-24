@@ -39,6 +39,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.FormNames
+import casa.nerds.lookout.kube.HeldKinds
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
@@ -187,6 +188,11 @@ data class TalosFound(val resource: CosiResource?)
 /** Search's index of every kind but pods, the kinds the credentials may not list, and those whose read failed otherwise. */
 @Serializable
 data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>, val unread: List<String> = emptyList())
+
+/** What [namespace] holds by this index, which is null when it could not be read at all. */
+internal fun MetadataIndex?.heldIn(namespace: String): HeldKinds =
+  if (this == null) HeldKinds(unread = null)
+  else HeldKinds(objects.filter { it.namespace == namespace }.groupingBy { it.kind }.eachCount(), countable(true, unread).sorted(), countable(true, refused).sorted())
 
 /**
  * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind

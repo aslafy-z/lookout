@@ -290,7 +290,9 @@ shrinks its label to stay on one line, and a key of the terminal's row
 shows its second meaning at three quarters of its label's slot, small
 in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
-larger font), and the tiles of a row keep the height of the tallest.
+larger font), and the tiles of a row keep the height of the tallest. The
+tiles of an object's page are four a row while the words of their labels fit
+(`statsARow`), two by two at a large font.
 
 ### Spacing
 
@@ -701,8 +703,8 @@ same twice: Machines is flat rows there, as for a large cluster.
 phone, one pane from 600 dp included. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
 the menu, and says why some are dimmed in the room they leave at its
-start. A page of flat rows (Settings, a cluster's page) and an Overview
-of one column (a Helm release) keep 640 dp of content from the start of
+start. A page of flat rows (Settings, a cluster's page), an Overview
+of one column (a Helm release) and a form with its buttons keep 640 dp of content from the start of
 the pane; a cluster's page keeps the row of a version still read ("…"),
 Talos's too while a paired talosconfig waits for the nodes to name its
 control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a
@@ -1183,8 +1185,10 @@ the sheet names.
 ### Loading, empty and failed
 
 - **Entries that do not read**: one odd entry of a list from an integration
-  (`KeptItems`) costs that entry alone. A line above the list counts them,
-  "1 entry could not be read"; when none reads, the read fails as a whole.
+  (`KeptItems`) costs that entry alone. A line above the list counts them
+  (`UnreadLine`, from what a module's read left out,
+  `IntegrationModule.unread`), "1 entry could not be read"; when none reads,
+  the read fails as a whole.
 - **Loading**: a spinner where the content will be (`LoadContent`,
   `ui/components/Load.kt`), and nothing else when it is the whole page. A
   part of a page that reads on its own (a chart, a section, a field of a
@@ -2046,6 +2050,8 @@ it a list of `PageAction` and never lays out action buttons itself.
   it dimmed, with why above the buttons. On an object's page Edit is the
   first change, so it keeps its button longest. Roll back and Pause or
   Resume rollout are seldom needed (`PageAction.menu`); Restart is not.
+  While the rollout is failed, Roll back is what undoes it: it comes first
+  of the changes, before Edit, and keeps its button (`undoes`).
   Schema of this kind is always in the menu (`PageAction.folded`) for a
   built-in kind; on an object of a custom kind, whose fields are told
   nowhere else, it keeps its button while the row has room.
@@ -2349,6 +2355,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
 | What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph, and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
 | The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
+| The revision a workload is at and when it came; what an earlier one changes | The Revision row of the workload's Overview; the rows of Roll back (`kube/Revisions.kt`) | The rollout block names the ReplicaSets, not the date |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
@@ -2356,6 +2363,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The admission webhooks and policies an object's writes go through, a webhook whose Service has no ready endpoint, and for a workload one down that turns its new pods away | The object's Admission tab, last after YAML and only when a check applies (or turns a workload's pods away, under "On its pods"): a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details. Now lists each configuration with webhooks down for 5 minutes or more, red when one fails closed, amber when all fail open, opening its page. A write sheet names the checks its write goes through ("Through admission"), a row for each one down |
 | The endpoints of a Service: each address, its pod, node, zone, hints and whether it is ready, serving or terminating | The page of its EndpointSlice | The Service's page: how many are ready in the headline, a row per slice that opens it, and the endpoints not ready with their pods |
 | Whether a route's backend in another namespace is let in | The route's row of that backend, amber with the refusal, from the ReferenceGrants of that namespace or the gateway's RefNotPermitted | The ReferenceGrant's page lists the routes and Gateways that rely on it; the Gateway's page shows the route as not resolved |
+| Why a claim has no volume: the last warning event about it, in its provisioner's words | The state of the claim's page (`ObjectStates.unbound`) | Now: under the item of a claim Pending for over 5 min. The Events tab lists every event about it |
 | Whether a claim may grow | The Size line of the claim's Edit sheet: off, with the reason, when its StorageClass does not allow expansion | Nowhere |
 | What a Karpenter NodePool uses of its limits | Its page: a bar per limit, amber from 85 %, red from 95 % with "At its limit" | Now: a tile counts the pools that can launch, amber while a pool or a NodeClaim has an item; an item only while pods wait for a node, with how many; its row in Search says "At its limits" or "Not ready" |
 | Cluster Autoscaler's health, its node groups, its nodes of their maximums, scale-up and scale-down | The page of its status ConfigMap | Now: a tile (its node groups healthy and not in backoff, of all), amber while it has an item; an item when it is unhealthy or silent, one per node group in backoff; its integration row on the cluster page |
@@ -2374,7 +2382,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
 | The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting them and those that need a look, which opens the tab; the Kustomization's Overview has the same row |
 | What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting them and those that need a look, which opens the tab. The page of each part tells its state itself |
-| What an object of a custom kind owns through ownerReferences (what its operator made for it), a failing pod with its problem, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
+| What an object of a custom kind owns through ownerReferences (what its operator made for it), a pod with the state of its page, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits; the YAML holds them as written |
 | Objects opened lately | Browse (one line under the namespaces, the pinned ones first) | Nowhere |

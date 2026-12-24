@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.kube.Kept
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -62,6 +63,22 @@ class ArgoLiveTest {
     runCurrent()
     assertEquals(listOf("shop:Synced", "web:OutOfSync"), names(told.last()))
     assertEquals(listOf("shop"), watched)
+  }
+
+  @Test
+  fun aListWithAnAppUnderWayStillCountsWhatCouldNotBeRead() = runTest {
+    val listed = MutableStateFlow(Loaded<List<ArgoApp>>(Kept(listOf(app("shop", "OutOfSync", "Running")), unread = 2), fetchedAt = 1))
+    val watch = { _: ArgoApp ->
+      flow<ArgoApp?> {
+        emit(app("shop", "Synced", "Running"))
+        awaitCancellation()
+      }
+    }
+    val told = mutableListOf<Loaded<List<ArgoApp>>>()
+    backgroundScope.launch { argoLive(listed, watch, { it.busy }, {}, { currentTime }).collect { told += it } }
+    runCurrent()
+    assertEquals(listOf("shop:Synced"), names(told.last()))
+    assertEquals(2, Kept.unread(told.last().value))
   }
 
   @Test

@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageHealth
@@ -101,6 +102,13 @@ class CrossplanePagesTest {
     // One that could not be applied opens the Object, which says why; one in place opens the route itself.
     assertEquals(listOf("Bucket", "Object", "HTTPRoute", "Service"), rows.map { it.target!!.kind })
     assertTrue(rows.take(2).all { ManagedFilter.LOOK in it.tags })
+  }
+
+  @Test
+  fun aPodACompositionMakesItselfHasTheStateItsPageGives() {
+    val pod = json("""{"kind":"Pod","metadata":{"name":"probe","namespace":"platform"},"status":{"phase":"Running","containerStatuses":[{"name":"app","ready":false,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}}""")
+    val row = Crossplane.managed(listOf(Crossplane.Part(Ref("Pod", "platform", "probe"), pod)), { null }, now).rows.single()
+    assertEquals(RowHealth.FAIL to "CrashLoopBackOff", row.health to row.message?.en())
   }
 
   @Test

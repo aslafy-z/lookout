@@ -62,6 +62,29 @@ class EditFormTest {
     assertEquals(1, JsonPatch.diff(more, to).size)
   }
 
+  private fun core(kind: String, spec: String): EditForm.Start {
+    val text = GZIPInputStream(File("src/main/assets/demo/schemas/openapi/api__v1.json.gz").inputStream()).bufferedReader().use { it.readText() }
+    val obj = Json.parseToJsonElement("""{"apiVersion":"v1","kind":"$kind","metadata":{"name":"web","namespace":"shop"},"spec":$spec}""").jsonObject
+    return EditForm.of(ResourceTypes.forKind(kind)!!, KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, "", "v1", kind)!!, obj)!!
+  }
+
+  @Test
+  fun aServiceShowsWhatCanChangeOfIt() {
+    val spec =
+      """{"clusterIP":"10.100.2.140","clusterIPs":["10.100.2.140"],"internalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack",
+        "ports":[{"name":"main","port":8096,"protocol":"TCP","targetPort":8096}],"selector":{"app":"web"},"sessionAffinity":"None","type":"ClusterIP"}"""
+    val form = core("Service", spec)
+    assertEquals(listOf("spec.ipFamilies", "spec.type"), form.fields.map { it.id })
+    assertEquals(listOf("ports", "selector"), form.added.mapNotNull { it.group?.title }.distinct())
+    assertEquals("ClientIP", core("Service", spec.replace("None", "ClientIP")).typed["spec.sessionAffinity"])
+  }
+
+  @Test
+  fun aClaimShowsItsSizeAlone() {
+    val form = core("PersistentVolumeClaim", """{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"20Gi"}},"storageClassName":"fast","volumeMode":"Filesystem","volumeName":"pvc-1"}""")
+    assertEquals(listOf("storage", "20Gi"), form.typed.values.toList())
+  }
+
   @Test
   fun anItemStartsWithItsNameAndLabelsComeLast() {
     assertEquals(listOf("name", "image"), start.added.filter { it.group?.id == "$containers.[0]" }.map { it.label }.take(2))
@@ -129,6 +152,60 @@ class EditFormTest {
     val one = edited(shown = start.all.filter { it.group?.id != "metadata.labels.{1}" })
     assertEquals("""{"app":"web"}""", one.getValue("metadata").jsonObject.getValue("labels").toString())
     assertEquals(web.getValue("metadata").jsonObject["annotations"], one.getValue("metadata").jsonObject["annotations"])
+  }
+
+  @Test
+  fun aTextThatIsNoValueOfItsFieldIsKeptForTheYaml() {
+    val served = Json.parseToJsonElement(web.toString().replace("\"image\":\"proxy:1\"", "\"image\":\"proxy:1\",\"ports\":[{\"containerPort\":80}]")).jsonObject
+    val form = EditForm.of(type, schema, served)!!
+    val port = form.all.first { it.id == "$containers.[1].ports.[0].containerPort" }
+    assertEquals("80", form.typed[port.id])
+    for (text in listOf("", "1.5", "http")) {
+      assertTrue(text, CreateForm.problem(port, text) != null)
+      val to = EditForm.edited(form, form.all, form.typed + (port.id to text)).toString()
+      assertTrue(to, "\"containerPort\":\"$text\"" in to)
+    }
+    assertEquals(""""x: [1"""", CreateForm.value(CreateForm.Field(listOf("spec", "free"), "free", ValueType.YAML), "x: [1").toString())
+  }
+
+  @Test
+  fun aNumberOfAMapIsNeverEmpty() {
+    fun entry(type: ValueType) = CreateForm.Field(listOf("spec", "weights", "{0}"), "value", type, optional = true)
+    assertEquals(CreateForm.Problem.EMPTY, CreateForm.problem(entry(ValueType.INTEGER), ""))
+    assertEquals(CreateForm.Problem.EMPTY, CreateForm.problem(entry(ValueType.NUMBER), " "))
+    assertNull(CreateForm.problem(entry(ValueType.TEXT), ""))
+  }
+
+  @Test
+  fun keysTakenOutLoseNoValue() {
+    val to = edited("metadata.labels.{0}.{key}" to "", "metadata.labels.{1}.{key}" to " ")
+    assertEquals("""{"<key>":"web","<key 2>":"front"}""", to.getValue("metadata").jsonObject.getValue("labels").toString())
+  }
+
+  @Test
+  fun aVolumeIsNamedAndGoesToTheContainerThatIsLeft() {
+    val shown = start.all.filterNot { it.id.startsWith("$containers.[0].") }
+    fun tap(label: String, over: List<CreateForm.Field>) = FormDraft(type, schema, SchemaSkeleton.nodeOf(web) as SchemaSkeleton.Node.Fields, over).let { d -> FormFields.shortcuts(d).first { it.label == label }.add(d) }
+    val config = tap("volume configMap", shown)
+    val secret = tap("volume secret", shown + config)
+    val env = tap("env", shown + config + secret)
+    val typed = arrayOf(config[0].id to "web", config[1].id to "/etc/web", secret[0].id to "web", secret[1].id to "/etc/tls", env[0].id to "A")
+    val to = edited(*typed, shown = shown + config + secret + env).toString()
+    assertTrue(to, """"volumes":[{"configMap":{"name":"web"},"name":"web"},{"secret":{"secretName":"web"},"name":"web-2"}]""" in to)
+    assertTrue(to, """"containers":[{"name":"proxy","image":"proxy:1","volumeMounts":[{"name":"web","mountPath":"/etc/web"},{"name":"web-2","mountPath":"/etc/tls"}],"env":[{"name":"A"}]}]""" in to)
+  }
+
+  @Test
+  fun aFieldAddedAfterTheOnlyItemWasTakenOutIsOfANewOne() {
+    val pulls = "spec.template.spec.imagePullSecrets"
+    val private = Json.parseToJsonElement(web.toString().replace("\"containers\":", "\"imagePullSecrets\":[{\"name\":\"old\"}],\"containers\":")).jsonObject
+    val form = EditForm.of(type, schema, private)!!
+    val shown = form.all.filterNot { it.id.startsWith("$pulls.[0]") }
+    val draft = FormDraft(type, schema, SchemaSkeleton.nodeOf(private) as SchemaSkeleton.Node.Fields, shown, form.added)
+    val name = FormFields.add(draft, FormFields.search(schema, "imagePullSecrets name", limit = 500).first { it.path == "$pulls[].name" })
+    assertEquals(listOf("$pulls.[1].name"), name.map { it.id })
+    val to = EditForm.edited(form, shown + name, form.typed + (name.single().id to "new")).toString()
+    assertTrue(to, "\"imagePullSecrets\":[{\"name\":\"new\"}]" in to)
   }
 
   private fun parts(vararg paths: String) =

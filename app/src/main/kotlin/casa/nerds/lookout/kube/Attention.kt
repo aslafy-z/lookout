@@ -118,10 +118,10 @@ sealed interface AttentionItem {
   /**
    * A PersistentVolumeClaim Pending [since] longer than [Attention.CLAIM_GRACE] with nothing left
    * to wait for. [storageClass] is the class it asks for, null for none; [classMissing] says the
-   * cluster has no such class.
+   * cluster has no such class, and [warning] is the last warning event about it, "Reason: message".
    */
   @Serializable
-  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean) : AttentionItem {
+  data class PendingClaim(val namespace: String, val name: String, val since: String, val storageClass: String?, val classMissing: Boolean, val warning: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -318,7 +318,8 @@ object Attention {
         .map { (workload, group) ->
           AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group))
         }
-        .sortedByDescending { it.restarts }
+        // The newest trouble first: it is the one told in full, and an old loop has the most restarts.
+        .sortedWith(compareByDescending<AttentionItem.FailingWorkload> { item -> item.pods.mapNotNull { it.failingSince }.minOrNull() ?: Instant.MIN }.thenByDescending { it.restarts })
     val told = (runs + others).mapTo(HashSet()) { it.key }
     val (runsAlone, jobsAlone) = failedJobs.filter { WorkloadRef("Job", it.namespace, it.name) !in told }.partition { it.cronJob != null }
     val failedJobItems = jobsAlone.sortedWith(compareBy({ it.namespace }, { it.name })).map { AttentionItem.FailedJob(it.namespace, it.name, it.created?.toString()) }
@@ -432,6 +433,10 @@ object Attention {
       .map { (workload, stuck) -> AttentionItem.StuckDeletion(workload, stuck.sortedBy { it.second }.map { it.first.metadata.name }, stuck.minOf { it.second }.toString(), removalOf(stuck.map { it.first })) }
       .sortedBy { it.since }
   }
+
+  /** [claims] with the last warning about each ([EventFold.lastClaimWarnings]); a class the cluster does not have says why by itself. */
+  fun warned(claims: List<AttentionItem>, warnings: Map<Pair<String, String>, String>): List<AttentionItem> =
+    claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
 
   /**
    * The claims of [claims] Pending for over [CLAIM_GRACE] that nothing will bind as things are,

@@ -127,9 +127,10 @@ data class KindPage(
 object KindPages {
 
   /**
-   * Deployment, StatefulSet, DaemonSet: how a rollout goes and the containers. How many are ready is the headline of the page.
+   * Deployment, StatefulSet, DaemonSet: how a rollout goes, the revision it is at, which the
+   * [holders] date, and the containers. How many are ready is the headline of the page.
    */
-  fun workload(obj: JsonObject, kind: String): KindPage {
+  fun workload(obj: JsonObject, kind: String, holders: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
     val status = obj.at("status")
     val spec = obj.at("spec")
     val stats =
@@ -159,7 +160,7 @@ object KindPages {
     val rows =
       listOfNotNull(
         row(R.string.label_strategy, how),
-        obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) },
+        Revisions.current(kind, obj, holders)?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }).joined(" · ")) },
         spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) },
       )
     val template = spec?.at("template", "spec")
@@ -222,6 +223,8 @@ object KindPages {
   /** A PersistentVolumeClaim, and the pods of its namespace that mount it: null when the credentials may not list them. */
   fun pvc(obj: JsonObject, mountedBy: List<String>?): KindPage {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
+    // Null for the default class, empty for a volume made by hand.
+    val storageClass = obj.at("spec", "storageClassName")?.text()
     val stats =
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
@@ -231,13 +234,17 @@ object KindPages {
     val rows =
       listOfNotNull(
         obj.at("spec", "resources", "requests", "storage")?.text()?.let { row(R.string.label_requested, it) },
-        (obj.at("spec", "storageClassName")?.text()).let { row(R.string.label_storage_class, it?.let(::raw) ?: txt(R.string.page_default_class)) },
+        if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
-        obj.at("spec", "volumeName")?.text()?.let { row(R.string.label_volume, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) })
+    val links =
+      listOfNotNull(
+        storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
+        obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
+      )
+    return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */
