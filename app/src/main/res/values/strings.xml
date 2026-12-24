@@ -309,8 +309,8 @@
     <string name="events_open_fleet">Open Settings</string>
     <string name="cluster_clear_cache">Clear cache</string>
     <string name="cluster_clear_cache_title">Clear what Lookout kept for %1$s?</string>
-    <string name="cluster_clear_cache_text">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, services added by hand, the read-only switch and the sign-in.</string>
-    <string name="cluster_clear_cache_text_talos">Removes the saved Now and Events of this cluster, what was read in memory and the integrations found. All are read again. Kept: pins, snoozes, recent objects, integration switches, services added by hand, the read-only switch, the sign-in and the talosconfig.</string>
+    <string name="cluster_clear_cache_text">What Lookout saved of Now, Events and the integrations is removed, then read again. Pins, snoozes, recent objects, switches, services added by hand and the sign-in stay.</string>
+    <string name="cluster_clear_cache_text_talos">What Lookout saved of Now, Events and the integrations is removed, then read again. Pins, snoozes, recent objects, switches, services added by hand, the sign-in and the talosconfig stay.</string>
     <string name="cluster_cache_cleared">Cache cleared.</string>
     <string name="search_see_all">See all (%1$d)</string>
     <string name="search_show_fewer">Show fewer</string>
@@ -720,7 +720,7 @@
     <string name="cluster_machines">Machines</string>
     <string name="cluster_pool_label">Group nodes by label</string>
     <string name="cluster_pool_label_change">Change</string>
-    <string name="cluster_pool_label_hint">The Machines tab finds the pool of each node: it knows the labels of the common providers (%1$s and others), then goes by what the node names share. Name another label here and, once a worker carries it, its value alone is the pool: the Machines tab groups by it until you pick another grouping, and the nodes without it share one group.</string>
+    <string name="cluster_pool_label_hint">Machines finds the pool of a node in the labels of the common providers (%1$s and others), then in the node names. Name another label to group by its value instead.</string>
     <string name="cluster_pool_label_carried">Labels the nodes carry</string>
     <string name="cluster_pool_label_invalid">A label key has no space, at most one slash, and 63 characters after it.</string>
     <string name="cluster_pool_label_save">Save</string>
@@ -779,7 +779,7 @@
     <string name="settings_talos_unpaired">Detected · add a talosconfig to see machines and etcd</string>
     <string name="updates_section">Updates</string>
     <string name="updates_setting">Automatic updates</string>
-    <string name="updates_setting_text">Follows %1$s on GitHub: a check a day, and a newer build is downloaded on Wi-Fi. It installs when you open Lookout, or from Install on its notification, and Android asks you to confirm each install.</string>
+    <string name="updates_setting_text">Checks %1$s on GitHub once a day and downloads a newer build on Wi-Fi. It installs when you open Lookout, and Android asks you to confirm.</string>
     <string name="updates_follow_edge">the edge release</string>
     <string name="updates_follow_stable">tagged releases</string>
     <string name="updates_local">Local build: no release channel, no self-update.</string>
@@ -1170,7 +1170,7 @@
     <string name="logs_saved">Log saved</string>
     <string name="logs_export_failed">Could not write the log: %1$s</string>
     <string name="logs_empty">No log lines.</string>
-    <string name="logs_none_match_plain">No lines match these filters. The text filter is not an expression Lookout reads, so it is looked for as typed. To hide lines, start with !</string>
+    <string name="logs_none_match_plain">No lines match. The text filter is not an expression, so it is looked for as typed. To hide lines, start it with !</string>
     <string name="logs_none_match">No lines match these filters.</string>
     <string name="logs_reading">Reading the log…</string>
     <string name="logs_previous_reading">Reading the previous run of %1$s…</string>
@@ -1950,7 +1950,7 @@
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
-    <string name="delete_detail">Sent with propagationPolicy Background, as kubectl deletes: the object goes first, then the garbage collector deletes what it owns. The delete is held to the uid this page read, so an object that took the name since stays.</string>
+    <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
@@ -2102,8 +2102,8 @@
         <item quantity="other">Create these %d objects?</item>
     </plurals>
     <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
-    <string name="create_effect_many">Each one is checked with a dry run, and all must pass. They are then created in this order; the first that fails stops the rest, and what was created stays.</string>
-    <string name="create_detail">Lookout creates, it does not apply: an object that exists already is refused (AlreadyExists) and left as it is. A document that needs an earlier one to exist, such as the namespace it goes in, fails its dry run: create that one first. Nothing created is deleted again when a later document fails. A Secret\'s values show as dots in the request.</string>
+    <string name="create_effect_many">Each is checked with a dry run, and all must pass. They are created in this order: the first that fails stops the rest, and what was created stays.</string>
+    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. Create first what a document needs, such as its namespace: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
     <string name="create_document">Document %1$d · line %2$d</string>
     <string name="create_step_checking">Checking with a dry run…</string>
     <string name="create_step_accepted">Accepted by the dry run</string>
@@ -2147,7 +2147,7 @@
     <string name="write_edit_annotation_remove_title">Remove this annotation?</string>
     <string name="write_edit_data_title">Set this key?</string>
     <string name="write_edit_data_remove_title">Remove this key?</string>
-    <string name="write_edit_data_effect">Changes one key of the data. A pod that mounts it as a file sees the change within a minute or so; one that reads it into an environment variable keeps the old value until it restarts.</string>
+    <string name="write_edit_data_effect">Changes one key of the data. Pods that mount it as a file see it within a minute or so, those that read it into a variable once they restart.</string>
     <string name="write_edit_field_title">Change this field?</string>
     <string name="write_edit_field_remove_title">Remove this field?</string>
     <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
@@ -2189,7 +2189,7 @@
     <string name="forward_to_pod">To pod %1$s, port %2$d</string>
     <string name="forward_browser">Opens in a browser as</string>
     <string name="forward_browser_none">Not a web page</string>
-    <string name="forward_warning">Opens a port on this device, on 127.0.0.1 only, that leads into the cluster until you stop it. Any app on this device can connect to it meanwhile. It stays open when you leave Lookout, with a notification.</string>
+    <string name="forward_warning">Opens a port on 127.0.0.1 of this device that leads into the cluster: any app on it can connect. It stays open when you leave Lookout, with a notification, until you stop it.</string>
     <string name="forward_unlock_start">Unlock and forward</string>
     <string name="forwards_title">Port forwards</string>
     <plurals name="forwards_running">
@@ -2260,7 +2260,7 @@
     <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not start. It ends by itself within 1 hour, or delete it now.</string>
     <string name="node_shell_header">node shell</string>
     <string name="node_shell_leave_title">Delete the node shell pod?</string>
-    <string name="node_shell_leave_text">%1$s is a privileged pod on %2$s. Kept, it ends by itself within 1 hour of its creation and stays listed under Safety on the cluster\'s page until it is deleted.</string>
+    <string name="node_shell_leave_text">%1$s is a privileged pod on %2$s. Kept, it ends within 1 hour of its creation and stays listed under Safety on the cluster\'s page.</string>
     <string name="node_shell_leave_keep">Keep it</string>
     <string name="talos_debug">Debug shell</string>
     <string name="talos_debug_title">Open a debug shell on this machine</string>
@@ -3685,10 +3685,10 @@
     <string name="write_rollback_revision_changed">Revision %1$s changed since it was read; open the page again</string>
     <string name="write_rollback_no_template">Revision %1$s has no pod template</string>
     <string name="write_argo_operation_running">Another operation is already in progress on this application</string>
-    <string name="write_argo_window_deny">A deny sync window of the project %1$s is open and allows no manual sync. Argo CD would hold this operation and run it by itself when the window closes.</string>
+    <string name="write_argo_window_deny">A deny sync window of the project %1$s is open: Argo CD would hold this operation and run it by itself once the window closes.</string>
     <string name="write_argo_window_unreadable">Argo CD cannot read a sync window of the project %1$s: its schedule or its duration. It would hold this operation and run it by itself once the window is corrected.</string>
-    <string name="write_argo_window_outside">The project %1$s has no allow window open, and none allows a manual sync. Argo CD would hold this operation and run it by itself when one opens.</string>
-    <string name="write_argo_window_unknown">The project of this application cannot be read. If its sync windows allow no manual sync now, Argo CD holds the operation and runs it by itself later.</string>
+    <string name="write_argo_window_outside">The project %1$s has no sync window open now: Argo CD would hold this operation and run it by itself once one opens.</string>
+    <string name="write_argo_window_unknown">The project of this application cannot be read. If its sync windows are closed now, Argo CD holds the operation and runs it by itself later.</string>
     <string name="write_argo_rollback_auto_sync">Rollback cannot be initiated when auto-sync is enabled</string>
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
@@ -3703,8 +3703,8 @@
     <string name="write_class_grow">Let its volumes grow</string>
     <string name="write_class_grow_title">Let the volumes of this class grow?</string>
     <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
-    <string name="write_set_grow_effect">Asks the StorageClass to grow the volume of each replica. It cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
-    <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. To give new replicas this size too, change it in the manifest, delete the StatefulSet alone (kubectl delete statefulset --cascade=orphan leaves its pods and volumes) and apply it again.</string>
+    <string name="write_set_grow_effect">Grows the volume of each replica, which cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
+    <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. For new replicas to get this size too: change it in the manifest, run kubectl delete statefulset --cascade=orphan (pods and volumes stay), then apply it again.</string>
     <string name="write_set_grow_partly">%1$s did not take it: %2$s. Taken by: %3$s.</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
     <string name="write_grow_volume">The volumes sized by:</string>
@@ -3843,7 +3843,7 @@
     <string name="etcd_snapshot_from">From</string>
     <string name="etcd_snapshot_db">Database %1$s</string>
     <string name="etcd_snapshot_holds">an etcd snapshot holds every Secret of the cluster</string>
-    <string name="etcd_snapshot_effect">etcd\'s whole database, every object and every Secret of the cluster, goes straight to a file you pick. Lookout keeps no copy. Anyone who holds the file can read every Secret: keep it as you keep credentials.</string>
+    <string name="etcd_snapshot_effect">etcd\'s whole database goes straight to a file you pick; Lookout keeps no copy. Anyone who holds it can read every Secret of the cluster: keep it as you keep credentials.</string>
     <string name="etcd_snapshot_save">Unlock and save</string>
     <string name="etcd_snapshot_retry">Save again</string>
     <string name="etcd_snapshot_unlock">Save an etcd snapshot?</string>
@@ -4322,7 +4322,7 @@
     <string name="cloud_field_sso_region">IAM Identity Center region</string>
     <string name="cloud_field_sso_account">Account ID</string>
     <string name="cloud_field_sso_role">Role name (permission set)</string>
-    <string name="cloud_google_text">Google lets an app reach Google Cloud only through an OAuth client of your own. In the Google Cloud console, under APIs and services, Credentials, create an OAuth client ID of the Desktop app type, then enter its ID and secret. Lookout signs you in with it in the browser, for the cloud-platform scope, as gcloud does.</string>
+    <string name="cloud_google_text">Google takes only an OAuth client of your own: in the Google Cloud console, APIs and services, Credentials, create one of the Desktop app type. Enter its ID and secret, then sign in in the browser, as with gcloud.</string>
     <string name="cloud_field_google_client">OAuth client ID</string>
     <string name="cloud_field_google_secret">OAuth client secret</string>
     <string name="cloud_google_sign_in">Sign in with Google</string>
@@ -4365,7 +4365,7 @@
     <string name="cloud_short_rancher">Rancher</string>
     <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
     <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
-    <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the same token itself from credentials you give it once, kept encrypted on this device, and makes it again before it expires.</string>
+    <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the token itself, from credentials it keeps encrypted on this device.</string>
     <string name="cloud_sheet_title">Sign in to %1$s</string>
     <string name="cloud_sheet_lead">For %1$s. Lookout checks what you enter with %2$s before keeping it.</string>
     <string name="cloud_signed_in_as">Signed in to %1$s as</string>
@@ -4964,8 +4964,8 @@
     <string name="write_velero_restore_kind_effect">Velero puts back every object of this kind the backup holds of this namespace: it takes no name. What exists there already is kept as it is.</string>
     <string name="write_velero_restore_pick">Namespace to put back, * for all of them</string>
     <string name="write_velero_restore_asks">Pick what to put back</string>
-    <string name="write_velero_restore_detail">To put back one namespace or one kind alone, pick it in Contents. Objects outside namespaces, such as a ClusterRole, come back with the whole backup only. Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
-    <string name="write_velero_restore_part_detail">Objects outside namespaces, such as a ClusterRole, come back with the whole backup only. Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
+    <string name="write_velero_restore_detail">For one namespace or one kind alone, pick it in Contents. Objects outside namespaces come back with the whole backup only, a volume only once its claim is gone. To restore into other namespaces: velero restore create --namespace-mappings.</string>
+    <string name="write_velero_restore_part_detail">Objects outside namespaces come back with the whole backup only, a volume only once its claim is gone. To restore into other namespaces: velero restore create --namespace-mappings.</string>
     <string name="write_velero_restore_name">Restore %1$s</string>
     <string name="velero_contents_restore">Restore %1$s</string>
     <string name="velero_contents_with_files">Comes back with the whole namespace only: it carries files.</string>
@@ -5197,7 +5197,7 @@
     <string name="write_velero_contents_title">Read what it holds</string>
     <string name="write_velero_results_title">Read errors and warnings</string>
     <string name="write_velero_download_effect">Velero signs a link to this file in its storage location, and Lookout reads it. The request is deleted once read.</string>
-    <string name="write_velero_download_detail">The link is asked of the storage location first. When its host is a Service of the cluster, which this device cannot resolve, it goes through the API server\'s service proxy, then through a port-forward to a pod behind that Service.</string>
+    <string name="write_velero_download_detail">The storage location gives a link. When its host is a Service of the cluster, Lookout goes through the API server, then through a port-forward to a pod of that Service.</string>
     <string name="write_velero_download_name">DownloadRequest %1$s</string>
     <string name="velero_file_refused">Velero did not sign a link: %1$s</string>
     <string name="velero_file_refused_plain">Velero did not sign a link: its server log says why.</string>
