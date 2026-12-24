@@ -349,7 +349,12 @@ object KindPages {
     val rows =
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
-        obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
+        JobRules.tries(obj)?.let { row(R.string.label_retries_allowed, it) },
+        obj.text("spec", "backoffLimitPerIndex")?.let { row(R.string.label_retries_per_index, it) },
+        obj.text("spec", "maxFailedIndexes")?.let { row(R.string.label_failed_indexes_allowed, it) },
+        Jobs.failedIndexes(obj)?.let { row(R.string.label_failed_indexes, it) },
+        JobRules.onFailure(obj)?.let { row(R.string.label_job_on_failure, it) },
+        JobRules.enough(obj)?.let { row(R.string.label_job_enough, it) },
         obj.at("spec", "activeDeadlineSeconds")?.text()?.toLongOrNull()?.let { row(R.string.label_time_limit, ObjectFacts.age(Duration.ofSeconds(it))) },
         start?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
         end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
