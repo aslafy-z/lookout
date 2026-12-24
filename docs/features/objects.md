@@ -272,8 +272,15 @@ is deleted), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
 only names it holds for; the rules that hold a `*` first, as a long list is
 cut after a few; the labels of the roles an aggregated one is made of, any
-when its selector is empty) and their bindings (a chip to the role, then who it is given to, a
-ServiceAccount opening its page).
+when its selector is empty; then who has it and in which namespaces, those
+of every namespace first) and their bindings (a chip to the role, then who
+it is given to, a ServiceAccount opening its page). A ServiceAccount lists
+its roles and where it has them, its own before those every account is given
+(what anyone signed in may do is left out), the pods that run as it, its
+image pull secrets as chips, and says when its pods get no token. Both read
+the bindings of the cluster with the page; credentials that may not list
+those of every namespace get those of the account's, and the page says some
+are missing.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
@@ -607,7 +614,8 @@ Chips link the objects around it (its owner, its node, its Services, read
 once for every page of the namespace and again every 5 min or at a pull, and
 for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
 its pod spec reads: volumes, projected volumes, env, envFrom, image pull
-secrets), never one the Overview lists: the pods of
+secrets, and the account its pods run as unless it is the default one),
+never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,

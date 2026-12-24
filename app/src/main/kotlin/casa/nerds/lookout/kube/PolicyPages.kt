@@ -206,6 +206,12 @@ object Autoscalers {
   private val FIELDS = mapOf("Resource" to "resource", "ContainerResource" to "containerResource", "Pods" to "pods", "Object" to "object", "External" to "external")
 }
 
+/** The pod [p] in a list of a page: its phase or its problem, green once all its containers are ready. */
+internal fun podEntry(p: KubePod): Entry {
+  val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
+  return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
+}
+
 /** PodDisruptionBudgets: their page, and which ones cover the pods of a workload. */
 object Budgets {
 
@@ -268,12 +274,7 @@ object Budgets {
         row(R.string.label_selector, LabelSelectors.query(spec?.at("selector"))?.let(::raw) ?: txt(if (spec?.at("selector") is JsonObject) R.string.pdb_every_pod else R.string.pdb_no_selector)),
         spec?.at("unhealthyPodEvictionPolicy")?.text()?.let { row(R.string.label_unhealthy_pods, it) },
       )
-    val entries =
-      pods.sortedBy { it.metadata.name }.map { p ->
-        val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
-        Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
-      }
-    return KindPage(stats, rows, txt(R.string.list_pods_covered), entries, headline, health = PageHealth.WARN.takeIf { blocked })
+    return KindPage(stats, rows, txt(R.string.list_pods_covered), pods.sortedBy { it.metadata.name }.map(::podEntry), headline, health = PageHealth.WARN.takeIf { blocked })
   }
 }
 
