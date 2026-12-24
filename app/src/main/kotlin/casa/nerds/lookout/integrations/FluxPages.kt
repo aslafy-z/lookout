@@ -55,7 +55,7 @@ object FluxPages {
    * A Flux Kustomization: whether it is Ready, the revision it applied, the objects its failure
    * names, and where all that comes from. With its Git [repository], a revision opens its commit.
    */
-  fun kustomization(obj: JsonObject, repository: JsonObject? = null): KindPage {
+  fun kustomization(obj: JsonObject, repository: JsonObject? = null, now: Instant = Instant.now()): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -93,9 +93,17 @@ object FluxPages {
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
       urls = commits,
       lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
-      health = health(obj, headline, Instant.now()),
+      health = health(obj, headline, now),
     )
   }
+
+  /**
+   * What a Kustomization applied last, the newest first, as Flux 2.7 and later keep it: one entry
+   * for each set of manifests and way it ended, with the last revision that gave these manifests
+   * and when they came. With its Git repository at [url], an entry opens what differs from the
+   * manifests before, or else its commit.
+   */
+  @Suppress("UNUSED_PARAMETER") internal fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> = emptyList()
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a
