@@ -98,12 +98,16 @@ object CustomKinds {
   /**
    * One object of a list: its health from its Ready condition, else from a condition named after
    * a problem or one that says it is available, else from its phase, else as a snapshot tells
-   * it ([VolumeSnapshots.state]); an object being deleted is under way. What is as expected says nothing.
+   * it ([VolumeSnapshots.state]) or a volume on its way to a node ([VolumeAttachments.state]); an
+   * object being deleted is under way, unless a node keeps the volume. What is as expected says nothing.
    */
   fun instance(obj: JsonObject): Instance {
     val namespace = obj.text("metadata", "namespace")
     val name = obj.text("metadata", "name").orEmpty()
-    if (obj.text("metadata", "deletionTimestamp") != null) return Instance(namespace, name, InstanceHealth.PENDING, txt(R.string.instances_deleting))
+    if (obj.text("metadata", "deletionTimestamp") != null) {
+      VolumeAttachments.state(obj)?.problem?.let { return Instance(namespace, name, InstanceHealth.FAIL, it) }
+      return Instance(namespace, name, InstanceHealth.PENDING, txt(R.string.instances_deleting))
+    }
     val conditions = ObjectFacts.conditions(obj)
     val said = { c: Condition -> c.message ?: c.reason }
     conditions.firstOrNull { it.type == "Ready" }?.let { ready ->
@@ -131,13 +135,13 @@ object CustomKinds {
     }
     val phase =
       obj.text("status", "phase")?.takeIf { it.isNotEmpty() }
-        ?: return when (val snapshot = VolumeSnapshots.state(obj)) {
+        ?: return when (val told = VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj)) {
           null -> Instance(namespace, name, null, null)
           else ->
-            when (snapshot.health) {
+            when (told.health) {
               null -> Instance(namespace, name, InstanceHealth.OK, null)
-              PageHealth.PENDING -> Instance(namespace, name, InstanceHealth.PENDING, snapshot.headline)
-              else -> Instance(namespace, name, InstanceHealth.FAIL, snapshot.problem)
+              PageHealth.PENDING -> Instance(namespace, name, InstanceHealth.PENDING, told.headline)
+              else -> Instance(namespace, name, InstanceHealth.FAIL, told.problem)
             }
         }
     return when (phase.lowercase()) {

@@ -306,6 +306,11 @@ request itself holds: its common name, its groups, its names and addresses;
 then its signer, its usages and its duration, with a chip to the node when a
 kubelet asks.
 
+A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
+or Not detached, the last two with the error of the driver, on its page and
+in the list of its kind, also while it is being deleted; chips lead to its
+volume and its node.
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
