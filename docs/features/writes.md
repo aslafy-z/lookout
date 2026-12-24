@@ -596,7 +596,8 @@ own tool does:
   HelmRelease upgrade), Suspend and Resume. "Fetch the source first", on
   unless the person turns it off, asks the same of the source before (of
   the repository, then of the chart for a HelmRelease) and waits for each
-  30 s at most: without it Flux applies again what it fetched last. A
+  30 s at most, looking every second, again after a look that got no answer:
+  without it Flux applies again what it fetched last. A
   source that is suspended, fails or takes longer stops it there and says
   why. A HelmRelease Flux gave up on (`Stalled`) has Retry in place of Reconcile,
   with `resetAt`, which clears the failures it counted. A HelmRepository of

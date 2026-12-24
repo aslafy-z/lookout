@@ -556,7 +556,8 @@ private const val DISRUPTION_BUDGET = "DisruptionBudget"
 /** The error shape of the Prometheus HTTP API, which VictoriaMetrics answers too. */
 @Serializable private data class ServiceError(val error: String? = null)
 
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+/** The answer to this call, which is cancelled with the coroutine that waits for it. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
   cont.invokeOnCancellation { cancel() }
   enqueue(
     object : okhttp3.Callback {
