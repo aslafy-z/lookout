@@ -3,6 +3,8 @@ package casa.nerds.lookout.demo
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Crossplane
+import casa.nerds.lookout.integrations.GatewayApiModule
+import casa.nerds.lookout.integrations.GatewayWord
 import casa.nerds.lookout.integrations.Helm
 import casa.nerds.lookout.integrations.HelmReads
 import casa.nerds.lookout.integrations.Integration
@@ -181,6 +183,9 @@ class DemoDataSetTest {
     assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
     assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
     assertEquals(listOf("postgres"), page("ReferenceGrant", "databases", "gateway-routes").lists.single().entries.map { it.title })
+    val read = GatewayApiModule.read(kube, versionOf)
+    assertEquals(1 to 11, read.gateways.size to read.routes.size)
+    assertEquals(listOf("frigate-detector" to GatewayWord.UNRESOLVED), GatewayApiModule.problems(read, Instant.now()).map { it.name to it.trouble })
   }
 
   @Test

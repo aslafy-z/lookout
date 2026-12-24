@@ -55,6 +55,20 @@ class WorkloadWritesTest {
   }
 
   @Test
+  fun aStorageClassIsLetGrowItsVolumes() = runTest {
+    fun offered(fields: String) = WorkloadWrites.actions("storage.k8s.io", "StorageClass", json("""{"metadata":{"name":"fast"},"provisioner":"rbd.csi.ceph.com"$fields}"""))
+    val grow = StorageClassWrites.LetGrow("fast")
+    assertEquals(listOf(grow), offered(""))
+    assertEquals(listOf(grow), offered(""","allowVolumeExpansion":false"""))
+    assertEquals(emptyList<WriteAction>(), offered(""","allowVolumeExpansion":true"""))
+    val local = json("""{"metadata":{"name":"local"},"provisioner":"kubernetes.io/no-provisioner"}""")
+    assertEquals("nothing grows a volume made by hand", emptyList<WriteAction>(), WorkloadWrites.actions("storage.k8s.io", "StorageClass", local))
+    server.enqueue(MockResponse(body = "{}"))
+    assertEquals("""{"allowVolumeExpansion":true}""", writes().apply(grow, dryRun = true).body)
+    assertEquals("/apis/storage.k8s.io/v1/storageclasses/fast?fieldManager=lookout&dryRun=All", server.takeRequest().target)
+  }
+
+  @Test
   fun aKindOfAnotherGroupWithTheSameNameGetsNothing() {
     assertEquals(emptyList<WriteAction>(), WorkloadWrites.actions("example.com", "Node", json("""{"metadata":{"name":"n1"}}""")))
     assertEquals(emptyList<WriteAction>(), WorkloadWrites.actions("example.com", "CronJob", cronJob))

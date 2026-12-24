@@ -5,10 +5,10 @@
 
 The unit tests run before R8 and the instrumented ones on the debug build: this is the only check of
 the build that ships. It installs the APK (Lookout Dev, as CI builds it for a pull request) with a
-clean state, explores the demo from the welcome, opens the tabs, a search, an object, a log and the
-page of a Talos machine, and fails when a page does not come or the app ends. It asks for one
-emulator, and touches no other device. A picture of each page is left in walk/. The demo makes no TLS
-connection: what Bouncy Castle does is not seen here (docs/development.md).
+clean state, explores the demo from the welcome, opens the tabs, a search, an object, a log, the
+page of a Talos machine and the chart of an alert, and fails when a page does not come or the app
+ends. It asks for one emulator, and touches no other device. A picture of each page is left in walk/.
+The demo makes no TLS connection: what Bouncy Castle does is not seen here (docs/development.md).
 """
 import re
 import subprocess
@@ -105,6 +105,7 @@ link("object/deployment/monitoring/grafana", "Deployment", "Containers")
 link("logs/home/home-assistant-0", "home-assistant")
 link("object/Application.argoproj.io/argocd/home", "Application · argocd")
 link("machine/worker-1", "worker-1", "System")
+link("alert/a1c0de0000000001", "KubePersistentVolumeFillingUp", "What the rule measures", "fires when < 0.05")
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")

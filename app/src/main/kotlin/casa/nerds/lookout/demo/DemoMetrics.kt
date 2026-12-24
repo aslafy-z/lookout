@@ -119,12 +119,15 @@ class DemoMetrics(private val data: DemoData) {
         val looping = pods.count { restarts(namespace, it) > LOOPING }
         listOf(one { _ -> looping * step / 300.0 })
       }
+      // The rule of the alert on a claim filling up, for every claim or, narrowed to the labels of one, for that one.
+      "kubelet_volume_stats_available_bytes" in q -> claims().filter { (ns, claim) -> "label_replace" !in q || "\"$ns\"" in q && "\"$claim\"" in q }.map { (ns, claim) ->
+        of(mapOf("namespace" to ns, "persistentvolumeclaim" to claim)) { t -> 1 - used(ns, claim, t) }
+      }
       "kubelet_volume_stats" in q && namespace != null -> {
         val used = "used_bytes" in q
         CLAIM_IS.find(q)?.groupValues?.get(1)?.split("|").orEmpty().map { it.replace("\\\\.", ".").replace("\\.", ".") }.map { claim ->
           val size = claimSize(namespace, claim)
-          val fill = claimFill(namespace, claim)
-          of(mapOf("persistentvolumeclaim" to claim)) { t -> if (used) size * (fill - 0.02 * (data.capturedAt.epochSecond - t).coerceAtLeast(0) / DAY.toDouble()).coerceIn(0.01, 1.0) else size }
+          of(mapOf("persistentvolumeclaim" to claim)) { t -> if (used) size * used(namespace, claim, t) else size }
         }
       }
       "id=\"/\"" in q -> {
@@ -220,23 +223,33 @@ class DemoMetrics(private val data: DemoData) {
   private fun claimSize(namespace: String, claim: String): Double =
     data.list("v1/persistentvolumeclaims").orEmpty().firstOrNull { namespace(it) == namespace && name(it) == claim }?.let { c -> ((c["status"] as? JsonObject)?.get("capacity") as? JsonObject)?.text("storage")?.let(NodeUsageParse::bytes) } ?: (10.0 * GIB)
 
-  /** How full the kubelets said the claim was at the capture, 0 to 1. */
-  private fun claimFill(namespace: String, claim: String): Double {
-    data.list("v1/nodes").orEmpty().forEach { n ->
-      val summary = data.kubelet(name(n), "/stats/summary") as? JsonObject ?: return@forEach
-      (summary["pods"] as? JsonArray).orEmpty().forEach { p ->
-        ((p as? JsonObject)?.get("volume") as? JsonArray).orEmpty().forEach { v ->
-          val vol = v as? JsonObject ?: return@forEach
-          val ref = vol["pvcRef"] as? JsonObject ?: return@forEach
-          if (ref.text("name") == claim && ref.text("namespace") == namespace) {
-            val used = vol.text("usedBytes")?.toDoubleOrNull()
-            val capacity = vol.text("capacityBytes")?.toDoubleOrNull()
-            if (used != null && capacity != null && capacity > 0) return used / capacity
-          }
-        }
+  /** How full the kubelets said each claim was at the capture, 0 to 1, by its namespace and name. */
+  private val fills: Map<Pair<String, String>, Double> by lazy {
+    data.list("v1/nodes").orEmpty().flatMap { n -> ((data.kubelet(name(n), "/stats/summary") as? JsonObject)?.get("pods") as? JsonArray).orEmpty() }
+      .flatMap { p -> ((p as? JsonObject)?.get("volume") as? JsonArray).orEmpty() }
+      .mapNotNull { v ->
+        val vol = v as? JsonObject ?: return@mapNotNull null
+        val ref = vol["pvcRef"] as? JsonObject ?: return@mapNotNull null
+        val used = vol.text("usedBytes")?.toDoubleOrNull() ?: return@mapNotNull null
+        val capacity = vol.text("capacityBytes")?.toDoubleOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+        (ref.text("namespace").orEmpty() to ref.text("name").orEmpty()) to used / capacity
       }
-    }
-    return 0.4
+      // The first that mounts a claim tells it, as several can.
+      .reversed()
+      .toMap()
+  }
+
+  private fun claims() = fills.keys
+
+  /**
+   * How full the claim is at [t], 0 to 1: 2 points more each day, up to what the kubelets said at
+   * the capture. The one an alert is about filled faster on its last hours, past 95 % when the
+   * alert started, 49 min before the capture.
+   */
+  private fun used(namespace: String, claim: String, t: Long): Double {
+    val ago = (data.capturedAt.epochSecond - t).coerceAtLeast(0)
+    val rushed = if (claim == FILLING) 0.0113 * ago.coerceAtMost(RUSH) / ALERTED else 0.0
+    return ((fills[namespace to claim] ?: 0.4) - rushed - 0.02 * ago / DAY.toDouble()).coerceIn(0.01, 1.0)
   }
 
   companion object {
@@ -249,6 +262,11 @@ class DemoMetrics(private val data: DemoData) {
     private const val GIB = MIB * 1024
     private const val NETWORK = 18_000.0
     private const val LOOPING = 5
+    private const val FILLING = "pg-main-1"
+
+    /** Seconds before the capture: when the alert on [FILLING] started, and how long it filled fast. */
+    private const val ALERTED = 2966L
+    private const val RUSH = 3 * 3600L
     private const val LOUD_NODE = "worker-1"
     private const val LOUD_NAMESPACE = "media"
     private const val SHORT_NODE = "worker-2"

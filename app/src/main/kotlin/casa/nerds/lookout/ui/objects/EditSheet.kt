@@ -261,7 +261,8 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
               val sizes = remember(source.obj) { ObjectEdits.sizes(source.obj) }
               if (sizes.isNotEmpty()) Chips(sizes, selected = value.text) { put(it); hold.touched = true }
               Field(R.string.edit_field_size, value, shown, onDone = review) { value = it; hold.touched = true }
-              ClaimGrowth.setBy(source.obj)?.let { Caution(txt(R.string.edit_size_set_by, it.kind, it.name)) }
+              val alone = ClaimGrowth.setBy(source.obj)?.let { txt(R.string.edit_size_set_by, it.kind, it.name) } ?: source.ofSet?.let { txt(R.string.edit_size_of_set, it.name) }
+              alone?.let { Caution(it) }
               val growth = remember(source.obj) { ClaimGrowth.of(source.obj) }
               Text(growth?.let { stringResource(R.string.edit_size_growing, it.from, it.to) } ?: stringResource(R.string.edit_size_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
