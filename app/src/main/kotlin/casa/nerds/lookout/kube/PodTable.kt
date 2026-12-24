@@ -57,12 +57,15 @@ data class PodSummary(
   val meta: PodMeta = PodMeta(),
   /** Its phase is Failed: it ended for good, which the line does not tell from a container that just crashed or completed ([mayHaveEnded]). */
   val ended: Boolean = false,
+  /** Its machine restarted not long ago, and its containers with it ([PodTable.markMachines]). */
+  val withMachine: Boolean = false,
 ) {
   /**
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
    * restarts that keep coming count as the loop they are, so the pod does not drop off and back.
+   * The restart of its machine is no crash, however many came before it.
    */
-  @Transient val crashLooping: Boolean = status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
+  @Transient val crashLooping: Boolean = !withMachine && status == "Running" && restarts >= LOOP_RESTARTS && lastRestart != null && lastRestart < LOOP_WINDOW
 
   /** Its containers completed, yet its phase is Failed: it was stopped from outside (its node shut down or evicted it, its deadline passed), and nothing owns it that would run another. */
   @Transient private val stopped: Boolean = ended && status == "Completed" && meta.ownerReferences.isEmpty()
@@ -145,9 +148,11 @@ object PodTable {
   private val AGE_PART = Regex("(\\d+)([dhms])")
 
   /** The age in "3 (2m45s ago)", the Restarts cell of recent servers; null without one. */
-  fun restartAge(cell: String): java.time.Duration? {
-    val inside = cell.substringAfter('(', "").substringBefore(" ago)", "").ifEmpty { return null }
-    val parts = AGE_PART.findAll(inside).toList().ifEmpty { return null }
+  fun restartAge(cell: String): java.time.Duration? = span(cell.substringAfter('(', "").substringBefore(" ago)", ""))
+
+  /** The time a cell prints as "2m45s"; null when it prints none. */
+  private fun span(cell: String): java.time.Duration? {
+    val parts = AGE_PART.findAll(cell).toList().ifEmpty { return null }
     return parts.fold(java.time.Duration.ZERO) { total, m ->
       val n = m.groupValues[1].toLong()
       total.plus(
@@ -180,6 +185,27 @@ object PodTable {
   /** The lines of the Table [body] holds, read as it arrives; fails with a [SerializationException] on a row [leniently] would still read. */
   @OptIn(ExperimentalSerializationApi::class) fun read(body: InputStream): List<PodSummary> = lines(json.decodeFromStream(Table.serializer(), body))
 
+  /** Pods of one machine that restarted lately from which it may be the machine that did. */
+  private const val AT_ONCE = 3
+
+  /**
+   * [lines] with those of each machine that restarted within [PodSummary.LOOP_WINDOW] marked: [AT_ONCE] of its pods or more
+   * restarted since, and none that was there before them runs on without a restart. [ages] are their Age cells: a pod that
+   * came later has not restarted either. The pods of one namespace alone tell nothing of the machine: they may all miss the
+   * same database.
+   */
+  private fun markMachines(lines: List<PodSummary>, ages: List<String?>): List<PodSummary> {
+    if (lines.none { it.crashLooping }) return lines
+    fun lately(line: PodSummary) = line.lastRestart?.takeIf { it < PodSummary.LOOP_WINDOW }
+    val restarted =
+      lines.zip(ages).groupBy { (line, _) -> line.node }.filter { (node, on) ->
+        val since = on.mapNotNull { (line, _) -> lately(line) }
+        val namespaces = on.mapNotNull { (line, _) -> line.namespace.takeIf { lately(line) != null } }.distinct()
+        node != null && since.size >= AT_ONCE && namespaces.size > 1 && on.none { (line, age) -> line.status == "Running" && lately(line) == null && age?.let(::span).let { it == null || it > since.max() } }
+      }
+    return if (restarted.isEmpty()) lines else lines.map { if (it.node in restarted) it.copy(withMachine = true) else it }
+  }
+
   private fun lines(table: Table): List<PodSummary> {
     val columns = table.columnDefinitions.map { it.name.orEmpty() }
     val name = columns.indexOf("Name")
@@ -188,11 +214,14 @@ object PodTable {
     val restarts = columns.indexOf("Restarts")
     val ip = columns.indexOf("IP")
     val node = columns.indexOf("Node")
-    return table.rows.map { row ->
-      fun cell(index: Int) = row.cells.getOrNull(index) as? JsonPrimitive
-      val meta = row.source?.metadata
-      summary(cell(name), cell(ready), cell(status), cell(restarts), cell(ip), cell(node), meta?.namespace, meta?.name, meta ?: PodMeta())
-    }
+    val lines =
+      table.rows.map { row ->
+        fun cell(index: Int) = row.cells.getOrNull(index) as? JsonPrimitive
+        val meta = row.source?.metadata
+        summary(cell(name), cell(ready), cell(status), cell(restarts), cell(ip), cell(node), meta?.namespace, meta?.name, meta ?: PodMeta())
+      }
+    val age = columns.indexOf("Age")
+    return markMachines(lines, table.rows.map { (it.cells.getOrNull(age) as? JsonPrimitive)?.contentOrNull })
   }
 
   /** Reads a Table through its JSON tree: a row whose metadata cannot be read keeps its cells. */
@@ -200,17 +229,20 @@ object PodTable {
     val table = json.parseToJsonElement(text).jsonObject
     val columns = table["columnDefinitions"]?.jsonArray.orEmpty().map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull.orEmpty() }
     fun cell(cells: JsonArray, name: String) = columns.indexOf(name).takeIf { it >= 0 }?.let { cells.getOrNull(it) as? JsonPrimitive }
-    return table["rows"]?.jsonArray.orEmpty().map { row ->
-      val r = row.jsonObject
-      val cells = r["cells"]?.jsonArray ?: JsonArray(emptyList())
-      val meta = (r["object"] as? JsonObject)?.get("metadata")?.jsonObject
-      summary(
-        cell(cells, "Name"), cell(cells, "Ready"), cell(cells, "Status"), cell(cells, "Restarts"), cell(cells, "IP"), cell(cells, "Node"),
-        meta?.get("namespace")?.jsonPrimitive?.contentOrNull,
-        meta?.get("name")?.jsonPrimitive?.contentOrNull,
-        meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
-      )
-    }
+    val rows = table["rows"]?.jsonArray.orEmpty().map { it.jsonObject }
+    fun cellsOf(row: JsonObject) = row["cells"]?.jsonArray ?: JsonArray(emptyList())
+    val lines =
+      rows.map { r ->
+        val cells = cellsOf(r)
+        val meta = (r["object"] as? JsonObject)?.get("metadata")?.jsonObject
+        summary(
+          cell(cells, "Name"), cell(cells, "Ready"), cell(cells, "Status"), cell(cells, "Restarts"), cell(cells, "IP"), cell(cells, "Node"),
+          meta?.get("namespace")?.jsonPrimitive?.contentOrNull,
+          meta?.get("name")?.jsonPrimitive?.contentOrNull,
+          meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
+        )
+      }
+    return markMachines(lines, rows.map { cell(cellsOf(it), "Age")?.contentOrNull })
   }
 
   /** One line from its cells; the name falls back to the one the row's object carries. */

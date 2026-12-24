@@ -64,7 +64,10 @@ start, what the kubelet says (of an image it cannot pull, in words: not in
 its registry, credentials refused, a limit reached, no build for the
 processor, a registry that does not answer), how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
-that opens the app), CronJobs with failed runs (one
+that opens the app; a pod that runs reads as a crash loop for 10 min after
+its third restart and each one that follows, unless its machine restarted:
+at least 3 pods of 2 namespaces on it did in that time, and none ran on),
+CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
