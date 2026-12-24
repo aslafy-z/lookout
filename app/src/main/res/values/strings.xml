@@ -409,6 +409,7 @@
     <string name="notice_impersonation">Act as refused</string>
     <string name="notice_act_as_invalid">Act as cannot be used</string>
     <string name="notice_server">Server error</string>
+    <string name="notice_kubelet">Machine not reached</string>
     <string name="notice_failed">Read failed</string>
     <string name="notice_stale">Data from %1$s</string>
     <string name="notice_details">Technical details</string>
@@ -489,6 +490,9 @@
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
     <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>
     <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
+    <string name="kubelet_unreached">The API server does not reach the kubelet of this machine: the machine is off, or a firewall closes its port 10250.</string>
+    <string name="kubelet_no_certificate">The kubelet of this machine has no certificate to answer the API server with: its CertificateSigningRequest waits for an approval.</string>
+    <string name="kubelet_untrusted">The API server does not trust the certificate of the kubelet of this machine.</string>
     <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
     <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
     <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>

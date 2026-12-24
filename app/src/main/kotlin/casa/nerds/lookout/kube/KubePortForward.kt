@@ -134,7 +134,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
       if (response != null && response.code != 101) sink.refused(response.code)
-      end(if (response != null && response.code != 101) KubeApiException.from(response).message else listOfNotNull(Words.say(txt(R.string.forward_dropped)), t.message).joinToString(": "))
+      end(if (response != null && response.code != 101) KubeletWay.told(KubeApiException.from(response).message) else listOfNotNull(Words.say(txt(R.string.forward_dropped)), t.message).joinToString(": "))
     }
   }
 
