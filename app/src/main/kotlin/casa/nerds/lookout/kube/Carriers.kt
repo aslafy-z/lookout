@@ -112,7 +112,8 @@ object Carriers {
           }
         }
         .awaitAll()
-    if (answers.all { it.isFailure }) answers.firstOrNull()?.getOrThrow()
+    val refused = answers.firstOrNull()?.exceptionOrNull()
+    if (refused != null && answers.all { it.isFailure }) throw refused
     answers.flatMap { it.getOrDefault(emptyList()) }
   }
 
