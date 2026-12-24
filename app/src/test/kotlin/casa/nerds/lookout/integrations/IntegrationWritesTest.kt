@@ -406,8 +406,8 @@ class IntegrationWritesTest {
     val post = server.takeRequest()
     assertEquals("POST", post.method)
     assertTrue(post.target.startsWith("$path/backups?"))
-    assertTrue(sent.body.contains(""""name":"pg-20261224180000""""))
-    assertTrue(sent.body.contains(""""method":"volumeSnapshot""""))
+    assertTrue(sent.body!!.contains(""""name":"pg-20261224180000""""))
+    assertTrue(sent.body!!.contains(""""method":"volumeSnapshot""""))
   }
 
   @Test
