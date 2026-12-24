@@ -124,7 +124,8 @@ class IngressPagesTest {
     assertTrue(covers("*.apps.lab", "TV.apps.lab"))
     assertFalse(covers("*.apps.lab", "a.b.apps.lab"))
     assertFalse(covers("*.apps.lab", "apps.lab"))
-    assertFalse("a wildcard host needs the same wildcard", covers("*.lab", "*.apps.lab"))
+    assertFalse("one label, not two", covers("*.lab", "*.apps.lab"))
+    assertTrue("the one name served under a wildcard host", covers("tv.apps.lab", "*.apps.lab"))
     assertTrue(covers("*.apps.lab", "*.apps.lab"))
   }
 }
