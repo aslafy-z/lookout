@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -121,14 +122,44 @@ class BindingsTest {
   @Test
   fun theAccountPageTellsItsRolesItsSecretsAndThatNoTokenIsMounted() {
     val obj = json("""{"metadata":{"namespace":"media","name":"web"},"automountServiceAccountToken":false,"imagePullSecrets":[{"name":"registry"}]}""")
-    val page = Bindings.account(obj, Bindings.Read(listOf(bound("view", null, account("media", "web"))))).en()
+    val page = Bindings.account(obj, Bindings.Read(listOf(bound("view", null, account("media", "web")))), null).en()
     assertEquals("Roles", page.listTitle)
     assertEquals(listOf("view"), page.entries.map { it.title })
     assertEquals(listOf("Token mounted" to "no"), page.rows)
     assertEquals(listOf("secret" to Ref("Secret", "media", "registry")), page.links)
-    val bare = Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList())).en()
+    val bare = Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList()), null).en()
     assertEquals("No role given to it", bare.empty)
     assertEquals(emptyList<Pair<String, String>>(), bare.rows)
+  }
+
+  @Test
+  fun theAccountPageListsThePodsThatRunAsIt() {
+    fun pod(name: String, account: String?, ready: Boolean = true) =
+      KubePod(PodMeta(name = name, namespace = "media"), PodSpec(serviceAccountName = account), PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("main", ready = ready))))
+    val pods = listOf(pod("web-1", "web"), pod("web-2", "web", ready = false), pod("api-1", "api"), pod("old-1", null))
+    fun of(name: String) = Bindings.account(json("""{"metadata":{"namespace":"media","name":"$name"}}"""), Bindings.Read(emptyList()), pods).en().sections.singleOrNull()
+    assertEquals("Pods that run as it", of("web")?.title)
+    assertEquals(listOf(EntryEn("web-1", "Running", ok = true, target = Ref("Pod", "media", "web-1")), EntryEn("web-2", "Running", target = Ref("Pod", "media", "web-2"))), of("web")?.entries)
+    assertEquals("a pod that names none runs as the default one", listOf("old-1"), of("default")?.entries?.map { it.title })
+    assertEquals("No pod runs as it", of("idle")?.empty)
+    assertNull("the pods were not read", Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList()), null).en().sections.singleOrNull())
+  }
+
+  @Test
+  fun aRolePageSaysWhoHasItAndThatSomeBindingsAreMissing() {
+    val rules = KindPage(rows = listOf(raw("Rules of") to raw("others")))
+    val read = Bindings.Read(listOf(bound("edit", null, account("ci", "deployer"))))
+    val page = Bindings.held(rules, "ClusterRole", null, "edit", read).en()
+    assertEquals(listOf(SectionEn("Given to", listOf(EntryEn("deployer", "ServiceAccount · ci · in every namespace", target = Ref("ServiceAccount", "ci", "deployer"))))), page.sections.map { it.copy(empty = null) })
+    assertEquals(listOf("Rules of" to "others"), page.rows)
+    assertEquals("Given to nobody", Bindings.held(rules, "ClusterRole", null, "view", read).en().sections.singleOrNull()?.empty)
+    // Nobody is never said of bindings that could not be read.
+    val unread = Bindings.held(rules, "ClusterRole", null, "view", read, raw("Not allowed.")).en()
+    assertEquals(emptyList<SectionEn>(), unread.sections)
+    assertEquals("Bindings" to "not all read: Not allowed.", unread.rows.lastOrNull())
+    val account = Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList()), null, raw("Not allowed.")).en()
+    assertNull(account.empty)
+    assertEquals(listOf("Bindings" to "not all read: Not allowed."), account.rows)
   }
 
   @Test

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -25,5 +26,7 @@ object Bindings {
 
   fun given(namespace: String, name: String, bindings: List<Binding>): List<Entry> = emptyList()
 
-  fun account(obj: JsonObject, read: Read): KindPage = KindPage()
+  fun account(obj: JsonObject, read: Read, pods: List<KubePod>?, unread: Txt? = null): KindPage = KindPage()
+
+  fun held(page: KindPage, kind: String, namespace: String?, name: String, read: Read, unread: Txt? = null): KindPage = page
 }
