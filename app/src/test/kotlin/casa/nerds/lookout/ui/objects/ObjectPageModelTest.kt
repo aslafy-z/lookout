@@ -282,6 +282,8 @@ class ObjectPageModelTest {
     assertEquals("nearly at the quota: limits.memory", namespace.copy(quotas = quotas).model(null).part?.said?.en())
     assertNull(namespace.copy(quotas = quotas.drop(1)).model(null).part)
     assertNull("being deleted, its card says so", namespace.copy(quotas = quotas, health = PageHealth.WARN).model(null).part)
+    val quota = detail(ObjectKey("ResourceQuota", "media", "compute"), "{}").copy(quotas = quotas)
+    assertNull("the first row of a quota's own page says it", quota.model(null).part)
   }
 
   @Test
