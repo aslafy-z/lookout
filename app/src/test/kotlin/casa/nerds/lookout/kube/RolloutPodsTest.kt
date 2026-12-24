@@ -72,6 +72,42 @@ class RolloutPodsTest {
     assertFalse(failing("DaemonSet", set(), listOf(kept("c3", 7), kept("d4", 6)), pod("agent-x", "d4", ready = false, waiting = "CrashLoopBackOff")))
   }
 
+  private fun warning(pod: String, reason: String, message: String, at: String = "2026-12-24T19:59:30Z") =
+    KubeEvent(ObjectMeta(name = "$pod.$at"), ObjectReference(kind = "Pod", name = pod, namespace = "shop", uid = "uid-$pod"), reason, message, "Warning", lastTimestamp = at)
+
+  /** What is said of the pods of a set that rolls to `db-new`. */
+  private fun unready(events: List<KubeEvent>, vararg pods: KubePod) = RolloutPods.of("StatefulSet", set("db-new"), emptyList(), pods.toList(), now, events).unready?.en()
+
+  private fun new(name: String, ready: Boolean = false, waiting: String? = null, more: String = "") = pod(name, "db-new", ready, waiting, "2026-12-24T19:59:00Z", ""","uid":"uid-$name"$more""")
+
+  @Test
+  fun aNewPodThatIsNotReadyYetSaysWhatTheKubeletLastSaidOfIt() {
+    val refused = warning("db-2", "Unhealthy", "Readiness probe failed: dial tcp 10.0.0.7:5432: connect: connection refused", "2026-12-24T19:59:10Z")
+    val answered = warning("db-2", "Unhealthy", "Readiness probe failed: HTTP probe failed with statuscode: 500")
+    assertEquals("Unhealthy: Readiness probe failed: HTTP probe failed with statuscode: 500", unready(listOf(answered, refused), pod("db-1", "db-old"), new("db-2")))
+    assertEquals("FailedMount: configmap \"db-conf\" not found", unready(listOf(warning("db-2", "FailedMount", "configmap \"db-conf\" not found")), new("db-2", waiting = "ContainerCreating")))
+  }
+
+  @Test
+  fun whatIsOverOrToldElsewhereIsNotSaidAgain() {
+    val probe = warning("db-2", "Unhealthy", "Readiness probe failed: timeout")
+    assertNull("it is ready now", unready(listOf(probe), new("db-2", ready = true)))
+    assertNull("it goes", unready(listOf(probe), new("db-2", more = ""","deletionTimestamp":"2026-12-24T19:59:50Z"""")))
+    assertNull("its container fails, which the headline tells", unready(listOf(probe), new("db-2", waiting = "CrashLoopBackOff")))
+    assertNull("a pod of the old revision", unready(listOf(probe), pod("db-2", "db-old", ready = false, more = ""","uid":"uid-db-2"""")))
+    assertNull("its volume is there since it runs", unready(listOf(warning("db-2", "FailedMount", "timed out")), new("db-2")))
+    assertNull("it has its node", unready(listOf(warning("db-2", "FailedScheduling", "0/3 nodes are available")), new("db-2", waiting = "ContainerCreating")))
+  }
+
+  @Test
+  fun theBlockSaysWhyWhileItRollsAndOnceItFailed() {
+    val why = RolloutPods(null, failing = false, unready = raw("Unhealthy: Readiness probe failed: timeout"))
+    val rolling = Rollout(RolloutPhase.RUNNING, raw(""), 0, 3)
+    assertEquals(listOf("Unhealthy: Readiness probe failed: timeout"), why.on(rolling).notes.map { it.en() })
+    assertEquals(listOf("Unhealthy: Readiness probe failed: timeout"), why.on(rolling.copy(phase = RolloutPhase.FAILED)).notes.map { it.en() })
+    assertEquals(emptyList<String>(), why.on(rolling.copy(phase = RolloutPhase.COMPLETE)).notes.map { it.en() })
+  }
+
   @Test
   fun theBlockNamesThePodToDeleteWhileItRolls() {
     val rolling = Rollout(RolloutPhase.RUNNING, raw(""), 2, 3)

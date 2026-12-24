@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
@@ -11,7 +12,7 @@ import kotlinx.serialization.json.JsonObject
  * What the pods of a workload tell of its rollout, which its status leaves out: the pod its controller waits
  * for before it changes any ([waitsFor]), and whether one of the revision it brings is [failing].
  */
-data class RolloutPods(val waitsFor: Ref?, val failing: Boolean) {
+data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Txt? = null) {
 
   /** [rollout] with what its pods tell, while it is under way. */
   fun on(rollout: Rollout): Rollout =
@@ -28,7 +29,8 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean) {
 
   companion object {
     /** Those of [obj], a workload of [kind], from its [pods] and the [revisions] of its namespace: ReplicaSets for a Deployment, ControllerRevisions for a DaemonSet. */
-    fun of(kind: String, obj: JsonObject, revisions: List<JsonObject>, pods: List<KubePod>, now: Instant): RolloutPods {
+    @Suppress("UNUSED_PARAMETER")
+    fun of(kind: String, obj: JsonObject, revisions: List<JsonObject>, pods: List<KubePod>, now: Instant, events: Collection<KubeEvent> = emptyList()): RolloutPods {
       val (label, new) = newest(kind, obj, revisions)
       return RolloutPods(if (kind == "StatefulSet") held(obj, pods, new, now) else null, new != null && pods.any { it.metadata.labels[label] == new && it.problem != null })
     }
