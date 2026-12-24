@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -70,6 +71,11 @@ data class AdmissionCheck(
   val actions: List<String> = emptyList(),
   /** A policy's `paramKind`, when it reads its settings from another object. */
   val params: String? = null,
+  /**
+   * When the last CA certificate of a webhook's `caBundle` ended, once it has: the API server
+   * then trusts nothing the webhook serves, and every call to it fails, endpoints or not.
+   */
+  val caEnded: Instant? = null,
 )
 
 /**
@@ -192,8 +198,8 @@ object Admission {
       "log" to emptyList(),
     )
 
-  /** The webhooks of a MutatingWebhookConfiguration or ValidatingWebhookConfiguration. */
-  fun webhooks(config: JsonObject): List<AdmissionCheck> {
+  /** The webhooks of a MutatingWebhookConfiguration or ValidatingWebhookConfiguration, as they stand at [now]. */
+  @Suppress("UNUSED_PARAMETER") fun webhooks(config: JsonObject, now: Instant = Instant.now()): List<AdmissionCheck> {
     val kind = if (config.str("kind") == "MutatingWebhookConfiguration") AdmissionKind.MUTATING_WEBHOOK else AdmissionKind.VALIDATING_WEBHOOK
     val configName = config.at("metadata", "name").str().orEmpty()
     return config.arr("webhooks").mapNotNull { w ->
