@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
+import casa.nerds.lookout.kube.MemoryFull
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.QuotaUse
@@ -72,16 +73,31 @@ class ObjectPageModelTest {
     val waits = """"waiting":{"reason":"CrashLoopBackOff"}"""
     val memory = """"memory":"512Mi""""
     val page = detail(ObjectKey("Deployment", "shop", "api"), "{}").copy(problem = raw("CrashLoopBackOff"), pods = listOf(pod(waits, "OOMKilled")), edits = edits(memory))
-    assertEquals("app", page.killedAtLimit(now))
-    assertEquals("running between two kills", "app", page.copy(problem = null, pods = listOf(pod(""""running":{}""", "OOMKilled"))).killedAtLimit(now))
-    assertNull("it failed for something else", page.copy(pods = listOf(pod(waits, "Error"))).killedAtLimit(now))
+    assertEquals("app", page.memoryToRaise(now))
+    assertEquals("running between two kills", "app", page.copy(problem = null, pods = listOf(pod(""""running":{}""", "OOMKilled"))).memoryToRaise(now))
+    assertNull("it failed for something else", page.copy(pods = listOf(pod(waits, "Error"))).memoryToRaise(now))
     assertNull(
       "the card tells of the new pod",
-      page.copy(problem = raw("ErrImagePull"), pods = listOf(pod(""""running":{}""", "OOMKilled"), pod(""""waiting":{"reason":"ErrImagePull"}""", "Error"))).killedAtLimit(now),
+      page.copy(problem = raw("ErrImagePull"), pods = listOf(pod(""""running":{}""", "OOMKilled"), pod(""""waiting":{"reason":"ErrImagePull"}""", "Error"))).memoryToRaise(now),
     )
-    assertNull("no limit to raise", page.copy(edits = edits(""""cpu":"1"""")).killedAtLimit(now))
-    assertNull("its operator sets it back", page.copy(edits = edits(memory, ""","ownerReferences":[{"apiVersion":"v1","kind":"Database","name":"db","uid":"u","controller":true}]""")).killedAtLimit(now))
-    assertNull("the page of the pod itself", page.copy(edits = null).killedAtLimit(now))
+    assertNull("no limit to raise", page.copy(edits = edits(""""cpu":"1"""")).memoryToRaise(now))
+    assertNull("its operator sets it back", page.copy(edits = edits(memory, ""","ownerReferences":[{"apiVersion":"v1","kind":"Database","name":"db","uid":"u","controller":true}]""")).memoryToRaise(now))
+    assertNull("the page of the pod itself", page.copy(edits = null).memoryToRaise(now))
+    val slow = page.copy(problem = raw("Readiness probe failed"), pods = listOf(pod(""""running":{}""", "Error")))
+    assertNull(slow.memoryToRaise(now))
+    assertEquals("not ready, its memory full", "app", slow.memoryToRaise(now, MemoryFull("app", 511.0 * MI, 512.0 * MI, alone = false)))
+    assertNull("the limit is not there to raise", slow.memoryToRaise(now, MemoryFull("proxy", 63.0 * MI, 64.0 * MI, alone = false)))
+  }
+
+  @Test
+  fun aPodNotReadyWithItsMemoryFullSaysThatFirst() {
+    val probe = "Readiness probe failed: Get \"http://10.0.0.7:10428/health\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)"
+    val page = detail(ObjectKey("Pod", "shop", "traces-1"), "{}").copy(headline = raw("0 of 1 containers ready"), problem = raw(probe), health = PageHealth.WARN)
+    val card = page.model(null, full = MemoryFull("traces", 511.0 * MI, 512.0 * MI, alone = true)).failure!!
+    assertEquals("0 of 1 containers ready", card.title.en())
+    assertEquals("Memory at its limit: 511Mi of 512Mi", card.body!!.en())
+    assertEquals(probe, card.detail!!.en())
+    assertEquals(probe, page.model(null).failure!!.body!!.en())
   }
 
   @Test
@@ -404,5 +420,9 @@ class ObjectPageModelTest {
     val page = detail(ObjectKey("Application", "argocd", "shop", "argoproj.io"), "{}").copy(designed = designed, headline = raw("Degraded"), health = PageHealth.FAIL).model(null)
     assertNull(page.failure)
     assertEquals("Degraded", page.headline!!.en())
+  }
+
+  private companion object {
+    const val MI = 1024 * 1024
   }
 }

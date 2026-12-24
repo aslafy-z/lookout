@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonObject
@@ -125,7 +126,26 @@ data class PodShare(val pod: String, val lines: List<ResourceLine>) {
 }
 
 /** The Resources section of a page: what its pods use, ask for and may use, added up and split. */
+/** A [container] that runs and is not ready, [used] of memory being all of its [limit]: too little left for what it is asked. [alone] is whether its pod has no other. */
+data class MemoryFull(val container: String, val used: Double, val limit: Double, val alone: Boolean) {
+  val said: Txt
+    get() = txt(R.string.pod_memory_full, ContainerResources.showUse(ContainerResources.MEMORY, used), ContainerResources.show(ContainerResources.MEMORY, limit)).let { if (alone) it else raw("$container: ") + it }
+}
+
 object ResourceUse {
+
+  /** From this share of its limit on, a container's memory is full: the kernel takes back what it can before it kills. */
+  private const val FULL = 0.95
+
+  /** The first container of the [pods] that lost their readiness whose memory is full, by its [use]. */
+  fun full(pods: List<KubePod>, use: PodsUse): MemoryFull? =
+    pods.filter { it.notReadySince != null }.firstNotNullOfOrNull { pod ->
+      pod.status.containerStatuses.filter { !it.ready && it.state.running != null }.firstNotNullOfOrNull { status ->
+        val limit = pod.spec.containers.firstOrNull { it.name == status.name }?.resources?.limits?.get(ContainerResources.MEMORY)?.let(ContainerResources::quantity)
+        val used = use.container(pod.metadata.name, status.name)?.memoryBytes
+        if (limit == null || used == null || used < limit * FULL) null else MemoryFull(status.name, used, limit, alone = pod.spec.containers.size == 1)
+      }
+    }
 
   /** What the pods made from [obj] of [kind] ask for; null for a kind that makes none. */
   fun asks(obj: JsonObject, kind: String): PodAsks? = TemplateRefs.podSpec(obj, kind)?.let { PodAsks(ContainerResources.pod(it), ContainerResources.containers(it)) }

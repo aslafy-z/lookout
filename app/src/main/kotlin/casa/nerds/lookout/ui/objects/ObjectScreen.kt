@@ -438,14 +438,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
         val logins = rememberPullLogins(d.failingPod)
-        val model = remember(d, context, crashLine, madeOf, logins) { d.model(context, crashLine, madeOf, logins) }
+        val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
+        val full = if (asked != null && key.namespace != null) memoryFull(key.namespace, asked) else null
+        val model = remember(d, context, crashLine, madeOf, logins, full) { d.model(context, crashLine, madeOf, logins, full) }
         val told = remember(model, context) { PageSummary.of(key, model, context) }
         SideEffect {
           partHealth = model.part?.health
           summary = told
         }
         // From the card of an object in trouble to its resources that need a look, or to the limit that kills it; the log of what crashed is in the action bar.
-        val atLimit = remember(d) { d.killedAtLimit() }?.takeIf { !readOnly && mayPatch }
+        val atLimit = remember(d, full) { d.memoryToRaise(full = full) }?.takeIf { !readOnly && mayPatch }
         val ways =
           buildMap<Fix, () -> Unit> {
             if (madeOf != null && madeOf.look > 0) put(Fix.RESOURCES) { openResources(ManagedFilter.LOOK) }
