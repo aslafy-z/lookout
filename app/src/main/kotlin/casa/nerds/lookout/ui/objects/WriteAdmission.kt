@@ -52,15 +52,15 @@ internal fun opBefore(action: WriteAction, target: AdmissionTarget): AdmissionOp
     is WriteAction.RolloutPause,
     is WriteAction.CronSuspend,
     is WriteAction.Cordon,
-    is WriteAction.Edit,
     is WriteAction.EditYaml -> AdmissionOp("UPDATE")
+    is WriteAction.Edit -> AdmissionOp("UPDATE", if (action.resizes) "resize" else "")
     else -> null
   }
 }
 
 /**
  * Whether [action] makes new pods of its workload for certain: a restart, a scale up, a rollback,
- * a rollout or a CronJob resumed, a CronJob run now, an image, a variable or a resource changed,
+ * a rollout or a CronJob resumed, a CronJob run now, an image, a variable or a resource changed in its template,
  * or a YAML edit that raises the replicas or changes the pod template.
  */
 internal fun makesPods(action: WriteAction): Boolean =
@@ -69,7 +69,7 @@ internal fun makesPods(action: WriteAction): Boolean =
     is WriteAction.CronSuspend -> !action.suspend
     is WriteAction.Scale -> action.to > action.from
     is WriteAction.RolloutPause -> !action.pause
-    is WriteAction.Edit -> action.edit is ObjectEdit.Image || action.edit is ObjectEdit.Env || action.edit is ObjectEdit.Resources
+    is WriteAction.Edit -> action.edit is ObjectEdit.Image || action.edit is ObjectEdit.Env || (action.edit is ObjectEdit.Resources && !action.resizes)
     is WriteAction.EditYaml -> {
       val spec = { o: JsonObject -> o["spec"] as? JsonObject }
       val replicas = { o: JsonObject -> ((spec(o)?.get("replicas") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()) ?: 1 }

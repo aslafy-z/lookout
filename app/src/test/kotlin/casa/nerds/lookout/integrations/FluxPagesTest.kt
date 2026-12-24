@@ -1,8 +1,11 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.text.en
+import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -93,6 +96,43 @@ class FluxPagesTest {
     )
     assertEquals(emptyMap<Any, Any>(), FluxPages.kustomization(obj, json("""{"spec":{"url":"https://forge.example/acme/homelab"}}""")).urls)
     assertEquals(emptyMap<Any, Any>(), FluxPages.kustomization(obj).urls)
+  }
+
+  private val a = "4be1a7f0c2d9e1aa77d02b1aa5c3e9f001122334"
+  private val b = "9c0d3e5f7a1b2c3d4e5f60718293a4b5c6d7e8f9"
+  private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+  private fun kept(digest: String, first: String, last: String, commit: String, status: String = "ReconciliationSucceeded") =
+    """{"digest":"sha256:$digest","firstReconciled":"2026-12-$first:00Z","lastReconciled":"2026-12-$last:00Z","lastReconciledStatus":"$status","metadata":{"revision":"main@sha1:$commit"}}"""
+
+  private fun changes(vararg history: String, url: String = "https://github.com/acme/homelab"): List<Entry> {
+    val page = FluxPages.kustomization(json("""{"spec":{},"status":{"history":[${history.joinToString(",")}]}}"""), json("""{"spec":{"url":"$url"}}"""), now)
+    return page.lists.firstOrNull { it.key == "flux-history" }?.entries.orEmpty()
+  }
+
+  @Test
+  fun aKustomizationListsWhatItAppliedLast() {
+    val rows = changes(kept("22", "24T11:48", "24T11:58", b, "HealthCheckFailed"), kept("11", "20T12:00", "24T11:38", a))
+    assertEquals(listOf("main@9c0d3e5" to "12 min ago · HealthCheckFailed", "main@4be1a7f" to "4 d ago"), rows.map { it.title to it.detail?.en() })
+    assertEquals(listOf("https://github.com/acme/homelab/compare/$a...$b", "https://github.com/acme/homelab/commit/$a"), rows.map { it.url })
+    assertEquals("a forge that is not known", listOf(null, null), changes(kept("22", "24T11:48", "24T11:58", b), kept("11", "20T12:00", "24T11:38", a), url = "https://forge.example/acme/homelab").map { it.url })
+  }
+
+  @Test
+  fun manifestsThatCameBackAreDatedByTheirReturn() {
+    assertEquals(listOf("22 min ago", "3 h ago"), changes(kept("11", "20T12:00", "24T11:58", a), kept("22", "24T09:00", "24T11:38", b)).map { it.detail?.en() })
+  }
+
+  @Test
+  fun theSameManifestsAreComparedWithTheOnesBeforeThem() {
+    val rows = changes(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "HealthCheckFailed"), kept("11", "20T12:00", "24T11:38", a))
+    assertEquals(List(2) { "https://github.com/acme/homelab/compare/$a...$b" }, rows.take(2).map { it.url })
+  }
+
+  @Test
+  fun aFluxThatKeepsNoHistoryHasNoList() {
+    assertEquals(emptyList<Entry>(), changes())
+    assertEquals(emptyList<Entry>(), changes("""{"lastReconciledStatus":"HealthCheckFailed"}"""))
   }
 
   @Test

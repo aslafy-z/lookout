@@ -103,7 +103,11 @@ sealed interface WriteAction {
    * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
    * is refused if the object changed since.
    */
-  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction
+  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction {
+    /** Whether it changes what the containers of a running pod get. A pod takes nothing else of its `spec`, and this through its `resize`. */
+    val resizes: Boolean
+      get() = edit is ObjectEdit.Resources && path.startsWith("/api/v1/") && path.substringBeforeLast('/').endsWith("/pods")
+  }
 
   /**
    * The object at [path] changed into [edited], written as YAML from [base]: both without the
@@ -191,26 +195,28 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
         val sent = send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
         val job = cronJob.at("spec", "jobTemplate", "spec")
-        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), job.text("parallelism")?.toIntOrNull() ?: 1)) else sent
+        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job))) else sent
       }
       is WriteAction.Rollback -> {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
         if (action.kind == "Deployment") {
           val replicaSet = get(ResourceTypes.forKind("ReplicaSet")!!.path(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
+          rollBack(path, now, WorkloadWrites.rollback(now, replicaSet, action.revision), JSON_PATCH, dryRun).let {
             if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, replicaSet), rolledBack(action.namespace, now, replicaSet))) else it
           }
         } else {
           val revision = get(WorkloadWrites.controllerRevisionPath(action.namespace, action.holder))
           val now = get(path)
-          send("PATCH", path, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, revision["data"] as? JsonObject), bounds(action.namespace, revision.at("data", "spec", "template", "spec")))) else it }
+          rollBack(path, now, WorkloadWrites.revert(now, revision, action.revision), STRATEGIC_MERGE, dryRun).let { if (dryRun) it.copy(caution = joined("\n", lacking(action.namespace, now, revision["data"] as? JsonObject), bounds(action.namespace, revision.at("data", "spec", "template", "spec")))) else it }
         }
       }
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
       is WriteAction.Edit -> {
         val before = get(action.path)
-        patch(action.path, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
+        val to = if (action.resizes) "${action.path}/resize" else action.path
+        val sent = patch(to, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
+        if (dryRun) sent.copy(caution = joined("\n", sent.caution, ObjectEdits.restart(before, action.edit))) else sent
       }
       is WriteAction.EditYaml -> {
         val before = get(action.path)
@@ -329,6 +335,13 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   /** Why a LimitRange of [namespace] refuses the pods of [podSpec]; null when none does. */
   private suspend fun bounds(namespace: String, podSpec: JsonElement?): Txt? = LimitBounds.refusal(listed(namespace, "limitranges"), podSpec)
+
+  /** Sends the patch [body] that takes the workload [now] at [path] back to a revision; its check has what that changes. */
+  private suspend fun rollBack(path: String, now: JsonObject, body: String, contentType: String, dryRun: Boolean): Sent {
+    val answer = exchange("PATCH", path, body, contentType, dryRun)
+    if (!dryRun) return Sent("PATCH", path, body)
+    return withContext(Dispatchers.Default) { Sent("PATCH", path, body, ObjectEdits.diff(now, KubeClient.json.decodeFromString(JsonObject.serializer(), answer))) }
+  }
 
   /** What stops the Deployment [now] rolled back to the pods of [then]: a LimitRange that refuses them, else a quota that has no room for one. */
   private suspend fun rolledBack(namespace: String, now: JsonObject, then: JsonObject): Txt? {

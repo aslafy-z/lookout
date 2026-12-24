@@ -384,6 +384,9 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 
 @Serializable data class ServicePort(val port: Int = 0)
 
+/** An alert of a rule: its [state] ("pending", "firing"), since when its expression holds, and its [labels]. */
+@Serializable data class RuleAlert(val state: String = "", val activeAt: String = "", @Serializable(with = Labels::class) val labels: Map<String, String> = emptyMap())
+
 /** What `/api/v1/rules` of vmalert or Prometheus answers: the rule groups and each rule's own health. */
 @Serializable data class RulesReply(val data: RulesData = RulesData())
 
@@ -398,6 +401,9 @@ data class RuleState(
   val type: String = "",
   val health: String = "",
   val lastError: String = "",
+  /** How long its expression holds before its [alerts] fire, in seconds. */
+  val duration: Double = 0.0,
+  val alerts: List<RuleAlert> = emptyList(),
   val query: String = "",
   @Serializable(with = Labels::class) val labels: Map<String, String> = emptyMap(),
   @Serializable(with = Labels::class) val annotations: Map<String, String> = emptyMap(),

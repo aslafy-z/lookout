@@ -39,14 +39,17 @@ object AdmissionPages {
    * A MutatingWebhookConfiguration or ValidatingWebhookConfiguration: how many webhooks, each
    * with whether its Service answers (it opens the Service), its rules and selectors as the
    * cluster wrote them, and the namespaces it picks; then the kinds its rules catch, each opening
-   * those objects in Search. A webhook that fails closed with no ready endpoint is broken: every
-   * write it catches is turned down.
+   * those objects in Search. A webhook that fails closed with no ready endpoint, or with a CA that
+   * has ended, is broken: every write it catches is turned down.
    */
   fun config(obj: JsonObject, read: AdmissionRead?, kinds: List<ApiKind>?): KindPage {
     val checks = Admission.webhooks(obj)
     val states = checks.map { Admission.state(it, read?.backends) }
     val blocking = states.count { it == AdmissionState.BLOCKS }
     val skipped = states.count { it == AdmissionState.SKIPPED }
+    // What is told is what stops writes, else what goes through unchecked: for each, why.
+    val ended = checks.count { it.caEnded != null && it.failClosed == (blocking > 0) }
+    val silent = (if (blocking > 0) blocking else skipped) - ended
     val entries =
       checks.zip(states).map { (c, state) ->
         val backend = c.service?.let { read?.backends?.get(it.copy(port = null, path = null)) }
@@ -66,11 +69,12 @@ object AdmissionPages {
       }
     return KindPage(
       headline = if (blocking > 0 || skipped > 0) txt(R.string.adm_state_down) else plural(R.plurals.adm_webhooks, checks.size, checks.size),
-      problem = when {
-        blocking > 0 -> plural(R.plurals.adm_page_blocking, blocking, blocking)
-        skipped > 0 -> plural(R.plurals.adm_page_skipped, skipped, skipped)
-        else -> null
-      },
+      problem =
+        joined(
+          "\n",
+          if (ended > 0) plural(if (blocking > 0) R.plurals.adm_page_ca_blocking else R.plurals.adm_page_ca_skipped, ended, ended) else null,
+          if (silent > 0) plural(if (blocking > 0) R.plurals.adm_page_blocking else R.plurals.adm_page_skipped, silent, silent) else null,
+        ),
       health = when {
         blocking > 0 -> PageHealth.FAIL
         skipped > 0 -> PageHealth.WARN
@@ -152,6 +156,8 @@ object AdmissionPages {
   /** How a check stands, for its row: down and turning writes down, down and skipped, or what it does if it goes down. */
   fun how(c: AdmissionCheck, state: AdmissionState): Txt? =
     when {
+      state == AdmissionState.BLOCKS && c.caEnded != null -> txt(R.string.adm_ca_blocks)
+      state == AdmissionState.SKIPPED && c.caEnded != null -> txt(R.string.adm_ca_skipped)
       state == AdmissionState.BLOCKS -> txt(R.string.adm_blocks)
       state == AdmissionState.SKIPPED -> txt(R.string.adm_skipped)
       !c.kind.webhook -> c.actions.takeIf { it.isNotEmpty() }?.let { raw(it.joinToString(", ")) }
@@ -218,6 +224,7 @@ object AdmissionPages {
           c.conditions.takeIf { it.isNotEmpty() }?.let { "matchConditions: ${it.joinToString(", ")}" },
           listOfNotNull("failurePolicy: ${if (c.failClosed) "Fail" else "Ignore"}", c.timeout?.let { "timeoutSeconds: $it" }, c.sideEffects?.let { "sideEffects: $it" }).joinToString(" · "),
           c.url?.let { "url: $it" },
+          c.caEnded?.let { "caBundle: ended ${it.toString().take(10)}" },
         )
       ).joinToString("\n")
   }

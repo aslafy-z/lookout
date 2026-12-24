@@ -67,5 +67,8 @@ class WriteAdmissionTest {
     assertTrue(makesPods(edit(ObjectEdit.Image("web", "web:2"))))
     assertTrue(makesPods(edit(ObjectEdit.Env("web", "LEVEL", "debug"))))
     assertTrue(makesPods(edit(ObjectEdit.Resources("web", "cpu", limit = false, "100m"))))
+    val resize = WriteAction.Edit("/api/v1/namespaces/shop/pods/web-1", "shop", "web-1", "1", ObjectEdit.Resources("web", "cpu", limit = false, "100m"))
+    assertFalse("a running pod is changed in place", makesPods(resize))
+    assertEquals(AdmissionOp("UPDATE", "resize"), opBefore(resize, AdmissionTarget("", "v1", "pods", true, "shop", "web-1")))
   }
 }

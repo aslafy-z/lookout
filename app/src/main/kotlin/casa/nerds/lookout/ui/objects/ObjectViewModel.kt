@@ -62,6 +62,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.MarkedObject
 import casa.nerds.lookout.integrations.OwnerReads
+import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -75,6 +76,7 @@ import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Namespaces
+import casa.nerds.lookout.kube.QuotaReads
 import casa.nerds.lookout.kube.QuotaRefusal
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.KubeWrites
@@ -718,6 +720,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
+          // The policies of a pod read the catalog right before.
+          val resizes = key.builtIn == "Pod" && data.catalog.last.value.value?.find("Pod", "")?.resizes == true
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
           val services = async { services(data)?.let { runCatching { it.current() }.getOrNull() } }
           // So do the admission checks of the cluster, shared by every object's page. An admission object's own page waits
@@ -727,7 +731,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val heldAdmission = data.admission.last.value.value
           // A namespace counts what it holds from Search's index, read first when no screen read it yet.
           val index = if (key.kind == "Namespace" && at.type.group.isEmpty()) data.metadata.last.value.value ?: data.metadata.refresh(priority).await().let { data.metadata.last.value.value } else null
-          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, policyTypes) } } }
+          val call: suspend () -> Read = { data.call(priority) { withContext(Dispatchers.Default) { load(it, at.type, at.designed, data::versionOf, index, found, policyTypes, resizes) } } }
           // A held page older than a poll says it is read again, as a shared read's page does.
           val overdue = heldAt != null && System.currentTimeMillis() - heldAt >= Resource.POLL + Resource.OVERDUE_SLACK && currentCoroutineContext()[Waiting] == null
           val read = if (overdue) withContext(Waiting(Wait.OVERDUE)) { call() } else call()
@@ -793,7 +797,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         if (fresh == null || fresh === held) return@launch
         val shown = _state.value as? ObjectUiState.Ready ?: return@launch
         val view = withContext(Dispatchers.Default) { admissionView(fresh, type, shown.detail.labels, data.catalog.last.value.value, admissionPods, admissionCreates) }
-        if (_state.value === shown) _state.value = shown.copy(detail = shown.detail.copy(admission = view))
+        if (_state.value === shown) _state.value = shown.copy(detail = refusedBy(shown.detail.copy(admission = view), fresh))
       }
     }
 
@@ -813,7 +817,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         links = detail.links + own.links.map { (label, ref) -> Link(label, ref.name, ObjectKey(ref.kind, ref.namespace, ref.name, ref.group)) },
       )
     }
-    return detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) })
+    return refusedBy(detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) }), read)
+  }
+
+  /** [detail] with a link to the webhook configuration or the policy that its problem names, as [read] has them. */
+  private fun refusedBy(detail: ObjectDetail, read: AdmissionRead?): ObjectDetail {
+    val refusers =
+      (detail.problem as? Txt.Raw)?.let { Admission.refusers(it.value, read) }.orEmpty().map {
+        Link(txt(if (it.kind in AdmissionPages.POLICY_KINDS) R.string.link_policy else R.string.link_webhook), it.name, ObjectKey(it.kind, it.namespace, it.name, it.group))
+      }
+    return if (refusers.isEmpty()) detail else detail.copy(links = detail.links.filter { l -> refusers.none { it.target == l.target } } + refusers)
   }
 
   /**
@@ -927,7 +940,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       override suspend fun pageOf(owner: ObjectFacts.Owner) = ownerKey(owner)
     }
 
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>, resizes: Boolean): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
     val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
@@ -1130,7 +1143,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       about = moduleLists.await(),
       edits =
         raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
         },
       madeOf = ModuleResources.of(type.group, key.kind, raw),
     )
@@ -1458,7 +1471,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             podsRefused = read?.refused
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
-            quotas = Namespaces.quotas(quotaList.await(), nsPods.orEmpty())
+            quotas = QuotaReads.uses(client, key.name, quotaList.await(), nsPods)
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
             Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
@@ -1546,7 +1559,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           type.group == Bindings.GROUP && key.kind in Bindings.ROLES -> ClusterPages.of(type.group, key.kind, raw)?.let { withHolders(client, it) }
           else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
-      if (key.builtIn == "ResourceQuota" && ns != null) quotas = Namespaces.quotas(listOf(raw), WorkloadPods.readOrFailure { client.listPods(ns).items }.pods.orEmpty())
+      if (key.builtIn == "ResourceQuota" && ns != null) quotas = QuotaReads.uses(client, ns, listOf(raw), WorkloadPods.readOrFailure { client.listPods(ns).items }.pods)
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {

@@ -485,6 +485,7 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Data -> R.string.write_edit_data_effect
         is ObjectEdit.Field -> R.string.write_edit_field_effect
         is ObjectEdit.Size -> R.string.write_edit_size_effect
-        is ObjectEdit.Image, is ObjectEdit.Env, is ObjectEdit.Resources -> R.string.write_edit_template_effect
+        is ObjectEdit.Image, is ObjectEdit.Env -> R.string.write_edit_template_effect
+        is ObjectEdit.Resources -> if (a.resizes) R.string.write_edit_resize_effect else R.string.write_edit_template_effect
       }
   }

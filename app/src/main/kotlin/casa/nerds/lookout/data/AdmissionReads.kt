@@ -47,7 +47,7 @@ object AdmissionReads {
     val refused = unread.isNotEmpty() && PLURALS.keys.filter { versionOf(Admission.GROUP, it) != null }.all { it in unread }
     fun of(kind: String) = lists[kind].orEmpty()
     val checks =
-      (of("MutatingWebhookConfiguration") + of("ValidatingWebhookConfiguration")).flatMap(Admission::webhooks) +
+      (of("MutatingWebhookConfiguration") + of("ValidatingWebhookConfiguration")).flatMap { Admission.webhooks(it) } +
         Admission.policies(AdmissionKind.MUTATING_POLICY, of("MutatingAdmissionPolicy"), of("MutatingAdmissionPolicyBinding")) +
         Admission.policies(AdmissionKind.VALIDATING_POLICY, of("ValidatingAdmissionPolicy"), of("ValidatingAdmissionPolicyBinding"))
     val services = checks.mapNotNull { it.service?.copy(port = null, path = null) }.distinct()

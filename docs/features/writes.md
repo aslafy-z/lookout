@@ -151,7 +151,8 @@ own tool does:
   (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
   picked, a tap picks another, and the dry run and the request follow the
-  pick. An older revision taken again by a roll back has a new number and the
+  pick, with a diff of the workload now and as the dry run returned it, as an
+  edit has: what each field was and will be. An older revision taken again by a roll back has a new number and the
   date of its first time: its age is left out. The check also asks for the
   ConfigMaps, Secrets and claims that the picked revision needs and the
   running one does not (their metadata only), as a ConfigMap named by its
@@ -262,6 +263,17 @@ own tool does:
     killed for memory, or not ready with its memory at the limit, opens it on
     that limit ("Raise memory limit"), when the
     container sets one and no operator owns the workload.
+  - Requests and limits of a running pod, where the cluster takes them
+    (Kubernetes 1.33 or later, seen from `pods/resize` in its discovery):
+    this one pod changes in place, so a process short of memory gets more
+    without a restart. The confirmation says that a pod made after it
+    starts with what its workload says, and that the container restarts
+    when its `resizePolicy` asks for it. A pod keeps its QoS class as it
+    runs: the request and the limit of a Guaranteed one are sent together,
+    and the line is off, with why, on a pod that has none. It is off too on
+    a pod that has ended and on a static one, whose file sets them. Nothing
+    can be removed. While the machine has no room or can never have it, the
+    pod's conditions say so (`PodResizePending`, `PodResizeInProgress`).
   - Size (PersistentVolumeClaim, first in the list): the storage the claim
     asks for (`spec.resources.requests.storage`), prefilled with it, under
     larger sizes to pick (half as much again, twice, three and five times)

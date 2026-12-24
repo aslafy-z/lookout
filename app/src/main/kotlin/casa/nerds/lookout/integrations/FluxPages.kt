@@ -55,7 +55,7 @@ object FluxPages {
    * A Flux Kustomization: whether it is Ready, the revision it applied, the objects its failure
    * names, and where all that comes from. With its Git [repository], a revision opens its commit.
    */
-  fun kustomization(obj: JsonObject, repository: JsonObject? = null): KindPage {
+  fun kustomization(obj: JsonObject, repository: JsonObject? = null, now: Instant = Instant.now()): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -92,10 +92,37 @@ object FluxPages {
       stopped = stopped(obj),
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }) + needs.map { txt(R.string.link_depends_on) to it },
       urls = commits,
-      lists = if (failed.isEmpty()) emptyList() else listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed)),
-      health = health(obj, headline, Instant.now()),
+      lists =
+        listOf(EntryList("flux-failed", txt(R.string.list_flux_failed), failed), EntryList("flux-history", txt(R.string.list_flux_history), applied(status, url, now))).filter { it.entries.isNotEmpty() },
+      health = health(obj, headline, now),
     )
   }
+
+  /**
+   * What a Kustomization applied last, the newest first, as Flux 2.7 and later keep it: one entry
+   * for each set of manifests and way it ended, with the last revision that gave these manifests
+   * and when they came. With its Git repository at [url], an entry opens what differs from the
+   * manifests before, or else its commit.
+   */
+  private fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> {
+    val kept = status.list("history")
+    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return kept.mapIndexedNotNull { i, entry ->
+      val revision = entry.text("metadata", "revision") ?: return@mapIndexedNotNull null
+      // Manifests that came back keep the date of their first time: they came after the ones before them were last applied.
+      val came = listOfNotNull(time(entry, "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+      val before = kept.drop(i + 1).firstOrNull { it.text("digest") != entry.text("digest") }?.text("metadata", "revision")
+      val commit = revision.substringAfterLast(':')
+      Entry(
+        shortRevision(revision),
+        joined(" · ", came?.let { ObjectFacts.ago(it, now) }, entry.text("lastReconciledStatus")?.takeIf { it != SUCCEEDED }?.let(::raw)),
+        url = url?.let { u -> before?.let { Argo.compare(u, it.substringAfterLast(':'), commit) } ?: Argo.commit(u, commit) },
+      )
+    }
+  }
+
+  /** The way a reconciliation that went well ended, in the history Flux keeps. */
+  private const val SUCCEEDED = "ReconciliationSucceeded"
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a

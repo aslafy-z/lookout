@@ -1,10 +1,14 @@
 package casa.nerds.lookout.kube
 
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,7 +23,7 @@ class AdmissionTest {
 
   private fun items(name: String) = (Json.parseToJsonElement(javaClass.getResource("/admission/$name.json")!!.readText()).jsonObject["items"] as JsonArray).map { it as JsonObject }
 
-  private fun webhooks(name: String) = items(name).flatMap(Admission::webhooks)
+  private fun webhooks(name: String) = items(name).flatMap { Admission.webhooks(it) }
 
   private fun kind(o: JsonObject) = (o["kind"] as JsonPrimitive).content
 
@@ -235,6 +239,46 @@ class AdmissionTest {
   private fun webhook(rule: String, extra: String = "") =
     Admission.webhooks(Json.parseToJsonElement("""{"kind": "ValidatingWebhookConfiguration", "metadata": {"name": "guard"}, "webhooks": [{"name": "guard.lookout.dev", "rules": [$rule]$extra}]}""").jsonObject)
 
+  private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+  /** A `caBundle` of CA certificates that end so many days after [now]. */
+  private fun bundle(vararg days: Long): String {
+    val pem = days.joinToString("") { HeldCertificate.Builder().certificateAuthority(0).validityInterval(now.minus(Duration.ofDays(400)).toEpochMilli(), now.plus(Duration.ofDays(it)).toEpochMilli()).build().certificatePem() }
+    return Base64.getEncoder().encodeToString(pem.toByteArray())
+  }
+
+  /** A webhook of `guard/guard-svc` that trusts [ca], with [extra] fields as JSON, read at [now]. */
+  private fun trusting(ca: String, extra: String = "") =
+    Admission.webhooks(
+      Json.parseToJsonElement(
+        """{"kind": "ValidatingWebhookConfiguration", "metadata": {"name": "guard"}, "webhooks": [{"name": "guard.lookout.dev", "clientConfig": {"service": {"namespace": "guard", "name": "guard-svc"}, "caBundle": "$ca"}, "rules": []$extra}]}"""
+      ).jsonObject,
+      now,
+    )
+
+  @Test
+  fun aWebhookWhoseCaHasEndedIsDownWhateverItsEndpoints() {
+    val up = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(2, 2))
+    fun state(ca: String, extra: String = "") = Admission.state(trusting(ca, extra).single(), up)
+    assertEquals(AdmissionState.BLOCKS, state(bundle(-1)))
+    assertEquals(AdmissionState.SKIPPED, state(bundle(-1), """, "failurePolicy": "Ignore""""))
+    assertEquals(now.minus(Duration.ofDays(1)), trusting(bundle(-30, -1)).single().caEnded)
+    assertEquals("endpoints that could not be read", AdmissionState.BLOCKS, Admission.state(trusting(bundle(-1)).single(), null))
+  }
+
+  @Test
+  fun aBundleWithOneCaThatLastsIsTrusted() {
+    val up = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(2, 2))
+    for (ca in listOf(bundle(30), bundle(-1, 30), "", "bm90IGEgY2VydGlmaWNhdGU=", "?")) assertEquals(ca.take(12), AdmissionState.ANSWERS, Admission.state(trusting(ca).single(), up))
+  }
+
+  @Test
+  fun nowTellsAWebhookWhoseCaHasEnded() {
+    val up = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(2, 2))
+    val item = Admission.attention(AdmissionRead(trusting(bundle(-1)), up)).singleOrNull()
+    assertEquals(AttentionItem.Webhook("ValidatingWebhookConfiguration", "guard", listOf("guard.lookout.dev"), listOf("guard/guard-svc"), failClosed = true, expired = listOf("guard/guard-svc")), item)
+  }
+
   @Test
   fun aWorkloadTellsTheWebhooksDownThatTurnItsPodsAway() {
     val service = """, "clientConfig": {"service": {"namespace": "guard", "name": "guard-svc"}}"""
@@ -253,6 +297,23 @@ class AdmissionTest {
     assertEquals(emptyList<AdmissionRow>(), down.view(web, podLabels = mapOf("app" to "api")).pods)
     assertEquals(emptyList<AdmissionRow>(), down.copy(backends = mapOf(AdmissionService("guard", "guard-svc") to AdmissionBackend(1, 2))).view(web, mapOf("app" to "web")).pods)
     assertFalse(down.view(web).shows)
+  }
+
+  @Test
+  fun aRefusalNamesTheConfigurationOfItsWebhook() {
+    val read = AdmissionRead(webhooks("kyverno") + webhook("""{"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}"""))
+    val guard = listOf(Ref("ValidatingWebhookConfiguration", null, "guard", Admission.GROUP))
+    assertEquals(guard, Admission.refusers("admission webhook \"guard.lookout.dev\" denied the request: no memory limit", read))
+    assertEquals(guard, Admission.refusers("Internal error occurred: failed calling webhook \"guard.lookout.dev\": failed to call webhook: Post \"https://guard-svc.guard.svc:443/?timeout=10s\": context deadline exceeded", read))
+    assertEquals("a webhook that is gone since", emptyList<Ref>(), Admission.refusers("admission webhook \"old.lookout.dev\" denied the request: no", read))
+    assertEquals("not read yet", emptyList<Ref>(), Admission.refusers("admission webhook \"guard.lookout.dev\" denied the request: no", null))
+  }
+
+  @Test
+  fun aRefusalNamesItsPolicy() {
+    val policy = listOf(Ref("ValidatingAdmissionPolicy", null, "limits", Admission.GROUP))
+    assertEquals(policy, Admission.refusers("pods \"web-1\" is forbidden: ValidatingAdmissionPolicy 'limits' with binding 'limits-shop' denied request: no memory limit", null))
+    assertEquals("a quota is none", emptyList<Ref>(), Admission.refusers("pods \"web-1\" is forbidden: exceeded quota: small, requested: pods=1, used: pods=4, limited: pods=4", AdmissionRead()))
   }
 
   @Test
