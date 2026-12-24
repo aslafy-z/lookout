@@ -415,7 +415,7 @@ bounds. It needs, besides what the loop needs:
   PIN nobody knows, so use an AVD of your own (`avdmanager create avd`,
   then `adb shell locksettings set-pin`). The system keeps its prompt out
   of screenshots, so the film has no frame of it;
-- the Now widget on the first home screen, for the first beat; without it
+- the Now widget on one of the first two home screens, for the first beat; without it
   the film starts on Now;
 - for the revert road, Chrome on the emulator and `openssl` on the PC. The
   recorder starts `dev/demo/forge/serve.py` (HTTPS on `127.0.0.1:18443`,

@@ -22,7 +22,7 @@ The clock is held, so the film is the same at every run.
 
 Before: Lookout new, or with the demo cluster in use or on offer in Settings, and its theme on
 Auto; a screen lock with a PIN on the emulator, given as LOOKOUT_PIN, for the change goes
-through the unlock; and, for the first beat, the Now widget on the first home screen (without
+through the unlock; and, for the first beat, the Now widget on one of the first two home screens (without
 it the film starts on Now). Installs the local debug build, or --apk.
 
 The revert road needs Chrome on the emulator. The demo's apps name their repository as
@@ -85,7 +85,11 @@ def widget():
     """The home screen with the Now widget, and where to tap it; nothing when no widget is there."""
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
-    for _ in range(20):
+    for look in range(20):
+        if look == 6:
+            # A launcher adds a widget to its second page.
+            adb("shell", "input", "swipe", "900", "1100", "150", "1100", "200")
+            time.sleep(2)
         found = [bounds for text, bounds in texts(None) if "need you" in text or "needs you" in text]
         if found and PACKAGE not in front():
             return still(), middle(found[0])

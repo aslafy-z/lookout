@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts the Now widget on the first home screen of the emulator named by ANDROID_SERIAL, for the first beat of journey.py.
+"""Puts the Now widget on a home screen of the emulator named by ANDROID_SERIAL, for the first beat of journey.py.
 
 By hand on the launcher, as a person does: a long press on the home screen, Widgets, Lookout,
 the widget, Add. No command of adb places one. Installs the local debug build, or --apk.
@@ -55,5 +55,9 @@ if not any("Now widget," in text for text, _ in texts(None)):
 tap("Now widget,")
 tap("Add")
 adb("shell", "input", "keyevent", "KEYCODE_HOME")
+time.sleep(2)
+if not any("need you" in text or "needs you" in text for text, _ in texts(None)):
+    # The launcher adds to its second page.
+    adb("shell", "input", "swipe", "900", "1100", "150", "1100", "200")
 find("need you", "needs you")
-print("the widget is on the home screen")
+print("the widget is on a home screen")
