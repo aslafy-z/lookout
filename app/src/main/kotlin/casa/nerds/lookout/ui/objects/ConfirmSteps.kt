@@ -17,9 +17,16 @@ internal class ConfirmSteps(private val write: suspend (WriteAction, dryRun: Boo
   suspend fun send(action: WriteAction): Sent = write(action, false, unlock(action))
 }
 
-/** Whether the sheet may send [action]: its dry run [passed], no request is out ([busy]), and a scale or a range changes something. */
-internal fun canSend(action: WriteAction, passed: Boolean, busy: Boolean): Boolean =
-  !busy && passed && !(action is WriteAction.Scale && action.to == action.from) && !(action is WriteAction.AutoscalerRange && action.min == action.fromMin && action.max == action.fromMax)
+/** Whether the sheet may send [action]: its dry run [passed], no request is out ([busy]), and it changes something. */
+internal fun canSend(action: WriteAction, passed: Boolean, busy: Boolean): Boolean = !busy && passed && !unmoved(action)
+
+/** Whether [action] is a scale or a range still at the counts the sheet opened with: nothing to send yet. */
+internal fun unmoved(action: WriteAction): Boolean =
+  when (action) {
+    is WriteAction.Scale -> action.to == action.from
+    is WriteAction.AutoscalerRange -> action.min == action.fromMin && action.max == action.fromMax
+    else -> false
+  }
 
 /**
  * [action] again from the live count when [e] says the cluster has another one than the page

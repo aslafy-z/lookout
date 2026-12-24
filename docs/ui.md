@@ -1084,7 +1084,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
   and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
-  passed is a green note; a change the API server turned down (a 4xx but
+  passed is a green note, or a gray one that asks for another count while a
+  scale or a range is still where it was; a change the API server turned down (a 4xx but
   401, 403, 408 and 429) or a guard of Lookout refused is "Change
   rejected" or "Not sent" in red: the admission's own sentence (what
   follows "denied request:") and "Nothing was changed.", the server's

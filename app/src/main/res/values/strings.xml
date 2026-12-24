@@ -1825,6 +1825,7 @@
     <string name="write_range_max_raise">Raise the maximum</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
+    <string name="write_unmoved">Pick another count: nothing changes yet.</string>
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
