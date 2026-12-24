@@ -124,7 +124,11 @@ data class AmStatus(val state: String = "", val silencedBy: List<String> = empty
 data class AmMatcher(val name: String, val value: String, val isRegex: Boolean = false, val isEqual: Boolean = true) {
   /** The matcher as Alertmanager writes it: `name="value"`, `name=~"value"`, `name!="value"`, `name!~"value"`. */
   val text: String
-    get() = name + (if (isEqual) "=" else "!") + (if (isRegex) "~" else if (isEqual) "" else "=") + "\"" + value + "\""
+    get() = "$name$operator\"$value\""
+
+  /** `=`, `=~`, `!=` or `!~`. */
+  val operator: String
+    get() = (if (isEqual) "=" else "!") + (if (isRegex) "~" else if (isEqual) "" else "=")
 }
 
 @Serializable

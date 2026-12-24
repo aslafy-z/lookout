@@ -631,11 +631,20 @@ own tool does:
   refused when the Cluster leaves the volumes in use as they are, and when the
   StorageClass of the primary's claim does not allow expansion.
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
-  (a matcher per label its alerts share). A matcher can be removed or turned
+  (a matcher per label its alerts share), without the labels that change
+  when a pod is made again: its `uid`, its address, the pod of the exporter.
+  For an alert about a pod of a workload, "This pod" or "Any pod of cart"
+  (a regular expression of the names its controller gives, so those that
+  replace it are covered too). A matcher can be removed or turned
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
-  `3d`), needs a comment, and is created by `lookout`. Expire, on a silence
-  of an alert's page or in the bar of a silence's own page, ends it. Both go through the API server's service proxy
+  `3d`), starts with a comment that names the alert, and is created by
+  `alice (lookout)`, the user the API server takes the credentials for
+  (`lookout` alone before Kubernetes 1.28, which does not say). On a silence
+  of an alert's page or in the bar of a silence's own page, Longer moves its
+  end 1 h, 4 h or 24 h further (the same silence, sent with its id) and
+  Expire ends it; one that is over has Silence again, the same sheet filled
+  from it. All go through the API server's service proxy
   to Alertmanager's API v2 (`POST /api/v2/silences`,
   `DELETE /api/v2/silence/{id}`), which vmalertmanager serves too.
 

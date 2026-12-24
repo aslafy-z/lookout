@@ -52,15 +52,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AlertWrite
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmMatcher
 import casa.nerds.lookout.integrations.AmSilence
+import casa.nerds.lookout.integrations.PodScope
 import casa.nerds.lookout.integrations.SilenceProblem
 import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.Proof
@@ -87,19 +90,36 @@ typealias AlertSend = suspend (AlertWrite, send: Boolean, Proof?) -> Sent
 
 private val DURATIONS = listOf(R.string.silence_1h to Duration.ofHours(1), R.string.silence_4h to Duration.ofHours(4), R.string.silence_24h to Duration.ofHours(24))
 
+/** A silence of [silenced], alerts of one name: [SilenceSheet] filled with what they share and why it is made. */
+@Composable
+fun SilenceAlertsSheet(silenced: List<AmAlert>, alerts: List<AmAlert>, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
+  val comment = stringResource(R.string.silence_comment_start, silenced.first().name)
+  SilenceSheet(remember { Silences.start(silenced) }, comment, alerts, alertmanager, write, onDone, scope = silenced.singleOrNull()?.let { rememberPodScope(it) })
+}
+
+/** Whether to silence the one pod [alert] is about or every pod of its workload; null when it is about none, and until the pods are read. */
+@Composable
+private fun rememberPodScope(alert: AmAlert): PodScope? {
+  if (alert.targetLabel != "pod") return null
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  val pods = app.data(cluster).pods.collectOnPage().value.value ?: return null
+  return remember(alert, pods) { Silences.podScope(alert, pods.filter { it.namespace == alert.targetNamespace }.map { it.asPod() }) }
+}
+
 /**
- * Builds a silence from [labels], one matcher each: matchers can be removed or turned into
- * regular expressions, the duration picked, a comment given. It shows the exact request and how
- * many of the firing [alerts] it covers, then asks for the screen lock before sending it.
- * [onDone] gets a message to show, or null when cancelled.
+ * Builds a silence from [start] and [why]: matchers can be removed or turned into regular
+ * expressions, [scope] chosen, the duration picked, the comment changed. It shows the exact
+ * request and how many of the firing [alerts] it covers, then asks for the screen lock before
+ * sending it. [onDone] gets a message to show, or null when cancelled.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
-  var matchers by remember { mutableStateOf(Silences.matchersOf(labels)) }
+fun SilenceSheet(start: List<AmMatcher>, why: String, alerts: List<AmAlert>, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit, scope: PodScope? = null) {
+  var matchers by remember { mutableStateOf(start) }
   var preset by remember { mutableStateOf<Duration?>(DURATIONS.first().second) }
   var custom by remember { mutableStateOf("") }
-  var comment by remember { mutableStateOf("") }
+  var comment by remember { mutableStateOf(why) }
   // The silence starts when the sheet opened, so the request shown is the request sent.
   val startsAt = remember { Instant.now().truncatedTo(ChronoUnit.SECONDS) }
   val duration = preset ?: Silences.parseDuration(custom)
@@ -127,11 +147,22 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
     onDone = onDone,
   ) {
     Text(stringResource(R.string.silence_effect), style = MaterialTheme.typography.bodyMedium)
+    if (scope != null) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          for ((matcher, label) in listOf(scope.one to stringResource(R.string.silence_one_pod), scope.every to stringResource(R.string.silence_every_pod, scope.workload))) {
+            FilterChip(selected = matcher in matchers, onClick = { matchers = Silences.with(matchers, matcher) }, label = { Text(label) }, modifier = Modifier.heightIn(min = 48.dp))
+          }
+        }
+        if (scope.renamed && scope.one in matchers) Text(stringResource(R.string.silence_one_pod_ends), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
     Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.labelLarge)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      matchers.forEach { m ->
-        key(m.name) {
-          MatcherRow(m, bad = Silences.matches(m, emptyMap()) == null, onChange = { changed -> matchers = matchers.map { if (it.name == m.name) changed else it } }, onRemove = { matchers = matchers.filter { it.name != m.name } })
+      matchers.forEachIndexed { i, m ->
+        // A silence made elsewhere may match a label twice.
+        key(m.name, matchers.take(i).count { it.name == m.name }) {
+          MatcherRow(m, bad = Silences.matches(m, emptyMap()) == null, onChange = { changed -> matchers = matchers.mapIndexed { at, other -> if (at == i) changed else other } }, onRemove = { matchers = matchers.filterIndexed { at, _ -> at != i } })
         }
       }
     }
@@ -158,6 +189,31 @@ fun SilenceSheet(labels: Map<String, String>, alerts: List<AmAlert>, alertmanage
     }
     until?.let { Text(stringResource(R.string.silence_until, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     OutlinedTextField(value = comment, onValueChange = { comment = it }, label = { Text(stringResource(R.string.silence_comment)) }, modifier = Modifier.fillMaxWidth())
+  }
+}
+
+/** Moves the end of [silence] further, the rest as it is, after showing the exact request. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LongerSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
+  var more by remember { mutableStateOf(DURATIONS.first().second) }
+  val now = remember { Instant.now() }
+  val action = remember(silence, more) { Silences.longer(silence, more) }
+  val until = action?.let { clockOf(it.endsAt, now).text() }.orEmpty()
+  AlertWriteSheet(
+    title = stringResource(R.string.silence_longer_title),
+    alertmanager = alertmanager,
+    action = action,
+    hint = null,
+    done = stringResource(R.string.silence_done, until),
+    write = write,
+    onDone = onDone,
+  ) {
+    SilenceFacts(silence, now)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      DURATIONS.forEach { (label, d) -> FilterChip(selected = more == d, onClick = { more = d }, label = { Text(stringResource(R.string.silence_more, stringResource(label))) }, modifier = Modifier.heightIn(min = 48.dp)) }
+    }
+    if (action != null) Text(stringResource(R.string.silence_until, until), style = MaterialTheme.typography.bodyMedium)
   }
 }
 
@@ -204,9 +260,16 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
           Text(m.value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
         }
       }
-      val mode = stringResource(if (m.isRegex) R.string.silence_mode_regex else R.string.silence_mode_equal, m.name)
+      val mode =
+        stringResource(
+          when {
+            m.isEqual -> if (m.isRegex) R.string.silence_mode_regex else R.string.silence_mode_equal
+            else -> if (m.isRegex) R.string.silence_mode_not_regex else R.string.silence_mode_not_equal
+          },
+          m.name,
+        )
       FilledTonalButton(onClick = { onChange(Silences.toggleRegex(m)) }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { contentDescription = mode }) {
-        Text(if (m.isRegex) "=~" else "=", fontFamily = Mono)
+        Text(m.operator, fontFamily = Mono)
       }
       TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_remove)) }
     }

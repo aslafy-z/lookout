@@ -56,7 +56,6 @@ import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AlertState
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
-import casa.nerds.lookout.integrations.Silences
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.ui.components.ActionBar
@@ -176,7 +175,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: String?
             }
             silencing?.let { group ->
               // Every write goes through the cluster's data layer, which refuses it on a read-only cluster.
-              SilenceSheet(Silences.commonLabels(group.alerts), alerts, am.service.toString(), data.silences::write) { message ->
+              SilenceAlertsSheet(group.alerts, alerts, am.service.toString(), data.silences::write) { message ->
                 silencing = null
                 if (message != null) {
                   notice = message

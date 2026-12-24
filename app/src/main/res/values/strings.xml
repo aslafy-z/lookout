@@ -1428,7 +1428,12 @@
     <string name="silence_mode_equal">%1$s matches exactly; switch to a regular expression</string>
     <string name="silence_mode_regex">%1$s matches a regular expression; switch to exact</string>
     <string name="silence_regex_of">Regular expression for %1$s</string>
+    <string name="silence_mode_not_equal">%1$s is anything but this; switch to a regular expression</string>
+    <string name="silence_mode_not_regex">%1$s does not match a regular expression; switch to exact</string>
     <string name="silence_remove">Remove</string>
+    <string name="silence_one_pod">This pod</string>
+    <string name="silence_every_pod">Any pod of %1$s</string>
+    <string name="silence_one_pod_ends">The pod that replaces it has another name: its alerts ring again.</string>
     <string name="silence_coverage">Covers %1$d of the %2$d alerts firing now.</string>
     <string name="silence_coverage_unknown">Cannot count the alerts covered: a value is not a regular expression.</string>
     <string name="silence_duration">Duration</string>
@@ -1439,6 +1444,8 @@
     <string name="silence_custom_label">Duration, such as 90m, 2h30m or 3d</string>
     <string name="silence_until">Until %1$s</string>
     <string name="silence_comment">Comment (required)</string>
+    <!-- The comment a new silence starts with; %1$s is the name of the alert. -->
+    <string name="silence_comment_start">%1$s, silenced from Lookout</string>
     <string name="silence_no_dry_run">Alertmanager has no dry run: nothing checks this request before it is sent.</string>
     <string name="silence_problem_no_matcher">A silence needs at least one matcher.</string>
     <string name="silence_problem_regex">A value is not a regular expression.</string>
@@ -1448,6 +1455,10 @@
     <string name="silence_done">Silenced until %1$s</string>
     <string name="silence_by">by %1$s</string>
     <string name="silence_until_left">until %1$s (%2$s left)</string>
+    <string name="silence_longer">Longer</string>
+    <string name="silence_longer_title">Make this silence longer?</string>
+    <string name="silence_more">+%1$s</string>
+    <string name="silence_again">Silence again</string>
     <string name="silence_expire">Expire</string>
     <string name="silence_expire_title">Expire this silence?</string>
     <string name="silence_expire_effect">The silence ends now: Alertmanager notifies again for the alerts it held back.</string>
@@ -1492,7 +1503,6 @@
     <string name="silence_covered_title">Alerts it covers</string>
     <string name="silence_would_cover_title">Alerts it would cover</string>
     <string name="silence_covered_none">No active alerts.</string>
-    <string name="silence_expired_reason">This silence has ended.</string>
     <string name="silence_matcher">matcher</string>
     <string name="argo_title">Argo CD</string>
     <string name="argo_summary">%1$d applications, %2$d need a look</string>
