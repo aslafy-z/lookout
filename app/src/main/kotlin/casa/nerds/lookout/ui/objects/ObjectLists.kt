@@ -31,6 +31,9 @@ object ObjectLists {
       else -> Health.PENDING
     }
 
+  /** What the row of [p] says under its name: what is wrong with it, or else its phase. */
+  fun line(p: KubePod): String = p.problem ?: p.status.phase.orEmpty()
+
   /** [pods] failing first, then those not ready, the ready ones, then what is left of those that were replaced, by name within each. */
   fun pods(pods: List<KubePod>): List<KubePod> = pods.sortedWith(compareBy<KubePod> { p -> health(p)?.let(RANK::getValue) ?: RANK.size }.thenBy { it.metadata.name })
 

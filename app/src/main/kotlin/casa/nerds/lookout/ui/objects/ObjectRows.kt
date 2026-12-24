@@ -211,7 +211,7 @@ internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
   val health = ObjectLists.health(p)
   ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { if (health != null) RowGlyph(health) else GlyphRoom(10.dp) }) {
     NameLine(p.metadata.name) { OpensChevron() }
-    if (health != null) Text(p.problem ?: p.status.phase.orEmpty(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    if (health != null) Text(ObjectLists.line(p), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     else Text(listOfNotNull(PodTrouble.ending(p).text(), p.endedAt?.let { clockOf(it, rememberNow()).text() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
