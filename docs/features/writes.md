@@ -33,16 +33,19 @@ own tool does:
   cordon, then each pod to evict with its controller; DaemonSet pods and
   static (mirror) pods are left on the node and listed with why; a pod with
   an `emptyDir` volume is flagged, its data is lost for good; a pod a
-  PodDisruptionBudget allows no disruption for names that budget. A budget
-  that keeps every pod it covers (one replica and `minAvailable: 1`,
+  PodDisruptionBudget allows no disruption for names that budget. A budget that
+  keeps every pod it covers (one replica and `minAvailable: 1`,
   `maxUnavailable: 0`) never lets one go: the row says until when, more
   replicas or a looser budget, and so does the end of the drain. One an
   operator made (CloudNativePG, Rook) is told as the others, as its operator
-  changes it while the node drains. When no
-  other node can take the pods to evict (every one cordoned, not Ready, or
-  with a NoSchedule or NoExecute taint none of them tolerates), an amber
-  sentence says they will stay Pending; the drain stays possible. So it does,
-  with an amber sentence, on a node whose kubelet does not answer: its pods stay
+  changes it while the node drains. When no other node can take the pods to
+  evict (every one cordoned, not Ready, or with a NoSchedule or NoExecute taint
+  none of them tolerates), an amber sentence says they will stay Pending; the
+  drain stays possible. When only some of them have nowhere else to run, the
+  sentence counts them and each row says why: a volume that no other node
+  reaches (a disk of the machine), a node selector or a required affinity that
+  picks no other, or others that are closed for now. So it does, with an amber
+  sentence, on a node whose kubelet does not answer: its pods stay
   Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod

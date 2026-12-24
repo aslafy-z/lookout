@@ -2,6 +2,9 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -36,11 +39,24 @@ enum class BudgetKeeps(@StringRes val words: Int) {
   ALWAYS(R.string.pdb_keeps_always),
 }
 
+/** Why no other node takes a pod a drain evicts: it stays Pending until this one takes pods again. */
+enum class Nowhere(@StringRes val words: Int) {
+  /** A volume of its claims is not reached from the others that could run it. */
+  VOLUME(R.string.drain_nowhere_volume),
+
+  /** Its node selector or its required affinity picks none of the others. */
+  RULES(R.string.drain_nowhere_rules),
+
+  /** The others that could run it take no pod now: cordoned, not Ready, or tainted against it. */
+  CLOSED(R.string.drain_nowhere_closed),
+}
+
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
  * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
+ * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known.
  */
 data class DrainPod(
   val namespace: String,
@@ -52,6 +68,7 @@ data class DrainPod(
   val blockedBy: List<String> = emptyList(),
   val budgets: List<String> = blockedBy,
   val kept: BudgetKeeps? = null,
+  val nowhere: Nowhere? = null,
 )
 
 /**
@@ -73,6 +90,14 @@ data class DrainPlan(
   /** The kubelet of the node does not answer: what is evicted stays Terminating until it does. */
   val silent: Boolean = false,
 ) {
+
+  /** What the pods to evict are up against, before they are listed: no other node for them; null when each has one. */
+  val stranded: Txt?
+    get() {
+      if (otherNodes == 0 && pods.any { it.fate == DrainFate.EVICT }) return txt(R.string.drain_nowhere)
+      val stuck = pods.count { it.nowhere != null }
+      return if (stuck > 0) plural(R.plurals.drain_stranded, stuck, stuck) else null
+    }
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
   fun targets(withBare: Boolean): List<DrainPod> = pods.filter { it.fate == DrainFate.EVICT || (withBare && it.fate == DrainFate.BARE) }
@@ -128,13 +153,41 @@ object Drain {
    * cordoned, and each of their NoSchedule and NoExecute taints tolerated by that pod.
    */
   private fun otherSchedulable(node: String, nodes: List<JsonObject>, pods: List<JsonObject>): Int =
-    nodes.count { n ->
-      val taints = (n.at("spec", "taints") as? JsonArray).orEmpty().filter { it.text("effect") in HARD_TAINTS }
-      n.text("metadata", "name") != node &&
-        n.text("spec", "unschedulable") != "true" &&
-        (n.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == "True" } &&
-        (taints.isEmpty() || pods.any { pod -> taints.all { tolerates(pod, it) } })
+    nodes.count { n -> n.text("metadata", "name") != node && isOpen(n) && (hardTaints(n).isEmpty() || pods.any { takes(n, it) }) }
+
+  /** Whether [node] takes pods now, its taints aside: Ready and not cordoned. */
+  private fun isOpen(node: JsonObject): Boolean =
+    node.text("spec", "unschedulable") != "true" && node.list("status", "conditions").any { it.text("type") == "Ready" && it.text("status") == "True" }
+
+  private fun hardTaints(node: JsonObject): List<JsonElement> = node.list("spec", "taints").filter { it.text("effect") in HARD_TAINTS }
+
+  /** Whether [pod] tolerates every taint of [node] that would keep it off. */
+  private fun takes(node: JsonObject, pod: JsonObject): Boolean = hardTaints(node).all { tolerates(pod, it) }
+
+  /** Why none of the [others] takes [pod] once it left its node; null when one does. */
+  private fun nowhere(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): Nowhere? {
+    val mounted = volumes.filter { mounts(pod, it) }
+    val allowed = others.filter { NodeFit.allows(pod, it) }
+    val reached = allowed.filter { n -> mounted.all { NodeFit.reaches(it, n) } }
+    return when {
+      others.isEmpty() -> Nowhere.CLOSED
+      allowed.isEmpty() -> Nowhere.RULES
+      reached.isEmpty() -> Nowhere.VOLUME
+      reached.none { isOpen(it) && takes(it, pod) } -> Nowhere.CLOSED
+      else -> null
     }
+  }
+
+  /** Whether one of the volumes of [pod] is a claim. */
+  fun claims(pod: JsonObject): Boolean = pod.list("spec", "volumes").any { it.at("persistentVolumeClaim") != null || it.at("ephemeral") != null }
+
+  /** Whether [volume] is bound to a claim [pod] mounts, one it names or the one made for it from an `ephemeral` volume. */
+  private fun mounts(pod: JsonObject, volume: JsonObject): Boolean =
+    volume.text("spec", "claimRef", "namespace") == pod.text("metadata", "namespace") &&
+      volume.text("spec", "claimRef", "name").let { claim ->
+        claim != null &&
+          pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
+      }
 
   /** Whether a toleration of [pod] matches [taint], as the scheduler matches them. */
   private fun tolerates(pod: JsonElement, taint: JsonElement): Boolean =
@@ -149,12 +202,13 @@ object Drain {
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
 
-  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it and the cluster's [nodes]. */
-  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan =
-    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes).copy(silent = silent(node))
+  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it, the cluster's [nodes] and its persistent [volumes]. */
+  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan =
+    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes, volumes).copy(silent = silent(node))
 
   /** The same for a node that answers, cordoned or not as [cordoned] says. */
-  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null): DrainPlan {
+  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan {
+    val others = nodes?.filter { it.text("metadata", "name") != node }
     val planned =
       pods
         .mapNotNull { pod ->
@@ -185,6 +239,8 @@ object Drain {
             blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
             budgets = selecting.map { it.name },
             kept = selecting.singleOrNull()?.keeps,
+            // One that has run to its end starts nowhere again.
+            nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,
           )
         }
         .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))

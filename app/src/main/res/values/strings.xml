@@ -332,6 +332,13 @@
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
     <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
+    <plurals name="drain_stranded">
+        <item quantity="one">%1$d pod has no other node to run on: it stays Pending until this node is uncordoned.</item>
+        <item quantity="other">%1$d pods have no other node to run on: they stay Pending until this node is uncordoned.</item>
+    </plurals>
+    <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
+    <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
+    <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
