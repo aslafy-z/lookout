@@ -103,7 +103,8 @@ val Entry.tap: RowTap
  * the page's details leave the phase out. [details] are rows of that section, before the ones
  * every object has: facts of the kind that say nothing of its state. [pods] run the
  * object, listed as those of a workload; [podsRefused] is why these, or the pods the page
- * compares its object with, are not known.
+ * compares its object with, are not known. [plain] is the page of a kind Lookout has none for,
+ * which lists its fields as they come ([PlainFields]).
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -125,6 +126,7 @@ data class KindPage(
   val details: List<Pair<Txt, Txt>> = emptyList(),
   val pods: List<KubePod>? = null,
   val podsRefused: ReadFailure? = null,
+  val plain: Boolean = false,
 )
 
 object KindPages {
