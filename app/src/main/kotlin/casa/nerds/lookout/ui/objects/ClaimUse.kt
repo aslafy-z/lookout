@@ -125,7 +125,7 @@ private fun Fill(fill: ClaimFill) {
 }
 
 /** Where [fill] was measured. */
-internal fun measuredBy(fill: ClaimFill): Txt = txt(R.string.claim_use_source, fill.node, fill.pod)
+internal fun measuredBy(fill: ClaimFill): Txt = if (fill.store != null) txt(R.string.claim_use_source_store, fill.store) else txt(R.string.claim_use_source, fill.node, fill.pod)
 
 @Composable
 private fun More(grow: Grow) {

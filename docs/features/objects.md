@@ -206,10 +206,11 @@ get there, and that it waits for a pod, is read every 10 s meanwhile, and
 its fill anew once it has grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
-is the disk's. Without access to `nodes/proxy` one gray line says so; a
-kubelet that did not answer and a volume type without stats are said the
-same way. A metrics store, when there is one, keeps the fill over time on
-the Metrics tab), ConfigMaps (keys and values, each
+is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
+not answer, the fill is the last one in the metrics store, which the line
+under the bar names; with neither, one gray line says so, as it does of a
+volume type without stats. A metrics store, when there is one, keeps the
+fill over time on the Metrics tab), ConfigMaps (keys and values, each
 copyable; a value longer than 3 lines folds to its size and lines until
 tapped; a compressed value says how it is packed, a gzip one (as the
 Prometheus operator writes its configuration) unpacks to the text it

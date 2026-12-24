@@ -32,7 +32,12 @@ object NowNotices {
   fun limited(): Notice = Notice(Cause.DENIED, txt(R.string.now_limited), tone = Tone.NEUTRAL, recovery = Recovery.NONE, scope = Scope.SECTION, fixes = listOf(Fix.SEE_ACCESS))
 
   /** What a Now with nothing to list ([summary]) did not look at, [unmeasured] telling that the volumes were not; null when it looked at all of it. */
-  fun quiet(summary: NowSummary, @Suppress("UNUSED_PARAMETER") unmeasured: Boolean): Notice? = if (NowRefusals.quiet(summary) == R.string.now_quiet_limited) limited() else null
+  fun quiet(summary: NowSummary, unmeasured: Boolean): Notice? =
+    when {
+      NowRefusals.quiet(summary) == R.string.now_quiet_limited -> limited()
+      unmeasured && summary.quietKnown -> Notice(Cause.DENIED, txt(R.string.now_volumes_unmeasured), tone = Tone.NEUTRAL, recovery = Recovery.NONE, scope = Scope.SECTION)
+      else -> null
+    }
 
   /** Kubernetes is silent and the Talos API answers: where to go from here. */
   fun talosAnswers(): Notice =

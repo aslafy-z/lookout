@@ -437,7 +437,7 @@ private fun NowContent(
         SavedAtLine(s.savedAt ?: checking.told, side)
       }
       // What these credentials may read is told on the cluster page, a tap away.
-      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) NoticeView(NowNotices.limited(), Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
+      if (count == 0) NowNotices.quiet(s.summary, s.volumesUnmeasured)?.let { NoticeView(it, Modifier.padding(horizontal = side, vertical = 4.dp), fixes) }
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
       // When the cluster page shows beside the list it says why: the headline is enough here.
       if (failure != null && failure.freshness !is Freshness.Stale && !isSelected(ClusterKey(s.key))) NoticeView(failure, Modifier.padding(horizontal = side, vertical = 4.dp), fixes)

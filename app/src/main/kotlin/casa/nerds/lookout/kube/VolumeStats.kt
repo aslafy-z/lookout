@@ -86,7 +86,7 @@ data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused
 
   /** No kubelet may be asked and nothing else told a fill: a full volume would not be known. */
   val unmeasured: Boolean
-    get() = false
+    get() = refused && fills.isEmpty()
 }
 
 /** What the metrics store named [store] answers to [Prom.VOLUMES][casa.nerds.lookout.integrations.Prom.VOLUMES]. */
@@ -139,7 +139,7 @@ object VolumeStats {
    * named. A volume that reports no size (a type without stats) is left out.
    */
   fun fills(summaries: List<StatsSummary>, claims: List<Claim>): Map<String, ClaimFill> {
-    val sizes = claims.associate { "${it.metadata.namespace}/${it.metadata.name}" to it.status.capacity["storage"]?.let(NodeUsageParse::bytes) }
+    val sizes = sizes(claims)
     val seen =
       summaries
         .flatMap { s -> s.pods.flatMap { p -> p.volume.mapNotNull { v -> v.pvcRef?.let { ref -> Triple(s.node.nodeName, p.podRef, v to ref) } } } }
@@ -149,7 +149,6 @@ object VolumeStats {
       val sorted = reports.sortedWith(compareBy({ it.first }, { it.second.name }))
       val (node, pod, vr) = sorted.first()
       val (v, ref) = vr
-      val size = sizes[key]
       ClaimFill(
         namespace = ref.namespace,
         claim = ref.name,
@@ -160,7 +159,7 @@ object VolumeStats {
         node = node,
         pod = pod.name,
         pods = sorted.map { it.second.name }.distinct(),
-        shared = size != null && size > 0 && v.capacityBytes > size * SHARED_FACTOR,
+        shared = shared(v.capacityBytes, sizes[key]),
       )
     }
   }
@@ -170,10 +169,55 @@ object VolumeStats {
    * It is asked ([ask], null without a store) only when the kubelets are refused or one did not
    * answer; one that fails leaves [use] as it is.
    */
-  suspend fun completed(use: VolumeUse, @Suppress("UNUSED_PARAMETER") claims: List<Claim>, @Suppress("UNUSED_PARAMETER") ask: suspend () -> StoredVolumes?): VolumeUse = use
+  suspend fun completed(use: VolumeUse, claims: List<Claim>, ask: suspend () -> StoredVolumes?): VolumeUse {
+    if (!use.refused && use.unread.isEmpty()) return use
+    val stored =
+      try {
+        ask()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
+      }
+    return if (stored == null) use else use.copy(fills = fills(stored, claims) + use.fills)
+  }
+
+  /** The fill of each claim of [claims] that [stored] measured, on the first of its nodes by name. */
+  private fun fills(stored: StoredVolumes, claims: List<Claim>): Map<String, ClaimFill> {
+    val sizes = sizes(claims)
+    val measured = stored.series.groupBy { "${it.labels["namespace"]}/${it.labels["persistentvolumeclaim"]}" }.filterKeys { it in sizes }
+    return measured
+      .mapNotNull { (key, series) ->
+        val (node, of) = series.groupBy { it.labels["node"].orEmpty() }.minBy { it.key }
+        val last = of.mapNotNull { s -> s.points.lastOrNull()?.let { s.labels["__name__"].orEmpty().removePrefix(STORED) to it.value.toLong() } }.toMap()
+        val capacity = last["capacity_bytes"]?.takeIf { it > 0 } ?: return@mapNotNull null
+        ClaimFill(
+          namespace = key.substringBefore('/'),
+          claim = key.substringAfter('/'),
+          usedBytes = last["used_bytes"] ?: return@mapNotNull null,
+          capacityBytes = capacity,
+          inodesUsed = last["inodes_used"],
+          inodes = last["inodes"],
+          node = node,
+          pod = "",
+          pods = emptyList(),
+          shared = shared(capacity, sizes[key]),
+          store = stored.store,
+        )
+      }
+      .associateBy { "${it.namespace}/${it.claim}" }
+  }
+
+  /** What each of [claims] was given, by `namespace/name`. */
+  private fun sizes(claims: List<Claim>): Map<String, Long?> = claims.associate { "${it.metadata.namespace}/${it.metadata.name}" to it.status.capacity["storage"]?.let(NodeUsageParse::bytes) }
+
+  private fun shared(capacity: Long, size: Long?): Boolean = size != null && size > 0 && capacity > size * SHARED_FACTOR
 
   /** A summary names its node; one that does not takes the node it was asked of. */
   private fun StatsSummary.withNode(node: String) = if (this.node.nodeName.isEmpty()) copy(node = SummaryNode(node)) else this
+
+  /** What the names of the kubelet's metrics of a volume start with. */
+  private const val STORED = "kubelet_volume_stats_"
 
   private const val FORBIDDEN = 403
 }

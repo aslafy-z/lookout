@@ -237,7 +237,11 @@ that work under way stays out:
   `stats/summary` through the API server (`nodes/proxy`, get; an admin
   kubeconfig has it), the same read as the claim's page, every 5 min
   while Now shows and not on a pull, and not at all while no claim is
-  bound. Credentials refused that access list nothing, without a line. A
+  bound. Where that access is refused, or a kubelet does not answer, the
+  metrics store in use is asked for the rest in one query
+  (`kubelet_volume_stats_*`, the last 5 min), as long as its series are known
+  to be of this cluster (`SharedStore.own`); with neither, a Now with nothing
+  to list says "Volumes not measured" in one gray line. A
   volume whose filesystem is over twice its claim (a local path or a host
   path, which lives on the node's disk) is left out: its fill is the
   node's disk, which the node tells as DiskPressure. The home-screen

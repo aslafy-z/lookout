@@ -68,7 +68,8 @@ object SharedStore {
    * [store] when what it answers is known to be of this cluster alone: it is asked for it by name, or
    * [held] says that no other cluster writes to it. An object of one name in another cluster is not this one's.
    */
-  fun own(store: Integration?, @Suppress("UNUSED_PARAMETER") held: StoreClusters?): Integration? = store
+  fun own(store: Integration?, held: StoreClusters?): Integration? =
+    store?.takeIf { it.within != null || (held != null && held.store == it.id && held.clusters.size < 2) }
 
   /** [query], one of Lookout's own, with [matcher] on every series it reads. */
   fun within(query: String, matcher: String): String {
