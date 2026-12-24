@@ -868,6 +868,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.LostClaim -> {
+      SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.VolumeFilling -> {
       val fill = stringResource(R.string.now_volume_detail, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
       val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
@@ -990,7 +993,15 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
-    ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.CLAIM ->
+      stringResource(
+        when (group.trouble) {
+          Reason.NO_CLASS -> R.string.now_group_claims_no_class
+          Reason.LOST -> R.string.now_group_claims_lost
+          else -> R.string.now_group_claims
+        },
+        n,
+      )
     ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)

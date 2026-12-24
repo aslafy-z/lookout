@@ -126,6 +126,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** A PersistentVolumeClaim whose volume no longer exists. */
+  @Serializable
+  data class LostClaim(val namespace: String, val name: String) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.FAIL
+  }
+
   /**
    * A claim whose volume is [percent] full, and [inodePercent] of its inodes where the
    * filesystem counts them, as the kubelet measures it ([usedBytes] of [capacityBytes]), mounted
@@ -572,6 +579,7 @@ object Attention {
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
         is TalosItem -> listOfNotNull(machine?.let { Subject("Node", "", it) })
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor
         else -> emptyList()

@@ -75,6 +75,7 @@ data class NowChecking(
         is AttentionItem.ShortWorkload,
         is AttentionItem.KubeconfigCertificate -> null
         is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
+        is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
         is AttentionItem.Alert -> NowPart.ALERTS
         is AttentionItem.AlertRules -> NowPart.OfCluster.ALERT_RULES

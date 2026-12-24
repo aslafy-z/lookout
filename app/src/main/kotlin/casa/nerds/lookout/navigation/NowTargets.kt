@@ -26,6 +26,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.NotReadyWorkload -> if (pods.size == 1) ObjectKey("Pod", workload.namespace, pods.first()) else ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.ShortWorkload -> ObjectKey(workload.kind, workload.namespace, workload.name)
     is AttentionItem.PendingClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
+    is AttentionItem.LostClaim -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is AttentionItem.VolumeFilling -> ObjectKey("PersistentVolumeClaim", namespace, name)
     is TalosItem -> target()
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)

@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.testing.FakeServer
 import java.time.Instant
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,6 +38,34 @@ class AttentionClaimsTest {
     assertEquals(listOf(AttentionItem.PendingClaim("media", "data", old, "fast", classMissing = false)), items)
     assertEquals(Severity.WARN, items.single().severity)
     assertEquals("PersistentVolumeClaim|media|data|claim", items.single().id.key)
+  }
+
+  @Test
+  fun aClaimThatLostItsVolumeFailsAtOnceAndStandsFirst() {
+    val items = Attention.claims(listOf(claim("data"), claim("photos", phase = "Lost", created = "2026-12-04T14:05:00Z")), classes, now)
+    assertEquals(listOf(AttentionItem.LostClaim("media", "photos"), AttentionItem.PendingClaim("media", "data", old, "fast", classMissing = false)), items)
+    assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
+    assertEquals(Reason.LOST, items.first().trouble)
+  }
+
+  @Test
+  fun theClassesAreAskedForOnlyWhileAClaimIsPending() = runTest {
+    val server = FakeServer()
+    var phase = "Lost"
+    val asked = mutableListOf<String>()
+    server.dispatcher = { r ->
+      asked += r.url.encodedPath
+      when (r.url.encodedPath) {
+        "/api/v1/persistentvolumeclaims" -> MockResponse(body = """{"items":[{"metadata":{"name":"photos","namespace":"media","creationTimestamp":"$old"},"spec":{"storageClassName":"fast"},"status":{"phase":"$phase"}}]}""")
+        "/apis/storage.k8s.io/v1/storageclasses" -> MockResponse(body = """{"items":[{"metadata":{"name":"fast"},"volumeBindingMode":"Immediate"}]}""")
+        else -> throw AssertionError("unexpected ${r.target}")
+      }
+    }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    assertEquals(listOf(AttentionItem.LostClaim("media", "photos")), ClaimReads.trouble(kube) { now })
+    assertEquals(listOf("/api/v1/persistentvolumeclaims"), asked)
+    phase = "Pending"
+    assertEquals(listOf(AttentionItem.PendingClaim("media", "photos", old, "fast", classMissing = false)), ClaimReads.trouble(kube) { now })
   }
 
   @Test

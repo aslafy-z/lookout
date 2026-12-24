@@ -50,6 +50,7 @@ object Reason {
   const val ISSUER = "issuer"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
+  const val LOST = "lost"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
@@ -95,6 +96,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.NotReadyWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.PODS_NOT_READY)
       is AttentionItem.ShortWorkload -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.SHORT)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is TalosItem -> id
@@ -130,6 +132,7 @@ val AttentionItem.trouble: String
       // None available and some missing are told apart by the severity, which a snooze watches too.
       is AttentionItem.ShortWorkload -> ReasonClass.SHORT
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
+      is AttentionItem.LostClaim -> Reason.LOST
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING

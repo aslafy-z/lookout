@@ -144,6 +144,8 @@
     <string name="now_claim_no_class">no StorageClass, waits for a volume</string>
     <string name="now_claim_class_missing">StorageClass %1$s not found</string>
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
+    <string name="now_claim_lost">The volume it was bound to no longer exists</string>
+    <string name="now_group_claims_lost">%1$d claims lost their volume</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
