@@ -383,8 +383,8 @@ class NodeDrain(
       DrainCheck(ok = false, said = e.message ?: e::class.simpleName)
     }
 
-  /** Whether [e] says nothing of what was asked: the network, or an API server that could not answer. */
-  private fun passing(e: Exception): Boolean = e is IOException && (e !is KubeApiException || e.code >= SERVER_ERROR)
+  /** Whether [e] says nothing of what was asked: the network, or an API server that could not answer or is too busy to. */
+  private fun passing(e: Exception): Boolean = e is IOException && (e !is KubeApiException || e.code >= SERVER_ERROR || e.code == TOO_MANY_REQUESTS)
 
   /** What a try that failed on [e] leaves of a pod: held as it was [before] when nothing answered, for the next try, else failed. */
   private fun left(before: PodDrain, e: Exception): PodDrain =

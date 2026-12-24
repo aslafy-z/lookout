@@ -322,6 +322,10 @@ class NodeDrainTest {
     passed.run(withBare = false, freshProof())
     assertTrue(passed.state.value.complete(withBare = false))
     looks = 0
+    val busy = failing(2, 429).also { it.plan() }
+    busy.run(withBare = false, freshProof())
+    assertTrue(busy.state.value.complete(withBare = false))
+    looks = 0
     val lost = failing(Int.MAX_VALUE).also { it.plan() }
     assertEquals("no network", runCatching { lost.run(withBare = false, freshProof()) }.exceptionOrNull()?.message)
     assertEquals(NodeDrain.UNREAD_MOST, looks)
