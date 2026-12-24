@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.plural
@@ -46,7 +47,7 @@ object AutoscalingPages {
         else -> R.string.state_pending
       }
     return KindPage(
-      listOf(stat("$pods", R.string.stat_pods), stat(txt(headline), R.string.stat_status, failed || revoked)),
+      listOf(countStat(pods, R.plurals.stat_pods), stat(txt(headline), R.string.stat_status, failed || revoked)),
       listOfNotNull(obj.at("spec", "provisioningClassName")?.text()?.let { row(R.string.label_class, it) }),
       txt(R.string.list_pod_sets),
       sets.mapNotNull { set ->
@@ -72,7 +73,7 @@ object AutoscalingPages {
     val template = (obj.at("status", "podTemplateRef", "name") ?: spec?.at("podTemplateRef", "name"))?.text()
     val scalable = spec?.at("scalableRef")?.let { r -> r.at("name")?.text()?.let { Ref(r.at("kind")?.text() ?: return@let null, ns, it, r.at("apiGroup")?.text()?.ifEmpty { null }?.takeIf { g -> g != "apps" }) } }
     return KindPage(
-      listOfNotNull(held?.let { h -> stat(if (want != null) "$h/$want" else "$h", R.string.stat_replicas, want != null && h < want) }),
+      listOfNotNull(held?.let { h -> countStat(want ?: h, R.plurals.stat_replicas, want != null && h < want, if (want != null) "$h/$want" else "$h") }),
       listOfNotNull(
         spec?.at("percentage")?.text()?.let { row(R.string.label_percentage, "$it %") },
         (obj.at("status", "provisioningStrategy") ?: spec?.at("provisioningStrategy"))?.text()?.let { row(R.string.label_strategy, it) },
