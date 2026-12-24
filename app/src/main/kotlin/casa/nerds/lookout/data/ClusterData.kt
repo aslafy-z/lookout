@@ -34,6 +34,7 @@ import casa.nerds.lookout.integrations.RulesReply
 import casa.nerds.lookout.integrations.Series
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionRead
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
@@ -93,6 +94,7 @@ import casa.nerds.lookout.kube.TemplateRefs
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.StorageClassList
 import casa.nerds.lookout.kube.StoredUsage
+import casa.nerds.lookout.kube.StuckNamespaces
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.WriteAction
@@ -690,6 +692,12 @@ class ClusterData(
    * the workloads.
    */
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
+
+  /** The APIs of Services that do not answer. */
+  val apisDown: Resource<List<AttentionItem.ApiDown>> = Resource(scope, queue, poll = WORKLOAD_POLL) { ApiServices.read(kube()) }
+
+  /** The namespaces whose deletion does not end. */
+  val stuckNamespaces: Resource<List<AttentionItem.StuckNamespace>> = Resource(scope, queue, poll = WORKLOAD_POLL) { StuckNamespaces.read(kube()) }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
