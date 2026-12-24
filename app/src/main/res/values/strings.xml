@@ -2499,6 +2499,8 @@
     <string name="machine_sockets_all">All</string>
     <string name="machine_no_sockets">No sockets.</string>
     <string name="machine_mounts">Mounts</string>
+    <!-- Mounts whose filesystem is in memory (tmpfs). -->
+    <string name="machine_mounts_memory">In memory</string>
     <string name="machine_reading_mounts">Reading mounts…</string>
     <string name="machine_no_mounts">No mount with a size reported.</string>
     <string name="machine_mount_full">Above 85 % full</string>
