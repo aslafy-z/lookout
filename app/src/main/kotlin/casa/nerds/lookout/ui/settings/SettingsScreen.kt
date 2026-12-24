@@ -109,7 +109,7 @@ fun SettingsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit) {
             }
           }
           if (clusters.isNotEmpty() || unreadable.isNotEmpty()) Hairline()
-          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = imports.pickKubeconfig, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
+          AddConfigRow(stringResource(R.string.config_add_kube), stringResource(R.string.settings_add_text), onFile = { imports.pick(null) }, onPaste = { imports.paste(null) }, onScan = { imports.scan(null) }, primary = clusters.isEmpty())
           awsProfiles?.let { config ->
             Hairline()
             AwsProfilesRow(config.names.size, config.withKeys.size) { scope.launch { app.awsProfiles.forget() } }
@@ -261,13 +261,11 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
   }
 }
 
-/** What a cluster said when it was tried. */
+/** How far a cluster that is tried got: why one does not answer is a failure of its own. */
 sealed interface ClusterAnswer {
   data object Trying : ClusterAnswer
 
   data class Answers(val words: String) : ClusterAnswer
-
-  data class Fails(val why: String) : ClusterAnswer
 }
 
 @Composable
@@ -280,7 +278,6 @@ private fun AnswerLine(answer: ClusterAnswer) {
         HealthGlyph(Health.OK, describe = false)
         Text(answer.words, style = MaterialTheme.typography.bodySmall, color = secondary)
       }
-    is ClusterAnswer.Fails -> Text(answer.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
   }
 }
 

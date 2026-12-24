@@ -92,6 +92,27 @@ class ObjectStatesTest {
     assertNull(state("another").health)
   }
 
+  @Test
+  fun aBrokenCronJobBlamesThePodOfTheRunItTells() {
+    fun job(name: String, created: String, ended: String?) =
+      json("""{"metadata":{"name":"$name","namespace":"shop","creationTimestamp":"$created"},"status":${if (ended == null) """{"active":1}""" else """{"conditions":[{"type":"$ended","status":"True"}]}"""}}""")
+    fun pod(job: String, reason: String) =
+      KubePod(PodMeta(name = "$job-x", namespace = "shop", ownerReferences = listOf(OwnerReference("Job", job, controller = true))), status = PodStatus(phase = "Running", containerStatuses = listOf(ContainerStatus("c", state = ContainerState(waiting = StateWaiting(reason))))))
+    val old = job("backup-1", "2026-12-20T11:00:00Z", "Failed")
+    val last = job("backup-2", "2026-12-21T11:00:00Z", "Failed")
+    val pods = listOf(pod("backup-1", "CrashLoopBackOff"), pod("backup-2", "CrashLoopBackOff"))
+    assertEquals("backup-2-x", ObjectStates.cronJobBlames(listOf(old, last), pods)?.metadata?.name)
+    // A run that tried twice is told by its last try.
+    fun tried(name: String, created: String) = pod("backup-2", "CrashLoopBackOff").let { it.copy(metadata = it.metadata.copy(name = name, creationTimestamp = created)) }
+    val tries = listOf(tried("backup-2-b", "2026-12-21T11:05:00Z"), tried("backup-2-c", "2026-12-21T11:09:00Z"), tried("backup-2-a", "2026-12-21T11:00:00Z"))
+    assertEquals("backup-2-c", ObjectStates.cronJobBlames(listOf(old, last), tries)?.metadata?.name)
+    // Its pod is gone, or the last run went well: no pod to blame.
+    assertNull(ObjectStates.cronJobBlames(listOf(old, last), pods.take(1)))
+    assertNull(ObjectStates.cronJobBlames(listOf(old, job("backup-2", "2026-12-21T11:00:00Z", "Complete")), pods))
+    // The run under way that fails is the one the page tells.
+    assertEquals("backup-3-x", ObjectStates.cronJobBlames(listOf(old, last, job("backup-3", "2026-12-22T07:00:00Z", null)), pods + pod("backup-3", "ImagePullBackOff"))?.metadata?.name)
+  }
+
   private fun waiting(created: String) =
     KubePod(PodMeta(name = "web-1", creationTimestamp = created), status = PodStatus(phase = "Pending", conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/3 nodes are available: 3 Insufficient cpu."))))
 

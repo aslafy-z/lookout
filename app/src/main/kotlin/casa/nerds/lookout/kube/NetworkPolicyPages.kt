@@ -102,9 +102,9 @@ object NetworkPolicyPages {
     val spec = policy.specs.singleOrNull()
     val stats =
       listOfNotNull(
-        read.getOrNull()?.let { Stat(raw("${picked.size}"), txt(R.string.stat_pods_selected)) },
-        stat("${ingress.size}", R.string.stat_incoming_rules),
-        stat("${egress.size}", R.string.stat_outgoing_rules),
+        read.getOrNull()?.let { countStat(picked.size, R.plurals.stat_pods_selected) },
+        countStat(ingress.size, R.plurals.stat_incoming_rules),
+        countStat(egress.size, R.plurals.stat_outgoing_rules),
         policy.order?.let { stat(it, R.string.stat_order) },
       )
     val rows =
@@ -119,7 +119,7 @@ object NetworkPolicyPages {
         (r.peers.ifEmpty { listOf(null) }).map { peer ->
           val matched = (peer as? PolicyPeer.Pods)?.let { p -> pods.filter { reaches(p, it, policy.family, namespaces) } }
           val target = target(peer, matched)
-          peerLinks(peer).forEach { links.putIfAbsent(it, txt(R.string.link_namespace)) }
+          peerLinks(peer).forEach { links.putIfAbsent(it, txt(R.string.link_ns)) }
           Entry(
             portsTitle(r.ports, ports),
             sentence(r, peer, policy.family),
