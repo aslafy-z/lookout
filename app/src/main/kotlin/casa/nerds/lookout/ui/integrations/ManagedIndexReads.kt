@@ -30,7 +30,7 @@ fun rememberManagedIndex(data: ClusterData): ManagedIndex.Index? {
             // What a cold start restored, or a read that failed since, may be older than the owner's last change.
             val read = !pods.held && !metadata.held && pods.error == null && metadata.error == null
             val complete = read && pods.value != null && held != null && held.refused.isEmpty() && held.unread.isEmpty()
-            ManagedIndex.Index(objects, complete, Instant.ofEpochMilli(minOf(pods.fetchedAt, metadata.fetchedAt)))
+            ManagedIndex.Index(objects, complete, Instant.ofEpochMilli(minOf(pods.fetchedAt, metadata.fetchedAt)), pods.value.orEmpty().map { it.asPod() })
           }
         }
     }

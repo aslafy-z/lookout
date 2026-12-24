@@ -92,6 +92,29 @@ object ObjectStates {
     return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
   }
 
+  /**
+   * A pod, as its page and each row that lists it among what an object is made of tell it: broken
+   * when a container fails or when it was stopped for good, else as [lasting] says, else under way
+   * while it goes, waits for a node, starts or is not ready. Its headline says what it is at; a pod
+   * as expected has none, nor has one that was replaced. [events] are those about it.
+   */
+  fun pod(pod: KubePod, events: Collection<KubeEvent>, now: Instant): ObjectState {
+    val failing = pod.problem?.let(::raw) ?: if (pod.replaced || pod.metadata.deletionTimestamp != null) null else PodTrouble.stopped(pod)
+    if (failing != null) return ObjectState(null, failing, PageHealth.FAIL)
+    // One being deleted says in its headline for how long, and what holds it.
+    lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now), problem = it.problem.takeIf { pod.metadata.deletionTimestamp == null }) }
+    return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
+  }
+
+  /** What a pod that is not settled is at: going, why no node has it, what it starts with, or how many of its containers are ready. */
+  private fun stage(pod: KubePod, now: Instant): Txt =
+    PodDeletion.said(pod, now)
+      ?: (pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.reason ?: pod.starting ?: "Pending".takeIf { pod.status.phase == it })?.let(::raw)
+      ?: containersReady(pod)
+
+  /** How many of a pod's containers are ready, its sidecars counted as Kubernetes counts them. */
+  fun containersReady(pod: KubePod): Txt = pod.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
+
   /** A claim still Pending: under way, then a look once Now lists it, from its own reads ([listed], null before) or from what [claim] says alone. */
   fun pending(claim: Claim, listed: List<AttentionItem>?, now: Instant): PageHealth {
     val told = (listed.orEmpty() + Attention.claims(listOf(claim), null, now)).any { it is AttentionItem.PendingClaim && it.namespace == claim.metadata.namespace && it.name == claim.metadata.name }

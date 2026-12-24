@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.ContainerSpec
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
 import casa.nerds.lookout.kube.StateRunning
@@ -41,13 +42,13 @@ class ReadyHeadlineTest {
 
   @Test
   fun aPodCountsItsSidecarsWithItsContainersAndLeavesPlainInitContainersOut() {
-    assertEquals("2 of 2 containers ready", ObjectViewModel.containersReady(pod(sidecarReady = true, appReady = true)).en())
-    assertEquals("1 of 2 containers ready", ObjectViewModel.containersReady(pod(sidecarReady = false, appReady = true)).en())
+    assertEquals("2 of 2 containers ready", ObjectStates.containersReady(pod(sidecarReady = true, appReady = true)).en())
+    assertEquals("1 of 2 containers ready", ObjectStates.containersReady(pod(sidecarReady = false, appReady = true)).en())
   }
 
   @Test
   fun aContainerTheKubeletHasNotReportedYetCountsAsNotReady() {
     val pending = KubePod(spec = pod(true, true).spec, status = PodStatus(phase = "Pending"))
-    assertEquals("0 of 2 containers ready", ObjectViewModel.containersReady(pending).en())
+    assertEquals("0 of 2 containers ready", ObjectStates.containersReady(pending).en())
   }
 }

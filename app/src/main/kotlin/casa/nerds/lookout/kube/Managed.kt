@@ -1,7 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import java.time.Instant
 
 /** The glyph of a managed resource's row, worst first: the order of the Resources tab. */
 enum class RowHealth {
@@ -15,7 +17,18 @@ enum class RowHealth {
   PENDING,
 
   /** As expected, or nothing told of it: the green check. */
-  OK,
+  OK;
+
+  companion object {
+    /** The glyph of an object whose page has [health]. */
+    fun of(health: PageHealth?): RowHealth =
+      when (health) {
+        PageHealth.FAIL -> FAIL
+        PageHealth.WARN -> WARN
+        PageHealth.PENDING -> PENDING
+        null -> OK
+      }
+  }
 }
 
 /** What a filter of the Resources tab keeps; [ALL] keeps every row of what the owner manages, [HOOKS] and [ORPHANED] rows beside it. */
@@ -102,6 +115,13 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrph
      * and name within each. An object named twice, as by a chart and its subchart, is one row, the worst.
      */
     fun sorted(rows: List<ManagedRow>): List<ManagedRow> = rows.sortedWith(ORDER).distinctBy { it.id }
+
+    /** The row of [pod], with the state its page gives ([ObjectStates.pod]) and what it says of it. */
+    fun pod(pod: KubePod, target: ObjectKey?, now: Instant): ManagedRow {
+      val state = ObjectStates.pod(pod, emptyList(), now)
+      val health = RowHealth.of(state.health)
+      return ManagedRow("", "Pod", pod.metadata.namespace, pod.metadata.name, health, message = state.problem ?: state.headline, tags = if (health == RowHealth.FAIL || health == RowHealth.WARN) setOf(ManagedFilter.LOOK) else emptySet(), target = target)
+    }
 
     /** [rows] as lines to paste: kind, namespace, name, then each state and the message, tab-separated, with [words] for a [Txt]. */
     fun text(rows: List<ManagedRow>, words: (Txt) -> String): String =
