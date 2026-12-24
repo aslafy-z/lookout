@@ -257,7 +257,8 @@ once, control planes first. A row has the machine's role and etcd
 membership (a control plane etcd does not list is flagged), its Talos
 version and address, its load, unhealthy services and the fleet's health
 findings, and opens the machine's page on its Talos address, which stands
-on Talos alone. Now says "Talos answers. Machines and etcd are still
+on Talos alone. A page opened by the machine's name alone (a link, a pin, a
+line of Now) finds that address in the same list, by hostname. Now says "Talos answers. Machines and etcd are still
 available." in a gray note under the failure while the Talos API answers,
 which opens Machines, and its etcd tile opens through the talosconfig's endpoint.
 etcd's member list answers only with a leader: without one (quorum lost)

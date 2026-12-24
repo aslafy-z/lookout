@@ -85,6 +85,7 @@ import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosOp
+import casa.nerds.lookout.talos.TalosRoster
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -172,9 +173,13 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // opened the page read it there already, or its Node says it runs Talos.
   val paired by produceState<Boolean?>(null, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
   val kubeNode = loaded(data?.nodes).value?.firstOrNull { it.metadata.name == key.name }
-  val address = key.node ?: kubeNode?.address
+  // A link, a pin or a line of Now names the machine alone. While its Node cannot be read, or there is none, the Talos API tells where it is.
+  val nameless = paired == true && key.node == null && kubeNode == null && detail == null && state !is ObjectUiState.Loading
+  val found = loaded(data?.talosRoster.takeIf { nameless }).value?.let { TalosRoster.addressOf(key.name, it) }
+  val known = key.node ?: found
+  val address = known ?: kubeNode?.address
   // Without an address its calls would be answered by the endpoint's machine, so the page offers none of them.
-  val talos = paired == true && address != null && (key.node != null || kubeNode?.runsTalos == true)
+  val talos = paired == true && address != null && (known != null || kubeNode?.runsTalos == true)
   val infoRead = if (talos) rememberRead("machine|info|$address") { talosCall { talos().node(address) } } else null
   val statsRead = if (talos) remember(data, address) { data?.talosStats(address) } else null
   val info = loaded(infoRead)
