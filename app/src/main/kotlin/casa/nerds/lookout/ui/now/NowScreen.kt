@@ -1006,6 +1006,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       when (group.trouble) {
         Reason.IMAGE -> stringResource(R.string.now_group_image, n)
         Reason.CONFIG -> stringResource(R.string.now_group_config, n)
+        Reason.EVICTED -> stringResource(R.string.now_group_evicted, n)
         Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }

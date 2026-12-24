@@ -169,7 +169,10 @@ hold it, with the amber glyph once Now lists it as stuck, and no line
 under it; one a ReplicaSet replaced (its node shut down or evicted it, its
 phase is Failed) says why it ended and is no trouble of its workload, of
 Now or of a machine: its row comes last on the workload's page, in gray,
-"Stopped by a node shutdown · Fri 21:00", with no glyph; an init
+"Stopped by a node shutdown · Fri 21:00", with no glyph; one its node
+evicted and that no object owns is failing instead, on Now too ("Evicted,
+nothing brings it back", then what the node was short of), and its page tells
+how to make it again; an init
 container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
