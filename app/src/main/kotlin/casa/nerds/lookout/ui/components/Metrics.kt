@@ -42,6 +42,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.ResourceLevels
+import casa.nerds.lookout.ui.settings.discoverAgain
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -425,11 +426,16 @@ private fun MetricsPanel(navigate: ((NavKey) -> Unit)?, charts: @Composable (Met
     // Its own fixes, as a page offers them: Retry, and where the credentials or the access are mended.
     val fixes = clusterFixes(navigate, retry)
     told.shared.forEach { NoticeView(it, fixes = fixes, now = rememberNow()) }
-    // Several clusters in one store, and nothing that tells which is this one: every figure adds them up.
+    // Several clusters in one store, or it is not known, and nothing that tells which is this one: every figure adds them up.
     val held = app.integrations.storeClusters.collectAsStateWithLifecycle().value
     val choice = app.integrations.storeChoice.collectAsStateWithLifecycle().value
     val untold = app.integrations.storeUntold.collectAsStateWithLifecycle().value
-    storeNotice(source, held, choice, untold && down == null)?.let { NoticeView(it, fixes = fixes) }
+    // Its Retry asks the store again which clusters it holds, which a discovery does.
+    val again = {
+      app.discoverAgain()
+      retry()
+    }
+    storeNotice(source, held, choice, untold && down == null)?.let { NoticeView(it, fixes = fixes + (Fix.RETRY to again)) }
     CompositionLocalProvider(LocalPanelReads provides panel, LocalStoreDown provides (down != null), LocalWindowPicked provides picked, LocalPanelFixes provides fixes, LocalChartZoom provides { a, b -> pick(MetricWindow.between(a, b)) }, LocalWindowPoll provides poll, LocalChartCursor provides cursor, LocalChartWindow provides window) { charts(window) }
     source?.service?.let { service ->
       // A Mimir answers for one tenant: an empty chart may only mean another one holds the data.

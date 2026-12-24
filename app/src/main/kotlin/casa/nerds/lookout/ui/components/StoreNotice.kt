@@ -18,12 +18,13 @@ import casa.nerds.lookout.text.txt
  * was asked which ones it holds and did not tell. Null when the figures are of one cluster, or of all
  * of them on purpose.
  */
-@Suppress("UNUSED_PARAMETER")
 internal fun storeNotice(source: Integration?, held: StoreClusters?, choice: String?, untold: Boolean): Notice? {
   if (source == null || source.within != null || choice == SharedStore.EVERY) return null
   val name = source.kind.title
   val clusters = held?.takeIf { it.store == source.id }?.clusters
   return when {
+    clusters == null && untold ->
+      Notice(Cause.INFO, txt(R.string.metrics_untold, name), txt(R.string.metrics_untold_why), tone = Tone.CAUTION, recovery = Recovery.RETRY, scope = Scope.SECTION, fixes = listOf(Fix.RETRY))
     clusters != null && clusters.size > 1 ->
       Notice(Cause.INFO, txt(R.string.metrics_shared, clusters.size, name), txt(R.string.metrics_shared_pick), tone = Tone.CAUTION, recovery = Recovery.PERSON, scope = Scope.SECTION, fixes = listOf(Fix.CLUSTER_SETTINGS))
     else -> null

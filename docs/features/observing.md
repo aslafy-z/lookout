@@ -210,7 +210,9 @@ asked for one of them, by the label that tells them apart (`cluster`,
 `k8s_cluster`, `cluster_name`, `k8s_cluster_name` or `kubernetes_cluster`
 on `kube_node_info`): the only one that has nodes of this cluster by name,
 or the one picked in the store's row on the cluster page. When neither
-tells, the panel says that the figures add the clusters up.
+tells, the panel says that the figures add the clusters up. A store that
+never answered that question (3 s, at each discovery) may hold several:
+the panel says so too, with Retry, until it tells.
 The window is chosen above the charts: the last 15 min, 1 h, 6 h, 24 h
 and 7 d one tap away (as many as the width holds), the rest (5 and 30
 min, and the ones the width left out) in a menu beside them with "Pick a
