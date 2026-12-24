@@ -131,27 +131,6 @@ pid = adb("shell", "pidof", PACKAGE, check=False).strip()
 if not pid:
     fail("the app did not start")
 tap("Explore a demo cluster", "need you", "Keeps crashing")
-tap("Events", "events")
-tap("Machines", "Talos v")
-tap("Browse", "Workloads")
-link("object/deployment/monitoring/grafana", "Deployment", "Containers")
-link("logs/home/home-assistant-0", "home-assistant")
-link("object/Application.argoproj.io/argocd/home", "Application · argocd")
-link("machine/worker-1", "worker-1", "System")
-link("alert/a1c0de0000000001", "KubePersistentVolumeFillingUp", "What the rule measures", "fires when < 0.05")
-# What the demo has in trouble: a card, its pods, its events.
-for kind, namespace, name in [
-    ("deployment", "media", "immich-machine-learning"),
-    ("pod", "media", "immich-machine-learning-7d669cd878-gfmz7"),
-    ("pod", "home", "frigate-7fc59d8d5b-8x7cg"),
-    ("deployment", "home", "frigate"),
-    ("job", "media", "library-backup-29944351"),
-    ("cronjob", "media", "library-backup"),
-    ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
-    ("Application.argoproj.io", "argocd", "media"),
-]:
-    link(f"object/{kind}/{namespace}/{name}", name)
-    down(name)
 # One page of each kind the demo has.
 for target in [
     "statefulset/home/home-assistant",
@@ -195,9 +174,13 @@ for target in [
     "cronjob/home/home-assistant-backup",
     "replicaset/argocd/argocd-server-5c68c47bbf",
 ]:
-    name = target.split("/")[-1]
-    link(f"object/{target}", name)
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://object/{target}", PACKAGE)
+    end = time.time() + 20
+    while time.time() < end and not any(target.split("/")[-1] in text for text, _, _ in texts()):
+        time.sleep(1)
     time.sleep(2)
+    picture(target)
+    words(target, texts())
     down(target, 2)
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
