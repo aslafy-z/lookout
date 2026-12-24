@@ -221,7 +221,10 @@ shown only when it has something:
 - **Metrics**, with a metrics store only: CPU and memory over time.
 - **Events** and **YAML**: the Node's.
 The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
-Node shell, Debug shell, Reboot and Edit are in the menu. A machine
+Node shell, Debug shell, Reboot and Edit are in the menu. While the kubelet
+does not answer (the Ready condition is Unknown) and Talos does, Restart
+kubelet then Reboot lead the changes and Cordon and Drain go in the menu:
+Kubernetes can ask the machine nothing until its kubelet is back. A machine
 without Talos has Cordon, Drain and Node shell as buttons and Edit in the
 menu. A node that does not run Talos, or a cluster without a talosconfig,
 gets the same page without System and the Talos actions. A Talos machine
