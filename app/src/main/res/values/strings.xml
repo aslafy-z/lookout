@@ -2542,6 +2542,8 @@
     </plurals>
     <string name="copy_name">name</string>
     <string name="copy_link">link</string>
+    <string name="copy_runbook">runbook address</string>
+    <string name="copy_generator">generator address</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
     <string name="link_no_cluster">The link names the cluster %1$s, which is not on this device.</string>
     <string name="link_dismiss">Dismiss</string>
