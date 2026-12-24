@@ -6,7 +6,6 @@ import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -192,10 +191,10 @@ object CreateForm {
 
   /**
    * The YAML of a new [type] with [typed], the texts by [Field.id], written in its skeleton. A
-   * field left empty, or that is no number where one goes, keeps its hint.
+   * field left empty keeps its hint; a text that is no value of its field goes as it is.
    */
   fun text(type: ResourceType, namespace: String?, body: Node.Fields, fields: List<Field>, typed: Map<String, String>, say: (Txt) -> String): SchemaSkeleton.Skeleton {
-    fun of(f: Field) = typed[f.id]?.let { if (f.long || f.type == ValueType.YAML) it.trimEnd(' ') else it.trim() }?.takeIf { it.isNotBlank() && problem(f, it) == null }
+    fun of(f: Field) = typed[f.id]?.let { if (f.long || f.type == ValueType.YAML) it.trimEnd(' ') else it.trim() }?.takeIf { it.isNotBlank() }
     val name = of(NAME)
     var filled = body
     if (name != null) {
@@ -254,7 +253,7 @@ object CreateForm {
 
   private fun node(field: Field, text: String): Node =
     when (field.type) {
-      ValueType.YAML -> SchemaSkeleton.nodeOf(yaml(text) ?: JsonNull)
+      ValueType.YAML -> SchemaSkeleton.nodeOf(yaml(text) ?: JsonPrimitive(text))
       ValueType.LIST -> Node.Items(listed(text).map { Node.Value(it) })
       else -> Node.Value(primitive(field, text))
     }

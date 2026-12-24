@@ -172,6 +172,19 @@ class EditFormTest {
     assertTrue(to, """"containers":[{"name":"proxy","image":"proxy:1","volumeMounts":[{"name":"web","mountPath":"/etc/web"},{"name":"web-2","mountPath":"/etc/tls"}],"env":[{"name":"A"}]}]""" in to)
   }
 
+  @Test
+  fun aFieldAddedAfterTheOnlyItemWasTakenOutIsOfANewOne() {
+    val pulls = "spec.template.spec.imagePullSecrets"
+    val private = Json.parseToJsonElement(web.toString().replace("\"containers\":", "\"imagePullSecrets\":[{\"name\":\"old\"}],\"containers\":")).jsonObject
+    val form = EditForm.of(type, schema, private)!!
+    val shown = form.all.filterNot { it.id.startsWith("$pulls.[0]") }
+    val draft = FormDraft(type, schema, SchemaSkeleton.nodeOf(private) as SchemaSkeleton.Node.Fields, shown, form.added)
+    val name = FormFields.add(draft, FormFields.search(schema, "imagePullSecrets name", limit = 500).first { it.path == "$pulls[].name" })
+    assertEquals(listOf("$pulls.[1].name"), name.map { it.id })
+    val to = EditForm.edited(form, shown + name, form.typed + (name.single().id to "new")).toString()
+    assertTrue(to, "\"imagePullSecrets\":[{\"name\":\"new\"}]" in to)
+  }
+
   private fun parts(vararg paths: String) =
     EditForm.parts(paths.map { CreateForm.Field(it.split('.'), it.substringAfterLast('.'), ValueType.TEXT) }).map { p -> p.under to p.fields.map { it.label } }
 

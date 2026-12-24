@@ -86,6 +86,17 @@ class FormFieldsTest {
   }
 
   @Test
+  fun aTextThatIsNoValueOfItsFieldIsInTheYamlOfANewObject() {
+    val d = deployment
+    val replicas = d.fields.single { it.label == "replicas" }
+    val free = CreateForm.Field(listOf("spec", "free"), "free", SchemaSkeleton.ValueType.YAML)
+    val made = CreateForm.text(d.type, "shop", d.body, d.fields + free, mapOf(CreateForm.NAME.id to "web", replicas.id to "1.5", free.id to "x: [1"), English::of).text
+    val spec = (YamlCreate.read(made, null, "default") as CreateRead.Ok).objects.single().obj["spec"]!!.jsonObject
+    assertEquals(made, "1.5", spec["replicas"]!!.jsonPrimitive.content)
+    assertEquals(made, "x: [1", spec["free"]!!.jsonPrimitive.content)
+  }
+
+  @Test
   fun theCoreApiGroupIsAnEmptyText() {
     val groups = CreateForm.Field(listOf("rules", "[0]", "apiGroups"), "apiGroups", SchemaSkeleton.ValueType.LIST)
     for (text in listOf("\"\", apps", "'', apps")) assertEquals("""["","apps"]""", CreateForm.value(groups, text).toString())

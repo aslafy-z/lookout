@@ -272,7 +272,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
     }
     Unit
   }
-  val draft = remember(type, schema, body, fields, state.added) { schema?.let { FormDraft(type, it, body, fields + state.added) } }
+  val draft = remember(type, schema, body, fields, state.added, state.from) { schema?.let { FormDraft(type, it, body, fields + state.added, state.from?.added.orEmpty()) } }
   val half = editorHalf()
   val review = {
     state.asked = true
