@@ -12,7 +12,13 @@ searched without it), then matches as you type
 pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
 their values and what follows `--` or a pipe do not (the pattern of a
-`grep` over a list of names does). Among other words a verb is a
+`grep` over a list of names does). A line pasted into the field is
+rewritten in these words (`kind:pod ns:media app=web`); what asks another
+cluster or fewer objects (`--context prod`, `env!=dev`) stays at its end,
+and Back gives the pasted line again. In the field the filters read take
+the primary color and what the search leaves out the tertiary text color;
+the words of a name, a filter without its value yet and a word that may be
+a kind or a part of a name keep the color of the text. Among other words a verb is a
 word (`logs` finds `victoria-logs-0`). When nothing holds what was typed,
 the closest names are listed, under a line that says so: one mistake from
 4 letters and two from 8 (a letter wrong, missing or too many, or two

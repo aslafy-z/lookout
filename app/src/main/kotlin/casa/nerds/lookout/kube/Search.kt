@@ -65,9 +65,22 @@ data class SearchQuery(
  */
 data class SearchHit(val obj: IndexedObject, val score: Int, val matched: List<IntRange> = emptyList(), val via: String? = null, val close: Boolean = false, val inNamespace: List<IntRange> = emptyList())
 
+/** What a word of a query was read as, and where it is in the text. */
+data class ReadWord(val range: IntRange, val role: Role) {
+  enum class Role {
+    /** It narrows the search: a filter, or a part of one. */
+    FILTER,
+    /** Looked for in the names, or not read as anything yet. */
+    TEXT,
+    /** Left out: the search is the same without it. */
+    IGNORED,
+  }
+}
+
 object Search {
 
   private val WHITESPACE = Regex("\\s+")
+  private val WORD = Regex("\\S+")
 
   /** Short names people type, mapped to kinds; those of the integrations are in [IntegrationModules.words]. */
   private val aliases =
@@ -138,7 +151,12 @@ object Search {
    * and the words left are for its rows. `talos:links` is read as `is:talos kind:links`.
    * `is:kubernetes` keeps the objects.
    */
-  fun parse(input: String): SearchQuery {
+  fun parse(input: String): SearchQuery = read(input).first
+
+  /** What each word of [input] was read as. A word that is both a kind and a part of a name (`node exporter`) is text. */
+  fun words(input: String): List<ReadWord> = read(input).second
+
+  private fun read(input: String): Pair<SearchQuery, List<ReadWord>> {
     var namespace: String? = null
     var kind: String? = null
     var node: String? = null
@@ -155,9 +173,32 @@ object Search {
     var pool: String? = null
     val labels = mutableMapOf<String, String>()
     val words = mutableListOf<String>()
-    val typedTokens = input.trim().split(WHITESPACE).filter { it.isNotEmpty() }.dropWhile { it == "$" }
+    val places = WORD.findAll(input).toList()
+    val prompt = places.takeWhile { it.value == "$" }.size
+    val typedTokens = places.drop(prompt).map { it.value }
     val pasted = pasted(typedTokens)
-    val tokens = if (pasted) command(typedTokens) else typedTokens
+    val command = if (pasted) command(typedTokens) else typedTokens.withIndex().toList()
+    val tokens = command.map { it.value }
+    // What is not read below is left out.
+    val roles = Array(places.size) { ReadWord.Role.IGNORED }
+    fun mark(i: Int, role: ReadWord.Role) {
+      command.getOrNull(i)?.let { roles[prompt + it.index] = role }
+    }
+    // The words of each filter that takes one value: the last given is the one used.
+    val used = mutableMapOf<String, List<Int>>()
+    fun filter(name: String, vararg at: Int) {
+      // The name after a kind (`deploy/web`) is looked for whatever kind comes next.
+      used.put(name, at.toList())?.forEach { mark(it, if (name == "kind" && !tokens[it].startsWith("kind:")) ReadWord.Role.TEXT else ReadWord.Role.IGNORED) }
+      at.forEach { mark(it, ReadWord.Role.FILTER) }
+    }
+    fun plain(i: Int) = mark(i, ReadWord.Role.TEXT)
+    fun labels(asking: String, vararg at: Int) {
+      val asked = selector(asking)
+      labels += asked
+      if (asked.isEmpty()) return
+      if (asked.values.any(String::isEmpty)) at.forEach { mark(it, ReadWord.Role.TEXT) }
+      else filter("label " + asked.keys.joinToString(","), *at)
+    }
     // A kind given as such: a bare word is then one of the text.
     val given = tokens.any { it.startsWith("kind:") || ('/' in it && kindOf(it.substringBefore('/')) != null) }
     var next = if (pasted) Next.VERB else Next.WORD
@@ -167,34 +208,75 @@ object Search {
       when {
         // What follows is a command to run in a container.
         t == "--" && pasted -> i = tokens.size
-        t == "-n" || t == "--namespace" -> namespace = tokens.getOrNull(++i)
-        t.startsWith("--namespace=") || t.startsWith("-n=") -> namespace = t.substringAfter('=')
+        t == "-n" || t == "--namespace" -> {
+          namespace = tokens.getOrNull(++i)
+          if (namespace == null) plain(i - 1) else filter("ns", i - 1, i)
+        }
+        t.startsWith("--namespace=") || t.startsWith("-n=") -> {
+          namespace = t.substringAfter('=')
+          filter("ns", i)
+        }
         // A value may be glued to its flag: `-nshop`.
-        t.startsWith("-n") && t.length > 2 -> namespace = t.drop(2)
-        t == "-l" || t == "--selector" -> labels += selector(tokens.getOrNull(++i).orEmpty())
-        t.startsWith("--selector=") || t.startsWith("-l=") -> labels += selector(t.substringAfter('='))
-        t.startsWith("-l") && '=' in t -> labels += selector(t.drop(2))
+        t.startsWith("-n") && t.length > 2 -> {
+          namespace = t.drop(2)
+          filter("ns", i)
+        }
+        t == "-l" || t == "--selector" -> {
+          i++
+          labels(tokens.getOrNull(i).orEmpty(), i - 1, i)
+        }
+        t.startsWith("--selector=") || t.startsWith("-l=") -> labels(t.substringAfter('='), i)
+        t.startsWith("-l") && '=' in t -> labels(t.drop(2), i)
         t in VALUE_FLAGS -> i++
         t.startsWith("-") -> Unit
-        t.startsWith("ns:") -> namespace = t.removePrefix("ns:").ifEmpty { null }
-        t.startsWith("on:") -> node = t.removePrefix("on:").ifEmpty { null }
-        t.startsWith("pool:") -> pool = t.removePrefix("pool:").ifEmpty { null }
-        t == "is:failing" || t == "is:broken" -> failing = true
-        t.equals(TALOS, ignoreCase = true) -> ofTalos = true
-        t.equals(KUBERNETES, ignoreCase = true) -> kubernetes = true
-        t.startsWith("talos:") -> talos = t.removePrefix("talos:")
-        t.startsWith("of:") -> owner = named(t.removePrefix("of:"))
-        t.startsWith("uses:") -> uses = named(t.removePrefix("uses:"))
+        t.startsWith("ns:") -> {
+          namespace = t.removePrefix("ns:").ifEmpty { null }
+          if (namespace == null) plain(i) else filter("ns", i)
+        }
+        t.startsWith("on:") -> {
+          node = t.removePrefix("on:").ifEmpty { null }
+          if (node == null) plain(i) else filter("on", i)
+        }
+        t.startsWith("pool:") -> {
+          pool = t.removePrefix("pool:").ifEmpty { null }
+          if (pool == null) plain(i) else filter("pool", i)
+        }
+        t == "is:failing" || t == "is:broken" -> {
+          failing = true
+          filter(t, i)
+        }
+        t.equals(TALOS, ignoreCase = true) -> {
+          ofTalos = true
+          filter(TALOS, i)
+        }
+        t.equals(KUBERNETES, ignoreCase = true) -> {
+          kubernetes = true
+          filter(KUBERNETES, i)
+        }
+        t.startsWith("talos:") -> {
+          talos = t.removePrefix("talos:")
+          if (talos.isEmpty()) plain(i) else filter("talos", i)
+        }
+        t.startsWith("of:") -> {
+          owner = named(t.removePrefix("of:"))
+          if (owner == null) plain(i) else filter("of", i)
+        }
+        t.startsWith("uses:") -> {
+          uses = named(t.removePrefix("uses:"))
+          if (uses == null) plain(i) else filter("uses", i)
+        }
         t.startsWith("kind:") -> {
           typed = t.removePrefix("kind:")
           kind = kindOf(typed) ?: typed
+          if (typed.isEmpty()) plain(i) else filter("kind", i)
         }
         '/' in t && (kindOf(t.substringBefore('/')) != null || (pasted && !t.startsWith("/"))) -> {
           kind = t.substringBefore('/').let { kindOf(it) ?: it }
           t.substringAfter('/').takeIf { it.isNotEmpty() }?.let(words::add)
+          filter("kind", i)
           next = Next.WORD
         }
-        '=' in t -> labels += selector(t)
+        '=' in t -> labels(t, i)
         next == Next.VERB && (t == "kubectl" || t == "k" || t == "rollout") -> Unit
         next == Next.VERB && t in VERBS -> next = if (t in KIND_VERBS) Next.KIND else Next.WORD
         next == Next.KIND -> {
@@ -202,6 +284,7 @@ object Search {
           if (!given && t != "all" && ',' !in t) {
             typed = t
             kind = kindOf(t) ?: t
+            filter("kind", i)
           }
           next = Next.WORD
         }
@@ -212,9 +295,11 @@ object Search {
           kind = kindFor(t)
           beside = t
           words += t
+          plain(i)
         }
         else -> {
           words += t
+          plain(i)
           next = Next.WORD
         }
       }
@@ -224,7 +309,33 @@ object Search {
     beside?.let(words::remove)
     if (ofTalos && talos == null) talos = typed ?: words.removeFirstOrNull().orEmpty()
     val text = words.joinToString(" ").lowercase()
-    return SearchQuery(text, namespace, kind.takeIf { talos == null }, labels, node, failing, talos, kubernetes && talos == null, owner, uses, pool, words = whole.takeIf { beside != null && talos == null && text.isNotEmpty() })
+    val query = SearchQuery(text, namespace, kind.takeIf { talos == null }, labels, node, failing, talos, kubernetes && talos == null, owner, uses, pool, words = whole.takeIf { beside != null && talos == null && text.isNotEmpty() })
+    return query to places.mapIndexed { i, place -> ReadWord(place.range, roles[i]) }
+  }
+
+  /**
+   * The kubectl line [input] in the words of a query (`kind:pod ns:shop app=web`), ready for more.
+   * What would have changed the answer and is not read (`--context prod`) ends it, so it is seen as
+   * left out. Null for what is no such line, or when the words would not ask the same.
+   */
+  fun rewritten(input: String): String? {
+    val tokens = input.trim().split(WHITESPACE).dropWhile { it == "$" }
+    if (!pasted(tokens)) return null
+    val command = command(tokens).map { it.value }
+    val q = parse(input)
+    val left = command.withIndex().mapNotNull { (i, t) ->
+      val next = command.getOrNull(i + 1).orEmpty()
+      when {
+        t in ELSEWHERE -> "$t $next"
+        t.substringBefore('=') in ELSEWHERE -> t
+        t == "-l" || t == "--selector" -> unread(next)
+        t.startsWith("--selector=") || t.startsWith("-l") -> unread(t.removePrefix("--selector").removePrefix("-l").removePrefix("="))
+        else -> null
+      }
+    }
+    val filters = listOfNotNull(q.kind?.let { withKind("", it).trim() }, q.namespace?.let { "ns:$it" }) + q.labels.map { (k, v) -> "$k=$v" }
+    val text = (filters + q.text + left).filter { it.isNotEmpty() }.joinToString(" ")
+    return "$text ".takeIf { text.isNotEmpty() && parse(text) == q }
   }
 
   /** What the next word of a kubectl line is: its verb, the kind most verbs take, or a name. */
@@ -254,13 +365,14 @@ object Search {
    * The kubectl command that starts the pasted line [tokens], without what the shell does next
    * (a pipe, another command, a file). A `grep` over a list of names keeps its pattern, as text.
    */
-  private fun command(tokens: List<String>): List<String> {
-    val end = tokens.indices.firstOrNull { i -> tokens[i] == "--" || SHELL.any { tokens[i].startsWith(it) } || tokens[i].endsWith(";") } ?: return tokens
-    val command = tokens.take(end) + listOfNotNull(tokens[end].takeIf { it != ";" && it.endsWith(";") }?.trimEnd(';'))
-    val lists = command.firstOrNull { it in VERBS } == "get" && command.none { it.startsWith("-o") || it.startsWith("--output") }
+  private fun command(tokens: List<String>): List<IndexedValue<String>> {
+    val all = tokens.withIndex().toList()
+    val end = tokens.indices.firstOrNull { i -> tokens[i] == "--" || SHELL.any { tokens[i].startsWith(it) } || tokens[i].endsWith(";") } ?: return all
+    val command = all.take(end) + listOfNotNull(tokens[end].takeIf { it != ";" && it.endsWith(";") }?.let { IndexedValue(end, it.trimEnd(';')) })
+    val lists = command.firstOrNull { it.value in VERBS }?.value == "get" && command.none { it.value.startsWith("-o") || it.value.startsWith("--output") }
     if (!lists || tokens[end] != "|" || tokens.getOrNull(end + 1) != "grep") return command
-    val after = tokens.drop(end + 2)
-    val pattern = after.firstOrNull { !it.startsWith("-") }?.trim('\'', '"')?.takeIf { p -> after.none { it.startsWith("-") && 'v' in it } && NAME.matches(p) }
+    val after = all.drop(end + 2)
+    val pattern = after.firstOrNull { !it.value.startsWith("-") }?.let { IndexedValue(it.index, it.value.trim('\'', '"')) }?.takeIf { p -> after.none { it.value.startsWith("-") && 'v' in it.value } && NAME.matches(p.value) }
     return command + listOfNotNull(pattern)
   }
 
@@ -271,6 +383,9 @@ object Search {
       .split(',')
       .filter { '=' in it && "!=" !in it }
       .associate { it.substringBefore('=') to it.substringAfter('=').removePrefix("=") }
+
+  /** The requirements of a selector that [selector] does not read (`env!=dev`), as a flag; null when it reads them all. */
+  private fun unread(text: String): String? = text.trim('\'', '"').split(',').filter { it.isNotEmpty() && ('=' !in it || "!=" in it) }.joinToString(",").ifEmpty { null }?.let { "-l $it" }
 
   /** The kind [word] names: by its short name, else by its name or its plural. */
   private fun kindOf(word: String): String? = kindFor(word) ?: ResourceTypes.forWord(word)?.kind
@@ -539,6 +654,9 @@ object Search {
 
   /** The flags read from a line, with their value in the next word. */
   private val NEXT_FLAGS = setOf("-n", "--namespace", "-l", "--selector")
+
+  /** The flags that ask another cluster or fewer objects, which no word of a query says. */
+  private val ELSEWHERE = setOf("--context", "--cluster", "--kubeconfig", "-s", "--server", "--field-selector")
 
   /** Where a shell ends one command, at the start of a word. */
   private val SHELL = listOf("|", "&", ";", ">", "2>", "<")

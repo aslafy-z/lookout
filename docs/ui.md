@@ -764,7 +764,7 @@ Browse is a page and its lists in one: Back clears the search first, then
 leaves the tab; beside another page it is that page's. A query put in the
 field by the arrow of a found machine or namespace is one step:
 Back gives the query it replaced again, before it clears the search or
-leaves the page. Typing and the chips are no steps, and an emptied field
+leaves the page. So is a pasted kubectl line rewritten as filters. Typing and the chips are no steps, and an emptied field
 forgets them.
 
 Logs are the one exception: Back from a log lands on what it belongs to.
