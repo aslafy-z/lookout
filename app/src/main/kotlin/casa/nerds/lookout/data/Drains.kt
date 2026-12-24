@@ -36,8 +36,9 @@ data class EndedDrain(val clusterKey: String, val node: String, val notice: Noti
 fun drainTag(clusterKey: String, node: String): String = "$clusterKey $node"
 
 /**
- * The drains that run, of every cluster, for what tells of them out of their sheet. [onRun] is
- * called when one starts, [onEnd] when one ended without a person stopping it.
+ * The drains that run, of every cluster, and the reboots that are followed, for what tells of them
+ * out of their sheet or page. [onRun] is called when one starts, [onEnd] when one ended without a
+ * person stopping it.
  */
 class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> Unit) {
   private val _running = MutableStateFlow<List<RunningDrain>>(emptyList())
@@ -50,14 +51,14 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
 
   private val sheets = CopyOnWriteArrayList<String>()
 
-  /** Counts a sheet that drains [node] as open, until what it returns is called. */
+  /** Counts a sheet that drains [node], or the page of its machine, as open until what it returns is called. */
   fun sheet(clusterKey: String, node: String): () -> Unit {
     val tag = drainTag(clusterKey, node)
     sheets += tag
     return { sheets -= tag }
   }
 
-  /** Whether a sheet that drains the node of [tag] is open, on screen or behind another app: it tells how the drain ended. */
+  /** Whether a sheet that drains the node of [tag], or the page of its machine, is open, on screen or behind another app: it tells how the drain or the reboot ended. */
   fun sheetOpen(tag: String): Boolean = tag in sheets
 
   /** Stops the drain [id] as Stop of its sheet does. */
@@ -102,5 +103,19 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
    * Lists the reboot of the machine [node], just sent, in [running] until [end] tells how it
    * ended; null says nothing. It runs in [scope], as the page that sent it may be left meanwhile.
    */
-  @Suppress("UNUSED_PARAMETER") fun reboot(scope: CoroutineScope, clusterKey: String, node: String, end: suspend () -> Notice?) = Unit
+  fun reboot(scope: CoroutineScope, clusterKey: String, node: String, end: suspend () -> Notice?) {
+    val id = ids.incrementAndGet()
+    // Listed before this returns: a drain that came first is still there, and the service goes from one to the other.
+    _running.update { it + RunningDrain(id, clusterKey, node, null) }
+    onRun()
+    scope.launch {
+      val said =
+        try {
+          end()
+        } finally {
+          _running.update { list -> list.filterNot { it.id == id } }
+        }
+      said?.let { onEnd(EndedDrain(clusterKey, node, it)) }
+    }
+  }
 }

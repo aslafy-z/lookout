@@ -50,7 +50,8 @@ internal fun EndedDrain.link(stored: List<StoredCluster>): String? =
  * Keeps the process and the processor awake while a drain runs, so it goes on when the person
  * leaves the app or the screen goes off. Each drain has an ongoing notification with how far it
  * is, a tap that comes back to its sheet, and Stop. The drains themselves run in their sheets and
- * are listed in [LookoutApplication.drains]; the service ends with the last one.
+ * are listed in [LookoutApplication.drains], with the reboots that are followed; the service ends
+ * with the last one.
  */
 class DrainService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
