@@ -128,6 +128,14 @@ own tool does:
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
   template until it is resumed; its page says Paused in the rollout block.
+- StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
+  for one size for the bound claims of one template (a set with several picks
+  which). It names the claims that ask for less and leaves the others. Each
+  is read, checked and sent on its own, at the version read, as the size
+  form sends one; when one is refused the sheet says which, and which took
+  it. A StorageClass that does not allow expansion refuses them all. The API
+  server refuses a change of the template: a replica added later starts with
+  the size in the manifest, and the sheet tells how to change that one.
 - ReplicaSets: one a Deployment owns says so at the top of its page, in a
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
@@ -206,7 +214,9 @@ own tool does:
     says from what to what until it has. The page of a claim that fills
     opens this form from its bar. When a custom resource sizes the claim (a
     database), the bar opens that object, and the form warns that this claim
-    alone would grow.
+    alone would grow. For a claim a StatefulSet made with others, the bar
+    offers Grow volumes (below) for them all, and the form has the same
+    warning.
   - Label and Annotation (every kind): add, change or remove one, on the
     object itself. Keys under `kubernetes.io/` and `k8s.io/` or a subdomain
     of either (`deployment.kubernetes.io/revision`, `kubernetes.io/hostname`)

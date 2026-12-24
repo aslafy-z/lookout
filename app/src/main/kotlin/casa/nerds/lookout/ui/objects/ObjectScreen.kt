@@ -293,7 +293,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               editing = true
             }
             when {
-              setBy == null -> Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, size.takeIf { !readOnly })
+              setBy == null -> {
+                // The claims of a StatefulSet fill together: more room is offered to them all, a size to take back to the one that asked.
+                val open = edits.ofSet?.takeIf { !growing }?.let { all -> { pending = all } } ?: size
+                Grow(null, ObjectEdits.sizeBlocked(edits.expansion), growing, open.takeIf { !readOnly })
+              }
               growing -> null
               else -> Grow("${setBy.kind} ${setBy.name}", null) { navigate(ObjectKey(setBy.kind, key.namespace, setBy.name, setBy.group)) }
             }

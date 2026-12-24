@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.annotationsPatch
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.growable
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
@@ -114,10 +115,10 @@ object CloudNativePgWrites {
       get() = IntegrationKind.CLOUDNATIVE_PG
 
     override val label
-      get() = R.string.write_cnpg_grow
+      get() = R.string.write_grow
 
     override val title
-      get() = R.string.write_cnpg_grow_title
+      get() = R.string.write_grow_title
 
     override val effect
       get() = R.string.write_cnpg_grow_effect
@@ -128,8 +129,8 @@ object CloudNativePgWrites {
     override val parts
       get() =
         listOfNotNull(
-          if (sizes.size > 1) WritePart.Pick(txt(R.string.write_cnpg_grow_volume), sizes.keys.map { it.field }, volume.field) { field -> Grow(path, namespace, name, sizes, sizes.keys.first { it.field == field }) } else null,
-          WritePart.Pick(txt(R.string.write_cnpg_grow_size, sizes.getValue(volume)), larger(sizes.getValue(volume)), to) { copy(to = it) },
+          if (sizes.size > 1) WritePart.Pick(txt(R.string.write_grow_volume), sizes.keys.map { it.field }, volume.field) { field -> Grow(path, namespace, name, sizes, sizes.keys.first { it.field == field }) } else null,
+          WritePart.Pick(txt(R.string.write_grow_size, sizes.getValue(volume)), larger(sizes.getValue(volume)), to) { copy(to = it) },
         )
 
     override val admission
@@ -242,17 +243,14 @@ object CloudNativePgWrites {
    * operator would ask in vain. Gives what to say when these credentials cannot read it.
    */
   private suspend fun growable(api: WriteApi, cluster: JsonObject, volume: Volume): Txt? {
-    val unknown = txt(R.string.write_cnpg_grow_unknown)
-    val primary = cluster.text("status", "currentPrimary") ?: return unknown
-    val storageClass =
+    val primary = cluster.text("status", "currentPrimary")
+    val claim =
       try {
-        val claim = api.get("/api/v1/namespaces/${cluster.text("metadata", "namespace")}/persistentvolumeclaims/$primary${volume.claim}")
-        api.get("/apis/storage.k8s.io/v1/storageclasses/${claim.text("spec", "storageClassName") ?: return unknown}")
+        primary?.let { api.get("/api/v1/namespaces/${cluster.text("metadata", "namespace")}/persistentvolumeclaims/$it${volume.claim}") }
       } catch (_: KubeApiException) {
-        return unknown
+        null
       }
-    checkTxt(storageClass.text("allowVolumeExpansion") == "true") { txt(R.string.edit_size_not_allowed, storageClass.text("metadata", "name").orEmpty()) }
-    return null
+    return api.growable(claim?.text("spec", "storageClassName"))
   }
 
   /** What `kubectl cnpg restart` sends: the operator restarts the instances one by one, the primary last. */

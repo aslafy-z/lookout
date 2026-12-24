@@ -264,7 +264,11 @@ autoscalers and the disruption budgets that cover its pods under
 of that page: the autoscaler's headline with the amber glyph when it
 cannot scale, its metrics are not read or it is held at its maximum past
 its target, else what it sets and its range ("sets 2 replicas, 1 to 2");
-a budget's headline, amber when it lets no pod go.
+a budget's headline, amber when it lets no pod go. A StatefulSet lists the
+claims its templates made under Volumes, one row each with its size (or from
+what to what it grows) and how full it is, amber from 85 % and red from 95 %;
+a claim left by a scale down says that no replica uses it, and a template of
+another size than its claims says what a new replica starts with.
 A published host opens in the browser from a control on its row: each host
 and path of an Ingress (https when a TLS section of the Ingress covers the
 host, else http; a path written as a pattern is left out), each hostname
