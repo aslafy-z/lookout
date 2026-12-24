@@ -153,7 +153,13 @@ fields of its spec (its own fields for a kind without one, such as a
 PriorityClass), its conditions, labels, events and YAML. A field is a row,
 as on the page of a Talos resource: what is nested folds and says how much
 it holds, and one named as a credential (`password`, `apiToken`) is hidden
-until Show. The rest of its status is in the YAML. Recent and pinned objects per cluster. Pins also show on
+until Show. The rest of its status is in the YAML. When its status tells an
+earlier generation than its spec (`observedGeneration`) five minutes after the
+last change, its operator is down or stuck: the page asks for a look and says
+that the state is from before the change. Nothing is said of an object that is
+suspended or paused, nor when its status was written since the change or a
+condition is of that generation: some controllers (Flux) write the generation
+of the status only when they succeed. Recent and pinned objects per cluster. Pins also show on
 Now, under the tiles, with the kind in short and a state each: red or
 amber as the worst item Now lists about the object (for a namespace, about
 anything in it), a gray dot when there is none, no mark for a kind Now does
@@ -171,7 +177,7 @@ ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
 workloads (the revision, when it came and the program that made it, "14 ·
 11 min ago · by kubectl-edit", as the API server noted who wrote the pod
-template: left out once that program wrote the object again; for a day, and while its rollout
+template: left out once a program that owns some of it wrote the object again; for a day, and while its rollout
 does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
@@ -212,7 +218,8 @@ first, one row each with its state, restarts and how its last run ended
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
 a minute of the deletion),
-a tap unfolding the full image, its ports and its probes, Logs on any
+a tap unfolding the full image, its ports, its user, its privileges, its
+mounts and its probes, Logs on any
 container that ran (the run that ended when it waits to start again),
 init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
@@ -327,7 +334,8 @@ read. A Pod and the other kinds made again by their owner list none. The page of
 an object the cluster does not have, as reached from a pod that waits for it, says
 that it was deleted, replaced or never made; that of a Secret links what is to
 make it, as the integrations hold it: the Certificate with its `secretName`, or
-the CloudNativePG Cluster that writes it (`<cluster>-app`). A
+the CloudNativePG Cluster that writes it (`<cluster>-app`), unless its spec
+names another in its place. A
 workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
@@ -338,7 +346,10 @@ a budget's headline, amber when it lets no pod go. A StatefulSet lists the
 claims its templates made under Volumes, one row each with its size (or from
 what to what it grows) and how full it is, amber from 85 % and red from 95 %;
 a claim left by a scale down says that no replica uses it, and a template of
-another size than its claims says what a new replica starts with.
+another size than its claims says what a new replica starts with. A
+DaemonSet lists the machines it leaves out, which its count does not tell
+("5 of 5 ready" of a cluster of 6), each with the label it lacks or the taint
+nothing tolerates; one that is only down or cordoned is not among them.
 A published host opens in the browser from a control on its row: each host
 and path of an Ingress (https when a TLS section of the Ingress covers the
 host, else http; a path written as a pattern is left out), each hostname
@@ -377,7 +388,7 @@ are missing.
 
 When the kubelet or the scheduler says that a pod waits for a Secret, a
 ConfigMap or a claim the cluster does not have, its chip comes first on the
-page of the pod and says so ("missing secret").
+page of the pod and says so ("missing secret"), unless it was made since.
 
 A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
 with how: environment, single file (a `subPath` mount), volume or image pull.
@@ -521,7 +532,11 @@ differs from the one before on that forge), and what they are made from
 (GitRepository, OCIRepository, Bucket, HelmRepository, HelmChart: the
 address without a password in it, the branch, tag or range followed, the
 revision held and since when, and the Kustomizations and HelmReleases of
-any namespace made from it, those that fail first); the kinds of Velero: a Backup (its phase in
+any namespace made from it, those that fail first), and what brings a new
+image to Git (`integrations/FluxImages.kt`): an ImageRepository with its tags
+and its last scan, an ImagePolicy with the image it picked, the one before
+and its rule, an ImageUpdateAutomation with its last push and the images it
+updates; the kinds of Velero: a Backup (its phase in
 words, items backed up of the total, errors and warnings, how long it
 took, when it expires, the namespaces, resources and labels it takes, its
 storage and snapshot locations, snapshots, plugin operations and hooks,
@@ -735,7 +750,11 @@ configurations with webhooks down, and a write sheet the checks its write
 goes through. A workload, a Job or a CronJob lists its containers, init containers and
 sidecars first, one row each with the image as people write it
 (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-unfolds the full image, the ports and the probes: what is asked, how often,
+unfolds the full image, the ports, what the spec sets of its user ("user 1000
+· group 2000", the pod's when the container sets none), its privileges
+("adds NET_ADMIN", "no capabilities", "privileged"), its mounts, each with
+what it holds ("/data: pvc/data-db-0", eight at most and without the token
+every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
 the headers of a request. Over the containers, as on the page of
 a pod, **Resources** says what the pods that run use now, together, of

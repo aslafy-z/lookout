@@ -58,6 +58,10 @@ class ContainerResourcesTest {
     assertEquals("64Ki", b("64Ki"))
     assertEquals("123Mi", b("128974848"))
     assertEquals("512", b("512"))
+    assertEquals("15900Mi", b("15900Mi"))
+    // What a machine has is a round number of Ki alone, too long to read.
+    assertEquals("62.7Gi", b("65780432Ki"))
+    assertEquals("931Gi", b("975714008Ki"))
     // A sum that is clean in no unit: the largest binary unit, rounded.
     assertEquals("1.2Gi", ContainerResources.show("memory", 1.17 * 1024 * 1024 * 1024 + 12345))
     assertEquals("1Gi", ContainerResources.show("ephemeral-storage", 1024.0 * 1024 * 1024))

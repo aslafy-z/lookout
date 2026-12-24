@@ -1700,6 +1700,14 @@
         <item quantity="one">%1$d object failed</item>
         <item quantity="other">%1$d objects failed</item>
     </plurals>
+    <plurals name="argo_last_sync_changed">
+        <item quantity="one">%1$d object changed</item>
+        <item quantity="other">%1$d objects changed</item>
+    </plurals>
+    <plurals name="argo_last_try_changed">
+        <item quantity="one">%1$d object changed in the last try</item>
+        <item quantity="other">%1$d objects changed in the last try</item>
+    </plurals>
     <string name="argo_hook">%1$s hook</string>
     <string name="argo_history_id">#%1$d</string>
     <string name="argo_history_current">current</string>
@@ -1726,6 +1734,7 @@
     <string name="managed_filter_look">Need a look %1$d</string>
     <string name="managed_filter_out_of_sync">Out of sync %1$d</string>
     <string name="managed_filter_sync_failed">Failed last sync %1$d</string>
+    <string name="managed_filter_changed">Changed last sync %1$d</string>
     <string name="managed_filter_hooks">Hooks %1$d</string>
     <string name="managed_filter_orphaned">Orphaned %1$d</string>
     <string name="managed_orphaned">Orphaned</string>
@@ -3199,6 +3208,7 @@
     <string name="tls_refused">Secret not readable with these credentials</string>
     <string name="tls_of_controller">the certificate of the controller</string>
     <string name="object_not_condition">Not %1$s</string>
+    <string name="object_unseen_change">Its controller has not reported on the change made %1$s: this state is from before it</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
     <string name="link_alerts">alerts</string>
@@ -3234,6 +3244,7 @@
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>
+    <string name="link_image_repository">image repository</string>
     <string name="link_depends_on">depends on</string>
 
     <!-- Kind pages: the title of a kind's own list -->
@@ -3410,6 +3421,18 @@
     <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
+    <string name="label_runs_as">Runs as</string>
+    <string name="runs_as_user">user %1$s</string>
+    <string name="runs_as_group">group %1$s</string>
+    <string name="runs_as_not_root">not root</string>
+    <string name="label_privileges">Privileges</string>
+    <string name="privileges_added">adds %1$s</string>
+    <string name="privileges_only">only %1$s</string>
+    <string name="privileges_none">no capabilities</string>
+    <string name="privileges_files_read_only">own files read-only</string>
+    <string name="mount_own_claim">own claim %1$s</string>
+    <string name="mount_in_memory">emptyDir in memory</string>
+    <string name="mount_read_only">%1$s, read-only</string>
     <string name="label_probe_startup">Startup probe</string>
     <string name="label_probe_readiness">Readiness probe</string>
     <string name="label_probe_liveness">Liveness probe</string>
@@ -3491,6 +3514,23 @@
     <string name="list_flux_history">Last changes</string>
     <string name="stat_revision">revision</string>
     <string name="stat_fetched">fetched</string>
+    <plurals name="stat_tags"><item quantity="one">tag</item><item quantity="other">tags</item></plurals>
+    <string name="stat_scanned">scanned</string>
+    <string name="stat_latest_tag">latest tag</string>
+    <string name="stat_last_push">last push</string>
+    <string name="list_latest_tags">Latest tags</string>
+    <string name="list_image_policies">Images it updates</string>
+    <string name="label_latest_image">Latest image</string>
+    <string name="label_image_before">Image before</string>
+    <string name="label_tag_filter">Tag filter</string>
+    <!-- The tag a policy of Flux takes: "Takes: the highest number". -->
+    <string name="label_takes">Takes</string>
+    <string name="takes_highest_number">the highest number</string>
+    <string name="takes_lowest_number">the lowest number</string>
+    <string name="takes_last_name">the last name, from A to Z</string>
+    <string name="takes_first_name">the first name, from A to Z</string>
+    <string name="label_push_branch">Pushes to</string>
+    <string name="label_last_commit">Last commit</string>
     <string name="label_flux_bucket">Bucket</string>
     <string name="label_endpoint">Endpoint</string>
     <string name="label_branch">Branch</string>
@@ -3749,6 +3789,10 @@
     <string name="label_allows">Allows</string>
     <string name="stat_used_by">used by</string>
     <string name="stat_grant_from">from</string>
+    <string name="list_left_out">Machines left out</string>
+    <string name="left_out_label">No label %1$s</string>
+    <string name="left_out_affinity">Not picked by its node affinity</string>
+    <string name="left_out_taint">Taint %1$s</string>
     <string name="list_used_by">Used by</string>
     <string name="endpoint_not_ready">not ready</string>
     <string name="endpoint_terminating">terminating</string>
