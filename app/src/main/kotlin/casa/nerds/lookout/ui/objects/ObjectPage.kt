@@ -77,11 +77,13 @@ import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
+import casa.nerds.lookout.page.PagePart
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.SectionTitle
@@ -173,8 +175,8 @@ fun PageBody(
 
 /**
  * The state an Overview starts with, then [more]: a headline that says it in a few words, with
- * what an object under way waits for in gray, or the card of an object in trouble, with the
- * [ways] to what tells more. The glyph of the state is beside the name of the page, on every tab.
+ * what an object under way waits for in gray or the part of it that needs a look, or the card of
+ * an object in trouble, with the [ways] to what tells more. The glyph of the state is beside the name of the page, on every tab.
  */
 @Composable
 private fun PageState(model: PageModel, ways: Map<Fix, () -> Unit>, more: (@Composable ColumnScope.() -> Unit)?) {
@@ -189,7 +191,22 @@ private fun PageState(model: PageModel, ways: Map<Fix, () -> Unit>, more: (@Comp
         }
       }
     }
+    model.part?.let { PartLine(it, ways[Fix.RESOURCES]) }
     more?.invoke(this)
+  }
+}
+
+/** What needs a look among the things the page lists, with its glyph; a tap goes [onOpen] to it when the page has the way. */
+@Composable
+private fun PartLine(part: PagePart, onOpen: (() -> Unit)?) {
+  Row(
+    (if (onOpen != null) Modifier.clickable(onClick = onOpen).heightIn(min = 48.dp) else Modifier).fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    HealthGlyph(part.health.health, size = 12.dp)
+    Text(part.said.text(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    if (onOpen != null) OpensChevron()
   }
 }
 
@@ -252,7 +269,7 @@ private fun ColumnScope.PageTabs(
 
 @Composable
 private fun Overview(model: PageModel, list: LazyListState, ways: Map<Fix, () -> Unit>, state: (@Composable ColumnScope.() -> Unit)?, top: LazyListScope.() -> Unit, browse: (String) -> Unit) {
-  val hasState = model.headline != null || model.problem != null || model.failure != null || state != null
+  val hasState = model.headline != null || model.problem != null || model.failure != null || model.part != null || state != null
   // A page has one masked section at most: the spec of a Talos type that holds a credential.
   var revealed by rememberSaveable { mutableStateOf(false) }
   val conditions = model.sections.filterIsInstance<PageSection.Conditions>().firstOrNull()

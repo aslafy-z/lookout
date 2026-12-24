@@ -298,8 +298,13 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** An Ingress: class, address, TLS hosts, the Secrets of their certificates, and each host and path to its Service, with the address a browser opens for it. */
-  fun ingress(obj: JsonObject): KindPage {
+  /**
+   * An Ingress: class, address, TLS hosts, the Secrets of their certificates, and each host and
+   * path to its Service, with the address a browser opens for it, then the Service of what no rule
+   * takes. [behind] is what answers behind the Services that could be read: each line says it, and
+   * the worst one leads the page.
+   */
+  fun ingress(obj: JsonObject, behind: Map<Ref, Backend> = emptyMap()): KindPage {
     val ns = obj.at("metadata", "namespace")?.text()
     val address = (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { it.at("ip")?.text() ?: it.at("hostname")?.text() }
     val sections = (obj.at("spec", "tls") as? JsonArray).orEmpty().map { (it.at("hosts") as? JsonArray).orEmpty().mapNotNull { h -> h.text() } }
@@ -308,22 +313,30 @@ object KindPages {
     val rows =
       listOfNotNull(
         (obj.at("spec", "ingressClassName")?.text() ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, it) },
-        address.takeIf { it.isNotEmpty() }?.let { row(R.string.label_address, it.joinToString()) },
+        row(R.string.label_address, if (address.isEmpty()) txt(R.string.ingress_no_address) else raw(address.joinToString())),
         tls.takeIf { it.isNotEmpty() }?.let { row(R.string.label_tls, it.joinToString()) },
       )
+    val lines = mutableListOf<Pair<String, ObjectState?>>()
+    fun line(title: String, backend: JsonElement?, url: String? = null): Entry? {
+      val svc = backend?.at("service") ?: return null
+      val name = svc.at("name")?.text() ?: return null
+      val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
+      val target = Ref("Service", ns, name)
+      val fares = behind[target]?.let { Backends.state(it, port) }
+      lines += name to fares
+      return Entry(title, listOfNotNull(raw("→ $name${port?.let { ":$it" }.orEmpty()}"), fares?.headline).joined(" · "), ok = Backends.ok(behind[target], fares), target = target, url = url, look = fares?.health == PageHealth.WARN)
+    }
     val entries =
       (obj.at("spec", "rules") as? JsonArray).orEmpty().flatMap { rule ->
         val named = rule.at("host")?.text()
         val host = named ?: "*"
         (rule.at("http", "paths") as? JsonArray).orEmpty().mapNotNull { p ->
-          val svc = p.at("backend", "service") ?: return@mapNotNull null
-          val name = svc.at("name")?.text() ?: return@mapNotNull null
-          val port = svc.at("port", "number")?.text() ?: svc.at("port", "name")?.text()
           val path = p.at("path")?.text()
-          Entry("$host${path ?: "/"}", raw("→ $name${port?.let { ":$it" }.orEmpty()}"), target = Ref("Service", ns, name), url = HostUrl.ingress(named, path, sections))
+          line("$host${path ?: "/"}", p.at("backend"), HostUrl.ingress(named, path, sections))
         }
-      }
-    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
+      } + listOfNotNull(line("defaultBackend", obj.at("spec", "defaultBackend")))
+    val lead = Backends.lead(lines)
+    return KindPage(listOf(stat("${entries.size}", R.string.stat_routes), stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls)), rows, txt(R.string.list_routes), entries, headline = lead?.headline, problem = lead?.problem, health = lead?.health, links = secrets.map { txt(R.string.link_tls) to Ref("Secret", ns, it) })
   }
 
   /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
@@ -365,8 +378,8 @@ object KindPages {
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
-        start?.let { row(R.string.label_started, it.toString()) },
-        end?.let { row(R.string.label_finished, it.toString()) },
+        start?.let { row(R.string.label_started, ObjectFacts.ago(it, now) + " · $it") },
+        end?.let { row(R.string.label_finished, ObjectFacts.ago(it, now) + " · $it") },
       )
     val template = obj.at("spec", "template", "spec")
     return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
