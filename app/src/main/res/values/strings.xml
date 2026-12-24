@@ -2884,8 +2884,6 @@
     <string name="stat_primary">primary</string>
     <string name="stat_last_backup">last backup</string>
     <string name="stat_method">method</string>
-    <string name="stat_accepted">accepted</string>
-    <string name="stat_programmed">programmed</string>
     <string name="stat_listeners_ready">listeners ready</string>
     <string name="stat_routes_attached">routes attached</string>
     <string name="stat_backends">backends</string>
@@ -2966,7 +2964,8 @@
     <string name="label_requested_by">Requested by</string>
     <string name="label_usages">Usages</string>
     <string name="label_certificate_authority">Certificate authority</string>
-    <string name="label_current_primary">Current primary</string>
+    <!-- How long the current primary has been the primary: "12 d ago". -->
+    <string name="label_primary_since">Primary since</string>
     <string name="label_target_primary">Target primary</string>
     <string name="label_last_successful_backup">Last successful backup</string>
     <string name="label_last_failed_backup">Last failed backup</string>
