@@ -42,12 +42,44 @@ def texts():
     if not xml.startswith("<?xml"):
         return []
     found = []
+    layout(ET.fromstring(xml))
     for node in ET.fromstring(xml).iter("node"):
         text = (node.get("text") or node.get("content-desc") or "").replace("\u200b", "")
         if text and node.get("package") == PACKAGE:
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
             found.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
     return found
+
+
+LAYOUT = []
+
+
+def box(node):
+    return tuple(map(int, re.findall(r"-?\d+", node.get("bounds"))))
+
+
+def says(node):
+    return next((n.get("text") or n.get("content-desc") for n in node.iter("node") if n.get("text") or n.get("content-desc")), "?")[:60].replace("\n", " ")
+
+
+def layout(root):
+    """Notes what is too small to tap and which texts lie over each other."""
+    LAYOUT.clear()
+    dp = DENSITY / 160
+    ours = [n for n in root.iter("node") if n.get("package") == PACKAGE]
+    if not ours:
+        return
+    right, bottom = max(box(n)[2] for n in ours), max(box(n)[3] for n in ours)
+    for n in ours:
+        x1, y1, x2, y2 = box(n)
+        if n.get("clickable") == "true" and x2 > x1 and y2 > y1 and y1 > 90 * dp and y2 < bottom - 110 * dp and ((x2 - x1) < 47 * dp or (y2 - y1) < 47 * dp):
+            LAYOUT.append(f"SMALL {(x2 - x1) / dp:.0f}x{(y2 - y1) / dp:.0f} dp: {says(n)}")
+    leaves = [(n.get("text").replace("\n", " ")[:50], box(n)) for n in ours if n.get("text") and not list(n)]
+    leaves = [(t, b) for t, b in leaves if b[1] > 90 * dp and b[3] < bottom - 110 * dp]
+    for i, (a, p) in enumerate(leaves):
+        for b, q in leaves[i + 1 :]:
+            if min(p[2], q[2]) - max(p[0], q[0]) > 4 * dp and min(p[3], q[3]) - max(p[1], q[1]) > 4 * dp:
+                LAYOUT.append(f"OVER: {a} | {b}")
 
 
 def picture(name):
@@ -72,6 +104,8 @@ def words(name, screen):
     for text, _, _ in screen:
         print("  " + text.replace("\n", "\n    "))
     print("::endgroup::")
+    for line in dict.fromkeys(LAYOUT):
+        print(line, flush=True)
     for part, n in sorted(twice(screen).items()):
         print(f"said {n} times: {part}", flush=True)
 
@@ -126,6 +160,7 @@ if len(sys.argv) != 2:
 adb("uninstall", PACKAGE, check=False)
 adb("install", sys.argv[1])
 adb("logcat", "-c")
+DENSITY = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1])
 adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/casa.nerds.lookout.MainActivity")
 pid = adb("shell", "pidof", PACKAGE, check=False).strip()
 if not pid:
@@ -162,6 +197,16 @@ def open_link(target, screens=3):
     look(target, screens)
 
 
+def large():
+    """The pages most read, with the letters at twice their size."""
+    adb("shell", "settings", "put", "system", "font_scale", "2.0")
+    for target in ("now", "machine/worker-1", "object/deployment/media/immich-machine-learning", "object/pod/home/frigate-7fc59d8d5b-8x7cg", "alert/a1c0de0000000001", "object/Application.argoproj.io/argocd/media"):
+        open_link(target, 3)
+    press("Machines", 2, "Machines, large")
+    press("Browse", 2, "Browse, large")
+    adb("shell", "settings", "put", "system", "font_scale", "1.0")
+
+
 look("Now", 9)
 press("Events", 3)
 open_link("alerts", 4)
@@ -194,6 +239,7 @@ back()
 if press("Search", 2):
     adb("shell", "input", "text", "is:failing")
     look("search is:failing", 2)
+large()
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")
