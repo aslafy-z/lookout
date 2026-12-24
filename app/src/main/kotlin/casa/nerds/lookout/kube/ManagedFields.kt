@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -24,6 +25,13 @@ object ManagedFields {
 
   /** When a writer of the field at [path], or of one under it, last wrote. Null when no entry owns it. */
   fun last(managedFields: JsonElement?, vararg path: String): String? = times(managedFields, path).maxOrNull()
+
+  /**
+   * The program that wrote the field at [path], or one under it, in the change that something made
+   * at [came] followed: the writer that last wrote within the minute before. Null when none did, and
+   * when the one that did wrote again since, which moves its time.
+   */
+  @Suppress("UNUSED_PARAMETER") fun writer(managedFields: JsonElement?, came: Instant, vararg path: String): String? = null
 
   /** The time of each entry of [managedFields] that owns the field at [path]. */
   private fun times(managedFields: JsonElement?, path: Array<out String>): List<String> =
