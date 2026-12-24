@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.VolumeSizes.larger
 import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.annotationsPatch
@@ -21,8 +22,6 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -226,18 +225,6 @@ object CloudNativePgWrites {
 
   /** The fields a ScheduledBackup hands to each Backup it makes. */
   private val HOW = setOf("target", "method", "pluginConfiguration", "online", "onlineConfiguration")
-
-  /** The sizes offered over [size], in its unit: half as much again, twice, three and five times. None for a size that does not read. */
-  fun larger(size: String): List<String> {
-    val (number, unit) = SIZE.matchEntire(size)?.destructured ?: return emptyList()
-    val now = number.toBigDecimal()
-    if (now.signum() == 0) return emptyList()
-    return STEPS.map { step -> (now * step).setScale(if (now < BigDecimal.TEN) 1 else 0, RoundingMode.CEILING).stripTrailingZeros().toPlainString() + unit }
-  }
-
-  private val SIZE = Regex("""(\d+(?:\.\d+)?)([A-Za-z]*)""")
-
-  private val STEPS = listOf("1.5", "2", "3", "5").map(::BigDecimal)
 
   /** Asks for [to] as the size of the [volume]s of [current], the Cluster as it is now; refused as its operator refuses or ignores it. */
   fun grow(current: JsonObject, volume: Volume, to: String): String {

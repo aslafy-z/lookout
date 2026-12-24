@@ -1922,6 +1922,7 @@
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_growing">Has %1$s, asks for %2$s. Until it has grown, any size over %1$s can still be asked.</string>
     <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
@@ -1929,6 +1930,7 @@
     <string name="edit_refused_size_quantity">%1$s is not a size. Write it as 20Gi or 500Gi.</string>
     <string name="edit_refused_size_same">The claim asks for %1$s already.</string>
     <string name="edit_refused_size_smaller">A claim never shrinks: give more than %1$s.</string>
+    <string name="edit_refused_size_has">The volume has %1$s already: ask for more.</string>
     <string name="edit_data">Data key</string>
     <string name="edit_field">Spec field</string>
     <string name="edit_field_reading">Reading the schema of this kind.</string>
@@ -2887,6 +2889,7 @@
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
     <string name="claim_use_grow">Give it more room</string>
+    <string name="claim_use_grow_other">Ask for another size</string>
     <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>

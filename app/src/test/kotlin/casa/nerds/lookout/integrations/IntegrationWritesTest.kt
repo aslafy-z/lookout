@@ -380,10 +380,6 @@ class IntegrationWritesTest {
 
   @Test
   fun aDatabaseIsOfferedLargerSizesInItsUnit() {
-    assertEquals(listOf("15Gi", "20Gi", "30Gi", "50Gi"), CloudNativePgWrites.larger("10Gi"))
-    assertEquals(listOf("1.5Ti", "2Ti", "3Ti", "5Ti"), CloudNativePgWrites.larger("1Ti"))
-    assertEquals("a half is rounded up", "23Gi", CloudNativePgWrites.larger("15Gi").first())
-    assertEquals(emptyList<String>(), CloudNativePgWrites.larger("much"))
     val grow = CloudNativePgWrites.Grow("/p", "media", "pg", mapOf(CloudNativePgWrites.Volume.DATA to "10Gi", CloudNativePgWrites.Volume.WAL to "2Gi"))
     assertEquals("15Gi", grow.to)
     val wal = grow.parts.first().pick("walStorage") as CloudNativePgWrites.Grow
