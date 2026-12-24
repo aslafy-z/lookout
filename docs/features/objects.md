@@ -439,7 +439,8 @@ Certificate; CloudNativePG Clusters
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
-`pods/proxy` and is left out without it), Backups, and what is declared
+`pods/proxy` and is left out without it), Backups, ScheduledBackups (when
+they run, next and last, how, and the Backups each made), and what is declared
 inside a database (Database, Publication, Subscription: applied or not as it
 is written now, the operator's reason, the extensions, schemas and foreign
 servers it refused, then its fields); Gateways

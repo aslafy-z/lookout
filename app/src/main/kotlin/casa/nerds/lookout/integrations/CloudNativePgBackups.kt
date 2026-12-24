@@ -4,14 +4,19 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Conditions.condition
 import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -30,6 +35,9 @@ object CloudNativePgBackups {
   const val SCHEDULE = "ScheduledBackup"
   const val SCHEDULES = "scheduledbackups"
   const val BACKUPS = "backups"
+
+  /** The label of a Backup that names the ScheduledBackup it was made by. */
+  const val SCHEDULE_LABEL = "cnpg.io/scheduled-backup"
 
   /** The label of a Backup or a claim that names its Cluster. */
   const val CLUSTER_LABEL = "cnpg.io/cluster"
@@ -86,7 +94,11 @@ object CloudNativePgBackups {
   fun trouble(obj: JsonObject, schedules: List<JsonObject>, now: Instant): Trouble? {
     if (schedules.isEmpty() && way(obj) == null) return null
     failure(obj, now)?.let { return Trouble(it, failing = false) }
-    if (schedules.isEmpty()) return null
+    return if (schedules.isEmpty()) null else stopped(schedules, now)
+  }
+
+  /** That [schedules], one at least, make no backup any more; null while one of them does. */
+  private fun stopped(schedules: List<JsonObject>, now: Instant): Trouble? {
     val lasts = schedules.map { idleSince(it, now) ?: return null }
     val last = lasts.max()
     val asked = schedules.any { it.at("status", "lastScheduleTime") != null }
@@ -130,6 +142,57 @@ object CloudNativePgBackups {
     val cron = CronSchedule.parse(cron(schedule.text("spec", "schedule").orEmpty())) ?: return null
     val second = cron.next(last, YEARS)?.let { cron.next(it, YEARS) } ?: return null
     return last.takeIf { second < now }
+  }
+
+  /** When [schedule] runs next, as the operator worked it out, else by its cron; null for a suspended one. */
+  fun nextRun(schedule: JsonObject, now: Instant): Instant? =
+    if (suspended(schedule)) null else time(schedule.at("status", "nextScheduleTime")) ?: CronSchedule.parse(cron(schedule.text("spec", "schedule").orEmpty()))?.next(now, YEARS)
+
+  /**
+   * The next backup of each of [schedules] within [within] of [now], the soonest first, for
+   * "Coming up". A run that is due already is not told.
+   */
+  fun runsAhead(schedules: List<JsonObject>, now: Instant, within: Duration = QuietNow.RUN_AHEAD): List<ComingUp.Run> =
+    schedules
+      .mapNotNull { s ->
+        val at = nextRun(s, now)?.takeIf { it.isAfter(now) && !it.isAfter(now.plus(within)) } ?: return@mapNotNull null
+        ComingUp.Run(SCHEDULE, s.namespace().orEmpty(), s.text("metadata", "name").orEmpty(), at, CloudNativePgPages.GROUP)
+      }
+      .sortedWith(compareBy({ it.at }, { it.namespace }, { it.name }))
+
+  /** A ScheduledBackup: when it runs, next and last, of which Cluster, how, and the [backups] it made, the newest first; null when they are not read. */
+  fun schedule(obj: JsonObject, backups: List<JsonObject>?, now: Instant): KindPage {
+    val suspended = suspended(obj)
+    val next = nextRun(obj, now)
+    val last = time(obj.at("status", "lastScheduleTime"))
+    val trouble = if (suspended) null else stopped(listOf(obj), now)
+    val written = obj.text("spec", "schedule").orEmpty()
+    val cluster = obj.text("spec", "cluster", "name")
+    return KindPage(
+      stats =
+        listOfNotNull(
+          when {
+            suspended -> stat(txt(R.string.kopiur_suspended), R.string.stat_velero_next_run)
+            next == null -> null
+            else -> stat(if (next.isAfter(now)) raw(ObjectFacts.age(Duration.between(now, next))) else txt(R.string.time_now), R.string.stat_velero_next_run)
+          },
+          stat(last?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_velero_last_backup, trouble != null),
+          obj.text("spec", "method")?.let { stat(it, R.string.stat_method) },
+        ),
+      rows =
+        listOfNotNull(
+          row(R.string.label_velero_cron, listOfNotNull(raw(written), CronSchedule.words(cron(written))).joined(" · ")),
+          next?.takeIf { it.isAfter(now) }?.let { row(R.string.label_velero_next_run, ObjectFacts.moment(it, now)) },
+          last?.let { row(R.string.label_velero_last_backup, ObjectFacts.moment(it, now)) },
+          obj.text("spec", "target")?.let { row(R.string.label_target, it) },
+        ),
+      headline = txt(if (suspended) R.string.kopiur_schedule_suspended else if (trouble != null) R.string.velero_schedule_needs_look else R.string.velero_schedule_enabled),
+      problem = trouble?.message,
+      health = trouble?.health,
+      stopped = txt(R.string.kopiur_schedule_suspended).takeIf { suspended },
+      links = listOfNotNull(cluster?.let { txt(R.string.link_cluster) to Ref("Cluster", obj.namespace(), it, CloudNativePgPages.GROUP) }),
+      lists = listOfNotNull(backups?.takeIf { it.isNotEmpty() }?.let { kept(it, now) }),
+    )
   }
 
   /** The schedules of a Cluster in one line, each in words when it has some; "none" without any. */

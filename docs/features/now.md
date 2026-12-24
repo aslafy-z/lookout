@@ -480,7 +480,9 @@ name none; the next backup of each Velero Schedule within the hour, by
 Velero's own rule: the first time of its cron after its last backup,
 `@every` counted from that backup, paused ones aside); the next snapshot
 of each Kopiur SnapshotSchedule within the hour, at the time Kopiur wrote
-in its status (jitter included), suspended ones aside) and "Changed lately" (the last sync of each Argo CD app
+in its status (jitter included), suspended ones aside; the next backup of
+each CloudNativePG ScheduledBackup within the hour, as its operator wrote
+it) and "Changed lately" (the last sync of each Argo CD app
 and the latest deployed revision of each Helm release, within 7 days, the
 newest first). A section with nothing to tell is not shown, and both go
 as soon as an item is listed.
