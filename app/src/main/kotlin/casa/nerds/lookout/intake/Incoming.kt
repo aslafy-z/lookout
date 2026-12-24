@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * What came in from another app or a QR code and waits for its owner: the [text] of what may be
- * a config, or the [refusal] that says why there is none. A talosconfig is paired with
- * [cluster], or with the cluster in use when that is null. It lives in memory only and never
+ * a config, or the [refusal] that says why there is none. [cluster] is the key of the cluster
+ * whose page asked for it: a talosconfig is paired with it, or with the cluster in use when that
+ * is null, and a kubeconfig that does not hold it says so. It lives in memory only and never
  * prints its text.
  */
 class Incoming private constructor(val text: String?, val refusal: Txt?, val cluster: String?) {

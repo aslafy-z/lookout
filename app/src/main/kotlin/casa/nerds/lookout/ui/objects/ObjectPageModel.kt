@@ -103,9 +103,9 @@ private fun ObjectDetail.part(owned: Managed?): PagePart? {
 private val ObjectDetail.named: Txt?
   get() = headline.takeUnless { it == raw(key.kind) }
 
-/** The pod the state of the page tells of: the pod itself or the first of the workload that fails. */
+/** The pod the state of the page tells of: the pod itself, the first of the workload that fails, or that of the run of a CronJob that failed. */
 val ObjectDetail.failingPod: KubePod?
-  get() = (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
+  get() = blamed ?: (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
 
 /**
  * What is wrong with an object whose state is no trouble by itself, the title of its card: the
@@ -139,7 +139,14 @@ fun ObjectDetail.card(log: String? = null): Notice? {
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log)
-  // The page of the pod is titled by what happens to it; that of a workload by how many of its pods are ready.
-  val (title, rest) = if (pod != null) words to listOfNotNull(cause, named) else named to listOfNotNull(words, cause)
+  val run = trouble
+  // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
+  val (title, rest) =
+    when {
+      pod != null -> words to listOfNotNull(cause, named)
+      // The cause comes last: a long one is cut, and the next run is not told elsewhere.
+      run != null -> run to listOfNotNull(listOfNotNull(words, named).joined(" · "), cause)
+      else -> named to listOfNotNull(words, cause)
+    }
   return PageProblem.card(title, rest.joined("\n"), health, since, said = cause)
 }

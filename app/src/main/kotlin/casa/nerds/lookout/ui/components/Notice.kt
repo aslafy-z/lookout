@@ -119,7 +119,7 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
 /**
  * The fixes a page can do for a failed read: [retry], and, when the page can [navigate], the
  * pages where a person mends the credentials or sees the access of the selected cluster, and
- * the Talos page. Android's VPN settings open from any page.
+ * the Talos page. Those of the device open from any page ([deviceFixes]).
  */
 @Composable
 fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, () -> Unit> {
@@ -129,7 +129,7 @@ fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, 
   return remember(navigate, retry, cluster, context) {
     buildMap {
       if (retry != null) put(Fix.RETRY, retry)
-      put(Fix.VPN_SETTINGS) { openVpnSettings(context) }
+      putAll(deviceFixes(context))
       if (navigate != null) {
         put(Fix.TALOS_SETTINGS) { navigate(TalosKey) }
         if (cluster != null) {
@@ -143,9 +143,10 @@ fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, 
   }
 }
 
-/** Android's list of VPNs; nothing opens on a device without one. */
-fun openVpnSettings(context: Context) {
-  val _ = runCatching { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+/** The fixes that are a page of Android's settings; nothing opens on a device without that page. */
+fun deviceFixes(context: Context): Map<Fix, () -> Unit> {
+  fun open(page: String): () -> Unit = { val _ = runCatching { context.startActivity(Intent(page)) } }
+  return mapOf(Fix.VPN_SETTINGS to open(Settings.ACTION_VPN_SETTINGS), Fix.DATE_SETTINGS to open(Settings.ACTION_DATE_SETTINGS))
 }
 
 /**
@@ -203,6 +204,7 @@ private fun Fix.label(n: Notice): String =
     Fix.CLUSTER_SETTINGS -> stringResource(R.string.notice_fix_cluster)
     Fix.TALOS_SETTINGS -> stringResource(R.string.notice_fix_talos)
     Fix.VPN_SETTINGS -> stringResource(R.string.notice_fix_vpn)
+    Fix.DATE_SETTINGS -> stringResource(R.string.notice_fix_date)
     Fix.SEE_ACCESS -> stringResource(R.string.notice_fix_access)
     Fix.OPEN -> stringResource(R.string.notice_fix_open, n.source?.name?.text().orEmpty())
     Fix.RESOURCES -> stringResource(R.string.notice_fix_resources)

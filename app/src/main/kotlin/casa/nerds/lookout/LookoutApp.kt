@@ -499,20 +499,20 @@ fun LookoutApp() {
   CompositionLocalProvider(LocalPane provides sheetPane) {
     // A config from another app or a scan waits behind the lock; the first-run steps take one too.
     IncomingConfig(open = !locked && onboarding != null, firstRun = onboarding == true)
-    // A kubeconfig just imported with clusters of a cloud asks for their credentials, one sheet each.
+    // A kubeconfig just imported asks for the credentials of a cluster of a cloud, in its sheet.
     val cloudToAsk by app.cloudToAsk.collectAsStateWithLifecycle()
     val stored by app.clusters.clusters.collectAsStateWithLifecycle()
-    cloudToAsk.firstNotNullOfOrNull { asked -> stored.firstOrNull { it.key == asked } }?.takeIf { !locked }?.let { asking ->
-      key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.value -= asking.key } }
+    stored.firstOrNull { it.key == cloudToAsk }?.takeIf { !locked }?.let { asking ->
+      key(asking.key) { CloudSignInSheet(asking) { app.cloudToAsk.compareAndSet(asking.key, null) } }
     }
   }
   // Once nothing waits to be imported, the next import says where it was asked from again.
   val pendingImport by app.intake.pending.collectAsStateWithLifecycle()
   val cloudWaiting by app.cloudToAsk.collectAsStateWithLifecycle()
-  LaunchedEffect(pendingImport == null && cloudWaiting.isEmpty()) { if (pendingImport == null && cloudWaiting.isEmpty()) importSpan.value = null }
+  LaunchedEffect(pendingImport == null && cloudWaiting == null) { if (pendingImport == null && cloudWaiting == null) importSpan.value = null }
   // A scan closed without a config leaves nothing to import; one that read a config made it pending first.
   val scanning = app.intake.scan.collectAsStateWithLifecycle().value != null
-  LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value.isEmpty()) importSpan.value = null }
+  LaunchedEffect(scanning) { if (!scanning && app.intake.pending.value == null && app.cloudToAsk.value == null) importSpan.value = null }
   // Its confirmation sheet opens over the shell's pane: the right half of a fold, else the window.
   shellExit?.takeIf { !locked }?.let { exit ->
     CompositionLocalProvider(LocalPane provides PaneInfo(span = if (screen.twoPanes) (fold?.second ?: 0.dp) to windowWidth else null, fold = fold, book = screen.foldHalfOpened)) {

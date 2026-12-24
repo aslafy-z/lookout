@@ -16,12 +16,16 @@ object ClusterPages {
   /** The page of [obj], of [kind] in [group]; null for a kind that has none here. */
   fun of(group: String, kind: String, obj: JsonObject): KindPage? =
     when (group to kind) {
+      Dra.GROUP to Dra.CLAIM -> DraPages.claim(obj)
+      Dra.GROUP to Dra.SLICE -> DraPages.slice(obj)
       "" to "ResourceQuota" -> quota(obj)
       "" to "LimitRange" -> KindPage(rows = Namespaces.limits(obj))
       "" to "PersistentVolume" -> PersistentVolumes.page(obj)
       STORAGE to "StorageClass" -> storageClass(obj)
       RBAC to "ClusterRole", RBAC to "Role" -> role(obj)
       RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)
+      VolumeSnapshots.GROUP to "VolumeSnapshot" -> VolumeSnapshots.snapshot(obj)
+      VolumeSnapshots.GROUP to "VolumeSnapshotContent" -> VolumeSnapshots.content(obj)
       else -> null
     }
 

@@ -292,7 +292,8 @@ in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
-failed (`failedStat`), as the glyphs of the rows under it. The
+failed (`failedStat`), as the glyphs of the rows under it. The label of a
+count follows it, "1 backend", "2 backends" (`countStat`). The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 
@@ -1084,7 +1085,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
   and to what under it (`requireUnlock`).
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
-  passed is a green note; a change the API server turned down (a 4xx but
+  passed is a green note, or a gray one that asks for another count while a
+  scale or a range is still where it was; a change the API server turned down (a 4xx but
   401, 403, 408 and 429) or a guard of Lookout refused is "Change
   rejected" or "Not sent" in red: the admission's own sentence (what
   follows "denied request:") and "Nothing was changed.", the server's
@@ -1315,10 +1317,12 @@ address may be wrong), and VPN settings beside Retry when Lookout goes
 through no VPN and the server may need one (a private address, a name that
 does not resolve; `ReadFailure.vpnOff`), which its sentence says;
 credentials, a client or server certificate, a sign-in or a handshake
-refused are **red** until a person imports a new config or signs in, with
-Cluster settings, Sign in or Talos settings and no Retry; a role that may
-not read something is **gray**, a fact of the credentials rather than a
-fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
+refused are **red** until a person mends them, with Cluster settings, Sign
+in or Talos settings and no Retry, but for what no setting of Lookout
+mends: the clock of the device has Date settings and Retry, a server
+certificate that expired and a failed handshake have Retry alone; a role
+that may not read something is **gray**, a fact of the credentials rather
+than a fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the
@@ -1328,8 +1332,9 @@ body.
 put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to three lines when it is a failure the technical details
 hold whole (`Notice.excerpt`), from its cause on where the steps a
-controller writes before it are known (`page/Causes.kt`, for cert-manager
-and Crossplane; also the rows of Now and of the Resources tab); the parts of a partial
+controller writes before it are known (`page/Causes.kt`, for cert-manager,
+Crossplane and Helm, with "{…}" for a long value the API server refused;
+also the rows of Now and of the Resources tab); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
 Mono, selectable, with Copy, and on the same row, at its end, up to two
 fixes, text buttons in the one accent, so a failed read's Cluster settings
@@ -2385,7 +2390,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | Views of the cluster in use, by name | Now tiles | Integration rows on the cluster page open them too; Machines links to none; Search does not list them (the user found them out of place there) |
 | What Argo CD says is wrong with an app: the cause, its type, the whole message | The rows at the top of the app's Overview (`ui/integrations/ArgoProblems.kt`) | Now and the list of apps give the type, Now with the cause; "Last sync" gives the cause of a sync that failed |
 | What a status condition says: what it means, for how long, its type and reason as the cluster writes them, its message | The Conditions card of the object's or the machine's page (`kube/ConditionReading.kt`, `ui/objects/ConditionsSection.kt`): a row for each that asks for a look and is told nowhere above, one last row that names the others, each with its glyph and its type, or what it means when it is not True ("In use", never "Unused"), and unfolds them. The card comes right under the state when one of them is told nowhere above, else after the details | The card of the state and the rollout block tell what stops the object; those conditions are named with the others |
-| The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The tiles keep their counts and the conditions list its conditions; no row repeats that a spec is not picked up |
+| The rollout of a workload: whether one runs, is paused or failed, how far it is, new pods against old | The rollout block at the top of the workload's Overview, shown only while there is one to tell (`ui/objects/RolloutSection.kt`) | The conditions list its conditions; no tile repeats its counts and no row that a spec is not picked up. A strategy that holds pods back once the rollout is over (a partition) says how many are updated in its row |
 | The revision a workload is at and when it came; what an earlier one changes | The Revision row of the workload's Overview; the rows of Roll back (`kube/Revisions.kt`) | The rollout block names the ReplicaSets, not the date |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
@@ -2417,7 +2422,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, which opens the app or the release. It lists no event: Events owns them |
 | What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits; the YAML holds them as written |
 | Objects opened lately | Browse (one line under the namespaces, the pinned ones first) | Nowhere |
-| Kinds and namespaces with their counts, and how many of a kind have a problem | Browse | Nowhere |
+| Kinds and namespaces with their counts, and how many of a kind have a problem | Browse | The page of a namespace, in the same grid, for what that namespace holds |
 
 A list of links (the chips of the Talos page, the integration rows) carries names
 only, from the one list in `ui/integrations/Views.kt`.

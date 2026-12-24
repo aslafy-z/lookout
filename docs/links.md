@@ -24,7 +24,9 @@ the cluster: a kubeconfig context name, or the server address
 cluster in use, the link opens. When it names another stored cluster, Lookout
 asks "Switch to X?" first and reads nothing from that cluster before the
 answer. When it names no stored cluster, Now opens with a line saying so.
-Without it, the link opens in the cluster in use.
+Without it, the link opens in the cluster in use. Where two stored clusters
+have the same context name, `&server=<address>` beside it says which one;
+without it, the one in use is taken.
 
 Rules of writing:
 

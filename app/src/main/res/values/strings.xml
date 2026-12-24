@@ -308,6 +308,7 @@
     <string name="notice_fix_cluster">Cluster settings</string>
     <string name="notice_fix_talos">Talos settings</string>
     <string name="notice_fix_vpn">VPN settings</string>
+    <string name="notice_fix_date">Date settings</string>
     <string name="notice_fix_resources">See resources</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
@@ -805,6 +806,7 @@
     <string name="import_title_refused">Nothing to add</string>
     <string name="import_replaces_kube">These contexts are on this device already: they take the new credentials and keep their settings.</string>
     <string name="import_replaces_some_kube">On this device already: %1$s. They take the new credentials and keep their settings, the read-only switch included. The others are added.</string>
+    <string name="import_misses">%1$s (%2$s) is not in this file: it keeps the credentials it has.</string>
     <string name="import_namesake">This name is on this device for %1$s. Adding makes a second cluster with its own settings.</string>
     <string name="import_namesake_read_only">This name is on this device for %1$s. Adding makes a second cluster, read-only like that one.</string>
     <string name="import_replaces_talos">It replaces what is stored for the contexts already on this device.</string>
@@ -1823,6 +1825,7 @@
     <string name="write_range_max_raise">Raise the maximum</string>
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
+    <string name="write_unmoved">Pick another count: nothing changes yet.</string>
     <string name="write_confirm">Confirm with screen lock</string>
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
@@ -2499,6 +2502,8 @@
     <string name="machine_sockets_all">All</string>
     <string name="machine_no_sockets">No sockets.</string>
     <string name="machine_mounts">Mounts</string>
+    <!-- Mounts whose filesystem is in memory (tmpfs). -->
+    <string name="machine_mounts_memory">In memory</string>
     <string name="machine_reading_mounts">Reading mounts…</string>
     <string name="machine_no_mounts">No mount with a size reported.</string>
     <string name="machine_mount_full">Above 85 % full</string>
@@ -2795,9 +2800,14 @@
     <string name="object_starting_for">Starting for %1$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
+    <string name="object_claim_growing">Growing from %1$s to %2$s</string>
+    <string name="object_claim_grows_mounted">Grows to %1$s once a pod mounts it</string>
+    <string name="object_claim_growth_refused">The storage driver cannot give it this size.</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
+    <string name="claim_use_grow">Give it more room</string>
+    <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
     <string name="claim_use_source">Measured on %1$s, through pod %2$s</string>
@@ -2876,8 +2886,6 @@
     <string name="list_groups">Groups</string>
 
     <!-- Kind pages: the label under the number of a tile -->
-    <string name="stat_up_to_date">up to date</string>
-    <string name="stat_available">available</string>
     <string name="stat_current">current</string>
     <string name="stat_status">status</string>
     <string name="stat_capacity">capacity</string>
@@ -2885,10 +2893,16 @@
         <item quantity="one">pod mounts it</item>
         <item quantity="other">pods mount it</item>
     </plurals>
-    <string name="stat_keys">keys</string>
+    <plurals name="stat_keys">
+        <item quantity="one">key</item>
+        <item quantity="other">keys</item>
+    </plurals>
     <string name="stat_size">size</string>
     <string name="stat_type">type</string>
-    <string name="stat_routes">routes</string>
+    <plurals name="stat_routes">
+        <item quantity="one">route</item>
+        <item quantity="other">routes</item>
+    </plurals>
     <string name="stat_suspended">suspended</string>
     <string name="stat_schedule">schedule</string>
     <string name="stat_running">running</string>
@@ -2908,22 +2922,52 @@
     <string name="stat_last_backup">last backup</string>
     <string name="stat_method">method</string>
     <string name="stat_listeners_ready">listeners ready</string>
-    <string name="stat_routes_attached">routes attached</string>
-    <string name="stat_backends">backends</string>
-    <string name="stat_redirects">redirects</string>
+    <plurals name="stat_routes_attached">
+        <item quantity="one">route attached</item>
+        <item quantity="other">routes attached</item>
+    </plurals>
+    <plurals name="stat_backends">
+        <item quantity="one">backend</item>
+        <item quantity="other">backends</item>
+    </plurals>
+    <plurals name="stat_redirects">
+        <item quantity="one">redirect</item>
+        <item quantity="other">redirects</item>
+    </plurals>
     <string name="stat_gateways_ok">gateways ok</string>
     <string name="stat_retention">retention</string>
     <string name="stat_storage">storage</string>
     <string name="stat_replication_factor">replication factor</string>
-    <string name="stat_replicas">replicas</string>
-    <string name="stat_replicas_per_shard">replicas per shard</string>
-    <string name="stat_remote_writes">remote writes</string>
+    <plurals name="stat_replicas">
+        <item quantity="one">replica</item>
+        <item quantity="other">replicas</item>
+    </plurals>
+    <plurals name="stat_replicas_per_shard">
+        <item quantity="one">replica per shard</item>
+        <item quantity="other">replicas per shard</item>
+    </plurals>
+    <plurals name="stat_remote_writes">
+        <item quantity="one">remote write</item>
+        <item quantity="other">remote writes</item>
+    </plurals>
     <string name="stat_evaluation">evaluation</string>
-    <string name="stat_groups">groups</string>
-    <string name="stat_alerts">alerts</string>
-    <string name="stat_records">records</string>
+    <plurals name="stat_groups">
+        <item quantity="one">group</item>
+        <item quantity="other">groups</item>
+    </plurals>
+    <plurals name="stat_alerts">
+        <item quantity="one">alert</item>
+        <item quantity="other">alerts</item>
+    </plurals>
+    <plurals name="stat_records">
+        <item quantity="one">record</item>
+        <item quantity="other">records</item>
+    </plurals>
     <string name="stat_applied_revision">applied revision</string>
-    <string name="stat_objects">objects</string>
+    <plurals name="stat_objects">
+        <item quantity="one">object</item>
+        <item quantity="other">objects</item>
+    </plurals>
     <string name="stat_chart_version">chart version</string>
     <string name="stat_release_revision">release revision</string>
 
@@ -3105,6 +3149,15 @@
     <string name="dra_free">free</string>
     <string name="dra_tainted">tainted: %1$s</string>
     <string name="label_dra_pool">Pool</string>
+    <string name="claim_allocated">Allocated</string>
+    <string name="claim_unused">Allocated, no pod uses it</string>
+    <string name="claim_not_allocated">Not allocated</string>
+    <string name="claim_waits">Waits for a device</string>
+    <string name="claim_first_free">the first free of %1$s</string>
+    <string name="claim_every">every %1$s</string>
+    <string name="claim_driver_pool">%1$s, pool %2$s</string>
+    <string name="label_asks_for">Asks for</string>
+    <string name="list_devices">Devices</string>
     <plurals name="dra_devices">
         <item quantity="one">%d device</item>
         <item quantity="other">%d devices</item>
@@ -3219,7 +3272,6 @@
     <string name="label_hints">Hints</string>
     <string name="label_address_type">Address type</string>
     <string name="label_managed_by">Managed by</string>
-    <string name="stat_ready">ready</string>
     <string name="stat_terminating">terminating</string>
     <string name="intg_gateway_unread">%1$s: not read (%2$s)</string>
     <plurals name="intg_replicas">
@@ -3256,9 +3308,10 @@
     <string name="intg_retrying_after">Last attempt failed (%1$s), trying again</string>
     <string name="intg_retrying">Last attempt failed, trying again</string>
     <string name="intg_no_reason">It reports no reason.</string>
-    <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
+    <string name="link_content">content</string>
+    <string name="link_snapshot">snapshot</string>
     <string name="link_statefulset">statefulset</string>
     <string name="link_daemonset">daemonset</string>
     <string name="link_cronjob">cronjob</string>
@@ -3410,9 +3463,9 @@
     <string name="kubeconfig_user_no_credentials">User \"%1$s\" has no credentials Lookout can use</string>
     <string name="kubeconfig_cluster_ca_file">Cluster \"%1$s\" reads certificate-authority from a file on the computer: %2$s</string>
     <string name="kubeconfig_data_omitted">%1$s of \"%2$s\" was left out by kubectl config view (%3$s)</string>
-    <string name="kubeconfig_fix_export">Export the file again with kubectl config view --minify --flatten.</string>
-    <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --minify --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
-    <string name="kubeconfig_fix_keep">Export it with kubectl config view --minify --flatten, which keeps it.</string>
+    <string name="kubeconfig_fix_export">Export the file again with kubectl config view --flatten.</string>
+    <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
+    <string name="kubeconfig_fix_keep">Export it with kubectl config view --flatten, which keeps it.</string>
     <string name="kubeconfig_fix_server">Add the address of its API server as server, such as https://10.0.0.1:6443.</string>
     <string name="kubeconfig_fix_identity">A token or a client certificate embedded in the kubeconfig works.</string>
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
@@ -3602,6 +3655,68 @@
     <string name="error_no_log_store">No log store found, or it is turned off</string>
     <string name="error_talos_watch_silent">The Talos watch sent nothing in %1$d s</string>
     <string name="error_no_version">The API server told no version</string>
+    <!-- Why no node takes a pod: "0 of 6 nodes fit: 3 lack cpu, 2 are cordoned, 1 has the taint pool=gpu". -->
+    <plurals name="unfit_nodes">
+        <item quantity="one">0 of %1$d node fits</item>
+        <item quantity="other">0 of %1$d nodes fit</item>
+    </plurals>
+    <plurals name="unfit_lacks">
+        <item quantity="one">%1$d lacks %2$s</item>
+        <item quantity="other">%1$d lack %2$s</item>
+    </plurals>
+    <plurals name="unfit_taint">
+        <item quantity="one">%1$d has the taint %2$s</item>
+        <item quantity="other">%1$d have the taint %2$s</item>
+    </plurals>
+    <plurals name="unfit_taints">
+        <item quantity="one">%1$d has a taint it does not tolerate</item>
+        <item quantity="other">%1$d have a taint it does not tolerate</item>
+    </plurals>
+    <plurals name="unfit_cordoned">
+        <item quantity="one">%1$d is cordoned</item>
+        <item quantity="other">%1$d are cordoned</item>
+    </plurals>
+    <plurals name="unfit_selector">
+        <item quantity="one">%1$d is not among those it asks for</item>
+        <item quantity="other">%1$d are not among those it asks for</item>
+    </plurals>
+    <plurals name="unfit_anti_affinity">
+        <item quantity="one">%1$d runs a pod it stays away from</item>
+        <item quantity="other">%1$d run a pod it stays away from</item>
+    </plurals>
+    <!-- The pod already there has the rule, not the one that waits. -->
+    <plurals name="unfit_kept_away">
+        <item quantity="one">%1$d runs a pod that keeps it away</item>
+        <item quantity="other">%1$d run a pod that keeps it away</item>
+    </plurals>
+    <plurals name="unfit_affinity">
+        <item quantity="one">%1$d lacks the pod it stays by</item>
+        <item quantity="other">%1$d lack the pod it stays by</item>
+    </plurals>
+    <plurals name="unfit_spread">
+        <item quantity="one">%1$d would break its spread</item>
+        <item quantity="other">%1$d would break its spread</item>
+    </plurals>
+    <plurals name="unfit_spread_label">
+        <item quantity="one">%1$d lacks the label it spreads by</item>
+        <item quantity="other">%1$d lack the label it spreads by</item>
+    </plurals>
+    <plurals name="unfit_volume">
+        <item quantity="one">%1$d cannot reach its volume</item>
+        <item quantity="other">%1$d cannot reach its volume</item>
+    </plurals>
+    <plurals name="unfit_ports">
+        <item quantity="one">%1$d has its host port taken</item>
+        <item quantity="other">%1$d have its host port taken</item>
+    </plurals>
+    <plurals name="unfit_volumes">
+        <item quantity="one">%1$d takes no more volumes</item>
+        <item quantity="other">%1$d take no more volumes</item>
+    </plurals>
+    <plurals name="unfit_pods">
+        <item quantity="one">%1$d takes no more pods</item>
+        <item quantity="other">%1$d take no more pods</item>
+    </plurals>
     <string name="pod_ended_shutdown">Stopped by a node shutdown</string>
     <string name="pod_ended_evicted">Evicted by its node</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
@@ -3802,6 +3917,7 @@
     <string name="widget_cluster_trouble">%1$s: %2$s</string>
     <string name="widget_cluster_refreshing">%1$s %2$d, refreshing…</string>
     <string name="widget_not_read">Not read yet</string>
+    <string name="widget_not_all_read">Not all read</string>
     <string name="widget_gone">Cluster removed</string>
     <string name="widget_gone_choose">Touch and hold this widget to choose another.</string>
     <string name="widget_setup_title">Widget</string>
@@ -3997,13 +4113,28 @@
     <string name="mon_list_receivers">Receivers</string>
     <string name="mon_list_reaches">May reach</string>
     <string name="mon_stat_selected">selected</string>
-    <string name="mon_stat_endpoints">endpoints</string>
+    <plurals name="mon_stat_endpoints">
+        <item quantity="one">endpoint</item>
+        <item quantity="other">endpoints</item>
+    </plurals>
     <string name="mon_stat_down">down</string>
     <string name="mon_stat_version">version</string>
-    <string name="mon_stat_shards">shards</string>
-    <string name="mon_stat_receivers">receivers</string>
-    <string name="mon_stat_routes">sub-routes</string>
-    <string name="mon_stat_users">users</string>
+    <plurals name="mon_stat_shards">
+        <item quantity="one">shard</item>
+        <item quantity="other">shards</item>
+    </plurals>
+    <plurals name="mon_stat_receivers">
+        <item quantity="one">receiver</item>
+        <item quantity="other">receivers</item>
+    </plurals>
+    <plurals name="mon_stat_routes">
+        <item quantity="one">sub-route</item>
+        <item quantity="other">sub-routes</item>
+    </plurals>
+    <plurals name="mon_stat_users">
+        <item quantity="one">user</item>
+        <item quantity="other">users</item>
+    </plurals>
     <string name="mon_no_port">no port named %1$s</string>
     <string name="mon_no_service">No Service in %1$s has %2$s.</string>
     <string name="mon_no_pod">No Pod in %1$s has %2$s.</string>
@@ -4061,9 +4192,18 @@
     </plurals>
 
     <!-- Network policies: Kubernetes, Cilium, Calico -->
-    <string name="stat_pods_selected">pods selected</string>
-    <string name="stat_incoming_rules">incoming rules</string>
-    <string name="stat_outgoing_rules">outgoing rules</string>
+    <plurals name="stat_pods_selected">
+        <item quantity="one">pod selected</item>
+        <item quantity="other">pods selected</item>
+    </plurals>
+    <plurals name="stat_incoming_rules">
+        <item quantity="one">incoming rule</item>
+        <item quantity="other">incoming rules</item>
+    </plurals>
+    <plurals name="stat_outgoing_rules">
+        <item quantity="one">outgoing rule</item>
+        <item quantity="other">outgoing rules</item>
+    </plurals>
     <string name="stat_order">order</string>
     <string name="label_selects">Selects</string>
     <string name="label_namespaces">Namespaces</string>
@@ -4179,7 +4319,10 @@
     <string name="stat_allowed">allowed</string>
     <string name="stat_healthy">healthy</string>
     <string name="stat_must_stay_healthy">kept healthy</string>
-    <string name="stat_pods_covered">pods covered</string>
+    <plurals name="stat_pods_covered">
+        <item quantity="one">pod covered</item>
+        <item quantity="other">pods covered</item>
+    </plurals>
     <string name="label_min_available">Min available</string>
     <string name="label_max_unavailable">Max unavailable</string>
     <string name="label_evictions">Evictions</string>
@@ -4189,10 +4332,6 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
-    <plurals name="ns_objects">
-        <item quantity="one">%1$d object</item>
-        <item quantity="other">%1$d objects</item>
-    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
@@ -4247,6 +4386,11 @@
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
     <string name="label_volume_handle">Volume handle</string>
+    <string name="label_taken">Taken</string>
+    <string name="label_deletion_policy">Deletion policy</string>
+    <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
+    <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>
@@ -4367,11 +4511,20 @@
     <string name="link_velero_snapshot_location">snapshots</string>
     <string name="link_velero_claim">claim</string>
     <string name="stat_velero_items">items</string>
-    <string name="stat_velero_errors">errors</string>
-    <string name="stat_velero_warnings">warnings</string>
+    <plurals name="stat_velero_errors">
+        <item quantity="one">error</item>
+        <item quantity="other">errors</item>
+    </plurals>
+    <plurals name="stat_velero_warnings">
+        <item quantity="one">warning</item>
+        <item quantity="other">warnings</item>
+    </plurals>
     <string name="stat_velero_next_run">next run</string>
     <string name="stat_velero_last_backup">last backup</string>
-    <string name="stat_velero_backups">backups</string>
+    <plurals name="stat_velero_backups">
+        <item quantity="one">backup</item>
+        <item quantity="other">backups</item>
+    </plurals>
     <string name="stat_velero_ttl">kept for</string>
     <string name="stat_velero_default">default</string>
     <string name="stat_velero_access">access</string>
@@ -4469,17 +4622,29 @@
     <string name="link_node_class">nodeclass</string>
     <string name="link_node_pool">nodepool</string>
     <string name="link_pod_template">pod template</string>
-    <string name="stat_nodes">nodes</string>
-    <string name="stat_node_claims">NodeClaims</string>
+    <plurals name="stat_nodes">
+        <item quantity="one">node</item>
+        <item quantity="other">nodes</item>
+    </plurals>
+    <plurals name="stat_node_claims">
+        <item quantity="one">NodeClaim</item>
+        <item quantity="other">NodeClaims</item>
+    </plurals>
     <string name="stat_cpu">CPU</string>
     <string name="stat_memory">memory</string>
     <string name="stat_instance_type">instance</string>
     <string name="stat_capacity_type">capacity</string>
     <string name="stat_zone">zone</string>
     <string name="stat_age">age</string>
-    <string name="stat_pods">pods</string>
+    <plurals name="stat_pods">
+        <item quantity="one">pod</item>
+        <item quantity="other">pods</item>
+    </plurals>
     <string name="stat_nodes_ready">nodes ready</string>
-    <string name="stat_node_groups">node groups</string>
+    <plurals name="stat_node_groups">
+        <item quantity="one">node group</item>
+        <item quantity="other">node groups</item>
+    </plurals>
     <string name="stat_scale_up">scale-up</string>
     <string name="stat_scale_down_candidates">to remove</string>
     <string name="label_weight">Weight</string>
@@ -4791,23 +4956,38 @@
     <string name="link_kopiur_source">source</string>
     <string name="link_kopiur_destination">destination</string>
     <string name="stat_kopiur_last_run">last run</string>
-    <string name="stat_kopiur_snapshots">snapshots</string>
+    <plurals name="stat_kopiur_snapshots">
+        <item quantity="one">snapshot</item>
+        <item quantity="other">snapshots</item>
+    </plurals>
     <string name="stat_kopiur_failures">failed in a row</string>
     <string name="stat_kopiur_last_snapshot">last snapshot</string>
     <string name="stat_kopiur_verified">verified</string>
     <string name="stat_kopiur_kept">kept</string>
     <string name="stat_kopiur_size">size</string>
     <string name="stat_kopiur_new">new</string>
-    <string name="stat_kopiur_files">files</string>
+    <plurals name="stat_kopiur_files">
+        <item quantity="one">file</item>
+        <item quantity="other">files</item>
+    </plurals>
     <string name="stat_kopiur_restored">restored</string>
-    <string name="stat_kopiur_index_blobs">index blobs</string>
+    <plurals name="stat_kopiur_index_blobs">
+        <item quantity="one">index blob</item>
+        <item quantity="other">index blobs</item>
+    </plurals>
     <string name="stat_kopiur_healthy">last healthy</string>
     <string name="stat_kopiur_quick">quick pass</string>
     <string name="stat_kopiur_full">full pass</string>
     <string name="stat_kopiur_last_copy">last copy</string>
     <string name="stat_kopiur_copied">copied</string>
-    <string name="stat_kopiur_snapshots_copied">snapshots copied</string>
-    <string name="stat_kopiur_copies_failed">copies failed</string>
+    <plurals name="stat_kopiur_snapshots_copied">
+        <item quantity="one">snapshot copied</item>
+        <item quantity="other">snapshots copied</item>
+    </plurals>
+    <plurals name="stat_kopiur_copies_failed">
+        <item quantity="one">copy failed</item>
+        <item quantity="other">copies failed</item>
+    </plurals>
     <string name="label_kopiur_why">Why</string>
     <string name="label_kopiur_timezone">Time zone</string>
     <string name="label_kopiur_jitter">Jitter</string>
@@ -4920,6 +5100,11 @@
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
+    <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
+    <string name="now_api_others">Down with it: %1$s</string>
+    <string name="now_stuck_namespace">Being deleted for %1$s</string>
+    <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>
+    <string name="now_group_apis">%1$d APIs that do not answer</string>
     <string name="now_group_webhooks_closed">%1$d webhook configurations making writes fail</string>
     <string name="now_group_webhooks_open">%1$d webhook configurations with checks skipped</string>
     <string name="adm_unread">Some admission configurations could not be read: the list may be short.</string>

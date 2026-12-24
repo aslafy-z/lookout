@@ -66,7 +66,7 @@ that opens the app), CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
-Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, Argo CD
+Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
@@ -124,6 +124,13 @@ picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
 the VictoriaMetrics operator converted from a Prometheus operator object
 shows on that object's item, and an alert about a Service or Pod a down
 target scrapes (TargetDown names the Service) is one more line on it.
+It lists an API that a Service of the cluster answers (metrics, for one)
+once the API server has had no answer from it for 5 minutes: one item per
+Service, failing, as no namespace can be deleted meanwhile, with the other
+APIs down with it and the words of the API server, opening the APIService.
+It lists a namespace still there 10 minutes after its deletion was asked,
+in amber, the longest first, with how long it has lasted and what holds it
+in the words of its conditions, as on its own page.
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission
@@ -408,7 +415,8 @@ refreshing…", "prod 3, refreshing…" on the line of several, or
 way (Android stops it when the network goes) draws once more.
 Several clusters (all of them, or a chosen few, in the setup) make one
 report: the headline counts every item, a line gives each cluster's
-count (or why it was not read), and the items are mixed worst first,
+count (or why it was not read; the headline then says "Not all read"
+where it would say that nothing needs you), and the items are mixed worst first,
 each cluster in turn within a severity, tagged with their cluster.
 Sizes: small (the count, the worst item, the cluster), medium (the three
 worst items with their glyph, kind and namespace, five when it is a row
@@ -452,7 +460,8 @@ elsewhere (Alertmanager through ntfy, a pager, a chat) can carry a
 Any link takes `?cluster=<context or server>`. It opens at once when that is
 the cluster in use; another stored cluster is asked for first ("Switch to
 X?"), and a cluster that is not on the device is said in one line on Now.
-Without it the cluster in use is used.
+Without it the cluster in use is used. `&server=<address>` beside it tells
+two clusters of the same context name apart, as the widget does.
 
 A link only navigates: none writes or opens a shell. One Lookout does not
 read opens Now with a line that shows it. The app lock, when on, asks before

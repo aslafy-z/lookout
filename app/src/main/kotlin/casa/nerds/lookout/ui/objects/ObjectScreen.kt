@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.ui.integrations.CommandSheet
@@ -87,6 +88,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
@@ -108,6 +110,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.ui.logs.podLogs
 import casa.nerds.lookout.ui.logs.workloadLogs
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
@@ -137,6 +140,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.integrations.CriticalAlerts
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.integrations.shownCritical
+import casa.nerds.lookout.ui.search.KindGrid
 import casa.nerds.lookout.ui.shell.DebugContainerFlow
 import casa.nerds.lookout.ui.shell.ShellConnect
 import casa.nerds.lookout.ui.shell.debugLabel
@@ -195,6 +199,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var unfolded by rememberSaveable { mutableStateOf(emptyList<String>()) }
   var forwarding by remember { mutableStateOf(false) }
   var editing by rememberSaveable { mutableStateOf(false) }
+  // The edit was asked for as more room for a claim: it opens on its size.
+  var sizing by rememberSaveable { mutableStateOf(false) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
   // Only what opened is worth finding again.
@@ -273,6 +279,14 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
+        val grow =
+          d.edits?.takeIf { claim && gone == null && ClaimGrowth.of(it.obj) == null }?.let { edits ->
+            val size = {
+              sizing = true
+              editing = true
+            }
+            ClaimGrowth.setBy(edits.obj)?.let { o -> Grow("${o.kind} ${o.name}", null) { navigate(ObjectKey(o.kind, key.namespace, o.name, o.group)) } } ?: Grow(null, ObjectEdits.sizeBlocked(edits.expansion), size.takeIf { !readOnly })
+          }
         // A published host opens in the browser; without one, the action bar says so.
         val browse = { url: String -> if (!openBrowser(activity, url)) last.told(ActionNotices.info(txt(R.string.oidc_no_browser))) }
         val onUnfold = { list: String -> unfolded = if (list in unfolded) unfolded - list else unfolded + list }
@@ -433,6 +447,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               onUnfold = onUnfold,
               onDebug = { container -> d.pod?.let { debugging = ShellAsk(listOf(it), container) } },
               volumeUse = volumeUse,
+              grow = grow,
               onRetry = viewModel::pull,
             ) { container ->
               shell = ShellAsk(shellPods, container)
@@ -489,8 +504,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = ObjectEdits.Kind.SIZE.takeIf { sizing }) { message ->
               editing = false
+              sizing = false
               if (message != null) viewModel.changed(message)
             }
           }
@@ -628,6 +644,7 @@ private fun LazyListScope.kindOverview(
   onUnfold: (String) -> Unit,
   onDebug: (container: String) -> Unit,
   volumeUse: Resource<VolumeUse>?,
+  grow: Grow?,
   onRetry: () -> Unit,
   onShell: (container: String) -> Unit,
 ) {
@@ -663,20 +680,28 @@ private fun LazyListScope.kindOverview(
     }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
-      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
+      d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, grow, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
+    }
+    // Every kind a namespace holds: Search lists the objects themselves.
+    if (page.holds.isNotEmpty()) {
+      item(key = "holds") {
+        Column {
+          SectionTitle(stringResource(R.string.list_holds), trailing = { SeeAll(page.holds.size, "ns:${d.key.name} ", open = false, counted = true, {}, navigate) })
+          KindGrid(page.holds.map { it.kind to it.count }, page.holds.associate { it.kind to it.failing }) { kind -> page.holds.find { it.kind == kind }?.let { navigate(SearchKey(it.search)) } }
+        }
+      }
     }
     if (page.entries.isNotEmpty()) {
       val entries = page.entries
       val open = "entries" in unfolded
-      // Search lists the pods that mount a claim, the Jobs of a CronJob, all a namespace holds and the pods a
-      // policy picks when its key says how; other lists unfold here.
+      // Search lists the pods that mount a claim, the Jobs of a CronJob and the pods a policy picks when its key
+      // says how; other lists unfold here.
       val query = page.search ?: ObjectLists.entriesQuery(d.key)
       val more: (@Composable RowScope.() -> Unit)? =
-        if (entries.size > cap || (query != null && d.key.kind == "Namespace")) ({ SeeAll(entries.size, query, open, counted = d.key.kind == "Namespace", { onUnfold("entries") }, navigate) }) else null
+        if (entries.size > cap) ({ SeeAll(entries.size, query, open, counted = false, { onUnfold("entries") }, navigate) }) else null
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text(), trailing = more) } }
       val glyphs = entries.any { it.ok != null || it.look }
-      // A namespace lists every kind it holds: Search lists the objects themselves.
-      rowList("entries", entries, if (open || d.key.kind == "Namespace") entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
       // What the list is read from could not be read: a failed read of the section, never an empty list.

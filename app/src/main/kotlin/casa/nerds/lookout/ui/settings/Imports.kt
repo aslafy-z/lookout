@@ -24,12 +24,11 @@ import kotlinx.coroutines.withContext
 
 /** Ways in for kubeconfigs and talosconfigs: a file, text copied to the clipboard, or a QR code. */
 class ConfigImports(
-  val pickKubeconfig: () -> Unit,
-  /** A talosconfig file, paired with the cluster key given (null: the cluster in use). */
-  val pickTalosconfig: (String?) -> Unit,
-  /** Whatever config the clipboard holds; a talosconfig is paired like [pickTalosconfig]. */
+  /** A config file, for the cluster of the key given ([Incoming.cluster]). */
+  val pick: (String?) -> Unit,
+  /** Whatever config the clipboard holds, for the cluster of the key given. */
   val paste: (String?) -> Unit,
-  /** Opens the scan of a QR code; a talosconfig it reads is paired like [pickTalosconfig]. */
+  /** Opens the scan of a QR code, for the cluster of the key given. */
   val scan: (String?) -> Unit,
 )
 
@@ -45,7 +44,7 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
   val scope = rememberCoroutineScope()
   val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
   // Survives recomposition: the picker's result arrives after the screen recomposed.
-  val talosFor = remember { mutableStateOf<String?>(null) }
+  val pickedFor = remember { mutableStateOf<String?>(null) }
   val result by rememberUpdatedState(onResult)
   // The sheet of what is imported opens over the pane that asked.
   val asked = LocalImportSpan.current
@@ -56,26 +55,16 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
 
   // A pick, a paste or a scan that brings nothing leaves no span behind: the next config from
   // another app opens in the middle again.
-  val kubePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) offer(uri, null) else asked?.value = null }
-  val talosPicker =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      val cluster = talosFor.value
-      if (uri != null) offer(uri, cluster) else asked?.value = null
-    }
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) offer(uri, pickedFor.value) else asked?.value = null }
 
   return remember {
     ConfigImports(
       // A picker is a screen of the app's own: coming back from it must not lock the app.
-      pickKubeconfig = {
+      pick = { cluster ->
         asked?.value = span
+        pickedFor.value = cluster
         app.lock.ownTrip()
-        kubePicker.launch(arrayOf("*/*"))
-      },
-      pickTalosconfig = { cluster ->
-        asked?.value = span
-        talosFor.value = cluster
-        app.lock.ownTrip()
-        talosPicker.launch(arrayOf("*/*"))
+        picker.launch(arrayOf("*/*"))
       },
       paste = { cluster ->
         asked?.value = span
