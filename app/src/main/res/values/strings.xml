@@ -2804,6 +2804,10 @@
     <string name="page_problem_said">What the cluster says</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
+    <!-- %1$s is the selector of the Service, "app=web". -->
+    <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
+    <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
+    <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
     <string name="object_not_condition">Not %1$s</string>
 
     <!-- Object pages: the label of a link chip, before the name of what it opens -->
@@ -3195,6 +3199,8 @@
         <item quantity="one">%1$d of %2$d endpoint ready</item>
         <item quantity="other">%1$d of %2$d endpoints ready</item>
     </plurals>
+    <!-- After how many endpoints of a slice are ready, when it lists no port: no traffic reaches them. -->
+    <string name="endpoint_slice_no_port">no port</string>
     <string name="list_endpoint_slices">Endpoint slices</string>
     <string name="object_endpoints_not_ready">Not ready</string>
     <string name="label_node">Node</string>

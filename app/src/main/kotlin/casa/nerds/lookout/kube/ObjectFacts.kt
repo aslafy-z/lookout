@@ -140,34 +140,19 @@ object ObjectFacts {
       .toMap()
   }
 
-  /** The addresses of a Service from its EndpointSlices list. */
-  fun endpoints(slices: JsonObject): List<Endpoint> =
-    (slices.at("items") as? JsonArray).orEmpty().flatMap { s ->
-      ((s as? JsonObject)?.at("endpoints") as? JsonArray).orEmpty().mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        val address = (o.at("addresses") as? JsonArray)?.firstOrNull()?.text() ?: return@mapNotNull null
-        // A missing ready condition means ready, as the API defines it.
-        val ready = o.at("conditions", "ready")?.text() != "false"
-        val pod = o.at("targetRef")?.takeIf { it.jsonAt("kind") == "Pod" }?.jsonAt("name")
-        Endpoint(address, ready, pod)
+  /** The addresses of a Service from its EndpointSlices list. With [needPort], those of a slice without a port are not ready: no traffic reaches them. */
+  fun endpoints(slices: JsonObject, needPort: Boolean = false): List<Endpoint> =
+    slices.list("items").flatMap { s ->
+      val closed = needPort && s.list("ports").isEmpty()
+      s.list("endpoints").mapNotNull { e ->
+        val address = e.list("addresses").firstOrNull()?.text() ?: return@mapNotNull null
+        val pod = e.at("targetRef")?.takeIf { it.jsonAt("kind") == "Pod" }?.jsonAt("name")
+        Endpoint(address, ready(e) && !closed, pod)
       }
     }.distinctBy { it.address }
 
-  /**
-   * What a Service comes to: how many of its [endpoints] are ready, the name an ExternalName one
-   * points to, which has no endpoint of its own, or its type while its endpoints are not known.
-   */
-  fun serviceHeadline(obj: JsonObject, endpoints: List<Endpoint>?): Txt {
-    val type = obj.at("spec", "type")?.text() ?: "ClusterIP"
-    return when {
-      type == EXTERNAL_NAME -> raw(obj.at("spec", "externalName")?.text() ?: type)
-      endpoints == null -> raw(type)
-      endpoints.isEmpty() -> txt(R.string.object_no_endpoint)
-      else -> txt(R.string.object_endpoints_ready, endpoints.count { it.ready }, endpoints.size)
-    }
-  }
-
-  const val EXTERNAL_NAME = "ExternalName"
+  /** Whether an [endpoint] of a slice is ready: a missing condition means it is, as the API defines it. */
+  fun ready(endpoint: JsonElement): Boolean = endpoint.at("conditions", "ready")?.text() != "false"
 
   /** How long ago [then] was: "3 d ago". */
   fun ago(then: Instant, now: Instant): Txt = txt(R.string.time_ago, age(Duration.between(then, now)))

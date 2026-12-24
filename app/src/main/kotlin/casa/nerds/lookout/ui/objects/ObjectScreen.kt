@@ -651,6 +651,11 @@ private fun LazyListScope.kindOverview(
       item(key = "failing") { SectionTitle(stringResource(R.string.object_failing_pods, d.failing.size)) }
       rowList("failing-rows", d.failing, cap) { p -> PodRow(p, navigate) }
     }
+    if (d.picksPods.isNotEmpty()) {
+      val more: (@Composable RowScope.() -> Unit)? = if (d.picksPods.size > cap) ({ SeeAll(d.picksPods.size, d.edits?.obj?.let { ObjectLists.pickedQuery(d.key, it) }, "picked" in unfolded, counted = true, { onUnfold("picked") }, navigate) }) else null
+      item(key = "picked") { SectionTitle(stringResource(R.string.object_pods, d.picksPods.size), trailing = more) }
+      rowList("picked-rows", d.picksPods, if ("picked" in unfolded) d.picksPods.size else cap) { p -> PodRow(p, navigate) }
+    }
     // A claim's fill, between what it asks for and the pods that mount it.
     if (volumeUse != null && d.key.kind == "PersistentVolumeClaim" && d.key.group.isNullOrEmpty()) {
       d.key.namespace?.let { ns -> item(key = "use") { ClaimUse(ns, d.key.name, mounted = page.entries.isNotEmpty(), volumeUse, clusterFixes(navigate, null)[Fix.SEE_ACCESS]) } }
