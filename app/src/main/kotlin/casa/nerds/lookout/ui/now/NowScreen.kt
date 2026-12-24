@@ -844,6 +844,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NodePressure -> SimpleRow(health, nested, where, item.node, PressureWords.lines(item).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeCordoned ->
       SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.NodeClosed ->
+      SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_closed, ago(instant(item.since), now), item.taint), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now))
@@ -1058,6 +1060,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
     ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
+    ReasonClass.CLOSED -> stringResource(R.string.now_group_node_closed, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)

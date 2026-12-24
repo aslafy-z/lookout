@@ -69,6 +69,7 @@ data class NowChecking(
         is AttentionItem.Unschedulable,
         is AttentionItem.NodeNotReady,
         is AttentionItem.NodeCordoned,
+        is AttentionItem.NodeClosed,
         is AttentionItem.StuckDeletion,
         is AttentionItem.StuckStarting,
         is AttentionItem.NotReadyWorkload,

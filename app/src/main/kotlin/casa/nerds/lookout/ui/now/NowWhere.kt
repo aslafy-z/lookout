@@ -50,6 +50,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.NodeNotReady,
     is AttentionItem.NodePressure,
     is AttentionItem.NodeCordoned,
+    is AttentionItem.NodeClosed,
     is TalosItem,
     is AttentionItem.Alert,
     is AttentionItem.AlertRules,

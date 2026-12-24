@@ -121,11 +121,35 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   val cordonedSince: Instant?
     get() {
       if (!spec.unschedulable) return null
-      val at = spec.taints.firstOrNull { it.key == UNSCHEDULABLE_TAINT }?.timeAdded ?: metadata.unschedulableSince.ifEmpty { null }
+      val at = spec.taints.firstOrNull { it.key == UNSCHEDULABLE_TAINT }?.timeAdded ?: metadata.writes.unschedulable.ifEmpty { null }
       return at?.let { runCatching { Instant.parse(it) }.getOrNull() }
     }
 
+  /**
+   * The taint that keeps new pods off this node until something of its own has started: the cloud that sets it up, the
+   * network, a storage driver, whatever a cluster autoscaler is told of. That one takes it away itself. Null without one.
+   */
+  val startupTaint: String?
+    get() = spec.taints.firstOrNull { it.effect in CLOSING && (it.key in STARTUP_TAINTS || it.key.endsWith(AGENT_TAINT) || STARTUP_PREFIXES.any(it.key::startsWith)) }?.key
+
+  /** Since when, at the least, [startupTaint] closes this node though it is ready. Null when none does, or when the cluster does not date it. */
+  val closedSince: Instant?
+    get() {
+      val key = startupTaint ?: return null
+      val put = instant(spec.taints.first { it.key == key }.timeAdded ?: metadata.writes.taints) ?: return null
+      val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
+      return maxOf(put, instant(ready.lastTransitionTime) ?: put)
+    }
+
+  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
   companion object {
+    private val CLOSING = setOf("NoSchedule", "NoExecute")
+    private val STARTUP_TAINTS = setOf("node.cloudprovider.kubernetes.io/uninitialized", "node.kubernetes.io/network-unavailable")
+
+    /** How the taint of a network or a storage driver ends, after its own domain. */
+    private const val AGENT_TAINT = "/agent-not-ready"
+    private val STARTUP_PREFIXES = listOf("startup-taint.cluster-autoscaler.kubernetes.io/", "readiness.k8s.io/")
     val PRESSURES = setOf("MemoryPressure", "DiskPressure", "PIDPressure")
     const val UNSCHEDULABLE_TAINT = "node.kubernetes.io/unschedulable"
 
@@ -139,8 +163,8 @@ data class NodeMeta(
   val name: String = "",
   val labels: Map<String, String> = emptyMap(),
   val annotations: Map<String, String> = emptyMap(),
-  /** When `spec.unschedulable` was written, the one thing kept of the managed fields; empty when they do not tell. */
-  @SerialName("managedFields") @Serializable(with = UnschedulableSince::class) val unschedulableSince: String = "",
+  /** The one thing kept of the managed fields. */
+  @SerialName("managedFields") @Serializable(with = NodeWritesOnly::class) val writes: NodeWrites = NodeWrites(),
 )
 
 @Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")

@@ -204,7 +204,7 @@ class AttentionTest {
 
   private fun node(name: String, ready: Boolean = true, pressures: List<String> = emptyList(), cordonedAt: String? = null, taintAt: String? = null, cordoned: Boolean = cordonedAt != null || taintAt != null) =
     KubeNode(
-      NodeMeta(name, unschedulableSince = cordonedAt.orEmpty()),
+      NodeMeta(name, writes = NodeWrites(unschedulable = cordonedAt.orEmpty())),
       NodeSpec(unschedulable = cordoned, taints = if (cordoned) listOf(NodeTaint(KubeNode.UNSCHEDULABLE_TAINT, "NoSchedule", taintAt)) else emptyList()),
       NodeStatus(
         conditions =
@@ -239,6 +239,28 @@ class AttentionTest {
     val jobs = List(5) { waits("jobs-$it", "jobs", pool.takeIf { _ -> it == 0 }) }
     val items = Attention.items(web + jobs, listOf(node("full", pressures = listOf("DiskPressure"))), now)
     assertEquals(50, items.filterIsInstance<AttentionItem.NodePressure>().single().waiting)
+  }
+
+  @Test
+  fun aReadyNodeThatAStartupTaintKeepsClosedIsListed() {
+    val key = "node.cilium.io/agent-not-ready"
+    fun closed(name: String, written: String = "2026-12-04T10:00:00Z", ready: String = "2026-12-04T09:00:00Z", taint: String = key, effect: String = "NoSchedule") =
+      node(name).let { it.copy(metadata = it.metadata.copy(writes = NodeWrites(taints = written)), spec = NodeSpec(taints = listOf(NodeTaint("pool", "NoSchedule"), NodeTaint(taint, effect))), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "True", ready)))) }
+    val nodes =
+      listOf(
+        closed("long"),
+        closed("back", ready = "2026-12-04T13:55:00Z"),
+        closed("again", written = "2026-12-04T13:55:00Z"),
+        closed("undated", written = ""),
+        closed("prefers", effect = "PreferNoSchedule"),
+        closed("mine", taint = "gpu"),
+        closed("cloud", taint = "node.cloudprovider.kubernetes.io/uninitialized", ready = "2026-12-04T11:00:00Z"),
+        closed("cordoned").let { it.copy(spec = it.spec.copy(unschedulable = true)) },
+      )
+    assertEquals(
+      listOf(AttentionItem.NodeClosed("cloud", "node.cloudprovider.kubernetes.io/uninitialized", "2026-12-04T11:00:00Z"), AttentionItem.NodeClosed("long", key, "2026-12-04T10:00:00Z")),
+      Attention.items(emptyList(), nodes, now),
+    )
   }
 
   @Test

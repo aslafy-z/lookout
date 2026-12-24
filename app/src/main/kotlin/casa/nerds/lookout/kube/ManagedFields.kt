@@ -41,12 +41,18 @@ object ManagedFields {
   }
 }
 
-/** Reads a node's managed fields down to when `spec.unschedulable` was written, and writes that back in their shape. */
-internal object UnschedulableSince : KSerializer<String> {
+/** What the managed fields of a node date: its cordon, at least that old, and its taints, all there since that time. Empty when they do not tell. */
+data class NodeWrites(val unschedulable: String = "", val taints: String = "")
+
+/** Reads a node's managed fields down to its [NodeWrites], and writes them back in their shape. */
+internal object NodeWritesOnly : KSerializer<NodeWrites> {
   override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
 
-  override fun deserialize(decoder: Decoder): String = ManagedFields.since((decoder as JsonDecoder).decodeJsonElement(), "spec", "unschedulable").orEmpty()
+  override fun deserialize(decoder: Decoder): NodeWrites {
+    val fields = (decoder as JsonDecoder).decodeJsonElement()
+    return NodeWrites(ManagedFields.since(fields, "spec", "unschedulable").orEmpty(), ManagedFields.last(fields, "spec", "taints").orEmpty())
+  }
 
-  override fun serialize(encoder: Encoder, value: String) =
-    (encoder as JsonEncoder).encodeJsonElement(if (value.isEmpty()) JsonArray(emptyList()) else ManagedFields.of(value, "spec", "unschedulable"))
+  override fun serialize(encoder: Encoder, value: NodeWrites) =
+    (encoder as JsonEncoder).encodeJsonElement(JsonArray(listOf(value.unschedulable to "unschedulable", value.taints to "taints").filter { it.first.isNotEmpty() }.flatMap { (time, field) -> ManagedFields.of(time, "spec", field) }))
 }
