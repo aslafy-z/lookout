@@ -80,15 +80,15 @@ import casa.nerds.lookout.ui.theme.Mono
  * one of them. [refused] says why the last way picked did not open. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
  * out of what the system saves of the screen. An edit that would be refused says why under the field it is
  * about, before any request. A value somebody else changed since the form took it is told over
- * the button, which waits for the person to start over from it or keep their own. With [opensOn] it opens on the form of that edit. [onReview] gets the edit to check and confirm in [ConfirmWrite];
+ * the button, which waits for the person to start over from it or keep their own. With [opensOn] it opens on that form. [onReview] gets the edit to check and confirm in [ConfirmWrite];
  * the Done key of the keyboard sends it there too.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, opensOn: ObjectEdits.Kind? = null, onReview: (ObjectEdit) -> Unit) {
-  var kind by rememberSaveable { mutableStateOf(opensOn) }
+fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, opensOn: EditOpening? = null, onReview: (ObjectEdit) -> Unit) {
+  var kind by rememberSaveable { mutableStateOf(opensOn?.kind) }
   val containers = remember(source.obj) { ObjectEdits.containers(source.obj) }
-  var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
+  var container by rememberSaveable { mutableStateOf(opensOn?.memoryOf ?: containers.firstOrNull()?.name.orEmpty()) }
   var name by rememberSaveable { mutableStateOf("") }
   val secret = remember(source.obj) { ObjectEdits.secret(source.obj) }
   // A value that may be a credential stays out of the state saved for the screen.
@@ -163,7 +163,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
   // The form it opens on is filled as one picked from the list is.
   var opening by rememberSaveable { mutableStateOf(opensOn != null) }
   LaunchedEffect(Unit) {
-    if (opening) opensOn?.let { start(it) }
+    if (opening) opensOn?.let { start(it.kind, if (it.memoryOf == null) 0 else SLOTS.indexOfFirst { s -> s.limit && s.resource == "memory" }) }
     opening = false
   }
 
@@ -521,6 +521,9 @@ private fun aboutName(obj: kotlinx.serialization.json.JsonObject, edit: ObjectEd
     is ObjectEdit.Data -> edit.value == null || ObjectEdits.refusal(obj, edit.copy(value = PROBE)) != null
     is ObjectEdit.Image, is ObjectEdit.Resources, is ObjectEdit.Field, is ObjectEdit.Size -> false
   }
+
+/** The form an edit opens on: that of [kind], and among the resources the memory limit of the container [memoryOf]. */
+data class EditOpening(val kind: ObjectEdits.Kind, val memoryOf: String? = null)
 
 /** One of the four numbers of a container's resources. */
 private class Slot(val label: Int, val resource: String, val limit: Boolean) {

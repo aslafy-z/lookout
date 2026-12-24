@@ -209,6 +209,7 @@ private fun Fix.label(n: Notice): String =
     Fix.SEE_ACCESS -> stringResource(R.string.notice_fix_access)
     Fix.OPEN -> stringResource(R.string.notice_fix_open, n.source?.name?.text().orEmpty())
     Fix.RESOURCES -> stringResource(R.string.notice_fix_resources)
+    Fix.MEMORY_LIMIT -> stringResource(R.string.notice_fix_memory_limit)
     Fix.ALLOW_INSTALLS -> stringResource(R.string.notice_fix_allow_installs)
     Fix.SECURITY_SETTINGS -> stringResource(R.string.notice_fix_security_settings)
     Fix.RELEASE_PAGE -> stringResource(R.string.notice_fix_release_page)

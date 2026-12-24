@@ -48,6 +48,10 @@ object RepeatedFailures {
   fun said(item: AttentionItem.RestartsAgain, now: Instant): Txt =
     listOf(plural(R.plurals.restarts_again, item.restarts, item.restarts, ObjectFacts.age(Duration.between(Instant.parse(item.last), now))), item.why).joined("\n")
 
+  /** The container whose last failure at [now], the latest of [pods], was a kill for memory; null when it failed for something else. */
+  fun killed(pods: List<KubePod>, now: Instant): String? =
+    pods.flatMap { pod -> failures(pod).filter { goesOn(it, now) }.map { pod to it } }.maxByOrNull { (_, failure) -> failure.ended }?.let { (pod, failure) -> PodFailure.of(pod, container = failure.status.name).killed }
+
   private fun goesOn(failure: Failure, now: Instant): Boolean = Duration.between(failure.ended, now).let { it <= WINDOW && it <= failure.ran.multipliedBy(2) }
 
   private fun failures(pod: KubePod): List<Failure> {

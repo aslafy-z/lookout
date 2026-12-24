@@ -10,12 +10,15 @@ import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
+import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.PodTrouble
+import casa.nerds.lookout.kube.RepeatedFailures
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.kube.Verdict
+import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageCopy
@@ -30,6 +33,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 
 /** Whether Schema of this kind is always in the menu: the fields of a built-in kind are known, and a page of its own tells those of a custom one. */
 val ObjectDetail.schemaFolded: Boolean
@@ -108,6 +112,17 @@ private val ObjectDetail.named: Txt?
 /** The pod the state of the page tells of: the pod itself, the first of the workload that fails, or that of the run of a CronJob that failed. */
 val ObjectDetail.failingPod: KubePod?
   get() = blamed ?: (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
+
+/**
+ * The container that keeps being killed for memory at [now], when this object is where its limit is set: it names the limit
+ * itself, and nothing that made the object sets it back.
+ */
+fun ObjectDetail.killedAtLimit(now: Instant = Instant.now()): String? {
+  val source = edits?.takeIf { ObjectEdits.Kind.RESOURCES in it.kinds && WorkloadWrites.controller(it.obj) == null } ?: return null
+  val failing = failingPod
+  val killed = (if (failing != null) PodFailure.of(failing).killed else RepeatedFailures.killed(pods, now)) ?: return null
+  return killed.takeIf { ObjectEdits.containers(source.obj).any { it.name == killed && "limits.memory" in it.resources } }
+}
 
 /**
  * What is wrong with an object whose state is no trouble by itself, the title of its card: the

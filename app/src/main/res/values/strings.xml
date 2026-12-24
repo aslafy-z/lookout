@@ -412,6 +412,7 @@
     <string name="notice_fix_vpn">VPN settings</string>
     <string name="notice_fix_date">Date settings</string>
     <string name="notice_fix_resources">See resources</string>
+    <string name="notice_fix_memory_limit">Raise memory limit</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
     <string name="notice_fix_open">Open %1$s</string>
