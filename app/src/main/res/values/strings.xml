@@ -3587,6 +3587,9 @@
     <string name="set_claims">Volumes</string>
     <string name="set_claims_next">a new replica starts with %1$s</string>
     <string name="set_claims_unused">no replica uses it</string>
+    <string name="write_class_grow">Let its volumes grow</string>
+    <string name="write_class_grow_title">Let the volumes of this class grow?</string>
+    <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
     <string name="write_set_grow_effect">Asks the StorageClass to grow the volume of each replica. It cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
     <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. To give new replicas this size too, change it in the manifest, delete the StatefulSet alone (kubectl delete statefulset --cascade=orphan leaves its pods and volumes) and apply it again.</string>
     <string name="write_set_grow_partly">%1$s did not take it: %2$s. Taken by: %3$s.</string>

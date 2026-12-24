@@ -136,6 +136,12 @@ own tool does:
   it. A StorageClass that does not allow expansion refuses them all. The API
   server refuses a change of the template: a replica added later starts with
   the size in the manifest, and the sheet tells how to change that one.
+- StorageClasses without `allowVolumeExpansion`: Let its volumes grow sets
+  it, and the claims of the class can then ask for more room. Not offered for
+  a provisioner that grows none (`kubernetes.io/no-provisioner`,
+  `rancher.io/local-path`); the sheet says that the cluster does not tell
+  whether another can. The page of a claim that fills and may not grow opens
+  its class.
 - ReplicaSets: one a Deployment owns says so at the top of its page, in a
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
