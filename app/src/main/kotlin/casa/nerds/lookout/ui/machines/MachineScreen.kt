@@ -359,9 +359,10 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           }
         }
-        // Kubernetes lost the machine and Talos did not: a reboot leads, as an eviction would wait for its kubelet.
-        val lost = kubeNode?.isSilent == true && info.value != null && info.error == null
-        val reboot = if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, primary = lost, enabled = talosOff == null, menu = !lost) { talosOp = TalosOp.Reboot(address) } else null
+        // Kubernetes lost the machine: what Talos can do leads, its kubelet first, as an eviction would wait for it.
+        // Talos counts as there until its first read fails, so the row keeps its order while that read is made and through a later one that fails.
+        val lost = kubeNode?.isSilent == true && talos && (info.value != null || info.error == null)
+        val reboot = if (talos) PageAction(stringResource(R.string.talos_reboot), ActionRole.CHANGE, enabled = talosOff == null, menu = !lost) { talosOp = TalosOp.Reboot(address) } else null
         // What is used day to day keeps a button longest; the rest goes in the menu first when the row is short.
         val actions =
           listOfNotNull(
@@ -369,6 +370,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             if (talos) PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = talosReads, menu = true) { navigate(TalosFilesKey(address, key.name, "/")) } else null,
             // A control plane holds an etcd member, told by its services or by its node.
             if (talos && (info.value?.runsEtcd == true || (info.value == null && kubeNode?.isControlPlane == true))) PageAction(stringResource(R.string.etcd_snapshot_machine_action), ActionRole.READ, enabled = talosReads, menu = true) { snapshot = true } else null,
+            if (lost) PageAction(stringResource(R.string.machine_restart_kubelet), ActionRole.CHANGE, enabled = talosOff == null) { talosOp = TalosOp.ServiceRestart(address, KUBELET) } else null,
             reboot?.takeIf { lost },
           ) +
             detail?.actions.orEmpty().map { action -> PageAction(stringResource(labelOf(action)), ActionRole.CHANGE, enabled = !readOnly, menu = lost) { pending = action } } +
@@ -493,6 +495,7 @@ internal enum class MachineTab {
 
 /** The Talos service whose restart takes a member away from etcd for a moment. */
 private const val ETCD = "etcd"
+private const val KUBELET = "kubelet"
 
 /** What a read last told, or an empty state when there is no cluster to read from. It counts among the reads of the page. */
 @Composable

@@ -2410,6 +2410,7 @@
     <string name="machine_worker">worker</string>
     <string name="machine_dmesg_title">Kernel messages</string>
     <string name="machine_kernel_log">Kernel log</string>
+    <string name="machine_restart_kubelet">Restart kubelet</string>
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
