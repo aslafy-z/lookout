@@ -29,6 +29,16 @@ class LogChoiceTest {
   }
 
   @Test
+  fun liveShowsEveryPodAgainAfterTheOneTheLogOpenedOn() {
+    val previous = pod.copy(previous = true, follow = false, onlyPod = "web-a")
+    val live = previous.toLive(opened = "web-a")
+    assertNull(live.onlyPod)
+    assertTrue(live.follow)
+    assertFalse(live.previous)
+    assertEquals("one picked stays", "web-a", previous.toLive(opened = null).onlyPod)
+  }
+
+  @Test
   fun allContainersPickedFromOneReadsThemAll() {
     val (next, read) = pod.copy(all = false, container = "app").choose(null)
     assertTrue(next.all)

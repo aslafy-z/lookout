@@ -436,6 +436,9 @@ internal fun LogsUiState.toPrevious(): LogsUiState {
   return picked.copy(history = false, previous = true, follow = false, held = emptyList())
 }
 
+/** The live log, followed, back from a previous run: of every pod, when the one shown alone is the one the log [opened] on and nobody picked. */
+internal fun LogsUiState.toLive(opened: String?): LogsUiState = copy(previous = false, follow = true, held = emptyList(), onlyPod = onlyPod.takeIf { it != opened })
+
 /**
  * The previous run of [container] of [pod], from the marker of its restart among the lines: that
  * container shown alone, and its pod in a workload's log ([tagged]: a pod's lines carry no pod).
@@ -726,6 +729,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           it
             .copy(allPods = order.sorted(), containers = containers, allContainers = PodLogs.allRead(pods), all = if (keepPick) it.all else first.all, container = if (keepPick) it.container else first.container, restarted = PodLogs.restarted(pods), previous = key.previous, follow = !key.previous, lines = if (it.heldSince != null) emptyList() else it.lines, heldSince = null)
             .runChecked()
+            .let { s -> if (s.previous) s.copy(onlyPod = key.pod?.takeIf { p -> p in order }) else s }
         }
         if (key.history && store != null) setHistory(true, asked = false) else reload()
       } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1042,7 +1046,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
 
   /** From the previous run to the current one, which is live: followed again. */
   private fun backToLive() {
-    _state.update { it.copy(previous = false, follow = true, held = emptyList()) }
+    _state.update { it.toLive(key.pod) }
     reload(asked = true)
   }
 

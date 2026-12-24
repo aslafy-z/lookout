@@ -117,10 +117,12 @@ node still has them. Once it no longer does, the marker offers the log store
 ("Show from VictoriaLogs", or Loki): its lines come in at their place, under a
 marker that says how many there are and which store they come from.
 History asks the log store for every container, or the one shown alone. Logs on a pod's page opens
-as above. Logs on a failing pod or workload of Now, and on the page of a
-workload with a failing pod, opens that pod on the container that needs
-a look, else on the one that restarted most, on its previous run, else
-as above. Logs on a container row opens on that container. Back from a log
+as above. Logs on the page of a workload, and on a workload of Now, opens
+the workload's log, with one pod as with many: the pods that come after
+join it. With a failing pod it opens on the container of that pod that
+needs a look, else on the one that restarted most, and on the previous run
+of that pod alone; Live then follows every pod. A pod of no workload, and
+a static pod of a node, opens its own log the same way. Logs on a container row opens on that container. Back from a log
 opened from Now or a link lands on what it belongs to: the pod's workload
 (a pod of none, itself). When the kubelet answers that
 it has no log for a previous run, it is asked once more 2 s later before

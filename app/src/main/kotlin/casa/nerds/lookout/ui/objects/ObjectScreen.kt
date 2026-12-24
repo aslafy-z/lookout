@@ -99,7 +99,9 @@ import casa.nerds.lookout.kube.WorkloadWrites
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.AlertsKey
 import casa.nerds.lookout.navigation.LogsKey
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.ui.logs.podLogs
+import casa.nerds.lookout.ui.logs.workloadLogs
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.navigation.TopLevel
@@ -310,15 +312,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           listOfNotNull(
             logPod?.let { pod ->
               val kept = gone?.logs
-              val failing = d.pod ?: d.pods.firstOrNull { it.problem != null }
               val logs =
                 when {
                   kept != null -> kept
                   d.pod != null -> podLogs(pod, preferPrevious = false)
-                  // One failing pod tells more than all of them merged.
-                  failing != null -> podLogs(failing, preferPrevious = true)
-                  d.pods.size > 1 -> LogsKey(key.namespace.orEmpty(), key.name, kind = key.kind)
-                  else -> LogsKey(pod.metadata.namespace.orEmpty(), pod.metadata.name)
+                  else -> workloadLogs(WorkloadRef(key.kind, key.namespace.orEmpty(), key.name), d.pods)
                 }
               PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) }
             },
