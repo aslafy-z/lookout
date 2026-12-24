@@ -45,11 +45,12 @@ val ObjectKey.builtIn: String?
 
 /**
  * Logs of [name]: one pod when [kind] is Pod, otherwise every pod of that workload, merged in
- * time order. With [history], it opens on what the cluster's log store kept of them. With
+ * time order. With [history], it opens on what the cluster's log store kept of them, over the hour
+ * that ended at [until] (in epoch seconds) when there is one, and on the live log without a store. With
  * [previous], a workload's opens on the run before of [pod] alone, when it names one.
  */
 @Serializable
-data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod", val history: Boolean = false, val pod: String? = null) : NavKey
+data class LogsKey(val namespace: String, val name: String, val container: String? = null, val previous: Boolean = false, val kind: String = "Pod", val history: Boolean = false, val pod: String? = null, val until: Long? = null) : NavKey
 
 /** A Talos debug container: [run] on the machine named [machine], made from [image], the name the machine stored the pulled image under. */
 @Serializable data class TalosDebugTarget(val machine: String, val run: TalosDebugRun, val image: String)

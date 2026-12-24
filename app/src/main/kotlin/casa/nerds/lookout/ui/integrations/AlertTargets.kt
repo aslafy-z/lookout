@@ -11,13 +11,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.GoneWays
 import casa.nerds.lookout.kube.KubeNode
+import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.objects.Link
+import java.time.Duration
+import java.time.Instant
 
 /** What an alert links to: the objects it names, and the web addresses it carries. */
 object AlertTargets {
@@ -74,6 +79,29 @@ object AlertTargets {
     if (alert.targetLabel == "pod") return false
     val job = alert.labels["job"]?.substringAfterLast('/')?.ifEmpty { null }
     return alert.measured || job != null && alert.subject("pod").orEmpty().contains(job)
+  }
+
+  /** The kinds with a log of their own, the narrowest first. */
+  private val LOGGED = listOf("Pod", "Job", "Deployment", "StatefulSet", "DaemonSet")
+
+  /** What is kept of a log after an alert started, to read what came next too. */
+  private val AFTER = Duration.ofMinutes(5)
+
+  /**
+   * The log of what [alert] is about: the pod it names, or the workload of that pod once [pods]
+   * holds it no longer, else the workload it names. It opens on what the log store kept up to
+   * [AFTER] past the start of the alert, or on the live log when that is still to come at [now].
+   * Null for an alert about nothing that logs.
+   */
+  fun log(alert: AmAlert, pods: List<PodSummary>?, now: Instant): LogsKey? {
+    val key = objects(alert).mapNotNull { it.target as? ObjectKey }.filter { it.group == null && it.kind in LOGGED }.minByOrNull { LOGGED.indexOf(it.kind) } ?: return null
+    val namespace = key.namespace ?: return null
+    val until = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.plus(AFTER)?.takeIf { it.isBefore(now) }?.epochSecond
+    val opened = LogsKey(namespace, key.name, kind = key.kind, history = until != null, until = until)
+    if (key.kind != "Pod") return opened
+    val held = pods?.firstOrNull { it.namespace == namespace && it.name == key.name }
+    val maker = if (pods == null || held != null) null else GoneWays.workload(namespace, key.name, pods.filter { it.namespace == namespace }.map { it.asPod() })?.takeIf { it.kind in LOGGED }
+    return opened.copy(name = maker?.name ?: key.name, kind = maker?.kind ?: key.kind, container = alert.container, previous = held?.shownStatus == PodSummary.CRASH_LOOP)
   }
 
   /** The annotation of [alert] told under its summary. */

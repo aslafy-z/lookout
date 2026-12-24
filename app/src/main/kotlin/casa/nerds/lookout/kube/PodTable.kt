@@ -124,7 +124,7 @@ data class PodSummary(
 
     /** Held out of the scheduler until a queue lets it go: it waits as planned. */
     private const val GATED = "SchedulingGated"
-    private const val CRASH_LOOP = "CrashLoopBackOff"
+    const val CRASH_LOOP = "CrashLoopBackOff"
     const val LOOP_RESTARTS = 3
     val LOOP_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)
   }

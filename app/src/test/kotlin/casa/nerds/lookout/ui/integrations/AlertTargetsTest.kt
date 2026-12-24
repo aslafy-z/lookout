@@ -9,9 +9,14 @@ import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.kube.OwnerReference
+import casa.nerds.lookout.kube.PodMeta
+import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.ui.objects.Link
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -227,6 +232,42 @@ class AlertTargetsTest {
     assertEquals("Look", AlertTargets.description(message))
     assertEquals(mapOf("runbook_url" to "wiki/disk"), AlertTargets.annotations(message))
     assertEquals(emptyList<PageCopy>(), AlertTargets.addresses(message))
+  }
+
+  private val started = Instant.parse("2026-12-24T03:00:00Z")
+  private val soon = started.plusSeconds(60)
+  private val later = started.plusSeconds(3600)
+
+  private fun pod(name: String, status: String = "Running", owner: String = name.substringBeforeLast('-')) =
+    PodSummary("shop", name, "worker-1", status, 1, 1, 0, meta = PodMeta(name, "shop", labels = mapOf("pod-template-hash" to "7d9f8c6b5"), ownerReferences = listOf(OwnerReference("ReplicaSet", owner))))
+
+  private fun log(vararg labels: Pair<String, String>, pods: List<PodSummary>? = null, now: Instant = later) =
+    AlertTargets.log(alert("namespace" to "shop", *labels).copy(startsAt = started.toString()), pods, now)
+
+  @Test
+  fun theLogOfAnAlertOpensWhenItStarted() {
+    val name = "cart-7d9f8c6b5-x2x9z"
+    val until = started.plusSeconds(300).epochSecond
+    assertEquals(LogsKey("shop", name, "app", history = true, until = until), log("pod" to name, "container" to "app", pods = listOf(pod(name))))
+    assertEquals("one that just started is at the end of the live log", LogsKey("shop", name, "app"), log("pod" to name, "container" to "app", pods = listOf(pod(name)), now = soon))
+    assertEquals("the run that ended says why", LogsKey("shop", name, previous = true), log("pod" to name, pods = listOf(pod(name, "CrashLoopBackOff")), now = soon))
+    assertEquals("gone: its workload, whose history has its lines", LogsKey("shop", "cart", "app", kind = "Deployment", history = true, until = until), log("pod" to name, "container" to "app", pods = listOf(pod("cart-7d9f8c6b5-k9m4n"))))
+    assertEquals("no pod read yet", LogsKey("shop", name, history = true, until = until), log("pod" to name))
+    assertEquals("nothing tells its workload", LogsKey("shop", name, history = true, until = until), log("pod" to name, pods = emptyList()))
+  }
+
+  @Test
+  fun theLogOfAnAlertIsThatOfWhatItIsAbout() {
+    val exporter = arrayOf("job" to "kube-state-metrics", "pod" to "kube-state-metrics-6c5b4-z7k2p", "container" to "kube-state-metrics")
+    assertEquals(LogsKey("shop", "cart", kind = "Deployment"), log("deployment" to "cart", *exporter, now = soon))
+    assertEquals(LogsKey("shop", "import", kind = "Job"), log("job_name" to "import", *exporter, now = soon))
+    assertNull("a claim writes no log", log("persistentvolumeclaim" to "data", *exporter))
+    assertNull(log("node" to "worker-1"))
+    assertNull("that of another cluster is not here", AlertTargets.log(alert("namespace" to "shop", "pod" to "cart-0").copy(elsewhere = "paris"), null, later))
+    val kept = alert("namespace" to "monitoring", "container" to "kube-state-metrics", "exported_namespace" to "shop", "exported_pod" to "cart-0")
+    assertNull("the container of the exporter", kept.container)
+    assertEquals("app", kept.copy(labels = kept.labels + ("exported_container" to "app")).container)
+    assertNull("where the exporter's labels are replaced", alert("pod" to "cart-0", "container" to "kube-state-metrics").container)
   }
 
   @Test

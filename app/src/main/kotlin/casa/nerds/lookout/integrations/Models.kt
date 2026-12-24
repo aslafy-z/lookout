@@ -89,6 +89,10 @@ data class AmAlert(
   val measured: Boolean
     get() = subject("pod").orEmpty().let { pod -> EXPORTERS.any { it in pod } }
 
+  /** The container the alert is about, when it says which: that of an exporter which measured another pod is none. */
+  val container: String?
+    get() = labels["exported_container"] ?: labels["container"]?.takeIf { name -> "exported_pod" !in labels && (measured || EXPORTERS.none { it in name }) }
+
   /** The object the alert names. */
   val target: String?
     get() = targetLabel?.let(::subject)

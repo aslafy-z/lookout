@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.integrations
 
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.ui.components.rememberActionsOff
+import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.collectOnPage
@@ -87,6 +88,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
   val off = rememberActionsOff()
   val readOnly = off != null
+  val logsOff = rememberLogsOff()
   val loaded by data.alertsRead.collectOnPage()
   val alerts = loaded.value?.of(AlertmanagerModule)?.second.orEmpty()
   val alertmanager = loaded.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
@@ -124,10 +126,13 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         if (alert != null) {
           val runbook = AlertTargets.runbook(alert)
           val source = AlertTargets.webUrl(alert.generatorURL)
+          val pods = if (alert.targetLabel == "pod") data.pods.collectOnPage().value.value else null
+          val logs = remember(alert, pods) { AlertTargets.log(alert, pods, Instant.now()) }
           ActionBar(
             listOfNotNull(
+              logs?.let { PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = runbook == null, enabled = logsOff(it) == null) { navigate(it) } },
               runbook?.let { PageAction(stringResource(R.string.alert_runbook), ActionRole.READ, primary = true) { open(it) } },
-              source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ) { open(it) } },
+              source?.let { PageAction(stringResource(R.string.alert_source), ActionRole.READ, menu = true) { open(it) } },
               PageAction(stringResource(R.string.alerts_silence), ActionRole.CHANGE, enabled = !readOnly) { silencing = true },
             ),
             reason = off?.reason(),

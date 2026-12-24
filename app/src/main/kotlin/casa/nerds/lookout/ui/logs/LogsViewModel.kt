@@ -538,7 +538,7 @@ private const val NO_RUN_LOG = "unable to retrieve container logs"
  * line back, which is all there is of a pod that is gone.
  */
 /** The key of the log [key] among the logs its cluster holds ([ClusterData.logs]). */
-internal fun heldLogKey(key: LogsKey) = "logs|$key"
+internal fun heldLogKey(key: LogsKey) = "logs|${key.copy(history = false, until = null)}"
 
 /** Whether the selected cluster holds lines of the log [key] from an earlier visit, which it shows offline. */
 fun LookoutApplication.holdsLog(key: LogsKey): Boolean = clusters.selected.value?.let { data(it).logs[heldLogKey(key)] } != null
@@ -572,6 +572,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         container = key.container,
         previous = key.previous,
         follow = !key.previous,
+        window = key.until?.let { MetricWindow(MetricWindow.HOUR.duration, Instant.ofEpochSecond(it)) } ?: LogsUiState.HISTORY_WINDOW,
       )
     )
   val state: StateFlow<LogsUiState> = _state.asStateFlow()
@@ -720,7 +721,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         }
         pods.forEach { lastRead[it.metadata.name] = it }
         val containers = PodLogs.containers(pods)
-        val first = PodLogs.opening(pods, key.container)
+        val first = PodLogs.opening(pods, key.container?.takeIf { asked -> containers.any { it.name == asked } })
         order = PodLogs.followed(pods, max = pods.size).map { it.metadata.name }
         // A run before the current one is read only where there was one.
         _state.update {
