@@ -1,12 +1,14 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.EntryEn
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +78,38 @@ class CloudNativePgPagesTest {
     assertEquals("Degraded", page.headline)
     assertEquals(Stat("2/3", "instances ready", true), page.stats[0])
     assertEquals(false, page.entries[2].ok)
+  }
+
+  /** [ready] of three instances, those of [names] fenced; pg-main-1 is the primary. */
+  private fun fenced(names: String, ready: Int = 2) =
+    database(
+      """{"instances":3,"readyInstances":$ready,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1","phase":"Waiting for the instances to become active",
+        "instanceNames":["pg-main-1","pg-main-2","pg-main-3"],"instancesStatus":{"healthy":["pg-main-1","pg-main-3"],"failed":["pg-main-2"]}}""",
+      ""","annotations":{"cnpg.io/fencedInstances":${JsonPrimitive(names)}}""",
+    )
+
+  @Test
+  fun anInstanceFencedByHandIsNoBrokenOne() {
+    val obj = fenced("""["pg-main-2"]""")
+    assertEquals(Trouble("Fenced, stopped by hand: pg-main-2", failing = false), CloudNativePgPages.databaseTrouble(obj, now)?.en())
+    val page = CloudNativePgPages.database(obj, now).en()
+    assertEquals(EntryEn("pg-main-2", "replica · fenced", target = Ref("Pod", "media", "pg-main-2"), look = true), page.entries[1])
+    assertEquals("PostgreSQL stays stopped until the annotation cnpg.io/fencedInstances is removed", page.rows.single { it.first == "Fence" }.second)
+  }
+
+  @Test
+  fun aFencedPrimaryStopsTheDatabase() {
+    val message = "No primary: pg-main-1 is fenced, stopped by hand"
+    assertEquals(Trouble(message, failing = true), CloudNativePgPages.databaseTrouble(fenced("""["pg-main-1"]"""), now)?.en())
+    assertEquals("a star fences them all", Trouble(message, failing = true), CloudNativePgPages.databaseTrouble(fenced("""["*"]""", ready = 0), now)?.en())
+  }
+
+  @Test
+  fun aFenceHidesNoOtherInstanceDown() {
+    val down = Trouble("1 of 3 instances ready: Waiting for the instances to become active", failing = false)
+    assertEquals(down, CloudNativePgPages.databaseTrouble(fenced("""["pg-main-2"]""", ready = 1), now)?.en())
+    val broken = Trouble("2 of 3 instances ready: Waiting for the instances to become active", failing = false)
+    for (names in listOf("[]", "", "pg-main-2", """["pg-main-9"]""")) assertEquals(names, broken, CloudNativePgPages.databaseTrouble(fenced(names), now)?.en())
   }
 
   private fun running(rest: String) = database("""{"instances":3,"readyInstances":3,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1",$rest}""")
