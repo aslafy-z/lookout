@@ -226,7 +226,10 @@ the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
 read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
-these pods; ports. With no ready endpoint it says why: "No pod has
+these pods; ports, with "no container declares it" on one whose number is
+none of those its pods declare, where each declares some; the workloads of
+its pods as chips, two when they share its requests; traffic kept to the
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the

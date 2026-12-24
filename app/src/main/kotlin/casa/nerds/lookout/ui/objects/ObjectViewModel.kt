@@ -1426,7 +1426,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private suspend fun ofService(raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
     Family(raw(key.kind)).apply {
-      facts = ObjectFacts.service(raw)
       urls = ObjectFacts.serviceUrls(raw)
       forwardBlock = ForwardPorts.serviceBlock(raw)
       val read = endpointSlices.await()
@@ -1435,6 +1434,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val picked = workloadPods.await()
       podsRefused = picked?.refused
       picksPods = ObjectLists.pods(picked?.pods.orEmpty())
+      facts = ObjectFacts.service(raw, picksPods)
+      Services.workloads(picksPods).forEach { w -> links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name)) }
       Services.state(raw, slices, picked?.pods).let { state ->
         headline = state.headline ?: headline
         problem = state.problem

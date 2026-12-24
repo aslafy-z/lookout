@@ -4,7 +4,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
@@ -114,8 +113,11 @@ object ObjectFacts {
   /** The longest annotation a page shows. */
   const val READABLE = 300
 
-  /** A Service: type, cluster IP, outside addresses, ports and selector. */
-  fun service(obj: JsonObject): List<Pair<Txt, Txt>> = buildList {
+  /** The traffic policy of a Service that keeps requests to the machine they come to: one without a pod of it drops them. */
+  private const val LOCAL = "Local"
+
+  /** A Service: type, cluster IP, outside addresses, ports, by what the [pods] it picks declare, selector, and what of its pods its traffic is kept to. */
+  fun service(obj: JsonObject, pods: List<KubePod> = emptyList()): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
     add(row(R.string.label_type, spec.at("type")?.text() ?: "ClusterIP"))
     spec.at("clusterIP")?.text()?.let { add(row(R.string.label_cluster_ip, if (it == "None") txt(R.string.fact_headless) else raw(it))) }
@@ -131,10 +133,14 @@ object ObjectFacts {
       val target = o.at("targetPort")?.text()?.takeIf { it != port }?.let { " → $it" }.orEmpty()
       val on = raw("$port$target/${o.at("protocol")?.text() ?: "TCP"}")
       val label = o.at("name")?.text()?.let { txt(R.string.label_port_named, it) } ?: txt(R.string.label_port)
-      add(label to (o.at("nodePort")?.text()?.let { on + " · " + txt(R.string.fact_node_port, it) } ?: on))
+      val node = o.at("nodePort")?.text()?.let { txt(R.string.fact_node_port, it) }
+      val undeclared = if (Services.undeclared(obj, o, pods)) txt(R.string.fact_port_undeclared) else null
+      add(label to listOfNotNull(on, node, undeclared).joined(" · "))
     }
     strings(spec.at("selector")).takeIf { it.isNotEmpty() }?.let { add(row(R.string.label_selector, it.entries.joinToString(", ") { (k, v) -> "$k=$v" })) }
     spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add(row(R.string.label_session_affinity, it)) }
+    if (spec.at("externalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_outside, txt(R.string.fact_traffic_outside_local)))
+    if (spec.at("internalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_inside, txt(R.string.fact_traffic_inside_local)))
   }
 
   /**
