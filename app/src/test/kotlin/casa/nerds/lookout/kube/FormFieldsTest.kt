@@ -4,6 +4,8 @@ import casa.nerds.lookout.text.English
 import java.io.File
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -58,6 +60,35 @@ class FormFieldsTest {
     assertTrue(yaml, Regex("value: [\"']8080[\"']").containsMatchIn(yaml))
     assertTrue(yaml, "cpu" !in yaml && "requests" !in yaml)
     assertEquals(yaml, 2, Regex("name: data\\b").findAll(yaml).count())
+  }
+
+  @Test
+  fun twoVolumesOfOneNameAreToldApart() {
+    val d = deployment
+    val config = d.tap("volume configMap")
+    val secret = d.tap("volume secret")
+    val yaml = d.yaml(mapOf(config[0].id to "web", config[1].id to "/etc/web", secret[0].id to "web", secret[1].id to "/etc/tls"))
+    val pod = (YamlCreate.read(yaml, null, "default") as CreateRead.Ok).objects.single().obj["spec"]!!.jsonObject["template"]!!.jsonObject["spec"]!!.jsonObject
+    fun names(list: JsonElement) = list.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+    assertEquals(yaml, listOf("web", "web-2"), names(pod["volumes"]!!))
+    assertEquals(yaml, listOf("web", "web-2"), names(pod["containers"]!!.jsonArray.first().jsonObject["volumeMounts"]!!))
+  }
+
+  @Test
+  fun anEntryHalfTypedIsInTheYaml() {
+    val c = Form("openapi/api__v1", "", "ConfigMap")
+    val (_, first) = c.tap("data")
+    val (_, second) = c.tap("data")
+    val (key, _) = c.tap("data")
+    val yaml = c.yaml(mapOf(first.id to "one", second.id to "two", key.id to "app.conf"))
+    val data = (YamlCreate.read(yaml, null, "default") as CreateRead.Ok).objects.single().obj["data"]!!.jsonObject
+    assertEquals(yaml, mapOf("<key>" to "one", "<key 2>" to "two", "app.conf" to ""), data.mapValues { it.value.jsonPrimitive.content })
+  }
+
+  @Test
+  fun theCoreApiGroupIsAnEmptyText() {
+    val groups = CreateForm.Field(listOf("rules", "[0]", "apiGroups"), "apiGroups", SchemaSkeleton.ValueType.LIST)
+    for (text in listOf("\"\", apps", "'', apps")) assertEquals("""["","apps"]""", CreateForm.value(groups, text).toString())
   }
 
   @Test

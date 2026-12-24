@@ -5,8 +5,12 @@ import casa.nerds.lookout.kube.CreateForm.Field
 import casa.nerds.lookout.kube.CreateForm.Group
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 
-/** The form of a new [type] as it stands when something is added to it: [body] is its skeleton, [shown] the fields it has. */
-class FormDraft(val type: ResourceType, val schema: KindSchema, val body: SchemaSkeleton.Node.Fields, val shown: List<Field>)
+/** The form of a [type] as it stands when something is added to it: [body] is its skeleton, or the object it edits, [shown] the fields it has. */
+class FormDraft(val type: ResourceType, val schema: KindSchema, val body: SchemaSkeleton.Node.Fields, val shown: List<Field>) {
+  /** The item of the list at [list] a field goes to when it is asked of none: the first the form still shows, as one that was taken out takes nothing. */
+  fun item(list: List<String>): List<String> =
+    list + (shown.mapNotNull { f -> f.path.getOrNull(list.size)?.takeIf { it.startsWith('[') && f.path.subList(0, list.size) == list } }.minByOrNull { it.trim('[', ']').toInt() } ?: "[0]")
+}
 
 /** What one tap on [label] adds to a form. */
 class Shortcut(val label: String, val add: (FormDraft) -> List<Field>)
@@ -61,24 +65,25 @@ object FormCustoms {
   /** A workload, whose pod is at [pod]: what a container is given, in the words of its manifest. */
   private class Workload(pod: String, override val optional: List<Field> = emptyList()) : FormCustom {
     private val pod = pod.split('.')
-    private val container = this.pod + listOf("containers", "[0]")
+    private fun container(draft: FormDraft) = draft.item(pod + "containers")
+
     private val containers = "$pod.containers[]"
 
     override fun shortcuts(draft: FormDraft): List<Shortcut> {
-      val once = listOf(Shortcut("resources") { resources() }, probe("readinessProbe"), probe("livenessProbe"))
+      val once = listOf(Shortcut("resources") { resources(container(it)) }, probe("readinessProbe"), probe("livenessProbe"))
       return listOf(FormFields.shortcut("env", "$containers.env"), FormFields.shortcut("ports", "$containers.ports")) +
         once.filter { s -> draft.shown.none { it.group?.id == s.label } } +
         listOf(volume("volume pvc", "persistentVolumeClaim", "claimName"), volume("volume configMap", "configMap", "name"), volume("volume secret", "secret", "secretName"), FormFields.shortcut("args", "$containers.args"))
     }
 
-    private fun resources() =
+    private fun resources(container: List<String>) =
       listOf("requests" to "cpu", "requests" to "memory", "limits" to "cpu", "limits" to "memory").map { (of, what) ->
         Field(container + listOf("resources", of, what), "$of.$what", ValueType.QUANTITY, optional = true, group = Group("resources", "resources"))
       }
 
     private fun probe(name: String) =
       Shortcut(name) {
-        val root = container + name
+        val root = container(it) + name
         val group = Group(name, name, root)
         listOf(
           Field(root + listOf("httpGet", "path"), "httpGet.path", ValueType.TEXT, optional = true, default = "/", group = group),
@@ -90,7 +95,8 @@ object FormCustoms {
     private fun volume(label: String, source: String, key: String) =
       Shortcut(label) { draft ->
         val volume = pod + "volumes" + "[${CreateForm.next(draft.body, draft.shown, pod + "volumes")}]"
-        val mount = container + "volumeMounts" + "[${CreateForm.next(draft.body, draft.shown, container + "volumeMounts")}]"
+        val mounts = container(draft) + "volumeMounts"
+        val mount = mounts + "[${CreateForm.next(draft.body, draft.shown, mounts)}]"
         val group = Group(volume.joinToString("."), label)
         listOf(
           Field(volume + source + key, key, ValueType.TEXT, group = group, also = listOf(volume + "name", mount + "name")),

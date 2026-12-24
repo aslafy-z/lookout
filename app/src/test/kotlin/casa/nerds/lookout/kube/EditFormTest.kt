@@ -131,6 +131,47 @@ class EditFormTest {
     assertEquals(web.getValue("metadata").jsonObject["annotations"], one.getValue("metadata").jsonObject["annotations"])
   }
 
+  @Test
+  fun aTextThatIsNoValueOfItsFieldIsKeptForTheYaml() {
+    val served = Json.parseToJsonElement(web.toString().replace("\"image\":\"proxy:1\"", "\"image\":\"proxy:1\",\"ports\":[{\"containerPort\":80}]")).jsonObject
+    val form = EditForm.of(type, schema, served)!!
+    val port = form.all.first { it.id == "$containers.[1].ports.[0].containerPort" }
+    assertEquals("80", form.typed[port.id])
+    for (text in listOf("", "1.5", "http")) {
+      assertTrue(text, CreateForm.problem(port, text) != null)
+      val to = EditForm.edited(form, form.all, form.typed + (port.id to text)).toString()
+      assertTrue(to, "\"containerPort\":\"$text\"" in to)
+    }
+    assertEquals(""""x: [1"""", CreateForm.value(CreateForm.Field(listOf("spec", "free"), "free", ValueType.YAML), "x: [1").toString())
+  }
+
+  @Test
+  fun aNumberOfAMapIsNeverEmpty() {
+    fun entry(type: ValueType) = CreateForm.Field(listOf("spec", "weights", "{0}"), "value", type, optional = true)
+    assertEquals(CreateForm.Problem.EMPTY, CreateForm.problem(entry(ValueType.INTEGER), ""))
+    assertEquals(CreateForm.Problem.EMPTY, CreateForm.problem(entry(ValueType.NUMBER), " "))
+    assertNull(CreateForm.problem(entry(ValueType.TEXT), ""))
+  }
+
+  @Test
+  fun keysTakenOutLoseNoValue() {
+    val to = edited("metadata.labels.{0}.{key}" to "", "metadata.labels.{1}.{key}" to " ")
+    assertEquals("""{"<key>":"web","<key 2>":"front"}""", to.getValue("metadata").jsonObject.getValue("labels").toString())
+  }
+
+  @Test
+  fun aVolumeIsNamedAndGoesToTheContainerThatIsLeft() {
+    val shown = start.all.filterNot { it.id.startsWith("$containers.[0].") }
+    fun tap(label: String, over: List<CreateForm.Field>) = FormDraft(type, schema, SchemaSkeleton.nodeOf(web) as SchemaSkeleton.Node.Fields, over).let { d -> FormFields.shortcuts(d).first { it.label == label }.add(d) }
+    val config = tap("volume configMap", shown)
+    val secret = tap("volume secret", shown + config)
+    val env = tap("env", shown + config + secret)
+    val typed = arrayOf(config[0].id to "web", config[1].id to "/etc/web", secret[0].id to "web", secret[1].id to "/etc/tls", env[0].id to "A")
+    val to = edited(*typed, shown = shown + config + secret + env).toString()
+    assertTrue(to, """"volumes":[{"configMap":{"name":"web"},"name":"web"},{"secret":{"secretName":"web"},"name":"web-2"}]""" in to)
+    assertTrue(to, """"containers":[{"name":"proxy","image":"proxy:1","volumeMounts":[{"name":"web","mountPath":"/etc/web"},{"name":"web-2","mountPath":"/etc/tls"}],"env":[{"name":"A"}]}]""" in to)
+  }
+
   private fun parts(vararg paths: String) =
     EditForm.parts(paths.map { CreateForm.Field(it.split('.'), it.substringAfterLast('.'), ValueType.TEXT) }).map { p -> p.under to p.fields.map { it.label } }
 

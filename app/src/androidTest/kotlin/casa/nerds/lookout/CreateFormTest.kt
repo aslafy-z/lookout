@@ -1,6 +1,9 @@
 package casa.nerds.lookout
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -120,6 +123,24 @@ class CreateFormTest {
     // A name typed whole closes the menu: nothing is left over the other fields.
     input("namespace").performTextReplacement("kube-system")
     rule.onNodeWithText("shop").assertDoesNotExist()
+  }
+
+  @Test
+  fun theCursorStaysInAFieldWhenItsNamesArrive() {
+    var names by mutableStateOf(emptyList<Offer>())
+    rule.setContent {
+      LookoutTheme(dark = false) {
+        CreateFormWindow(ResourceTypes.forKind("Deployment")!!, "", listOf(CreateForm.NAME, CreateForm.NAMESPACE), state, onYaml = {}, onReview = {}, onClose = {}, offers = { f -> if (f == CreateForm.NAMESPACE) names else emptyList() })
+      }
+    }
+    input("namespace").performClick()
+    input("namespace").performTextInput("s")
+    rule.runOnIdle { names = listOf(Offer("shop")) }
+    rule.waitForIdle()
+    input("namespace").assertIsFocused()
+    input("namespace").performTextInput("h")
+    rule.onNodeWithText("shop").performClick()
+    assertEquals("shop", state[CreateForm.NAMESPACE])
   }
 
   @Test

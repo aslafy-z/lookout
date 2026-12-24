@@ -382,14 +382,16 @@ own tool does:
   fields it requires and takes more of its own, an entry of a map with its
   key; several of one kind fold under a title with their count. The type
   gives the control: two or three choices are buttons, more a menu, a list
-  of texts goes on one line with commas, and what no control takes (a map of
+  of texts goes on one line with commas (`""` is an empty one, the core
+  group of `apiGroups`), and what no control takes (a map of
   maps, free JSON) is typed as YAML in its own field. A tap on the name
   opens what the schema says of it.
   What a kind has beyond its schema is its `FormCustom`
   (`kube/FormCustoms.kt`), each part optional: the fields shown from the
   start (`replicas`, the `app` a Service selects, the storage class of a
   claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
-  from a claim, a ConfigMap or a Secret and `args` on a workload; any other
+  from a claim, a ConfigMap or a Secret and `args` on a workload, for the
+  first container the form still has; any other
   kind offers its first optional fields), and another control for a field
   (the values of a ConfigMap take several lines). The schemas of built-in
   kinds leave out the values some fields take (`protocol`,
@@ -412,8 +414,9 @@ own tool does:
   the cluster knows (a quota, a webhook, a name taken) is left to the dry
   run. Review puts the cursor on the first field missing or wrong; then
   comes the same confirmation as for a text. Edit as YAML goes
-  on in the editor with what was typed, and does not come back: the next
-  Create from the same place opens on that text. What is typed in the form
+  on in the editor with what was typed, and does not come back: a text that
+  is no value of its field goes as it is, a value whose key is missing goes
+  under `<key>`, and the next Create from the same place opens on that text. What is typed in the form
   itself is not kept once it is closed, which asks first. The form of a kind
   that may hold a credential (a Secret) stays out of screenshots, and what is
   typed in it is not saved with the state of the screen. A kind whose schema
