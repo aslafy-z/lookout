@@ -2157,10 +2157,11 @@
     </plurals>
     <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
     <string name="create_effect_many">Each is checked with a dry run, and all must pass. They are created in this order: the first that fails stops the rest, and what was created stays.</string>
-    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. Create first what a document needs, such as its namespace: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
+    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
     <string name="create_document">Document %1$d · line %2$d</string>
     <string name="create_step_checking">Checking with a dry run…</string>
     <string name="create_step_accepted">Accepted by the dry run</string>
+    <string name="create_step_later">Checked once its namespace is created</string>
     <string name="create_step_refused">Refused: %1$s</string>
     <string name="create_step_waiting">Waiting its turn</string>
     <string name="create_step_sending">Creating…</string>
@@ -2176,6 +2177,10 @@
         <item quantity="one">The API server accepts it (dry run).</item>
         <item quantity="other">The API server accepts all %d (dry run).</item>
     </plurals>
+    <plurals name="create_status_later">
+        <item quantity="one">%d document is checked after its namespace is created. The API server accepts the rest (dry run).</item>
+        <item quantity="other">%d documents are checked after their namespace is created. The API server accepts the rest (dry run).</item>
+    </plurals>
     <plurals name="create_status_refused">
         <item quantity="one">%d document is refused. Go back to the text to fix it.</item>
         <item quantity="other">%d documents are refused. Go back to the text to fix them.</item>
@@ -2184,7 +2189,7 @@
         <item quantity="one">Created.</item>
         <item quantity="other">All %d created.</item>
     </plurals>
-    <string name="create_status_partial">%1$d of %2$d created. Document %3$d failed and nothing after it was sent. Nothing was undone.</string>
+    <string name="create_status_partial">%1$d of %2$d created. Document %3$d failed and nothing more was sent. Nothing was undone.</string>
     <string name="create_status_unconfirmed">%1$d of %2$d created. Document %3$d got no answer: look at what the cluster holds before sending it again. Nothing after it was sent.</string>
     <string name="create_text_kept">The text is kept: Create from the same place opens on it. What was created is in it too.</string>
     <string name="create_status_sending">Creating, in order…</string>

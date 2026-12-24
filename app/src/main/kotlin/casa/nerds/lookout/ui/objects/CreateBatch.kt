@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.NewObject
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Sent
@@ -16,6 +17,9 @@ import kotlinx.coroutines.CancellationException
 enum class CreateStep {
   CHECKING,
   ACCEPTED,
+
+  /** An earlier document creates the namespace it goes in: its dry run waits for that. */
+  LATER,
   REFUSED,
   WAITING,
   SENDING,
@@ -30,8 +34,9 @@ enum class CreateStep {
 /**
  * The objects of one YAML text being created: a dry run of each first, in order, then, once
  * every one passed, each request in order. The first that fails, or gets no answer, stops the rest, which are not
- * sent; what was created stays, nothing is undone. [said] holds the API server's words for a
- * refusal or a failure, [requests] the request each dry run checked, to show.
+ * sent; what was created stays, nothing is undone. What goes in a namespace the text creates too
+ * is checked once that namespace is there, all of it before any of it is sent. [said] holds the
+ * API server's words for a refusal or a failure, [requests] the request each dry run checked, to show.
  */
 class CreateBatch(val objects: List<NewObject>) {
   val steps = mutableStateListOf(*Array(objects.size) { CreateStep.CHECKING })
@@ -47,9 +52,12 @@ class CreateBatch(val objects: List<NewObject>) {
 
   val checked: Boolean get() = steps.none { it == CreateStep.CHECKING }
 
-  val accepted: Boolean get() = steps.all { it == CreateStep.ACCEPTED }
+  val accepted: Boolean get() = steps.all { it == CreateStep.ACCEPTED || it == CreateStep.LATER }
 
-  val done: Boolean get() = started && steps.none { it == CreateStep.WAITING || it == CreateStep.SENDING }
+  /** How many documents wait for their namespace to be checked. */
+  val later: Int get() = steps.count { it == CreateStep.LATER }
+
+  val done: Boolean get() = started && steps.none { it == CreateStep.WAITING || it == CreateStep.CHECKING || it == CreateStep.SENDING }
 
   val createdCount: Int get() = steps.count { it == CreateStep.CREATED }
 
@@ -71,18 +79,31 @@ class CreateBatch(val objects: List<NewObject>) {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        said[i] = e.message
-        steps[i] = CreateStep.REFUSED
+        if (e is KubeApiException && e.code == NOT_FOUND && createsNamespaceOf(i)) steps[i] = CreateStep.LATER
+        else {
+          said[i] = e.message
+          steps[i] = CreateStep.REFUSED
+        }
       }
     }
   }
 
-  /** Sends every request in order once all passed their dry run; the first failure leaves the rest unsent. */
+  /** Whether a document before [i], which passed its own dry run, creates the namespace [i] goes in. */
+  private fun createsNamespaceOf(i: Int): Boolean =
+    objects.take(i).withIndex().any { (j, o) -> o.type.kind == "Namespace" && o.type.group.isEmpty() && o.name == objects[i].namespace && steps[j] == CreateStep.ACCEPTED }
+
+  /** Sends every request in order once all passed their dry run, or wait for their namespace to have it; the first failure leaves the rest unsent. */
   suspend fun send(write: suspend (WriteAction, dryRun: Boolean) -> Sent) {
     check(accepted && !started) { "every document passes its dry run before any is sent" }
     started = true
+    val unchecked = objects.indices.filter { steps[it] == CreateStep.LATER }.toMutableSet()
     objects.indices.forEach { steps[it] = CreateStep.WAITING }
     for ((i, o) in objects.withIndex()) {
+      if (i in unchecked) {
+        val together = unchecked.filter { objects[it].namespace == o.namespace }
+        unchecked -= together.toSet()
+        if (!together.all { passes(it, write) }) return stopped()
+      }
       steps[i] = CreateStep.SENDING
       try {
         created[i] = write(o.action(), false).created ?: o.name
@@ -92,10 +113,33 @@ class CreateBatch(val objects: List<NewObject>) {
       } catch (e: Exception) {
         said[i] = e.message
         steps[i] = if (mayHaveGone(e)) CreateStep.UNCONFIRMED else CreateStep.FAILED
-        for (rest in i + 1 until objects.size) steps[rest] = CreateStep.NOT_SENT
-        return
+        return stopped()
       }
     }
+  }
+
+  /** The dry run of document [i] while the others are sent: it goes back to its place, or failed. */
+  private suspend fun passes(i: Int, write: suspend (WriteAction, dryRun: Boolean) -> Sent): Boolean {
+    steps[i] = CreateStep.CHECKING
+    return try {
+      requests[i] = write(objects[i].action(), true)
+      steps[i] = CreateStep.WAITING
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      said[i] = e.message
+      steps[i] = CreateStep.FAILED
+      false
+    }
+  }
+
+  private fun stopped() {
+    objects.indices.forEach { if (steps[it] == CreateStep.WAITING) steps[it] = CreateStep.NOT_SENT }
+  }
+
+  private companion object {
+    const val NOT_FOUND = 404
   }
 
   /** The page of the object document [i] created. */
