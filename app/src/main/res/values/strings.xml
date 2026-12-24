@@ -3144,6 +3144,15 @@
     <string name="dra_free">free</string>
     <string name="dra_tainted">tainted: %1$s</string>
     <string name="label_dra_pool">Pool</string>
+    <string name="claim_allocated">Allocated</string>
+    <string name="claim_unused">Allocated, no pod uses it</string>
+    <string name="claim_not_allocated">Not allocated</string>
+    <string name="claim_waits">Waits for a device</string>
+    <string name="claim_first_free">the first free of %1$s</string>
+    <string name="claim_every">every %1$s</string>
+    <string name="claim_driver_pool">%1$s, pool %2$s</string>
+    <string name="label_asks_for">Asks for</string>
+    <string name="list_devices">Devices</string>
     <plurals name="dra_devices">
         <item quantity="one">%d device</item>
         <item quantity="other">%d devices</item>
