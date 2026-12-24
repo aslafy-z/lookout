@@ -254,7 +254,7 @@ data class ObjectDetail(
   val managedBy: Ref? = null,
   /** The newest Job a CronJob started, whose log its page opens. */
   val latestRun: String? = null,
-  /** The pod whose failure is the trouble of a CronJob, as the shared list of pods has it: its page lists none. */
+  /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
@@ -876,7 +876,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, revisionList, autoscalerList, moduleGuards, budgetList)
         "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
-        "CronJob" -> ofCronJob(raw, jobList)
+        "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
@@ -1163,14 +1163,24 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofCronJob(raw: JsonObject, jobList: Deferred<List<JsonObject>?>): Family {
+  /** The pod a [line] of the shared list tells, with its containers named and how they ended; null when it is gone, not readable, or fails no more. */
+  private suspend fun whole(client: KubeClient, line: KubePod): KubePod? =
+    try {
+      client.getPod(line.metadata.namespace.orEmpty(), line.metadata.name).takeIf { it.problem != null }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      null
+    }
+
+  private suspend fun ofCronJob(client: KubeClient, raw: JsonObject, jobList: Deferred<List<JsonObject>?>): Family {
     val ns = key.namespace
     return Family(raw(key.kind)).apply {
       val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
       latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
       page = KindPages.cronJob(raw, jobs)
       val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
-      blamed = ObjectStates.cronJobBlames(jobs, runs)
+      blamed = ObjectStates.cronJobBlames(jobs, runs)?.let { line -> whole(client, line) ?: line }
       ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), runs).let { state ->
         headline = state.headline ?: headline
         problem = state.problem
