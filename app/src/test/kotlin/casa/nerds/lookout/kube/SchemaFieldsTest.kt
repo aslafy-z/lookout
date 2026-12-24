@@ -76,7 +76,7 @@ class SchemaFieldsTest {
 
   @Test
   fun aFieldAnActionOfThePageChangesIsNotOffered() {
-    val taken = SchemaFields.taken(listOf(FluxWrites.Suspend("/x", "flux-system", "apps", suspend = true)), "kustomize.toolkit.fluxcd.io", "Kustomization")
+    val taken = SchemaFields.taken(listOf(FluxWrites.Suspend("/x", "flux-system", "apps", FluxWrites.Of.KUSTOMIZATION, suspend = true)), "kustomize.toolkit.fluxcd.io", "Kustomization")
     assertEquals(setOf("suspend"), taken)
     assertEquals(setOf("paused", "replicas"), SchemaFields.taken(listOf(WriteAction.RolloutPause("web", "shop", pause = true)), "apps", "Deployment"))
     val fields = listOf(SchemaField("suspend", SchemaField.Type.BOOLEAN), SchemaField("interval", SchemaField.Type.TEXT))

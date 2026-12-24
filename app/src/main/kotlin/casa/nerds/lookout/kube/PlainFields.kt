@@ -23,7 +23,7 @@ object PlainFields {
     val spec = own["spec"] as? JsonObject
     val alone = spec != null && own.size == 1
     val rows = YamlFields.of(YamlView.plain(filled(if (alone) spec else own))).map(::row)
-    return if (rows.isEmpty()) null else KindPage(listTitle = txt(if (alone) R.string.object_spec else R.string.list_fields), values = rows)
+    return if (rows.isEmpty()) null else KindPage(listTitle = txt(if (alone) R.string.object_spec else R.string.list_fields), values = rows, plain = true)
   }
 
   /** [fields] without those that say nothing. An empty object or list stays: an empty selector takes everything. */

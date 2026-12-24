@@ -131,6 +131,14 @@ APIs down with it and the words of the API server, opening the APIService.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
+It lists an autoscaler that has not read its metrics, or could not scale,
+for 10 minutes, in amber, the oldest first, with what the cluster says of
+it; not one that is off while its workload is at 0 replicas, nor one held
+at its maximum.
+It lists the certificate requests nobody approved nor denied for 10
+minutes, in amber, one item per user that asks: how many, since when, and
+under the name of the machine when its kubelet asks (without that
+certificate it gives neither logs nor metrics).
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
 webhook restarting is not listed), from the same read as the Admission
@@ -190,6 +198,8 @@ that work under way stays out:
   item opens the workload. The counts come from the Table view of the
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself;
+- PersistentVolumeClaims whose volume no longer exists (phase Lost), at
+  once and in red;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that

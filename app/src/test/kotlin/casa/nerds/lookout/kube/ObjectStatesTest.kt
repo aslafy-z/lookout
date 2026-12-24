@@ -172,6 +172,8 @@ class ObjectStatesTest {
     assertEquals("Not bound: no volume holds this claim yet." to PageHealth.PENDING, told(claim, asked))
     val lost = event("ClaimLost", "Bound claim has lost its PersistentVolume.", "2026-12-22T07:59:00Z")
     assertEquals("ClaimLost: Bound claim has lost its PersistentVolume." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost")), lost))
+    // The cluster forgets its events after an hour.
+    assertEquals("Lost: the volume this claim was bound to no longer exists." to PageHealth.FAIL, told(claim.copy(status = ClaimStatus("Lost"))))
   }
 
   private fun grows(asked: String, has: String = "20Gi", status: String = "", phase: String = "Bound") =

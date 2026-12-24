@@ -6,6 +6,7 @@ import org.bouncycastle.asn1.ASN1OctetString
 import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.asn1.x500.style.IETFUtils
 import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.x509.Extensions
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.GeneralNames
 import org.bouncycastle.cert.X509CertificateHolder
@@ -30,10 +31,12 @@ data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
     /** The DNS names and addresses of [holder]; its common name when it has none, as older clients read it. */
     private fun names(holder: X509CertificateHolder): List<String> =
       runCatching {
-          val alternative = GeneralNames.fromExtensions(holder.extensions, Extension.subjectAlternativeName)?.names.orEmpty().mapNotNull(::name)
-          alternative.ifEmpty { holder.subject.getRDNs(BCStyle.CN).map { IETFUtils.valueToString(it.first.value) } }
+          alternativeNames(holder.extensions).ifEmpty { holder.subject.getRDNs(BCStyle.CN).map { IETFUtils.valueToString(it.first.value) } }
         }
         .getOrDefault(emptyList())
+
+    /** The DNS names and addresses among [extensions], of a certificate or of a request for one. */
+    fun alternativeNames(extensions: Extensions?): List<String> = extensions?.let { GeneralNames.fromExtensions(it, Extension.subjectAlternativeName) }?.names.orEmpty().mapNotNull(::name)
 
     private fun name(name: GeneralName): String? =
       when (name.tagNo) {

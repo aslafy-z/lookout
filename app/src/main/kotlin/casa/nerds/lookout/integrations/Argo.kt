@@ -172,18 +172,29 @@ object Argo {
    */
   fun web(source: ArgoSource, revision: String? = null): String? {
     if (source.chart != null) return null
-    val address = source.repoURL.trim()
-    val (host, path) =
-      (SCP.matchEntire(address) ?: WEB.matchEntire(address))?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim('/').removeSuffix(".git") } ?: return null
-    if (path.isEmpty()) return null
-    val repository = "https://$host/$path"
-    val commit = revision?.takeIf { COMMIT.matches(it) } ?: return repository
-    return when (host) {
-      "github.com", "codeberg.org" -> "$repository/commit/$commit"
-      "gitlab.com" -> "$repository/-/commit/$commit"
-      else -> repository
-    }
+    return revision?.let { commit(source.repoURL, it) } ?: forge(source.repoURL)?.let { (host, path) -> "https://$host/$path" }
   }
+
+  /** The page of the [commit] of the Git repository at [address]; null for what is no commit, or on a host whose address of one is not known. */
+  fun commit(address: String, commit: String): String? {
+    if (!COMMIT.matches(commit)) return null
+    val (host, path) = forge(address) ?: return null
+    // One's own GitLab, Gitea or Forgejo most often says what it is in its name.
+    val between =
+      when {
+        host == "codeberg.org" || GITHUB_LIKE.any(host::startsWith) -> "commit"
+        host.startsWith("gitlab.") -> "-/commit"
+        host == "bitbucket.org" -> "commits"
+        else -> return null
+      }
+    return "https://$host/$path/$between/$commit"
+  }
+
+  /** The host of the Git repository at [address] and its path there; null for an address no browser opens. */
+  private fun forge(address: String): Pair<String, String>? =
+    address.trim().let { SCP.matchEntire(it) ?: WEB.matchEntire(it) }?.let { it.groupValues[1].lowercase() to it.groupValues[2].trim('/').removeSuffix(".git") }?.takeIf { it.second.isNotEmpty() }
+
+  private val GITHUB_LIKE = listOf("github.", "gitea.", "forgejo.")
 
   /** `git@host:path`, the form ssh takes without a scheme. */
   private val SCP = Regex("""[\w.-]+@([\w.-]+):(?!/)(.+)""")

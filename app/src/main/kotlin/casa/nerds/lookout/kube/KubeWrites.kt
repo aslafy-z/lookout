@@ -5,9 +5,12 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
@@ -122,9 +125,9 @@ class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : 
  * a creation gives [created], the name the API server answered with (made from `generateName`
  * when the document had no name); a delete gives [stays], null when the object is gone, else the
  * finalizers that hold it (none when only its grace period does). [caution] is what could not be
- * checked of the change and may still hold it.
+ * checked of the change and may still hold it. [ahead] are the requests that go before it.
  */
-data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null)
+data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null, val ahead: List<Sent> = emptyList())
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -281,6 +284,18 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     override suspend fun patch(path: String, body: String): Sent = send("PATCH", path, body, MERGE, dryRun)
 
     override suspend fun create(path: String, body: String): Sent = send("POST", path, body, JSON, dryRun)
+
+    override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? =
+      if (dryRun) null
+      else
+        withTimeoutOrNull(atMost.toMillis()) {
+          var obj = get(path)
+          while (!ready(obj)) {
+            delay(LOOK_AGAIN)
+            obj = get(path)
+          }
+          obj
+        } ?: throw TxtException(late)
   }
 
   /** Where [kind] is served, when it is one of [taking], the kinds that take the change. */
@@ -318,6 +333,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     private const val JSON = "application/json"
     private const val CONFLICT = 409
     private const val UNPROCESSABLE = 422
+
+    /** How often a change that waits for an object looks at it. */
+    private const val LOOK_AGAIN = 1_000L
 
     /** How many times a scale is sent while only the status of its workload moves under it. */
     private const val SCALE_TRIES = 3

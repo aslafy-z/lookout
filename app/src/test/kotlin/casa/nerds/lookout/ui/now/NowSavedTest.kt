@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.Argo
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Reason
@@ -46,6 +47,17 @@ class NowSavedTest {
     assertEquals(listOf<AttentionItem>(full), live.volumes)
     assertEquals(3, live.summary.etcdMembers)
     assertNull(live.savedAt)
+  }
+
+  @Test
+  fun backFromAFailureWhatAWatchedListSavedGoesUntilItAnswers() {
+    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z", null))
+    ClusterWatch.entries.forEach { watch ->
+      val cold = snapshot.copy(watches = mapOf(watch to stuck))
+      assertEquals(stuck, cold.assessed(emptyList(), READ, failedMeanwhile = false).watches[watch])
+      assertNull(cold.assessed(emptyList(), READ, failedMeanwhile = true).watches[watch])
+      assertEquals(stuck, cold.read(NowPart.OfWatch(watch)).assessed(emptyList(), READ, failedMeanwhile = true).watches[watch])
+    }
   }
 
   @Test

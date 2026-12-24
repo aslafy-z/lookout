@@ -22,6 +22,7 @@ class PlainFieldsTest {
           "value":-10,"globalDefault":false,"preemptionPolicy":"Never","description":"Work that can wait."}"""
       )
     assertEquals("Fields", page?.listTitle?.en())
+    assertEquals(true, page?.plain)
     assertEquals(
       listOf("value" to "-10", "globalDefault" to "false", "preemptionPolicy" to "Never", "description" to "Work that can wait."),
       page?.values?.map { it.key to it.value },
