@@ -5,15 +5,17 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 
 /** The page of a PersistentVolume. */
 object PersistentVolumes {
   /**
    * What [volume] holds, where it is and what becomes of it when its claim is deleted. The claim
-   * is a chip while it is bound: a released volume still names the one that is gone.
+   * is a chip while it is bound: a released volume still names the one that is gone. [holds] are the
+   * machines it is attached to.
    */
-  fun page(volume: JsonObject): KindPage {
+  @Suppress("UNUSED_PARAMETER") fun page(volume: JsonObject, holds: List<VolumeHold> = emptyList(), now: Instant = Instant.now()): KindPage {
     val claim = volume.text("spec", "claimRef", "name")
     val namespace = volume.text("spec", "claimRef", "namespace")
     val phase = volume.text("status", "phase")
