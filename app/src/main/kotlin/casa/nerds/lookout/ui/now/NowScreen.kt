@@ -1178,9 +1178,9 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
       SnoozeButton(soft, onSnooze)
     }
     if (cause != null) {
-      val tap = if (cause.fromLog && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
+      val tap = if (cause.from == Cause.From.LOG && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
       UnderName(tap.padding(vertical = 4.dp)) {
-        CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
       }
     }
     UnderName {
@@ -1219,7 +1219,8 @@ private fun UnderName(modifier: Modifier = Modifier, lines: @Composable ColumnSc
 private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: String?, owner: Owner?, nested: Boolean, logsOff: (NavKey) -> ActionsOff?, navigate: (NavKey) -> Unit, onSnooze: () -> Unit) {
   val pod = item.pods.first()
   val failure = remember(pod) { PodFailure.of(pod) }
-  val cause = log?.let { FailingWords.cause(item, failure, it) }
+  // Without its log only what the pod tells by itself shows: that it was killed for memory.
+  val cause = FailingWords.cause(item, failure, log)?.takeIf { log != null || it.from == Cause.From.LOOKOUT }
   val logs = remember(item) { workloadLogs(item.workload, item.pods, failing = pod) }
   val off = logsOff(logs)
   // A row has no room for the line a card shows: the dimmed button tells why to who cannot see it.
@@ -1237,7 +1238,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       )
       removalLine(item.removal)?.let { CheckedText(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (cause != null) CheckedText(cause.text, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      if (cause != null) CheckedText(cause.text.text(), fontFamily = Mono.takeIf { cause.from != Cause.From.LOOKOUT }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
