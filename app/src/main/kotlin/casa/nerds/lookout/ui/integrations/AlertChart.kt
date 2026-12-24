@@ -11,6 +11,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.AlertExpr
 import casa.nerds.lookout.integrations.AlertLines
 import casa.nerds.lookout.integrations.AlertRules
+import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.text.clockOf
@@ -75,21 +76,30 @@ private const val RULE_POLL = 5 * 60_000L
 fun rememberAlertExpr(alert: AmAlert): AlertExpr? {
   if (alert.elsewhere != null || rememberMetricsStore() == null) return null
   val given = remember(alert.generatorURL) { AlertExpr.inAddress(alert.generatorURL) }
-  val told = given ?: rememberRule(alert)
+  val rules = if (given == null) rememberRules(alert.name) else null
+  val told = given ?: remember(rules, alert) { rules?.let { AlertRules.expression(it, alert) } }
   return remember(told) { told?.let(AlertExpr::of) }
 }
 
-/** The expression of the rule of [alert] as the engines of the cluster tell it, null until one does. */
+/** [alert] with the text of its rule when it is over: the store that remembers it has its labels alone. */
 @Composable
-private fun rememberRule(alert: AmAlert): String? {
+fun rememberWorded(alert: AmAlert): AmAlert {
+  if (alert.ended == null) return alert
+  val rules = rememberRules(alert.name)
+  return remember(rules, alert) { if (rules == null) alert else alert.copy(annotations = AlertRules.annotations(rules, alert)) }
+}
+
+/** The rules called [name] as the engines of the cluster tell them, null until one does. */
+@Composable
+private fun rememberRules(name: String): List<RuleGroup>? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val read =
-    rememberRead("alert-rule|${alert.name}", RULE_POLL) {
+    rememberRead("alert-rule|$name", RULE_POLL) {
       val client = kube()
       app.integrations.of(cluster.key, client).ruleEngines().flatMap { engine ->
         try {
-          AlertRules.groups(client, engine, alert.name)
+          AlertRules.groups(client, engine, name)
         } catch (_: KubeApiException) {
           // Another engine may hold the rule.
           emptyList()
@@ -97,8 +107,7 @@ private fun rememberRule(alert: AmAlert): String? {
       }
     } ?: return null
   val loaded by read.collectOnPage()
-  val groups = loaded.value ?: return null
-  return remember(groups, alert) { AlertRules.expression(groups, alert) }
+  return loaded.value
 }
 
 /** What the rule of [alert] measured of [expr], from before it [started] until now or a while after its end, against what makes it fire. */

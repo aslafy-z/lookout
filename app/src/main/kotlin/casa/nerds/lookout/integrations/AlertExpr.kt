@@ -163,15 +163,29 @@ object AlertRules {
   }
 
   /** The expression of the rule among [groups] that [alert] comes from, by its name and its labels; null when two that differ fit. */
-  fun expression(groups: List<RuleGroup>, alert: AmAlert): String? =
-    groups
-      .flatMap { it.rules }
-      // A label written as a template has another value on each alert.
-      .filter { rule -> rule.name == alert.name && rule.labels.all { (k, v) -> "{{" in v || alert.labels[k] == v } }
-      .map { it.query }
-      .filter { it.isNotBlank() }
-      .distinct()
-      .singleOrNull()
+  fun expression(groups: List<RuleGroup>, alert: AmAlert): String? = of(groups, alert).map { it.query }.filter { it.isNotBlank() }.distinct().singleOrNull()
+
+  /**
+   * What the rule among [groups] that [alert] comes from has its alerts say, with the labels of
+   * [alert] in their places and "…" where a value measured then would stand. Without the texts
+   * that choose their words (`if`, `range`), and none when two rules that differ fit.
+   */
+  fun annotations(groups: List<RuleGroup>, alert: AmAlert): Map<String, String> =
+    of(groups, alert).map { it.annotations }.distinct().singleOrNull().orEmpty().mapNotNull { (name, text) -> filled(text, alert.labels)?.let { name to it } }.toMap()
+
+  private fun of(groups: List<RuleGroup>, alert: AmAlert): List<RuleState> =
+    // A label written as a template has another value on each alert.
+    groups.flatMap { it.rules }.filter { rule -> rule.name == alert.name && rule.labels.all { (k, v) -> "{{" in v || alert.labels[k] == v } }
+
+  private fun filled(text: String, labels: Map<String, String>): String? {
+    if (TEMPLATE.findAll(text).any { it.groupValues[1].substringBefore(' ') in CHOOSING }) return null
+    return TEMPLATE.replace(text) { m -> LABEL.matchEntire(m.groupValues[1])?.let { labels[it.groupValues[1]].orEmpty() } ?: "…" }
+  }
+
+  /** One place of a template, and in it a label of the alert as a rule names it. */
+  private val TEMPLATE = Regex("""\{\{-?\s*(.*?)\s*-?\}\}""")
+  private val LABEL = Regex("""(?:\${'$'}labels|\.Labels)\.(\w+)""")
+  private val CHOOSING = setOf("if", "else", "end", "range", "with", "define", "template", "block")
 }
 
 /** What a rule measured for one alert over time, and what it is held against when that moves too. */

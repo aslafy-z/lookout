@@ -78,6 +78,24 @@ class EndedAlertsTest {
   }
 
   @Test
+  fun itsTextIsThatOfItsRuleWithoutWhatWasMeasured() {
+    val alert = EndedAlerts.of(night, now).single()
+    fun rule(vararg annotations: Pair<String, String>) = RuleState(name = "KubePodNotReady", query = "a > 1", labels = mapOf("severity" to "warning"), annotations = annotations.toMap())
+    val rule =
+      rule(
+        "description" to "Pod {{ \$labels.namespace }}/{{\$labels.pod}} not ready for {{ \$value | humanizeDuration }} on {{ .Labels.node }}.",
+        "summary" to "Pod is not ready",
+        "runbook_url" to "https://example.org/notready",
+        "extra" to "{{ if gt \$value 3.0 }}bad{{ else }}fine{{ end }}",
+      )
+    assertEquals(
+      mapOf("description" to "Pod shop/web-1 not ready for … on .", "summary" to "Pod is not ready", "runbook_url" to "https://example.org/notready"),
+      AlertRules.annotations(listOf(RuleGroup("pods", listOf(rule))), alert),
+    )
+    assertEquals("two that fit", emptyMap<String, String>(), AlertRules.annotations(listOf(RuleGroup("pods", listOf(rule, rule("summary" to "Other")))), alert))
+  }
+
+  @Test
   fun itsChartStopsAnHourAfterIt() {
     val started = Instant.parse("2026-12-24T03:12:00Z")
     val window = AlertLines.window(started, now, ended = Instant.parse("2026-12-24T03:40:00Z"))

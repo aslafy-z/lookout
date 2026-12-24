@@ -312,8 +312,10 @@ all (`integrations/EndedAlerts.kt`). Alertmanager forgets them; they come from
 the series `ALERTS` that Prometheus and vmalert write, so the chip shows only
 with a metrics store in use that holds this cluster alone or is asked for it
 by name, and they have labels but no summary. They are read when the page
-opens, then every 5 min, and count nowhere. The page of one has its chart,
-from two hours before it to an hour after, and its logs. An alert opens on a page of its own: severity and state, summary
+opens, then every 5 min, and count nowhere. The page of one takes its text
+and its runbook from its rule, with its labels in their places and "…" for
+what was measured (`AlertRules.annotations`), and has its chart, from two hours
+before it to an hour after, and its logs. An alert opens on a page of its own: severity and state, summary
 and description, since when (age and time), the objects it names
 (namespace, pod, workload, CronJob, Job, claim, volume, autoscaler,
 disruption budget, quota, node, the Service of a target that is down) as chips

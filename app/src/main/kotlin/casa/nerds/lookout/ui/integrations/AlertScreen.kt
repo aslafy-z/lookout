@@ -95,7 +95,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val alerts = loaded.value?.of(AlertmanagerModule)?.second.orEmpty()
   val alertmanager = loaded.value?.of(AlertmanagerModule)?.first?.service?.toString().orEmpty()
   val past = if (EndedAlerts.isOne(key.fingerprint)) data.endedAlerts.collectOnPage().value else null
-  val alert = alerts.firstOrNull { it.fingerprint == key.fingerprint } ?: past?.value?.firstOrNull { it.fingerprint == key.fingerprint }
+  val alert = (alerts + past?.value.orEmpty()).firstOrNull { it.fingerprint == key.fingerprint }?.let { rememberWorded(it) }
   var silencing by remember { mutableStateOf(false) }
   var expiring by remember { mutableStateOf<AmSilence?>(null) }
   var extending by remember { mutableStateOf<AmSilence?>(null) }

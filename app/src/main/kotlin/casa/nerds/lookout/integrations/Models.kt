@@ -391,7 +391,7 @@ data class ApiGroup(val name: String = "", val versions: List<GroupVersion> = em
 
 @Serializable data class RuleGroup(val name: String = "", val rules: List<RuleState> = emptyList())
 
-/** [health] is "ok", "err" or "unknown" (not evaluated yet); [lastError] says why the last evaluation failed. [query] is its expression, [labels] what it adds to its alerts. */
+/** [health] is "ok", "err" or "unknown" (not evaluated yet); [lastError] says why the last evaluation failed. [query] is its expression, [labels] what it adds to its alerts, [annotations] what they say, as templates. */
 @Serializable
 data class RuleState(
   val name: String = "",
@@ -400,4 +400,5 @@ data class RuleState(
   val lastError: String = "",
   val query: String = "",
   @Serializable(with = Labels::class) val labels: Map<String, String> = emptyMap(),
+  @Serializable(with = Labels::class) val annotations: Map<String, String> = emptyMap(),
 )
