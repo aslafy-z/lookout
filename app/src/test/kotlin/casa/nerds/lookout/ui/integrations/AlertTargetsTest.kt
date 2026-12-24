@@ -49,7 +49,9 @@ class AlertTargetsTest {
     fun opens(label: Pair<String, String>, key: ObjectKey, word: String) {
       val alert = alert(label, *exporter)
       assertEquals(key, AlertObjects.keyOf(alert))
-      assertEquals(listOf("namespace" to ObjectKey("Namespace", null, "media"), word to key), AlertTargets.objects(alert).map { it.label.en() to it.target })
+      // The namespace is the exporter's when the object lives in none.
+      val namespace = listOf("namespace" to ObjectKey("Namespace", null, "media")).filter { key.namespace != null }
+      assertEquals(namespace + (word to key), AlertTargets.objects(alert).map { it.label.en() to it.target })
       assertEquals(1, AlertObjects.about(listOf(alert), key).size)
     }
     opens("job_name" to "backup-1", ObjectKey("Job", "media", "backup-1"), "job")
@@ -57,6 +59,27 @@ class AlertTargetsTest {
     opens("horizontalpodautoscaler" to "web", ObjectKey("HorizontalPodAutoscaler", "media", "web"), "autoscaler")
     opens("poddisruptionbudget" to "web", ObjectKey("PodDisruptionBudget", "media", "web"), "disruption budget")
     opens("persistentvolume" to "pv-1", ObjectKey("PersistentVolume", null, "pv-1"), "volume")
+  }
+
+  @Test
+  fun anAlertOnAMachineOrAQuotaIsNotAboutThePodThatCountsThem() {
+    val pressure =
+      alert("alertname" to "KubeNodePressure", "node" to "worker-1", "condition" to "DiskPressure", "job" to "kube-state-metrics", "container" to "kube-state-metrics", "namespace" to "monitoring", "pod" to "prometheus-kube-state-metrics-6d5-x")
+    val node = ObjectKey("Node", null, "worker-1")
+    assertEquals(node, AlertObjects.keyOf(pressure))
+    assertEquals(listOf(node), AlertTargets.objects(pressure).map { it.target })
+    assertEquals(1, AlertObjects.about(listOf(pressure), node).size)
+    // The rule drops the scrape job.
+    val quota = alert("alertname" to "KubeQuotaExceeded", "namespace" to "shop", "resourcequota" to "compute", "container" to "kube-state-metrics", "pod" to "prometheus-kube-state-metrics-6d5-x")
+    val compute = ObjectKey("ResourceQuota", "shop", "compute")
+    assertEquals(compute, AlertObjects.keyOf(quota))
+    assertEquals(listOf(ObjectKey("Namespace", null, "shop"), compute), AlertTargets.objects(quota).map { it.target })
+    // A pod told with the node it runs on is what the alert is about, even one named after its job.
+    val web = alert("pod" to "cart-7f-x", "namespace" to "shop", "job" to "cart", "node" to "worker-1")
+    assertEquals(ObjectKey("Pod", "shop", "cart-7f-x"), AlertObjects.keyOf(web))
+    assertEquals(3, AlertTargets.objects(web).size)
+    val exported = alert("exported_pod" to "cart-7f-x", "exported_namespace" to "shop", "node" to "worker-1", "pod" to "prometheus-kube-state-metrics-6d5-x", "namespace" to "monitoring")
+    assertEquals(ObjectKey("Pod", "shop", "cart-7f-x"), AlertObjects.keyOf(exported))
   }
 
   @Test

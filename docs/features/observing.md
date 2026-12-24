@@ -301,7 +301,7 @@ Watchdog alert each sends. `cluster` names a database too: an alert whose
 value is not known for a cluster stays with this one. An alert opens on a page of its own: severity and state, summary
 and description, since when (age and time), the objects it names
 (namespace, pod, workload, CronJob, Job, claim, volume, autoscaler,
-disruption budget, node, the Service of a target that is down) as chips
+disruption budget, quota, node, the Service of a target that is down) as chips
 that open them, first the machine an alert of a node exporter names only by
 its `instance`, or the custom resource it is about: the Certificate of the
 alerts of cert-manager, and what kube-state-metrics is set to read of a kind

@@ -16,6 +16,7 @@ object AlertObjects {
       "job_name" to ("Job" to true),
       "horizontalpodautoscaler" to ("HorizontalPodAutoscaler" to true),
       "poddisruptionbudget" to ("PodDisruptionBudget" to true),
+      "resourcequota" to ("ResourceQuota" to true),
       "persistentvolume" to ("PersistentVolume" to false),
       "pod" to ("Pod" to true),
       "node" to ("Node" to false),

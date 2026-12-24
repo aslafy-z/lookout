@@ -34,6 +34,7 @@ object AlertTargets {
       "job_name" to txt(R.string.link_job),
       "horizontalpodautoscaler" to txt(R.string.guard_autoscaler),
       "poddisruptionbudget" to txt(R.string.guard_budget),
+      "resourcequota" to txt(R.string.link_quota),
       "persistentvolume" to txt(R.string.link_volume),
       "pod" to txt(R.string.link_pod),
       "node" to txt(R.string.link_node),
@@ -43,7 +44,8 @@ object AlertTargets {
   /**
    * Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. The machine
    * among [nodes] that it names only by the `instance` it was read from comes first, then the custom resource it is about.
-   * The pod and the Service of the exporter that measured another object are none of them. None for an alert of another cluster.
+   * The pod and the Service of the exporter that measured another object are none of them, nor is its namespace when that
+   * object lives in none. None for an alert of another cluster.
    */
   fun objects(alert: AmAlert, nodes: List<KubeNode> = emptyList()): List<Link> {
     if (alert.elsewhere != null) return emptyList()
@@ -51,7 +53,14 @@ object AlertTargets {
     val custom = alert.custom?.let { (kind, _) -> AlertObjects.keyOf(alert)?.let { Link(raw(kind.lowercase()), it.name, it) } }
     val links =
       named.mapNotNull { (label, word) ->
-        if (label == "pod" && exporters(alert) || label == "service" && alert.targetLabel != label) return@mapNotNull null
+        val leftOut =
+          when (label) {
+            "pod" -> exporters(alert)
+            "namespace" -> exporters(alert) && AlertObjects.kinds[alert.targetLabel]?.second == false
+            "service" -> alert.targetLabel != label
+            else -> false
+          }
+        if (leftOut) return@mapNotNull null
         val name = alert.subject(label) ?: return@mapNotNull null
         val (kind, namespaced) = AlertObjects.kinds.getValue(label)
         val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
@@ -60,10 +69,11 @@ object AlertTargets {
     return (listOfNotNull(machine?.metadata?.name?.let { Link(txt(R.string.link_node), it, ObjectKey("Node", null, it)) }, custom) + links).distinctBy { it.target }
   }
 
-  /** Whether the `pod` of [alert] is the exporter it was read from, by its scrape job, while another label names the object. */
+  /** Whether the `pod` of [alert] is the exporter it was read from, by its own name or by its scrape job, while another label names the object. */
   private fun exporters(alert: AmAlert): Boolean {
-    val job = alert.labels["job"]?.substringAfterLast('/')?.ifEmpty { null } ?: return false
-    return alert.targetLabel != "pod" && alert.subject("pod").orEmpty().contains(job)
+    if (alert.targetLabel == "pod") return false
+    val job = alert.labels["job"]?.substringAfterLast('/')?.ifEmpty { null }
+    return alert.measured || job != null && alert.subject("pod").orEmpty().contains(job)
   }
 
   /** The annotation of [alert] told under its summary. */

@@ -76,10 +76,18 @@ data class AmAlert(
 
   /**
    * The label that names what the alert is about. A claim, a workload or any other object comes before
-   * `pod` and `node`, which are often the exporter's own (kube-state-metrics, the kubelet).
+   * `pod` and `node`, which are often the exporter's own (kube-state-metrics, the kubelet), and a node
+   * before the pod it was [measured] by.
    */
   val targetLabel: String?
-    get() = if (custom != null) "name" else TARGET_LABELS.firstOrNull { subject(it) != null }
+    get() {
+      if (custom != null) return "name"
+      return TARGET_LABELS.firstOrNull { subject(it) != null }?.let { if (it == "pod" && measured && subject("node") != null) "node" else it }
+    }
+
+  /** Whether its `pod` is the exporter that counts the objects or measures the machines of the cluster, by its name: a rule may drop the scrape job. */
+  val measured: Boolean
+    get() = subject("pod").orEmpty().let { pod -> EXPORTERS.any { it in pod } }
 
   /** The object the alert names. */
   val target: String?
@@ -93,11 +101,12 @@ data class AmAlert(
 }
 
 private const val NODE_EXPORTER = "node-exporter"
+private val EXPORTERS = listOf("kube-state-metrics", NODE_EXPORTER)
 private val PORT = Regex(""":\d+$""")
 private val TARGET_LABELS =
   listOf(
-    "persistentvolumeclaim", "deployment", "statefulset", "daemonset", "cronjob", "job_name", "horizontalpodautoscaler", "poddisruptionbudget", "persistentvolume", "pod", "node", "instance",
-    "service",
+    "persistentvolumeclaim", "deployment", "statefulset", "daemonset", "cronjob", "job_name", "horizontalpodautoscaler", "poddisruptionbudget", "resourcequota", "persistentvolume", "pod", "node",
+    "instance", "service",
   )
 
 /** The alerts of the rules cert-manager publishes on a Certificate: CertManagerCertExpirySoon, CertManagerCertNotReady. */
