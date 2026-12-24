@@ -148,7 +148,7 @@ With an Alertmanager in use it lists the alerts that page: firing with a
 severity of `critical` or `page`, neither silenced nor inhibited, one item
 per alert name with the count of its instances, opening the alert's page
 (the alert list when several fire). An alert that names an object already
-listed (a pod or its workload, a node, a claim) is not an item of its own:
+listed (a pod or its workload, a node, a claim, a Certificate) is not an item of its own:
 it shows as one more line on that object's card, "Alert X firing".
 Warnings and the other severities stay behind the alerts tile, which
 counts every firing alert but those of severity `none`: the Watchdog of

@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ReadFailed
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
@@ -205,7 +207,9 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
     val context = app.clusters.selected.collectAsStateWithLifecycle().value?.context
     val shown = (state as? ObjectUiState.Ready)?.detail
     val alerts = if (shown != null) rememberAlertsAbout(key) else emptyList()
-    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.health, critical = alerts.any { it.critical })) {
+    // The state of what the page lists is known once its rows are read, under the header that shows it.
+    var partHealth by remember(key) { mutableStateOf<PageHealth?>(null) }
+    PageHeader(key.name, key.subtitle(), key.copies(context), onBack, PageHealth.beside(shown?.let { it.health ?: partHealth }, critical = alerts.any { it.critical })) {
       IconButton(onClick = { app.recents.togglePin(key) }) {
         Icon(
           painterResource(if (pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin),
@@ -362,7 +366,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
-        val model = remember(d, context, crashLine) { d.model(context, crashLine) }
+        val model = remember(d, context, crashLine, madeOf) { d.model(context, crashLine, madeOf) }
+        SideEffect { partHealth = model.part?.health }
         // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
         val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
         val instances = rememberInstancesTab(d.customKind, navigate)
@@ -721,19 +726,20 @@ private fun LazyListScope.kindOverview(
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
     rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
   }
-  // Credentials that may read the object but not the pods it shows: the section says so where the pods would be.
+  // The object was read but not the pods it shows, most often for credentials that may not list them: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
-    // A budget lists the pods it covers, a claim those that mount it, under their own title.
+    // A budget lists the pods it covers, a claim those that mount it, an account those that run as it, under their own title.
     val title =
       when (d.key.kind) {
         "PodDisruptionBudget" -> R.string.list_pods_covered
         "PersistentVolumeClaim" -> R.string.list_mounted_by
+        "ServiceAccount" -> R.string.list_run_as_it
         else -> R.string.object_pods_unread
       }
     // A namespace's own page names itself.
     val namespace = d.key.namespace ?: d.key.name.takeIf { d.key.kind == "Namespace" }.orEmpty()
     item(key = "pods") { SectionTitle(stringResource(title)) }
-    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, namespace)), fixes = clusterFixes(navigate, null)) }
+    item(key = "pods-refused") { NoticeView(refused.toNotice(Scope.SECTION).let { if (refused.kind == FailureKind.FORBIDDEN) it.copy(body = txt(R.string.object_pods_not_allowed, namespace)) else it }, fixes = clusterFixes(navigate, null)) }
   }
   d.endpoints?.takeIf { it.isNotEmpty() }?.let { eps ->
     // The endpoints of a Service that are not ready; its slices hold the table of all of them.

@@ -149,7 +149,7 @@ spec:
   parentRefs: [{name: main, namespace: gateway, sectionName: tls}]
   hostnames: [argocd-grpc.lab.example.com]
   rules:
-  - backendRefs: [{name: argocd-server, port: 443}]
+  - backendRefs: [{name: argocd-server, port: 8080}]
 status:
   parents:
   - parentRef: {name: main, namespace: gateway, sectionName: tls}

@@ -129,8 +129,12 @@ count while a machine has not answered, past 12 machines, nor for a type
 that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
 search that finds nothing counts them. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
-(its Ready condition or phase, labels, events, YAML) where Lookout has no
-page of its own. Recent and pinned objects per cluster. Pins also show on
+where Lookout has no page of its own: its Ready condition or phase, the
+fields of its spec (its own fields for a kind without one, such as a
+PriorityClass), its conditions, labels, events and YAML. A field is a row,
+as on the page of a Talos resource: what is nested folds and says how much
+it holds, and one named as a credential (`password`, `apiToken`) is hidden
+until Show. The rest of its status is in the YAML. Recent and pinned objects per cluster. Pins also show on
 Now, under the tiles, with the kind in short and a state each: red or
 amber as the worst item Now lists about the object (for a namespace, about
 anything in it), a gray dot when there is none, no mark for a kind Now does
@@ -176,8 +180,8 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, the pods it picks,
-its EndpointSlices one row each, an endpoint not ready that is none of
+read, or the name an ExternalName one points to, the pods it picks, or why
+they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port),
@@ -206,16 +210,17 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one with a `tls.crt` says the names
 that certificate holds for and when it ends, amber in its last 14 days, or
 the last quarter of a shorter life, and red once over), Ingresses (each
-route to its Service, a chip to the Secret of each certificate) and
+route to its Service, the default backend last, a chip to the Secret of each
+certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
-value against its target, the conditions in plain words, can it scale,
-are its metrics read, is it held at an end of its range, the last scale
-and how its behavior lets the count move; the headline says what matters,
+value against its target, whether it is held at an end of its range, the
+last scale and how its behavior lets the count move; the headline says what
+matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
 maximum and a metric is past its target, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
@@ -259,12 +264,23 @@ ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its
 volumes can grow, whether it is the default class, a field left out as the
-API server takes it), a Role or ClusterRole (one row per rule: its resources
+API server takes it), a PersistentVolume (its capacity, its claim and its
+class, what becomes of its files when the claim is deleted, where it is: the
+driver and its handle, the server and path, or the path on a node, and the
+nodes that can mount it when not all can; a released one says that its claim
+is deleted), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
 only names it holds for; the rules that hold a `*` first, as a long list is
 cut after a few; the labels of the roles an aggregated one is made of, any
-when its selector is empty) and their bindings (a chip to the role, then who it is given to, a
-ServiceAccount opening its page).
+when its selector is empty; then who has it and in which namespaces, those
+of every namespace first) and their bindings (a chip to the role, then who
+it is given to, a ServiceAccount opening its page). A ServiceAccount lists
+its roles and where it has them, its own before those every account is given
+(what anyone signed in may do is left out), the pods that run as it, its
+image pull secrets as chips, and says when its pods get no token. Both read
+the bindings of the cluster with the page; credentials that may not list
+those of every namespace get those of the account's, and the page says some
+are missing.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
@@ -303,7 +319,13 @@ backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants
 (what each lets in, "HTTPRoutes of apps may point at Services here", and
-the routes and Gateways that point into its namespace through it). The
+the routes and Gateways that point into its namespace through it). Each line of an Ingress or a route says what the page of its Service says
+("0 of 2 endpoints ready", "Service not found", "the Service has no port
+8080"), green or red, amber when only some ports of the Service answer, and
+the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
+Service behind it answers and amber when others do; what a gateway refuses
+comes first, and a backend of weight 0 is no trouble (`Backends`: each Service
+read once with its slices, left out when it cannot be read). The
 Gateway API pages know the versions of its experimental channel v1.7.0:
 v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
 v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and
@@ -454,9 +476,10 @@ what the policy makes of each direction ("All incoming denied", "Outgoing
 restricted"); tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
-incoming and outgoing rules, one line per peer, the ports as title and the
-rule in words: "Allows TCP 8080 from pods app=web in namespace shop",
-"Denies all traffic from 192.0.2.0/24", Cilium entities ("anywhere outside
+incoming and outgoing rules, one line per peer, the ports as title and
+under it with whom, and what the rule does when that is not to let it
+through: "From pods app=web in namespace shop",
+"Denied from 192.0.2.0/24, on any port", Cilium entities ("anywhere outside
 the cluster (world)") and DNS names, Calico's Log and Pass. A named port of
 an incoming rule shows the number it stands for on the selected pods
 (`TCP http (8080)`); Cilium's HTTP and DNS rules and Calico's HTTP match
@@ -591,7 +614,8 @@ Chips link the objects around it (its owner, its node, its Services, read
 once for every page of the namespace and again every 5 min or at a pull, and
 for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
 its pod spec reads: volumes, projected volumes, env, envFrom, image pull
-secrets), never one the Overview lists: the pods of
+secrets, and the account its pods run as unless it is the default one),
+never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,

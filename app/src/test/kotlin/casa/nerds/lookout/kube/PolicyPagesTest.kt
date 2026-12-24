@@ -41,8 +41,6 @@ class PolicyPagesTest {
     assertEquals(listOf(Stat("2", "current"), Stat("2", "min"), Stat("4", "max")), page.stats)
     assertEquals(
       listOf(
-        "Can scale" to "yes",
-        "Metrics" to "not read, FailedGetResourceMetric",
         "Scale up" to "the most of 100 % per 15 s, 4 pods per 15 s",
         "Scale down" to "waits 5 min · 1 pod per 1 min",
       ),
@@ -85,9 +83,9 @@ class PolicyPagesTest {
     assertEquals("At max 4 of 4, CPU 92 % of 70 %", en.headline)
     assertNull(en.problem)
     assertEquals(listOf(Stat("4", "current"), Stat("4", "desired"), Stat("2", "min"), Stat("4", "max", warn = true)), en.stats)
-    assertEquals("held at its maximum", en.rows.toMap()["Range"])
+    // The headline says that it is at its maximum, and what it reads.
+    assertEquals(listOf("Last scale", "Scale up", "Scale down"), en.rows.map { it.first })
     assertEquals("3 min ago", en.rows.toMap()["Last scale"])
-    assertEquals("read", en.rows.toMap()["Metrics"])
     assertEquals(listOf("92 % of 70 %", "80 of 100 · per pod", "1500 of 2k · Ingress web", "12 of 30 · outside the cluster"), en.entries.map { it.detail })
   }
 
@@ -108,7 +106,10 @@ class PolicyPagesTest {
     assertEquals("Scaling 4 → 6", Autoscalers.page(JsonObject(hpa + ("status" to JsonObject(hpa["status"]!!.jsonObject + ("desiredReplicas" to Json.parseToJsonElement("6"))))), now).en().headline)
     val page = Autoscalers.page(hpa, now)
     assertEquals("4 replicas, CPU 92 % of 70 %", page.en().headline)
+    assertEquals("held at its maximum", page.en().rows.toMap()["Range"])
     assertNull(page.health)
+    val new = JsonObject(hpa - "status")
+    assertEquals("pending", Autoscalers.page(new, now).en().rows.toMap()["Metrics"])
   }
 
   @Test

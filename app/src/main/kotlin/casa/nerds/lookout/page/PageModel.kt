@@ -90,6 +90,9 @@ sealed interface PageSection {
 /** One copy of a thing, named by [what] it copies ("name", "image with digest"): its menu says "Copy name", its confirmation "Copied name". */
 data class PageCopy(val what: Txt, val text: String)
 
+/** The worst thing a page lists of its object, as one line under the headline ([said]), with its glyph ([health]) beside the name. */
+data class PagePart(val health: PageHealth, val said: Txt)
+
 /**
  * What the page of one object shows, whether the object is a Kubernetes object or a resource of
  * a Talos machine: the header, the state in a few words, the sections of its Overview, its
@@ -106,6 +109,8 @@ data class PageModel(
   val health: PageHealth? = null,
   /** The state of an object in trouble and what is wrong with it, one card in place of [headline] and [problem] ([PageProblem.card]). */
   val failure: Notice? = null,
+  /** What needs a look among the things the page lists while the state of its object is fine; null when nothing does, or when the state says more. */
+  val part: PagePart? = null,
   val sections: List<PageSection> = emptyList(),
   val yaml: String,
   /** The YAML with what is hidden masked, shown until a person asks for [yaml]; null when nothing is. */

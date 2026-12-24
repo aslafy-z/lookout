@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.objects.Link
 
@@ -31,27 +32,48 @@ object AlertTargets {
       "daemonset" to txt(R.string.link_daemonset),
       "cronjob" to txt(R.string.link_cronjob),
       "job_name" to txt(R.string.link_job),
+      "horizontalpodautoscaler" to txt(R.string.guard_autoscaler),
+      "poddisruptionbudget" to txt(R.string.guard_budget),
+      "resourcequota" to txt(R.string.link_quota),
+      "persistentvolume" to txt(R.string.link_volume),
       "pod" to txt(R.string.link_pod),
       "node" to txt(R.string.link_node),
+      "service" to txt(R.string.link_svc),
     )
-
-  private val moreKinds = mapOf("namespace" to ("Namespace" to false), "cronjob" to ("CronJob" to true), "job_name" to ("Job" to true))
 
   /**
    * Every object [alert] names, as links to their pages; a namespaced one needs the alert's namespace. The machine
-   * among [nodes] that it names only by the `instance` it was read from comes first. None for an alert of another cluster.
+   * among [nodes] that it names only by the `instance` it was read from comes first, then the custom resource it is about.
+   * The pod and the Service of the exporter that measured another object are none of them, nor is its namespace when that
+   * object lives in none. None for an alert of another cluster.
    */
   fun objects(alert: AmAlert, nodes: List<KubeNode> = emptyList()): List<Link> {
     if (alert.elsewhere != null) return emptyList()
     val machine = alert.machine?.let { host -> nodes.firstOrNull { it.metadata.name == host || it.address == host } }
+    val custom = alert.custom?.let { (kind, _) -> AlertObjects.keyOf(alert)?.let { Link(raw(kind.lowercase()), it.name, it) } }
     val links =
       named.mapNotNull { (label, word) ->
+        val leftOut =
+          when (label) {
+            "pod" -> exporters(alert)
+            "namespace" -> exporters(alert) && AlertObjects.kinds[alert.targetLabel]?.second == false
+            "service" -> alert.targetLabel != label
+            else -> false
+          }
+        if (leftOut) return@mapNotNull null
         val name = alert.subject(label) ?: return@mapNotNull null
-        val (kind, namespaced) = AlertObjects.kinds[label] ?: moreKinds.getValue(label)
+        val (kind, namespaced) = AlertObjects.kinds.getValue(label)
         val namespace = if (namespaced) alert.targetNamespace ?: return@mapNotNull null else null
         Link(word, name, ObjectKey(kind, namespace, name))
       }
-    return (listOfNotNull(machine?.metadata?.name?.let { Link(txt(R.string.link_node), it, ObjectKey("Node", null, it)) }) + links).distinctBy { it.target }
+    return (listOfNotNull(machine?.metadata?.name?.let { Link(txt(R.string.link_node), it, ObjectKey("Node", null, it)) }, custom) + links).distinctBy { it.target }
+  }
+
+  /** Whether the `pod` of [alert] is the exporter it was read from, by its own name or by its scrape job, while another label names the object. */
+  private fun exporters(alert: AmAlert): Boolean {
+    if (alert.targetLabel == "pod") return false
+    val job = alert.labels["job"]?.substringAfterLast('/')?.ifEmpty { null }
+    return alert.measured || job != null && alert.subject("pod").orEmpty().contains(job)
   }
 
   /** The annotation of [alert] told under its summary. */

@@ -285,9 +285,8 @@ object NetworkPolicyPages {
         listOfNotNull(p.protocol ?: if (number == null) "*" else null, number?.plus(range)).joinToString(" ")
       }
 
-  /** A rule's line in words: what it does, on which traffic, with whom. */
-  fun sentence(r: PolicyRule, peer: PolicyPeer?, family: PolicyFamily): Txt {
-    val traffic = traffic(r.ports)
+  /** The line under the ports of a rule: with whom, and what it does when that is not to let it through. */
+  private fun sentence(r: PolicyRule, peer: PolicyPeer?, family: PolicyFamily): Txt {
     val who = peer?.let { peerText(it, family) } ?: txt(R.string.netpol_anywhere)
     val from = r.direction == TrafficDirection.INGRESS
     val id =
@@ -297,19 +296,8 @@ object NetworkPolicyPages {
         PolicyAction.LOG -> if (from) R.string.netpol_logs_from else R.string.netpol_logs_to
         PolicyAction.PASS -> if (from) R.string.netpol_passes_from else R.string.netpol_passes_to
       }
-    return txt(id, traffic, who)
-  }
-
-  private fun traffic(ports: List<PolicyPort>): Txt {
-    if (ports.isEmpty()) return txt(R.string.netpol_all_traffic)
-    return ports.map { p ->
-      val range = p.endPort?.let { "-$it" }.orEmpty()
-      when {
-        p.port == null -> p.protocol?.let { txt(R.string.netpol_all_protocol, it) } ?: txt(R.string.netpol_all_traffic)
-        p.protocol == null -> txt(R.string.netpol_port, p.port + range)
-        else -> raw("${p.protocol} ${p.port}$range")
-      }
-    }.joined(", ")
+    val line = txt(id, who)
+    return if (r.ports.all { it.port == null && it.protocol == null }) txt(R.string.netpol_any_port, line) else line
   }
 
   /** The other end of a rule in words, its names and addresses as data. */
