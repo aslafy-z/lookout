@@ -100,7 +100,7 @@ val AttentionItem.id: ItemId
       is TalosItem -> id
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, (it?.reasonClass(kind) ?: integration.name.lowercase()) + (if (underWay) UNDER_WAY else ""), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
-      is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
+      is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", if (token) "token" else "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
