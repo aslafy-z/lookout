@@ -832,6 +832,14 @@ object KopiurPages {
     return Ref(kind, if (kind == "ClusterRepository") null else ref.text("namespace") ?: ns, name, GROUP)
   }
 
+  /** Whether the [snapshot] has in its repository the files of [claim], as `namespace/name`. */
+  fun holds(snapshot: JsonObject, claim: String): Boolean =
+    snapshot.text("status", "phase") in SNAPSHOT_HELD && snapshot.at("metadata", "deletionTimestamp") == null && snapshot.list("status", "resolved", "sources").any { it.text("pvc") == claim }
+
+  /** The [snapshot] as a backup of what it took; null when nothing dates it. */
+  fun cover(snapshot: JsonObject): Cover? =
+    ended(snapshot)?.let { Cover(Ref("Snapshot", snapshot.namespace(), snapshot.text("metadata", "name").orEmpty(), GROUP), IntegrationKind.KOPIUR, it) }
+
   private fun started(o: JsonObject): Instant? = time(o.at("status", "timing", "startTime")) ?: time(o.at("metadata", "creationTimestamp"))
 
   private fun ended(o: JsonObject): Instant? = time(o.at("status", "timing", "endTime")) ?: time(o.at("status", "timing", "startTime")) ?: time(o.at("metadata", "creationTimestamp"))

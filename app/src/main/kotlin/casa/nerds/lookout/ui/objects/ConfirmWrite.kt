@@ -128,6 +128,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
 
   LaunchedEffect(action, checks) {
     passed = null
+    // Nothing is checked before the person picked what the change is about.
+    if (asksOf(action) != null) return@LaunchedEffect
     runCatching { steps.check(action) }
       .onSuccess { request = it; passed = true }
       .onFailure { e ->
@@ -225,7 +227,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         }
         if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
-      if (failure == null || !failureScrolls) CheckLine(passed, failure, unmoved(action))
+      val asks = asksOf(action)
+      if (asks != null) NoticeView(Notice(Cause.INFO, asks, scope = Scope.OPERATION)) else if (failure == null || !failureScrolls) CheckLine(passed, failure, unmoved(action))
       Button(
         enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {

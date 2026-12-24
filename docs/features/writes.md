@@ -574,10 +574,18 @@ own tool does:
   scheduled run make it (the schedule's next run does not move); Pause and
   Unpause (`spec.paused`, as `velero schedule pause`).
 - Velero Backups: Restore, of a backup that completed or partly failed: a
-  Restore of the whole backup into the namespaces it was taken from, as
-  `velero restore create --from-backup` without a filter (what exists there
-  already is kept as it is; another namespace needs the velero command
-  line). Delete, in the menu, creates a DeleteBackupRequest labelled with
+  Restore into the namespaces it was taken from, as `velero restore create
+  --from-backup` (what exists there already is kept as it is; another
+  namespace needs the velero command line). Of a backup that names several
+  namespaces, the person picks one, or `*` for all: nothing is picked nor
+  checked before (`ModuleWrite.asks`). Any other backup is restored whole
+  there, and in part from its Contents: a namespace picked in the chips cuts
+  the list to it, and is put back whole (`--include-namespaces`) or one kind
+  at a time (`--include-resources`), then the page of the Restore opens.
+  Velero filters by no name, so the others of that kind come back too where
+  they are missing. A claim, a volume, a pod or a VolumeSnapshot is offered
+  with its namespace only (`VeleroWrites.standsAlone`): alone, it could come
+  back without its files. Delete, in the menu, creates a DeleteBackupRequest labelled with
   the backup's name and uid, as `velero backup delete` does: Velero then
   removes the backup's files and snapshots with it. A plain delete of the
   object is not offered: Velero would sync it back from the storage
