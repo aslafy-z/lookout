@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubePod

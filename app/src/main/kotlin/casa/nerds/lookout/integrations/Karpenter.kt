@@ -10,6 +10,8 @@ import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.countStat
@@ -145,7 +147,7 @@ object Karpenter {
           static?.let { row(R.string.label_static_nodes, plural(R.plurals.kp_nodes, it, it)) },
           consolidation(disruption),
           row(R.string.label_expire_after, expiry(template?.at("expireAfter")?.text() ?: "720h")),
-          template?.at("terminationGracePeriod")?.text()?.let { row(R.string.label_drain_limit, it) },
+          template?.at("terminationGracePeriod")?.text()?.let { row(R.string.label_drain_limit, durationSaid(it)) },
         ) +
         budgets(disruption, now) +
         taints(template.list("taints"), R.string.label_taint) +
@@ -202,14 +204,13 @@ object Karpenter {
     val policy = disruption?.at("consolidationPolicy")?.text() ?: "WhenEmptyOrUnderutilized"
     val after = disruption?.at("consolidateAfter")?.text() ?: "0s"
     val how = CONSOLIDATION[policy]?.let(::txt) ?: raw(policy)
-    return row(R.string.label_consolidation, if (after == "Never") txt(R.string.kp_consolidate_never) else listOf(how, txt(R.string.kp_after, after)).joined(" · "))
+    return row(R.string.label_consolidation, if (after == "Never") txt(R.string.kp_consolidate_never) else listOf(how, txt(R.string.kp_after, durationSaid(after))).joined(" · "))
   }
 
   /** When a node of the NodePool is replaced for its age: after [expireAfter], or never. */
   private fun expiry(expireAfter: String): Txt {
     if (expireAfter == "Never") return txt(R.string.word_never)
-    val d = goDuration(expireAfter) ?: return raw(expireAfter)
-    return txt(R.string.kp_after, "$expireAfter (${ObjectFacts.age(d)})")
+    return if (goDuration(expireAfter) == null) raw(expireAfter) else txt(R.string.kp_after, durationSaid(expireAfter))
   }
 
   /**
@@ -229,7 +230,7 @@ object Karpenter {
         schedule?.let { s ->
           // Karpenter reads a budget's schedule in UTC.
           val active = goDuration(duration)?.let { d -> CronSchedule.parse(s, "UTC")?.opened(now, d) }
-          joined(" · ", txt(R.string.kp_budget_window, s, duration.orEmpty()), active?.let { txt(if (it) R.string.kp_budget_active else R.string.kp_budget_inactive) })
+          joined(" · ", txt(R.string.kp_budget_window, s, durationSaid(duration.orEmpty())), active?.let { txt(if (it) R.string.kp_budget_active else R.string.kp_budget_inactive) })
         }
       row(R.string.label_budget, listOfNotNull(how, reasons, window).joined(" · "))
     }
@@ -345,7 +346,7 @@ object Karpenter {
       }
     val rows =
       listOfNotNull(
-        expires?.let { e -> row(R.string.label_expires, if (e.isAfter(now)) txt(R.string.kp_expires_in, ObjectFacts.age(Duration.between(now, e)), expireAfter) else txt(R.string.kp_expired, ObjectFacts.ago(e, now))) }
+        expires?.let { e -> row(R.string.label_expires, if (e.isAfter(now)) txt(R.string.kp_expires_in, ObjectFacts.age(Duration.between(now, e)), durationSaid(expireAfter)) else txt(R.string.kp_expired, ObjectFacts.ago(e, now))) }
           ?: row(R.string.label_expires, txt(R.string.word_never)),
         flagged("Drifted", R.string.label_drifted, R.string.kp_drifted_words),
         flagged("Consolidatable", R.string.label_consolidatable, R.string.kp_consolidatable_words),
@@ -355,7 +356,7 @@ object Karpenter {
         spec?.at("resources", "requests")?.let { c -> resources(c)?.let { row(R.string.label_requested_for_pods, it) } },
         status?.at("providerID")?.text()?.let { row(R.string.label_provider_id, it) },
         status?.at("imageID")?.text()?.let { row(R.string.label_image, it) },
-        spec?.at("terminationGracePeriod")?.text()?.let { row(R.string.label_drain_limit, it) },
+        spec?.at("terminationGracePeriod")?.text()?.let { row(R.string.label_drain_limit, durationSaid(it)) },
       ) + taints(spec.list("taints"), R.string.label_taint) + taints(spec.list("startupTaints"), R.string.label_startup_taint)
     val links =
       listOfNotNull(
@@ -439,25 +440,6 @@ object Karpenter {
   }
 
   // What Now reads
-
-  /** A Go duration (`720h`, `1h30m`, `90s`), as Karpenter writes its durations; null for `Never` or what does not read. */
-  fun goDuration(text: String?): Duration? {
-    if (text.isNullOrBlank()) return null
-    val parts = GO_DURATION.findAll(text).toList()
-    if (parts.isEmpty() || parts.joinToString("") { it.value } != text) return null
-    return parts.fold(Duration.ZERO) { total, p ->
-      val n = p.groupValues[1].toDouble()
-      total +
-        when (p.groupValues[2]) {
-          "h" -> Duration.ofSeconds((n * 3600).toLong())
-          "m" -> Duration.ofSeconds((n * 60).toLong())
-          "s" -> Duration.ofMillis((n * 1000).toLong())
-          else -> Duration.ofMillis(n.toLong())
-        }
-    }
-  }
-
-  private val GO_DURATION = Regex("(\\d+(?:\\.\\d+)?)(h|ms|m|s)")
 
   // Reading JSON
 

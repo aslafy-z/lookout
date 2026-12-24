@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.Stat
@@ -133,7 +134,7 @@ object CertManagerPages {
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         secret?.let { row(R.string.label_secret, it) },
         spec?.at("commonName")?.text()?.let { row(R.string.label_common_name, it) },
-        spec?.at("duration")?.text()?.let { d -> row(R.string.label_duration, listOfNotNull(raw(d), spec.at("renewBefore")?.text()?.let { txt(R.string.intg_renewed_before_end, it) }).joined(" · ")) },
+        spec?.at("duration")?.text()?.let { d -> row(R.string.label_duration, listOfNotNull(raw(durationSaid(d)), spec.at("renewBefore")?.text()?.let { txt(R.string.intg_renewed_before_end, durationSaid(it)) }).joined(" · ")) },
         key.takeIf { it.isNotEmpty() }?.let { row(R.string.label_key, it) },
         status?.at("revision")?.text()?.let { row(R.string.label_revision, it) },
         status?.at("failedIssuanceAttempts")?.text()?.takeIf { it != "0" }?.let { n ->
@@ -219,7 +220,7 @@ object CertManagerPages {
       listOfNotNull(
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         spec?.at("username")?.text()?.let { row(R.string.label_requested_by, it) },
-        spec?.at("duration")?.text()?.let { row(R.string.label_duration, it) },
+        spec?.at("duration")?.text()?.let { row(R.string.label_duration, durationSaid(it)) },
         spec.list("usages").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_usages, it.joinToString()) },
         spec?.at("isCA")?.text()?.takeIf { it == "true" }?.let { row(R.string.label_certificate_authority, txt(R.string.word_yes)) },
       )
