@@ -1,13 +1,35 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.Autoscalers
+import casa.nerds.lookout.kube.Bindings
+import casa.nerds.lookout.kube.Budgets
+import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.ConditionReadings
+import casa.nerds.lookout.kube.CsiNodes
+import casa.nerds.lookout.kube.EndpointSlices
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.GatewayReads
+import casa.nerds.lookout.kube.HeldKinds
+import casa.nerds.lookout.kube.IngressPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Leases
+import casa.nerds.lookout.kube.Namespaces
+import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.PersistentVolumes
+import casa.nerds.lookout.kube.PlainFields
+import casa.nerds.lookout.kube.PodDeletion
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.testing.FakeServer
 import java.io.File
 import java.time.Instant
@@ -46,6 +68,15 @@ class SparsePagesTest {
       open(known.group, known.kind, JsonObject(shape + ("metadata" to parsed("""{"namespace":"shop","name":"web"}"""))))?.let { broken.add(it, "${known.kind}.${known.group} $shape") }
     }
     assertEquals("", broken.toString())
+  }
+
+  /** A kind Lookout knows whose page this test does not draw would pass the others unseen. */
+  @Test
+  fun eachKnownKindIsDrawnHere() {
+    val objects = samples()
+    val bare = JsonObject(mapOf("metadata" to parsed("""{"namespace":"shop","name":"web"}""")))
+    val undrawn = KnownVersions.all.filterNot { known -> draw(known.group, known.kind, objects[known.group to known.kind] ?: bare) }.map { "${it.kind}.${it.group}" }
+    assertEquals("", undrawn.joinToString("\n"))
   }
 
   @Test
@@ -109,36 +140,63 @@ class SparsePagesTest {
   }
 
   /** What stops the page of [obj], null when it opens. */
-  private fun open(group: String, kind: String, obj: JsonObject): Throwable? =
-    runCatching {
-        ObjectFacts.general(obj, now)
-        ObjectFacts.controller(obj)
-        ObjectFacts.labels(obj)
-        ObjectFacts.annotations(obj)
-        ConditionReadings.of(ObjectFacts.conditions(obj))
-        ObjectStates.custom(obj)
-        if (group == "" || group == "apps" || group == "batch") builtIn(kind, obj)
-        val meta = obj["metadata"] as? JsonObject
-        val of = PageObject(group, kind, meta.text("namespace"), meta.text("name").orEmpty()) { obj }
-        runBlocking { withTimeout(10_000) { IntegrationModules.page(of, kube, versions) } }
-      }
-      .exceptionOrNull()
+  private fun open(group: String, kind: String, obj: JsonObject): Throwable? = runCatching { draw(group, kind, obj) }.exceptionOrNull()
 
-  private fun builtIn(kind: String, obj: JsonObject) {
-    Rollouts.of(kind, obj)
-    when (kind) {
-      "Deployment", "StatefulSet", "DaemonSet" -> KindPages.workload(obj, kind, now = now)
-      "ReplicaSet" -> KindPages.replicaSet(obj)
-      "Job" -> KindPages.job(obj, now)
-      "CronJob" -> KindPages.cronJob(obj, emptyList(), now)
-      "Node" -> KindPages.node(obj)
-      "PersistentVolumeClaim" -> KindPages.pvc(obj, emptyList())
-      "ConfigMap" -> KindPages.configMap(obj)
-      "Secret" -> KindPages.secret(obj, now)
-      "Service" -> {
-        ObjectFacts.service(obj)
-        ObjectFacts.serviceUrls(obj)
+  /** Draws [obj] as its page does; whether Lookout has a page of its own for the [kind]. */
+  private fun draw(group: String, kind: String, obj: JsonObject): Boolean {
+    ObjectFacts.general(obj, now)
+    ObjectFacts.controller(obj)
+    ObjectFacts.labels(obj)
+    ObjectFacts.annotations(obj)
+    ConditionReadings.of(ObjectFacts.conditions(obj))
+    ObjectStates.custom(obj)
+    PlainFields.page(obj)
+    val meta = obj["metadata"] as? JsonObject
+    val of = PageObject(group, kind, meta.text("namespace"), meta.text("name").orEmpty()) { obj }
+    return runBlocking {
+      withTimeout(10_000) { listOfNotNull(builtIn(group, kind, obj), shared(group, kind, obj), DesignedObjects.of(group, kind, obj), IntegrationModules.page(of, kube, versions)).isNotEmpty() }
+    }
+  }
+
+  /** The kinds every cluster has, each by its own reading. */
+  private suspend fun builtIn(group: String, kind: String, obj: JsonObject): Any? {
+    if (group == "apps") Rollouts.of(kind, obj)
+    return when (group to kind) {
+      "" to "Pod" -> {
+        val pod = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), obj)
+        listOf(KindPages.podContainers(obj, pod), PodTrouble.of(pod, emptyList()), PodDeletion.said(pod, now), ObjectStates.pod(pod, emptyList(), now))
       }
+      "apps" to "Deployment", "apps" to "StatefulSet", "apps" to "DaemonSet" -> KindPages.workload(obj, kind, now = now)
+      "apps" to "ReplicaSet" -> KindPages.replicaSet(obj)
+      "batch" to "Job" -> KindPages.job(obj, now)
+      "batch" to "CronJob" -> KindPages.cronJob(obj, emptyList(), now)
+      "autoscaling" to "HorizontalPodAutoscaler" -> listOf(Autoscalers.page(obj, now), Autoscalers.hold(obj))
+      "policy" to "PodDisruptionBudget" -> Budgets.page(obj, emptyList())
+      "networking.k8s.io" to "Ingress" -> IngressPages.page(obj, IngressPages.related(kube, obj, versions), now)
+      "" to "Namespace" -> Namespaces.page(obj, null, HeldKinds(), emptyList())
+      "" to "ServiceAccount" -> Bindings.account(obj, Bindings.everywhere(kube, "shop"), null, null)
+      "" to "Node" -> KindPages.node(obj)
+      "" to "PersistentVolumeClaim" -> KindPages.pvc(obj, emptyList())
+      "" to "ConfigMap" -> KindPages.configMap(obj)
+      "" to "Secret" -> KindPages.secret(obj, now)
+      "" to "Service" -> listOf(ObjectFacts.service(obj), ObjectFacts.serviceUrls(obj))
+      else -> null
+    }
+  }
+
+  /** The other kinds of Kubernetes, and those several products share. */
+  private suspend fun shared(group: String, kind: String, obj: JsonObject): KindPage? {
+    val policy = NetworkPolicies.read(group, kind, obj)
+    return when {
+      policy != null -> NetworkPolicyPages.page(policy, Result.success(emptyList()), emptyMap())
+      group == EndpointSlices.GROUP && kind == "EndpointSlice" -> EndpointSlices.page(obj)
+      group == Leases.GROUP && kind == Leases.KIND -> Leases.read(kube, obj, now)
+      group == CsiNodes.GROUP && kind == CsiNodes.KIND -> CsiNodes.read(kube, obj)
+      group == "" && kind == "PersistentVolume" -> PersistentVolumes.read(kube, obj, now)
+      group == VolumeSnapshots.GROUP && kind == "VolumeSnapshot" -> VolumeSnapshots.read(kube, obj)
+      group == GatewayPages.GROUP -> GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, versions))
+      AdmissionPages.designs(group, kind) -> AdmissionPages.of(kind, obj, null, null)
+      else -> ClusterPages.of(group, kind, obj)
     }
   }
 
