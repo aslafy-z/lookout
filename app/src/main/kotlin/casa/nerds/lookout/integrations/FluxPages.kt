@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.ManagedFields
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
+import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -150,6 +151,35 @@ object FluxPages {
   fun fluxReads(obj: JsonObject): Ref? {
     val spec = obj.at("spec")
     return fluxSource(spec?.at("sourceRef") ?: spec?.at("chart", "spec", "sourceRef") ?: spec?.at("chartRef"), obj.namespace())
+  }
+
+  /** What Flux fetches for [obj], a release's chart being an object of its own; null when it fetches nothing, or what no controller of Flux does. */
+  fun fluxFetches(obj: JsonObject): Ref? {
+    val chart = obj.at("status", "helmChart")?.text()?.split('/')?.takeIf { it.size == 2 }
+    if (chart != null) return Ref(FluxModule.HELM_CHART, chart[0], chart[1], SOURCE)
+    return fluxReads(obj)?.takeIf { it.kind in FluxModule.SOURCES }
+  }
+
+  /** Whether Flux gave up on [obj] until it changes: its last retry failed. */
+  fun gaveUp(obj: JsonObject): Boolean = obj.condition("Stalled").isTrue()
+
+  /** What came of a reconcile of [obj] that is over. */
+  fun reconciled(obj: JsonObject): WriteEnd {
+    val ready = obj.condition("Ready")
+    if (ready?.at("status")?.text() == "False") {
+      val said = why(ready)?.let(::raw) ?: txt(R.string.intg_no_reason)
+      return if (fluxWaits(obj)) WriteEnd(said, waits = true) else WriteEnd(said, trouble = true)
+    }
+    val status = obj.at("status")
+    val fetched = status?.at("artifact", "revision")?.text()
+    val applied = status.list("history").firstOrNull()?.at("chartVersion")?.text() ?: status?.at("lastAppliedRevision")?.text()
+    return WriteEnd(
+      when {
+        fetched != null -> txt(R.string.write_flux_fetched, shortRevision(fetched))
+        applied != null -> txt(R.string.write_flux_ready_at, shortRevision(applied))
+        else -> txt(R.string.write_flux_reconciled)
+      }
+    )
   }
 
   /** Whether a Flux object stopped at what it is made from: its controller could not get it, and did not try to apply anything. */

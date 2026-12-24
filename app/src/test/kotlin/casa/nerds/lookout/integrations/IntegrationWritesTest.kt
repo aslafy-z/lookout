@@ -119,14 +119,18 @@ class IntegrationWritesTest {
   }
 
   @Test
-  fun fluxReconcileAndForceCarryTheSameTime() {
-    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", FluxWrites.reconcile(force = false, now))
+  fun fluxReconcileResetAndForceCarryTheSameTime() {
+    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}}}""", FluxWrites.reconcile(now))
     assertEquals(
       """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z","reconcile.fluxcd.io/forceAt":"2026-12-05T12:00:00.123456789Z"}}}""",
-      FluxWrites.reconcile(force = true, now),
+      FluxWrites.reconcile(now, force = true),
     )
-    assertEquals("""{"spec":{"suspend":true}}""", FluxWrites.suspend(true))
-    assertEquals("""{"spec":{"suspend":false}}""", FluxWrites.suspend(false))
+    assertEquals(
+      """{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z","reconcile.fluxcd.io/resetAt":"2026-12-05T12:00:00.123456789Z"}}}""",
+      FluxWrites.reconcile(now, reset = true),
+    )
+    assertEquals("""{"spec":{"suspend":true}}""", FluxWrites.suspended())
+    assertEquals("""{"metadata":{"annotations":{"reconcile.fluxcd.io/requestedAt":"2026-12-05T12:00:00.123456789Z"}},"spec":{"suspend":false}}""", FluxWrites.resumed(now))
   }
 
   @Test
@@ -180,11 +184,11 @@ class IntegrationWritesTest {
     val path = "/apis/x/v1/namespaces/media/things/a"
     fun meta(extra: String = "") = """"metadata":{"namespace":"media","name":"a"$extra}"""
     assertEquals(
-      listOf(FluxWrites.Reconcile(path, "media", "a", helm = true), FluxWrites.Suspend(path, "media", "a", suspend = true)),
+      listOf(FluxWrites.Reconcile(path, "media", "a", FluxWrites.Of.RELEASE), FluxWrites.Suspend(path, "media", "a", FluxWrites.Of.RELEASE, suspend = true)),
       IntegrationModules.actions("helm.toolkit.fluxcd.io", "HelmRelease", json("""{${meta()},"spec":{}}"""), path),
     )
     assertEquals(
-      listOf(FluxWrites.Suspend(path, "media", "a", suspend = false)),
+      listOf(FluxWrites.Suspend(path, "media", "a", FluxWrites.Of.KUSTOMIZATION, suspend = false)),
       IntegrationModules.actions("kustomize.toolkit.fluxcd.io", "Kustomization", json("""{${meta()},"spec":{"suspend":true}}"""), path),
     )
     assertEquals(listOf(CertManagerWrites.Renew(path, "media", "a")), IntegrationModules.actions("cert-manager.io", "Certificate", json("""{${meta()}}"""), path))

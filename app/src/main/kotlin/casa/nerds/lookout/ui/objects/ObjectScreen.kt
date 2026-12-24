@@ -539,7 +539,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 } else if (created != null) {
                   last.told(ActionNotices.done(raw(app.getString(created.said, created.key.name))), created)
                   viewModel.refresh()
-                } else viewModel.changed(message)
+                } else viewModel.changed(message, (action as? ModuleWrite)?.follow)
               }
             }
           }
