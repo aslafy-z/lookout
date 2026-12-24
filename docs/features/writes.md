@@ -194,7 +194,11 @@ own tool does:
   CustomResourceDefinition how many objects of its kind go too (listed in
   its stored version, `> 500` past that). "Not counted": custom kinds,
   which are not in the index, and the kinds the credentials may not list or
-  whose read failed. For a PersistentVolumeClaim, its volume with its
+  whose read failed. When claims go with it (a namespace, a database whose
+  operator owns its claims), their volumes are counted by reclaim policy:
+  those that go, with a red line that says how many lose their data, and
+  those that stay. A StatefulSet says under "Stays in the cluster" how many
+  claims it leaves. For a PersistentVolumeClaim, its volume with its
   `reclaimPolicy`, under what the policy does with it (with Delete, a red
   line says that the data is lost), and "Holds it until gone", the pods
   that still mount it; credentials that may not list the pods of its

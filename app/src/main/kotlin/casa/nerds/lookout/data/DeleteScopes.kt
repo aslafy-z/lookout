@@ -9,6 +9,9 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
+import casa.nerds.lookout.kube.SetClaims
+import casa.nerds.lookout.kube.VolumesGone
+import casa.nerds.lookout.kube.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,9 +24,10 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * What a delete of the object [name] of [kind] ([uid], at [path]) takes with it, for its sheet:
  * what it owns, from the index Search follows `of:` through (read again first, it may be
- * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, and
- * for a claim the pods that mount it and its volume's reclaim policy, and what an integration says
- * goes with an object of its own. A part that cannot be read is left out.
+ * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, the
+ * volumes of the claims that go and the claims a StatefulSet leaves, for a claim the pods that
+ * mount it and its volume's reclaim policy, and what an integration says goes with an object of
+ * its own. A part that cannot be read is left out.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
@@ -55,12 +59,21 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
       val unread = IntegrationModules.deletes(kind, group) ?: return@async null
       runCatching { call(Priority.USER) { kube -> IntegrationModules.deleted(kube, kind, group, uid, path) } }.getOrDefault(unread)
     }
+  val set =
+    async {
+      if (kind != "StatefulSet" || group !in setOf(null, "apps")) return@async null
+      runCatching { call(Priority.USER) { kube -> kube.raw(path) } }.getOrNull()
+    }
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
   val namespace = kind == "Namespace" && builtIn
   val unlisted = countable(namespace, deleteUnlisted(pods.state.value, metadata.state.value))
   val read = claim.await()
   val (customKind, count) = custom.await() ?: (null to null)
+  val going = index?.let { withContext(Dispatchers.Default) { Deletes.claims(it, uid, held = name.takeIf { namespace }) } }.orEmpty()
+  // Volumes these credentials may not list are told as such: their data may be lost.
+  val volumes = if (going.isEmpty()) null else runCatching { call(Priority.USER) { kube -> kube.raw("/api/v1/persistentvolumes?resourceVersion=0") } }.fold({ Deletes.volumes(it, going) }, { VolumesGone(unread = true) })
+  val left = set.await()?.let { made -> SetClaims.namesOf(made, index.orEmpty().filter { it.kind == "PersistentVolumeClaim" && it.namespace == made.text("metadata", "namespace") && (it.namespace.orEmpty() to it.name) !in going }.map { it.name }) }
   DeleteScope(
     owned = index?.let { Deletes.owned(it, uid) }.orEmpty(),
     held = if (kind == "Namespace" && builtIn) index?.let { Deletes.held(it, name) } else null,
@@ -72,6 +85,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     volume = read?.volume,
     reclaimPolicy = read?.policy,
     module = module.await(),
+    volumes = volumes,
+    left = left?.size ?: 0,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
     unread = countable(namespace, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
     uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,
