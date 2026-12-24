@@ -33,7 +33,7 @@ object ObjectStates {
         ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
     // An object being deleted says so in its headline, which the page writes.
     if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
-    if (headline == null) VolumeSnapshots.state(obj)?.let { return it }
+    if (headline == null) (VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj))?.let { return it }
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)

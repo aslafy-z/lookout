@@ -3047,6 +3047,10 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_attached">Attached</string>
+    <string name="state_attaching">Attaching</string>
+    <string name="state_not_attached">Not attached</string>
+    <string name="state_not_detached">Not detached</string>
     <string name="state_accepted">Accepted</string>
     <string name="state_not_accepted">Not accepted</string>
     <string name="state_programmed">Programmed</string>
