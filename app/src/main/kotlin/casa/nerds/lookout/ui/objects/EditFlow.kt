@@ -144,7 +144,7 @@ sealed interface SchemaRead {
  * latest read: it lets an edit through only while that read holds the value it was filled with,
  * or once the person kept theirs over it. The form of all the fields ([EditForm]) sends its
  * differences the way the YAML editor does. Both show the values of a Secret as text
- * ([SecretText]): they open after the device unlock, each time. [first] opens on the form of
+ * ([SecretText]): they open after the device unlock, each time. [opensOn] is the form it opens on, of
  * that edit, the list one step back. [onDone] gets what was done to
  * say on the page, or null when nothing was.
  */
@@ -163,7 +163,7 @@ fun EditFlow(
   admission: AdmissionView? = null,
   /** The object left the cluster: a text being written stays, to be copied, and anything else closes. */
   gone: Boolean = false,
-  first: ObjectEdits.Kind? = null,
+  opensOn: ObjectEdits.Kind? = null,
   onDone: (String?) -> Unit,
 ) {
   // An edit goes to the cluster it was started on, even if another is picked while editing.
@@ -252,7 +252,7 @@ fun EditFlow(
       review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited))
     }
   } else {
-    EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, first = first) { edit ->
+    EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, opensOn = opensOn) { edit ->
       review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
     }
   }

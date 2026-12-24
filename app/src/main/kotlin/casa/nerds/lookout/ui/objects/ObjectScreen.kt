@@ -504,7 +504,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, first = ObjectEdits.Kind.SIZE.takeIf { sizing }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = ObjectEdits.Kind.SIZE.takeIf { sizing }) { message ->
               editing = false
               sizing = false
               if (message != null) viewModel.changed(message)

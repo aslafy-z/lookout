@@ -76,13 +76,13 @@ import casa.nerds.lookout.ui.theme.Mono
  * one of them. [refused] says why the last way picked did not open. A value of a Secret is typed and shown as dots until Show is tapped, and is kept
  * out of what the system saves of the screen. An edit that would be refused says why under the field it is
  * about, before any request. A value somebody else changed since the form took it is told over
- * the button, which waits for the person to start over from it or keep their own. With [first] it opens on the form of that edit. [onReview] gets the edit to check and confirm in [ConfirmWrite];
+ * the button, which waits for the person to start over from it or keep their own. With [opensOn] it opens on the form of that edit. [onReview] gets the edit to check and confirm in [ConfirmWrite];
  * the Done key of the keyboard sends it there too.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, first: ObjectEdits.Kind? = null, onReview: (ObjectEdit) -> Unit) {
-  var kind by rememberSaveable { mutableStateOf(first) }
+fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, onCancel: () -> Unit, onYaml: () -> Unit, onForm: (() -> Unit)? = null, opensOn: ObjectEdits.Kind? = null, onReview: (ObjectEdit) -> Unit) {
+  var kind by rememberSaveable { mutableStateOf(opensOn) }
   val containers = remember(source.obj) { ObjectEdits.containers(source.obj) }
   var container by rememberSaveable { mutableStateOf(containers.firstOrNull()?.name.orEmpty()) }
   var name by rememberSaveable { mutableStateOf("") }
@@ -157,9 +157,9 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
   }
 
   // The form it opens on is filled as one picked from the list is.
-  var opening by rememberSaveable { mutableStateOf(first != null) }
+  var opening by rememberSaveable { mutableStateOf(opensOn != null) }
   LaunchedEffect(Unit) {
-    if (opening) first?.let { start(it) }
+    if (opening) opensOn?.let { start(it) }
     opening = false
   }
 
