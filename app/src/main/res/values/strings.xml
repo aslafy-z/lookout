@@ -1676,6 +1676,7 @@
     <string name="argo_history_deployed">Deployed</string>
     <string name="argo_history_by">Initiated by</string>
     <string name="argo_history_automated">auto-sync</string>
+    <string name="argo_changes_since">Changes since #%1$d</string>
     <string name="argo_rollback_busy">An operation is running on this application: wait for it to end, or terminate it.</string>
     <string name="argo_rollback_no_source">This deployment kept no source, so Argo CD cannot roll back to it. Sync to its revision instead.</string>
     <string name="argo_resources_none">This app lists no resource.</string>
