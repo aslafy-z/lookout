@@ -1721,6 +1721,8 @@
     <string name="argo_bar_refreshed">Refreshed: %1$s</string>
     <string name="ceph_subtitle">Rook</string>
     <string name="ceph_capacity">%1$s of %2$s used · %3$s free</string>
+    <string name="ceph_shell">Ceph shell</string>
+    <string name="ceph_tools_none">To run ceph commands from here, deploy Rook\'s toolbox (rook-ceph-tools).</string>
     <string name="ceph_osds">OSDs</string>
     <string name="ceph_osd_count">%1$d of %2$d up</string>
     <string name="ceph_osds_reading">Reading the OSD pods…</string>

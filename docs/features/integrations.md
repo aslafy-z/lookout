@@ -298,6 +298,11 @@ message while Rook is not done with it, and its health checks by what
 they threaten (data out of reach, then lost copies and daemons, slow
 operations, settings last). Capacity reads in fitting binary units (GiB,
 TiB): used, total, free.
+What a check asks for next is a `ceph` command: Ceph shell in the action
+bar opens a shell in Rook's toolbox (the pod with `app=rook-ceph-tools` in
+the cluster's namespace), and without one a line under the checks says that
+it can be deployed. An integration gives its page such a shell with
+`DesignedPart.shell`.
 
 - **Placement groups**, with a metrics store in use that scrapes the
   Prometheus module of the ceph-mgr: how many there are, are active and

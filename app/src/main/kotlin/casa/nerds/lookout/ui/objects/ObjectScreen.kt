@@ -346,6 +346,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             // A CronJob's log is its latest run's, every pod of that Job merged.
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> LogsKey(n, job, kind = "Job").let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } } } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly) { shell = ShellAsk(shellPods, null) } },
+            part.shell?.let { tools -> PageAction(tools.label, ActionRole.READ, enabled = tools.pods.any { it.runningContainers.isNotEmpty() } && !readOnly) { shell = ShellAsk(tools.pods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
             last.made?.let { made -> PageAction(stringResource(made.open), ActionRole.READ) { navigate(made.key) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
@@ -371,7 +372,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             volumeFiles?.reason != null -> volumeFiles.reason
             !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             off != null && actions.any { !it.enabled } -> off.reason()
-            shellPods.isNotEmpty() && !shellable -> stringResource(R.string.shell_none_running)
+            (shellPods.isNotEmpty() && !shellable) || part.shell?.pods?.none { it.runningContainers.isNotEmpty() } == true -> stringResource(R.string.shell_none_running)
             d.forwardBlock != null -> d.forwardBlock.text()
             else -> null
           }

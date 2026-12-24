@@ -174,14 +174,23 @@ private fun ClusterChips(clusters: List<CephCluster>, shown: CephCluster?, onCho
   }
 }
 
+/** What Ceph gives the page of a CephCluster: its Overview, and a shell in Rook's toolbox, where what a check asks for is run. */
+@Composable
+internal fun cephClusterPart(c: CephCluster, navigate: (NavKey) -> Unit): DesignedPart {
+  val namespace = c.metadata.namespace
+  val tools = loaded(rememberRead("ceph-tools|$namespace") { CephReads.tools(kube(), namespace) }).value
+  return DesignedPart(cephClusterOverview(c, tools?.isEmpty() == true, navigate), shell = tools?.takeIf { it.isNotEmpty() }?.let { PartShell(stringResource(R.string.ceph_shell), it) })
+}
+
 /**
  * The Overview of a CephCluster's page, above the sections every object has: its version and
  * health, the checks Ceph reports, its capacity, its placement groups and recovery as the
  * metrics store tells them, its OSDs, and its pools, filesystems and object stores. Each part
- * has its own read and its own line of state.
+ * has its own read and its own line of state. Under the checks, a line says when the cluster has
+ * [noTools] to run commands in.
  */
 @Composable
-internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): DesignedOverview {
+private fun cephClusterOverview(c: CephCluster, noTools: Boolean, navigate: (NavKey) -> Unit): DesignedOverview {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value
   val namespace = c.metadata.namespace
@@ -223,6 +232,7 @@ internal fun cephClusterOverview(c: CephCluster, navigate: (NavKey) -> Unit): De
         }
       }
       rowList("ceph-checks", checks) { (code, check) -> CheckRow(code, check) }
+      if (noTools && checks.isNotEmpty()) item(key = "ceph-tools-none") { Note(stringResource(R.string.ceph_tools_none), Modifier.padding(horizontal = 4.dp)) }
       if (capacity.bytesTotal > 0) {
         item(key = "ceph-capacity") {
           Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

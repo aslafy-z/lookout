@@ -45,7 +45,7 @@ object CephReads {
   }
 
   /** The pods of Rook's toolbox in [namespace], where `ceph` commands run; one on its way out is none. */
-  @Suppress("UNUSED_PARAMETER") suspend fun tools(client: KubeClient, namespace: String): List<KubePod> = emptyList()
+  suspend fun tools(client: KubeClient, namespace: String): List<KubePod> = client.listPods(namespace, "app=rook-ceph-tools").items.filter { it.metadata.deletionTimestamp == null }
 
   suspend fun storageClasses(client: KubeClient): List<JsonObject> = items(client.raw("/apis/storage.k8s.io/v1/storageclasses"))
 
