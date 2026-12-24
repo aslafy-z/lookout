@@ -164,6 +164,23 @@ class IntegrationReadsTest {
   }
 
   @Test
+  fun aKopiurPolicyIsGoneOnlyWhenTheApiServerSaysSo() = runTest {
+    val api = "/apis/${KopiurPages.GROUP}/v1alpha1"
+    fun schedule(name: String) = """{"metadata":{"name":"$name","namespace":"apps"},"spec":{"policyRef":{"name":"$name"}}}"""
+    answers["$api/snapshotschedules"] = """{"items":[${listOf("kept", "lost", "unread").joinToString(",", transform = ::schedule)}]}"""
+    answers["$api/snapshotpolicies"] = list("kept")
+    broken += "$api/namespaces/apps/snapshotpolicies/unread"
+    val served = versions("${KopiurPages.GROUP}/SnapshotSchedule" to "v1alpha1", "${KopiurPages.GROUP}/SnapshotPolicy" to "v1alpha1")
+    assertEquals(listOf("lost"), KopiurModule.read(kube(), served).gone.map { it.name })
+    assertFalse("$api/namespaces/apps/snapshotpolicies/kept" in asked)
+    // Policies that may not be listed are not looked for one by one.
+    asked.clear()
+    refused += "$api/snapshotpolicies"
+    assertEquals(emptySet<Any>(), KopiurModule.read(kube(), served).gone)
+    assertFalse("$api/namespaces/apps/snapshotpolicies/lost" in asked)
+  }
+
+  @Test
   fun aKopiurClusterRepositoryListRefusedCountsAsReadInPart() = runTest {
     refused += "/apis/${KopiurPages.GROUP}/v1alpha1/clusterrepositories"
     val kube = kube()

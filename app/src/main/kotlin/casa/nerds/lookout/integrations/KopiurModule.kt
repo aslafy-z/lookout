@@ -8,13 +8,16 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
@@ -27,18 +30,29 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /** What Now reads of Kopiur, as JSON: its Repositories and ClusterRepositories in one. */
-data class KopiurLists(val schedules: List<JsonObject>, val snapshots: List<JsonObject>, val repositories: List<JsonObject>, val restores: List<JsonObject>, val maintenances: List<JsonObject>)
+data class KopiurLists(
+  val schedules: List<JsonObject>,
+  val snapshots: List<JsonObject>,
+  val repositories: List<JsonObject>,
+  val restores: List<JsonObject>,
+  val maintenances: List<JsonObject>,
+  /** The SnapshotPolicies the schedules name that do not exist. */
+  val gone: Set<Ref> = emptySet(),
+)
 
 /**
  * What of Kopiur needs a person: a schedule whose snapshots failed in the last day, that Kopiur
- * stalled or that is late, a snapshot that waits on something it names, a repository it cannot
- * use, a restore that failed or does not end, a maintenance that keeps failing.
+ * stalled, whose policy does not exist or that is late, a snapshot that waits on something it
+ * names, a repository it cannot use, a restore that failed or does not end, a maintenance that
+ * keeps failing.
  */
 object KopiurModule : IntegrationModule<KopiurLists> {
   /** The namespaced kinds read, with their plurals, in the order of [KopiurLists]. */
   private val KINDS = listOf("SnapshotSchedule" to "snapshotschedules", "Snapshot" to "snapshots", "Repository" to "repositories", "Restore" to "restores", "Maintenance" to "maintenances")
 
   private val SHARED = Listed(KopiurPages.GROUP, "clusterrepositories", namespaced = false)
+
+  private const val POLICIES = "snapshotpolicies"
 
   override val kind = IntegrationKind.KOPIUR
 
@@ -67,7 +81,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
       "kopiarestore" to "Restore",
     )
 
-  override val lists = KINDS.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + SHARED
+  override val lists = KINDS.map { Listed(KopiurPages.GROUP, it.second) }.toSet() + SHARED + Listed(KopiurPages.GROUP, POLICIES)
 
   override val watched = mapOf(KopiurPages.GROUP to KINDS.map { it.first }.toSet() + "ClusterRepository")
 
@@ -84,7 +98,29 @@ object KopiurModule : IntegrationModule<KopiurLists> {
       async {
         runCatching { gone404 { versionOf(KopiurPages.GROUP, "ClusterRepository")?.let { v -> kube.access.list(SHARED) { items(kube.raw("/apis/${KopiurPages.GROUP}/$v/clusterrepositories")) } }.orEmpty() } }.getOrDefault(emptyList())
       }
-    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await()).also { kinds.check() }
+    val policies = async { runCatching { IntegrationReads.listed(kube, versionOf, KopiurPages.GROUP, "SnapshotPolicy", POLICIES) }.getOrNull() }
+    val absent = async { policies.await()?.let { gone(schedules.await(), it, kube, versionOf) }.orEmpty() }
+    KopiurLists(schedules.await(), snapshots.await(), repositories.await() + shared.await(), restores.await(), maintenances.await(), absent.await()).also { kinds.check() }
+  }
+
+  /** The policies the [schedules] name that are not among [policies] nor found by name: a list may hold those of some namespaces only. */
+  private suspend fun gone(schedules: List<JsonObject>, policies: List<JsonObject>, kube: KubeClient, versionOf: VersionOf): Set<Ref> = coroutineScope {
+    val there = policies.map { it.text("metadata", "namespace") to it.text("metadata", "name") }.toSet()
+    schedules
+      .mapNotNull(KopiurPages::policyOf)
+      .distinct()
+      .filter { (it.namespace to it.name) !in there }
+      .map { policy -> async { policy.takeIf { isGone(it, kube, versionOf) } } }
+      .awaitAll()
+      .filterNotNull()
+      .toSet()
+  }
+
+  /** Whether the API server answers that [policy] does not exist; any other failure does not tell. */
+  private suspend fun isGone(policy: Ref, kube: KubeClient, versionOf: VersionOf): Boolean {
+    val version = versionOf(KopiurPages.GROUP, policy.kind) ?: return false
+    val error = runCatching { kube.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", POLICIES, policy.namespace) + "/" + policy.name) }.exceptionOrNull()
+    return (error as? KubeApiException)?.code == 404
   }
 
   /**
@@ -108,7 +144,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
         val repository = ((((s["status"] as? JsonObject)?.get("resolved") as? JsonObject)?.get("repository") as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
         if (repository != null && repository in told) null else KopiurPages.waiting(s, now)
       }
-    val late = found(read.schedules, { "SnapshotSchedule" }) { KopiurPages.scheduleTrouble(it, now) }
+    val late = found(read.schedules, { "SnapshotSchedule" }) { KopiurPages.scheduleTrouble(it, now, KopiurPages.policyOf(it) in read.gone) }
     val restoring = found(read.restores, { "Restore" }) { KopiurPages.restoreTrouble(it, now) }
     val maintaining = found(read.maintenances, { "Maintenance" }) { KopiurPages.maintenanceTrouble(it) }
     return (unusable + failed + late + waiting + restoring + maintaining).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
@@ -123,7 +159,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
     if (of.isCore("PersistentVolumeClaim")) read?.snapshots.orEmpty().filter { KopiurPages.holds(it, "${of.namespace}/${of.name}") }.mapNotNull(KopiurPages::cover) else emptyList()
 
   /** Kopiur writes each next run on its schedule. */
-  override fun runsAhead(read: KopiurLists, now: Instant): List<ComingUp.Run> = KopiurPages.runsAhead(read.schedules, now)
+  override fun runsAhead(read: KopiurLists, now: Instant): List<ComingUp.Run> = KopiurPages.runsAhead(read.schedules.filterNot { KopiurPages.policyOf(it) in read.gone }, now)
 
   /** A Snapshot's finalizer deletes the kopia snapshot with it, unless its deletionPolicy keeps it. */
   override fun deletes(kind: String, group: String?): ModuleDelete? =
@@ -141,10 +177,10 @@ object KopiurModule : IntegrationModule<KopiurLists> {
 
   /**
    * What the page lists beside the object: the Snapshots of a schedule or a policy
-   * ([KopiurPages.snapshotsOf]) or of a repository ([held]), and whether the mover Job of a
-   * Snapshot or a Restore is still there, which its link opens with its logs, and what mounts the
-   * claim a Restore wrote while that claim is there. A read that fails leaves its part empty: the
-   * object's own status still tells.
+   * ([KopiurPages.snapshotsOf]) or of a repository ([held]), whether the policy of a schedule is
+   * gone, whether the mover Job of a Snapshot or a Restore is still there, which its link opens
+   * with its logs, and what mounts the claim a Restore wrote while that claim is there. A read
+   * that fails leaves its part empty: the object's own status still tells.
    */
   private suspend fun beside(of: PageObject, obj: JsonObject, kube: KubeClient, versionOf: VersionOf): KopiurPages.Related {
     if (of.kind == "Repository" || of.kind == "ClusterRepository") return KopiurPages.Related(held = held(of.kind, obj, kube, versionOf))
@@ -156,7 +192,10 @@ object KopiurModule : IntegrationModule<KopiurLists> {
       }
     }
     val selector = KopiurPages.snapshotsOf(of.kind, of.name) ?: return KopiurPages.Related()
-    return KopiurPages.Related(snapshots = IntegrationReads.labelled(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector))
+    return coroutineScope {
+      val gone = async { of.kind == "SnapshotSchedule" && KopiurPages.policyOf(obj)?.let { isGone(it, kube, versionOf) } == true }
+      KopiurPages.Related(snapshots = IntegrationReads.labelled(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector), policyGone = gone.await())
+    }
   }
 
   private suspend fun uses(written: KopiurPages.Written, kube: KubeClient): KopiurPages.Uses? =
@@ -181,7 +220,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
       return lists.flatMap { IntegrationReads.items(it, listed) }
     }
     val snapshots = async { list("Snapshot", "snapshots") }
-    val policies = async { list("SnapshotPolicy", "snapshotpolicies").orEmpty() }
+    val policies = async { list("SnapshotPolicy", POLICIES).orEmpty() }
     snapshots.await()?.let { KopiurPages.heldBy(kind, obj, it, policies.await()) }
   }
 

@@ -329,7 +329,8 @@ that work under way stays out:
   their repository is listed already); Repositories and
   ClusterRepositories that failed, are degraded, or did not come up
   within 15 min, with Kopiur's message (not while suspended); schedules
-  Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+  Kopiur stalled, schedules whose SnapshotPolicy does not exist (Kopiur
+  keeps them Ready), and schedules whose next run, as Kopiur wrote it, is
   over 30 min past (not while suspended); restores that failed in the
   last day, that wait on something for over 15 min, or that run for over
   6 h; Maintenances whose quick or full pass failed on its last runs;

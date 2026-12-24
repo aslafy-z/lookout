@@ -70,6 +70,18 @@ class KopiurPagesTest {
   }
 
   @Test
+  fun aScheduleWhosePolicyDoesNotExist() {
+    val obj = named("snapshotschedules", "photos-hourly")
+    val page = KopiurPages.schedule(obj, now = now.plusSeconds(8L * 86400), policyGone = true)
+    // Its next run is late too: the missing policy is why.
+    assertEquals("Blocked" to "SnapshotPolicy photos does not exist: this schedule takes no snapshot", page.en().headline to page.en().problem)
+    assertEquals(PageHealth.FAIL, PageHealth.of(page.health, page.problem))
+    assertTrue(page.links.none { it.second.kind == "SnapshotPolicy" })
+    val suspended = named("snapshotschedules", "archive-weekly")
+    assertNull(KopiurPages.scheduleTrouble(suspended, now.plusSeconds(8L * 86400), policyGone = true))
+  }
+
+  @Test
   fun aSuspendedSchedule() {
     val page = KopiurPages.schedule(named("snapshotschedules", "archive-weekly"), now = now).en()
     assertEquals("Suspended", page.headline)
