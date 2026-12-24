@@ -60,6 +60,13 @@ class ImpersonationTest {
   }
 
   @Test
+  fun whoTheCredentialsAreIsAskedOfThemselves() = runTest {
+    server.enqueue(MockResponse(body = """{"status":{"userInfo":{"username":"bob"}}}"""))
+    assertEquals("bob", Access(server.url("").toString().trimEnd('/'), KubeTls.client(context(alice))) { emptyList() }.user())
+    assertNull(server.takeRequest().headers[Impersonation.USER])
+  }
+
+  @Test
   fun groupsWithoutAUserAreRefusedByTheApiServer() {
     assertNull(alice.problem)
     assertNull(Impersonation.NONE.problem)

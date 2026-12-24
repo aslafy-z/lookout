@@ -162,6 +162,16 @@ class LinksTest {
   }
 
   @Test
+  fun anAlertOpensWhateverItsNameHolds() {
+    val about = LinkTarget.Object("Pod", "media", "jellyfin-0")
+    assertEquals("as a template writes it", DeepLink(LinkTarget.Alert("3c8f", "Disk > 90", about), "lab"), Links.parse("lookout://alert/3c8f?cluster=lab&name=Disk > 90&object=pod/media/jellyfin-0"))
+    assertEquals("as urlquery encodes it", LinkTarget.Alert("3c8f", "Disk full + hot"), target("lookout://alert/3c8f?name=Disk+full+%2B+hot"))
+    assertEquals("a name that does not read", DeepLink(LinkTarget.Alert("3c8f", null, about), "lab"), Links.parse("lookout://alert/3c8f?cluster=lab&name=Disk > 90%&object=pod/media/jellyfin-0"))
+    assertEquals(DeepLink(LinkTarget.Alert("3c8f", "Disk full"), "my lab"), Links.parse("lookout://alert/3c8f?name=Disk full&object=%zz&cluster=my lab"))
+    assertNull("not in the cluster in use when another may be meant", Links.parse("lookout://alert/3c8f?cluster=lab%"))
+  }
+
+  @Test
   fun linksReadAsTheDocsShowThem() {
     assertEquals("lookout://alert/3c8f1e0a9b7d2c45?cluster=lab", Links.text(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "lab"))
     assertEquals("lookout://object/Certificate.cert-manager.io/media/tls?cluster=admin@prod", Links.text(ObjectKey("Certificate", "media", "tls", "cert-manager.io"), "admin@prod"))

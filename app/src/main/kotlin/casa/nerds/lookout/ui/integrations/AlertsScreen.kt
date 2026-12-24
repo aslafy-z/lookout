@@ -92,16 +92,16 @@ private fun GoneAlert(link: AlertLinkKey, navigate: (NavKey) -> Unit) {
   }
 }
 
-/** With [wanted], what a link names, that alert opens once the list is read again; when it is not listed, a line says so. */
+/** Opens on the alerts of the [first] state. With [wanted], what a link names, that alert opens once the list is read again; when it is not listed, a line says so. */
 @Composable
-fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLinkKey? = null) {
+fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLinkKey? = null, first: AlertState = AlertState.FIRING) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return
   val data = app.data(cluster)
   // What needs the cluster is off on a read-only cluster, offline, or while its API server does not answer.
   val off = rememberActionsOff()
   val readOnly = off != null
-  var state by rememberSaveable { mutableStateOf(AlertState.FIRING) }
+  var state by rememberSaveable { mutableStateOf(first) }
   var severities by rememberSaveable { mutableStateOf(listOf<String>()) }
   var open by rememberSaveable { mutableStateOf(listOf<String>()) }
   var silencing by remember { mutableStateOf<AlertGroup?>(null) }

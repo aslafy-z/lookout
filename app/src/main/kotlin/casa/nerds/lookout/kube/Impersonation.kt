@@ -71,6 +71,9 @@ data class Impersonation(val user: String? = null, val groups: List<String> = em
   val extraText: String
     get() = extra.flatMap { (k, vs) -> vs.map { "$k=$it" } }.joinToString("\n")
 
+  /** The tag of the one request that asks who the credentials are, whoever they act as. */
+  object Unmasked
+
   companion object {
     val NONE = Impersonation()
 
@@ -110,8 +113,9 @@ data class Impersonation(val user: String? = null, val groups: List<String> = em
     private const val TOKEN = "!#$&'*+-.^_`|~"
 
     /**
-     * Sends [impersonation]'s headers on every call to [server], and to no other host. An
-     * application interceptor, as WebSockets (exec, port-forward) skip network interceptors.
+     * Sends [impersonation]'s headers on every call to [server] but one tagged [Unmasked], and to
+     * no other host. An application interceptor, as WebSockets (exec, port-forward) skip network
+     * interceptors.
      */
     fun interceptor(server: String, impersonation: Impersonation): Interceptor? {
       if (impersonation.empty) return null
@@ -120,7 +124,7 @@ data class Impersonation(val user: String? = null, val groups: List<String> = em
       val unsendable = impersonation.unsendable
       return Interceptor { chain ->
         val request = chain.request()
-        if (!sameOrigin(request.url, home)) return@Interceptor chain.proceed(request)
+        if (!sameOrigin(request.url, home) || request.tag(Unmasked::class.java) != null) return@Interceptor chain.proceed(request)
         // An IOException, never what OkHttp throws for a bad header: on a dispatcher thread (an enqueued call, a WebSocket) that would end the app.
         unsendable?.let { throw ImpersonationInvalidException(it) }
         val sent =
