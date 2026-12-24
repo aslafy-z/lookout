@@ -389,8 +389,10 @@ backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
 `pods/proxy` and is left out without it) and Backups; Gateways
-(listeners with their state, and the routes of every kind that attach,
-each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
+(listeners with their state, the certificate of each host as an Ingress
+tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
+with its names where the listener takes any host, and the routes of every
+kind that attach, each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
 gateway said, accepted and backends resolved in plain words, the reason
 of a refusal once, in the card under the headline, each rule to

@@ -664,8 +664,8 @@ A list with no row to name once it has read (a quiet Now, no event, a
 cluster that does not answer, only rows whose page waits for a tap) shows the page of the cluster in use, which
 says why and where its access is fixed; Now then says "Cluster not read"
 and leaves the why to that page. A page that reads a Secret is never
-shown at rest, a Secret's, an Ingress's (which reads those of its
-certificates) or a Helm release's (which reads the Secret
+shown at rest, a Secret's, an Ingress's or a Gateway's (which reads those of
+its certificates) or a Helm release's (which reads the Secret
 that stores it): it would be read without a tap.
 
 The page shown keeps its place while it is still a row of the list, and

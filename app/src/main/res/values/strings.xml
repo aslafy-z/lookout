@@ -3003,7 +3003,6 @@
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
     <string name="link_quota">quota</string>
-    <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>

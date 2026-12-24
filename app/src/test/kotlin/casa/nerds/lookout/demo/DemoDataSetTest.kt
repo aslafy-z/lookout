@@ -178,7 +178,7 @@ class DemoDataSetTest {
       val obj = kube.raw(type.path(namespace, name))
       return GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, versionOf))!!
     }
-    val routes = page("Gateway", "gateway", "main").lists.single().entries
+    val routes = page("Gateway", "gateway", "main").lists.last().entries
     assertEquals(mapOf("HTTPRoute" to 10, "GRPCRoute" to 1, "TLSRoute" to 1, "TCPRoute" to 2), routes.groupingBy { it.target!!.kind }.eachCount())
     assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
     assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
