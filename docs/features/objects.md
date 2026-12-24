@@ -442,7 +442,9 @@ own words, why it waits, its deletion policy, and the log tail Kopiur
 keeps in its status; links to its schedule, policy, repository, claim and
 its mover Job while that Job is there, whose page has its logs), a
 Restore (from which snapshot or policy, into which claim, bytes and files
-restored, why it failed, retries, log tail), a Repository or
+restored, why it failed, retries, log tail; once it completed, what uses the
+claim it wrote, or "No pod yet: Deployment photos still uses photos-data"
+with a link to that workload), a Repository or
 ClusterRepository (Ready, Degraded or Failed with Kopiur's message;
 the snapshots it holds and their size, counted from the Snapshot objects
 that go to it in every namespace, and those snapshots listed by

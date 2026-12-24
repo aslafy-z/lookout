@@ -5135,6 +5135,9 @@
     <string name="kopiur_selected">%1$d selected</string>
     <string name="kopiur_present">%1$d there already</string>
     <string name="kopiur_pruned">%1$d pruned</string>
+    <string name="kopiur_claim_unused">No pod yet</string>
+    <!-- %1$s: the workloads, "Deployment photos"; %2$s: the claim the snapshot was taken from -->
+    <string name="kopiur_claim_unused_old">No pod yet: %1$s still uses %2$s</string>
     <string name="kopiur_target_populator">Volume populator: a claim that names this restore gets its data</string>
     <string name="list_kopiur_snapshots">Snapshots</string>
     <string name="list_kopiur_snapshots_in">Snapshots in %1$s</string>
