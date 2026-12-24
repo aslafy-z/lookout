@@ -1266,6 +1266,8 @@
         <item quantity="other">Limit reached: %1$,d lines read.</item>
     </plurals>
     <string name="object_gone">Gone</string>
+    <string name="object_absent">Not in the cluster</string>
+    <string name="object_absent_what">There is no %1$s of this name here: it was deleted, replaced by another, or never made.</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
     <string name="object_gone_here">No longer in the cluster</string>
     <string name="object_gone_here_what">Last read at %1$s, then deleted or replaced by another.</string>

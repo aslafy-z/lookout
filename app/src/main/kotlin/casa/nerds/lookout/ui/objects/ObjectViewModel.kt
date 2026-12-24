@@ -897,6 +897,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     } else if (ns != null && key.group.isNullOrEmpty() && shown == null) {
       GoneWays.maker(key.kind, ns, key.name, data.metadata.last.value.value?.objects.orEmpty())?.let { links += Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)) }
+      links += IntegrationModules.makers(key.kind, ns, key.name, { app.integrations.active(it) != null }) { data.moduleTrouble.getValue(it).last.value.value }.map { Link(it.said, it.name, it.target) }
     }
     // The others of its kind, where it was.
     links += Link(txt(R.string.link_others), listOfNotNull(key.kind, ns).joinToString(" · "), SearchKey(listOfNotNull(ns?.let { "ns:$it" }, Search.withKind("", key.kind).trim()).joinToString(" ") + " "))
