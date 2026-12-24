@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
+import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Rollout
@@ -247,6 +248,16 @@ class ObjectPageModelTest {
     val card = detail.model(null, null).failure!!
     assertEquals("Cannot pull its image\nghcr.io/acme/api:v3 is not in its registry", card.body!!.en())
     assertEquals(message, card.detail!!.en())
+  }
+
+  @Test
+  fun aPullThatIsRefusedSaysWhichLoginIsMissing() {
+    val message = "failed to pull and unpack image \\\"ghcr.io/acme/api:v3\\\": failed to authorize: failed to fetch anonymous token: 403 Forbidden"
+    val image = """{"name":"web","restartCount":0,"state":{"waiting":{"reason":"ImagePullBackOff","message":"$message"}}}"""
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod("web-1", image)), headline = raw("0 of 1 ready"), problem = raw("ImagePullBackOff"), health = PageHealth.FAIL)
+    fun said(logins: PullLogins?) = detail.model(null, logins = logins).failure!!.body!!.en()
+    assertEquals("until its pull secrets are read", "Cannot pull its image\nThe registry of ghcr.io/acme/api:v3 refuses the pull: its credentials are missing, wrong or without the right", said(null))
+    assertEquals("Cannot pull its image\nThe registry of ghcr.io/acme/api:v3 refuses the pull: the pod names no pull secret", said(PullLogins("ghcr.io/acme/api:v3", emptyList())))
   }
 
   @Test
