@@ -244,7 +244,7 @@ def walk(theme):
     shot("pod", theme)
     link("object/NetworkPolicy.networking.k8s.io/databases/pg-main", "Incoming restricted", "pods selected")
     shot("netpol", theme)
-    link("object/CiliumNetworkPolicy.cilium.io/home/home-assistant", "Incoming restricted", "pods selected")
+    link("object/CiliumNetworkPolicy.cilium.io/home/home-assistant", "Incoming restricted", "pod selected")
     shot("netpol-cilium", theme)
     scroll_to("Outgoing")
     shot("netpol-cilium-rules", theme)
