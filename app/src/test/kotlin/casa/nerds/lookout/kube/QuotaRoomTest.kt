@@ -21,6 +21,7 @@ class QuotaRoomTest {
       asked += "${r.method} ${path.substringAfter("/shop/")}"
       when {
         path.endsWith("/namespaces/shop/resourcequotas") -> if (quotas == REFUSED) MockResponse(code = 403, body = """{"message":"no"}""") else MockResponse(body = """{"items":[$quotas]}""")
+        path.endsWith("/namespaces/shop/limitranges") -> MockResponse(body = """{"items":[]}""")
         r.method == "GET" -> MockResponse(body = objects.first { path.endsWith(it.first) }.second)
         else -> MockResponse(body = changed)
       }

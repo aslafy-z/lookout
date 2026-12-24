@@ -29,7 +29,7 @@ class RollbackRefsTest {
       when (val path = r.url.encodedPath) {
         "/apis/apps/v1/namespaces/web/replicasets/site-1" ->
           MockResponse(body = """{"metadata":{"name":"site-1","namespace":"web","annotations":{"deployment.kubernetes.io/revision":"1"},"ownerReferences":[{"uid":"d-1"}]},"spec":{${template(then)}}}""")
-        "/api/v1/namespaces/web/resourcequotas" -> MockResponse(body = """{"items":[]}""")
+        "/api/v1/namespaces/web/resourcequotas", "/api/v1/namespaces/web/limitranges" -> MockResponse(body = """{"items":[]}""")
         "/apis/apps/v1/namespaces/web/deployments/site" -> MockResponse(body = """{"metadata":{"name":"site","namespace":"web","uid":"d-1"},"spec":{${template(now)}}}""")
         else -> {
           synchronized(asked) { asked += "${path.substringAfter("/web/")} ${r.headers["Accept"].orEmpty().substringBefore(';')} ${"PartialObjectMetadata" in r.headers["Accept"].orEmpty()}" }
