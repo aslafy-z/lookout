@@ -152,6 +152,8 @@
     <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
     <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <!-- 1: the line of its log: "exec /app: exec format error". -->
+    <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
