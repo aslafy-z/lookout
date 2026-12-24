@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -222,8 +223,8 @@ object Helm {
       else -> PageHealth.PENDING
     }
 
-  /** Why revision [revision] failed, as Helm wrote it in [description]: a notice under the headline of its release. */
-  fun failure(revision: Int, description: String): Notice = saidFailure(txt(R.string.helm_revision_failed, revision), raw(description))
+  /** Why revision [revision] failed, as Helm wrote it in [description], from the cause on: a notice under the headline of its release. */
+  fun failure(revision: Int, description: String): Notice = saidFailure(txt(R.string.helm_revision_failed, revision), raw(description), body = raw(Causes.of(description)))
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null

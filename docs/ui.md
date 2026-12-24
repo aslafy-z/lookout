@@ -1322,8 +1322,9 @@ body.
 put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to three lines when it is a failure the technical details
 hold whole (`Notice.excerpt`), from its cause on where the steps a
-controller writes before it are known (`page/Causes.kt`, for cert-manager
-and Crossplane; also the rows of Now and of the Resources tab); the parts of a partial
+controller writes before it are known (`page/Causes.kt`, for cert-manager,
+Crossplane and Helm, with "{…}" for a long value the API server refused;
+also the rows of Now and of the Resources tab); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
 Mono, selectable, with Copy, and on the same row, at its end, up to two
 fixes, text buttons in the one accent, so a failed read's Cluster settings

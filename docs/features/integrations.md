@@ -218,7 +218,7 @@ Helm is found when a metadata-only list with that label returns an object.
   gzip of the release as JSON, in base64), read as one Secret when the
   page opens: chart name and version, app version, first and last
   deployment, description (for a failed release, a notice under the
-  headline: "Revision 2 failed", Helm's reason under it), the notes and
+  headline: "Revision 2 failed", Helm's reason under it from its cause on), the notes and
   the values. The objects the manifest names are on the Resources tab,
   one row each with what Lookout's search index holds of it: the problem
   it sees (a Deployment whose pods fail), or "Missing" for an object of a

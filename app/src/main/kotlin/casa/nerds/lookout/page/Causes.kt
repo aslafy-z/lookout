@@ -3,17 +3,17 @@ package casa.nerds.lookout.page
 import casa.nerds.lookout.text.Txt
 
 /**
- * What went wrong, out of a message that starts with the steps its controller went through. cert-manager
- * and Crossplane write those first and the cause last, past the lines a card or a row shows.
+ * What went wrong, out of a message that starts with the steps its controller went through. cert-manager,
+ * Crossplane and Helm write those first and the cause last, past the lines a card or a row shows.
  * Only wrapping they are known to write is left out, and never all of a message.
  */
 object Causes {
-  /** The cause [message] ends on; [message] itself when nothing known wraps it. */
+  /** The cause [message] ends on, without a long value the API server refused and repeats before it says why; [message] itself when nothing known wraps it. */
   fun of(message: String): String {
     val lead = if (message.startsWith(LEAD)) LEAD else ""
     val said = message.removePrefix(LEAD).trim()
     val cause = unwrap(said, WRAPPERS)
-    return if (cause == said) message else lead + cause.replace(TAIL, "")
+    return (if (cause == said) message else lead + cause.replace(TAIL, "")).replace(VALUE, "Invalid value: {…}: ")
   }
 
   /** [text] with each part the cluster wrote cut to its cause; Lookout's own words stay. */
@@ -52,8 +52,16 @@ object Causes {
         // The diagnostics come as {severity text path}: a warning (1) before the first error (0) is not the cause.
         """\[(\{[1-9][\s\S]*?(?=\{0 ))?\{\d+\s+""",
         """error sending [A-Z]+ request to \S+:\s+""",
+        // Helm: the release, and the object it was at, which the API server names again. Flux writes the same before the words of Helm.
+        """Helm (install|upgrade) failed for release \S+( with chart \S+)?:\s*""",
+        """(Release|Upgrade|Rollback) "[^"]*" failed:\s*""",
+        """server-side apply failed for object \S+ \S+ Kind=\S+:\s*""",
+        """cannot patch "[^"]*" with kind \S+:\s*""",
       )
       .map(::Regex)
+
+  /** An object the API server refused, as JSON or as Go prints it, over more than half a line of a phone. */
+  private val VALUE = Regex("""Invalid value: [\w.]*\{[\s\S]{40,}?\}: """)
 
   /** What closes the diagnostics of a Crossplane provider: no path, and the end of their list. */
   private val TAIL = Regex("""\s*\[\]\}\]$""")
