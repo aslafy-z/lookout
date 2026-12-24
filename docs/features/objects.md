@@ -307,6 +307,11 @@ or Not detached, the last two with the error of the driver, on its page and
 in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
+A CSINode (`CsiNodes`) lists the storage drivers of its node, each with how
+many volumes it holds there of how many it can attach, from one list of the
+VolumeAttachments; one at its limit needs a look, as a pod with a volume more
+does not start there. Without the right to list them, only the limit shows.
+
 A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look

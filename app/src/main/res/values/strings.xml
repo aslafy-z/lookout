@@ -4391,6 +4391,18 @@
     <string name="volume_claim_deleted">%1$s, deleted</string>
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
+    <string name="list_storage_drivers">Storage drivers</string>
+    <string name="label_topology">Topology</string>
+    <string name="csi_node_attached_of">%1$d of %2$d volumes attached</string>
+    <plurals name="csi_node_attached">
+        <item quantity="one">%1$d volume attached</item>
+        <item quantity="other">%1$d volumes attached</item>
+    </plurals>
+    <plurals name="csi_node_most">
+        <item quantity="one">Up to %1$d volume</item>
+        <item quantity="other">Up to %1$d volumes</item>
+    </plurals>
+    <string name="csi_node_no_driver">No storage driver runs on this node.</string>
     <string name="label_lease_holder">Held by</string>
     <string name="label_lease_since">Held since</string>
     <string name="label_lease_renewed">Renewed</string>
