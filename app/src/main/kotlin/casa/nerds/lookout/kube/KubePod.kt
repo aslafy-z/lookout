@@ -242,6 +242,8 @@ data class PodStatus(
   val message: String? = null,
   val podIP: String? = null,
   val startTime: String? = null,
+  /** The node the scheduler makes room on for this pod, by stopping pods of a lower priority there. */
+  val nominatedNodeName: String? = null,
   val conditions: List<PodCondition> = emptyList(),
   val containerStatuses: List<ContainerStatus> = emptyList(),
   /** Init containers, sidecars among them, in the order of the spec. */

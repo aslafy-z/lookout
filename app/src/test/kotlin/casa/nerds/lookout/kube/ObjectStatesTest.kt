@@ -144,6 +144,16 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aPodThatKubernetesMakesRoomForSaysWhere() {
+    val pod = waiting("2026-12-22T07:59:30Z")
+    val made = pod.copy(status = pod.status.copy(nominatedNodeName = "worker-2"))
+    val said = "0 of 3 nodes fit: 3 lack cpu\nPods of a lower priority are leaving worker-2 to make room for it"
+    assertEquals(said, PodTrouble.of(made, emptyList())?.en())
+    assertEquals(said, ObjectStates.unscheduled(listOf(made), now)!!.problem?.en())
+    assertEquals("0 of 3 nodes fit: 3 lack cpu", PodTrouble.of(pod.copy(status = pod.status.copy(nominatedNodeName = "")), emptyList())?.en())
+  }
+
+  @Test
   fun aPodHeldByASchedulingGateSaysByWhich() {
     val conditions = listOf(PodCondition("PodScheduled", "False", "SchedulingGated", "Scheduling is blocked due to non-empty scheduling gates"))
     val gated =
