@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -122,6 +123,17 @@ class DemoWalkTest {
     rule.onNodeWithText("Certificate").performClick()
     rule.waitUntil(40_000) { rule.onAllNodes(hasSetTextAction() and hasText("kind:certificate ")).fetchSemanticsNodes().isNotEmpty() }
     waitFor("lab-wildcard")
+  }
+
+  @Test
+  fun aTalosTypeSaysHowManyEveryMachineHolds() {
+    open("Browse")
+    waitFor("Workloads")
+    rule.onNode(hasSetTextAction() and hasText(app.getString(R.string.search_placeholder))).performTextInput("is:talos members")
+    waitFor("cluster.talos.dev")
+    // Each of the six machines lists the six members.
+    val count = app.resources.getQuantityString(R.plurals.search_value_objects, 36, 36)
+    rule.waitUntil(40_000) { rule.onAllNodes(hasContentDescription(count, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
   }
 
   /** One page of each integration the demo holds, by what its own code writes there: the YAML tab next to the Overview is laid out too, and holds every field of the object. */

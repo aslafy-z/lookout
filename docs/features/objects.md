@@ -122,8 +122,11 @@ its id. `talos:links` is read as `is:talos kind:links`. Typing `kind:` with
 some letters lists the Talos types after the kinds. Search asks the Talos API for the types
 (one call to the endpoint, kept and shared with the other Talos screens)
 only while the text may name one: a single word with no filter, a `kind:`
-or `is:talos`. It reads no machine: the resources are read by the view a
-row opens. The types Lookout never reads are never listed; an `is:talos`
+or `is:talos`. A row ends with how many resources the view it opens
+lists, all machines together: once it has stood for half a second, a type
+in sight is read on each machine, in the read that view shows. There is no
+count while a machine has not answered, past 12 machines, nor for a type
+that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
 search that finds nothing counts them. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
 (its Ready condition or phase, labels, events, YAML) where Lookout has no

@@ -74,7 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** How many machines one fleet view reads: each costs a call. */
-private const val MAX_MACHINES = 12
+internal const val MAX_MACHINES = 12
 
 /** The type picker of the fleet view: a type opens its resources on every machine. */
 @Composable

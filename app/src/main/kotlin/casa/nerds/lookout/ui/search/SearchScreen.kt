@@ -115,6 +115,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ExtendedFloatingActionButton
 import casa.nerds.lookout.ui.objects.CreateStart
 import casa.nerds.lookout.ui.integrations.rememberViews
+import casa.nerds.lookout.ui.machines.talosCount
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SearchHit
 import casa.nerds.lookout.navigation.ObjectKey
@@ -353,7 +354,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
       // A list that keeps to one API does not say it on its rows.
       val talosTypes: LazyListScope.() -> Unit = {
         items(listOfNotNull(state.talosNamed) + state.talosTypes, key = { "t-${it.type}" }) { type ->
-          TypeRow(TypeApi.TALOS.takeIf { !state.talosScope }, type.name, state.typeWord, if (state.talosFilter.isEmpty()) type.group else stringResource(R.string.search_talos_filtered, type.group, state.talosFilter)) { openType(type) }
+          TypeRow(TypeApi.TALOS.takeIf { !state.talosScope }, type.name, state.typeWord, if (state.talosFilter.isEmpty()) type.group else stringResource(R.string.search_talos_filtered, type.group, state.talosFilter), if (compact) null else talosCount(type.type, state.talosFilter)) { openType(type) }
         }
         if (state.talosMore > 0) item(key = "t-more") { TextButton(onClick = { viewModel.ask(Search.talosTypes(state.typeWord)) }) { Text(stringResource(R.string.search_talos_more, state.talosMore)) } }
       }
