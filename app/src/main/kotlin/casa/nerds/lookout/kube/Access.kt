@@ -54,6 +54,10 @@ data class NamespaceRules(
   /** Whether [what] may be listed in the namespace; what the rules leave open is tried. */
   fun mayList(what: Listed): Boolean = incomplete || rules.any { it.lists(what) }
 
+  /** Whether any list of the namespace may be read; true when the rules are not all told. Rights on the kinds without a namespace, given in every one, tell nothing of it. */
+  val mayRead: Boolean
+    get() = incomplete || rules.any { it.listsInside }
+
   /** Whether [right] is given, or may be: true when the rules are not all told. */
   fun allows(right: Right): Boolean = incomplete || rules.any { it.allows(right) }
 
@@ -83,6 +87,10 @@ data class ResourceRule(
   /** A rule held to named objects does not allow a list of them all. */
   fun lists(what: Listed): Boolean =
     resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && (what.group in apiGroups || "*" in apiGroups) && (what.resource in resources || "*" in resources)
+
+  /** Whether it lets list a kind that has namespaces, as far as the kind is known. */
+  val listsInside: Boolean
+    get() = resourceNames.isEmpty() && ("list" in verbs || "*" in verbs) && apiGroups.any { it !in REVIEWS } && resources.any { ResourceTypes.forWord(it)?.namespaced != false }
 
   /** Whether it gives [right]; one held to named objects does when the object is not picked yet. `*` holds the subresources too. */
   fun allows(right: Right): Boolean =
@@ -233,6 +241,12 @@ class Access(private val server: String, private val http: OkHttpClient, private
    * across the cluster too, so those of the first one read are used.
    */
   suspend fun rules(namespace: String?): NamespaceRules = rulesOf(namespace ?: namespaces().firstOrNull() ?: "default")
+
+  /** Whether any list of [namespace] may be read ([NamespaceRules.mayRead]), asked now: a role may just have been given. */
+  suspend fun mayRead(namespace: String): Boolean {
+    rules -= namespace
+    return rulesOf(namespace).mayRead
+  }
 
   /**
    * One SelfSubjectAccessReview per list of [Listed.ASKED_FIRST], once: a list refused there is

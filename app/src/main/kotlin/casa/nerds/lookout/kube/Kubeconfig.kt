@@ -41,6 +41,13 @@ data class Kubeconfig(
   val servers: Map<String, String?>
     get() = contexts.associate { c -> c.name to clusters.firstOrNull { it.name == c.context.cluster }?.cluster?.server?.trimEnd('/')?.ifBlank { null } }
 
+  /** The namespaces that the other contexts of the server and the user of [contextName] name: one person's, a context each. */
+  fun namespacesBeside(contextName: String): List<String> {
+    val context = contexts.firstOrNull { it.name == contextName }?.context ?: return emptyList()
+    val server = servers[contextName] ?: return emptyList()
+    return contexts.filter { it.context.user == context.user && servers[it.name] == server }.mapNotNull { it.context.namespace?.trim() }.filter { it.isNotEmpty() && it != context.namespace }.distinct()
+  }
+
   /** Resolves a context into what is needed to open a connection. */
   fun resolve(contextName: String): ResolvedContext {
     val context = contexts.firstOrNull { it.name == contextName }?.context ?: throw KubeconfigException(txt(R.string.kubeconfig_no_context_named, contextName))

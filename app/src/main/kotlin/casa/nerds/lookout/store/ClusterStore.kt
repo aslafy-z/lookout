@@ -49,6 +49,8 @@ data class StoredCluster(
   val kubeconfigActAs: Impersonation = Impersonation.NONE,
   /** The server its kubeconfig names, known for a context with a [problem] too. */
   val address: String? = server,
+  /** The namespaces its kubeconfig names for the same server and user ([Kubeconfig.namespacesBeside]). */
+  val namespacesBeside: List<String> = emptyList(),
 ) {
   /** True when [problem] is an exec plugin Lookout does not know. */
   val execPlugin: Boolean
@@ -303,6 +305,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
             ends = CertificateEnd.of(resolved.getOrNull()?.auth),
             kubeconfigActAs = resolved.getOrNull()?.impersonation ?: Impersonation.NONE,
             address = config.servers[named.name],
+            namespacesBeside = config.namespacesBeside(named.name),
           )
         }
       } + listOfNotNull(StoredCluster(DEMO_FILE, DEMO_CONTEXT, server = null, problem = null).takeIf { prefs.getBoolean(KEY_DEMO, false) })

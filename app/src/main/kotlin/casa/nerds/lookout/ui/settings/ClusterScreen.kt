@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -201,7 +202,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
             }
           ClusterPart.INTEGRATIONS -> {
             item { Section(stringResource(R.string.fleet_integrations)) }
-            item { IntegrationList(app, integrations, notRead = connection != null, gives = !cluster.demo, navigate) }
+            item { IntegrationList(app, cluster, integrations, notRead = connection != null, navigate) }
           }
           ClusterPart.MACHINES ->
             item {
@@ -351,12 +352,16 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
 }
 
 /**
- * What discovery found in the cluster of the page, Talos aside. A row whose integration adds a
- * view opens it; a switch shows where turning it off changes the app. With [gives], a person may
- * name a service that was not found.
+ * What discovery found in the [cluster] of the page, Talos aside. A row whose integration adds a
+ * view opens it; a switch shows where turning it off changes the app. Except in the demo, a
+ * person may name a service that was not found; credentials held to some namespaces are told
+ * where the Services were looked for.
  */
 @Composable
-private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegrations, notRead: Boolean, gives: Boolean, navigate: (NavKey) -> Unit) {
+private fun IntegrationList(app: LookoutApplication, cluster: StoredCluster, integrations: ClusterIntegrations, notRead: Boolean, navigate: (NavKey) -> Unit) {
+  val gives = !cluster.demo
+  // Read from what is known: a store of another namespace is not one the cluster lacks.
+  val access = remember(cluster.key) { app.data(cluster) }.access.last.collectAsStateWithLifecycle().value.value
   // A failure of the way or the credentials is Connection's to tell: here what was found before stays, or "Not read".
   val problem = integrationsProblem(integrations)?.takeIf { !notRead && !it.kind.connection }
   Column {
@@ -378,7 +383,12 @@ private fun IntegrationList(app: LookoutApplication, integrations: ClusterIntegr
       }
     }
     (integrations as? ClusterIntegrations.Found)?.gap?.let { MetricsGapRows(app, it, gives) }
-    if (integrations is ClusterIntegrations.Found && gives) GiveServiceRow(app)
+    if (integrations is ClusterIntegrations.Found && gives) {
+      access?.namespaces?.takeIf { it.isNotEmpty() && Listed.SERVICES in access.refused }?.let {
+        Text(stringResource(R.string.integrations_looked_in, it.joinToString(limit = 3, truncated = "…")), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      GiveServiceRow(app)
+    }
   }
 }
 

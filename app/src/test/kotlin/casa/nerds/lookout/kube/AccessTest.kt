@@ -131,6 +131,25 @@ class AccessTest {
   }
 
   @Test
+  fun aNamespaceWhereNothingMayBeListedIsToldFromOneThatIsRead() {
+    assertTrue(rules(reads).mayRead)
+    assertFalse("what every account may do", rules(reviewsItself).mayRead)
+    assertFalse("rights on the cluster's own kinds show in any namespace", rules("""{"verbs":["get","list"],"apiGroups":[""],"resources":["nodes","namespaces"]}""").mayRead)
+    assertFalse("nothing to list", rules("""{"verbs":["get"],"apiGroups":[""],"resources":["pods"]}""").mayRead)
+    assertTrue("a kind of its own", rules("""{"verbs":["list"],"apiGroups":["example.com"],"resources":["widgets"]}""").mayRead)
+    assertTrue(rules(incomplete = true).mayRead)
+  }
+
+  @Test
+  fun aNamespaceIsAskedAgainWhenItIsAdded() = runTest {
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[]}}""") { null }
+    val access = client("shop").access
+    assertFalse(access.mayRead("shpo"))
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[$reads]}}""") { null }
+    assertTrue(access.mayRead("shpo"))
+  }
+
+  @Test
   fun aRightIsReadFromThePathOfTheObject() {
     assertEquals(Right("patch", "", "namespaces", "shop"), Right.on("/api/v1/namespaces/shop"))
     assertEquals(Right("delete", "storage.k8s.io", "storageclasses", "fast"), Right.on("/apis/storage.k8s.io/v1/storageclasses/fast", "delete"))

@@ -470,6 +470,16 @@ class ClusterData(
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
+  /** Whether the credentials in use may read any list of [namespace], asked now; true when the API server cannot be asked. */
+  suspend fun mayRead(namespace: String): Boolean =
+    try {
+      call(Priority.USER) { it.access.mayRead(namespace) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      true
+    }
+
   /** What the credentials in use may do in [namespace], null for the objects without one ([Access.rules]). */
   fun rules(namespace: String?): Resource<NamespaceRules> = read("rules|${namespace.orEmpty()}", SLOW_POLL) { kube().access.rules(namespace) }
 
