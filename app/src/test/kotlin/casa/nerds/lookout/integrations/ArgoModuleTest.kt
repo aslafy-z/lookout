@@ -195,6 +195,38 @@ class ArgoModuleTest {
     assertEquals("the time is told once, on the sync", ("Sync running" to since) to "Progressing · OutOfSync", said(ArgoModule.item("long", "argocd", "OutOfSync", "Progressing", progressingSince = since, syncingSince = since)))
   }
 
+  private fun saidOf(status: String): String =
+    problems(listOf(json.decodeFromString(ArgoApp.serializer(), """{"metadata":{"name":"shop","namespace":"argocd"},"status":$status}""")), now).single().message.en()
+
+  private val failedSync =
+    """"operationState":{"phase":"Failed","message":"one or more objects failed to apply (retried 5 times).","syncResult":{"resources":[
+      {"kind":"ConfigMap","namespace":"shop","name":"web","status":"Synced","message":"configured"},
+      {"group":"apps","kind":"Deployment","namespace":"shop","name":"web","status":"SyncFailed","message":"Deployment.apps \"web\" is invalid: spec.selector: Invalid value: {\"matchLabels\":{\"app\":\"web\",\"release\":\"shop-2026\"}}: field is immutable"}]}}"""
+
+  @Test
+  fun aBrokenAppNamesTheObjectsThatBrokeIt() {
+    val caused = """"health":{"status":"Degraded","message":"Caused by apps/Deployment:shop/web"}"""
+    assertEquals("Degraded\nDeployment web", saidOf("""{"sync":{"status":"Synced"},$caused}"""))
+    assertEquals(
+      "Degraded · OutOfSync\nDeployment web and 2 more",
+      saidOf("""{"sync":{"status":"OutOfSync"},"health":{"status":"Degraded","message":"Caused by apps/Deployment:shop/web, apps/StatefulSet:shop/db, /Service:shop/web"}}"""),
+    )
+    val own = """"resources":[{"kind":"Service","name":"web","health":{"status":"Healthy"}},{"group":"apps","kind":"StatefulSet","name":"db","health":{"status":"Missing"}}]"""
+    assertEquals("Argo CD 2 keeps the health on each object", "Missing\nStatefulSet db", saidOf("""{"sync":{"status":"Synced"},"health":{"status":"Missing"},$own}"""))
+    assertEquals("the object comes before the sync that failed", "Degraded · OutOfSync\nDeployment web", saidOf("""{"sync":{"status":"OutOfSync"},$caused,$failedSync}"""))
+    val error = """"conditions":[{"type":"ComparisonError","message":"repository not found"}]"""
+    assertEquals("an error Argo CD reports comes first", "Degraded\nComparisonError: repository not found", saidOf("""{"sync":{"status":"Synced"},$caused,$error}"""))
+  }
+
+  @Test
+  fun anAppOutOfSyncSaysWhyItsLastSyncFailed() {
+    val healthy = """"sync":{"status":"OutOfSync"},"health":{"status":"Healthy"}"""
+    assertEquals("OutOfSync\nSync failed: Deployment web: spec.selector: Invalid value: {…}: field is immutable", saidOf("""{$healthy,$failedSync}"""))
+    assertEquals("OutOfSync\nSync failed: repository not found", saidOf("""{$healthy,"operationState":{"phase":"Error","message":"rpc error: code = Unknown desc = repository not found"}}"""))
+    assertEquals("OutOfSync", saidOf("""{$healthy,"operationState":{"phase":"Succeeded","message":"successfully synced (all tasks run)"}}"""))
+    assertEquals("nothing names what broke it", "Degraded\nSync failed: hook timed out", saidOf("""{"sync":{"status":"Synced"},"health":{"status":"Degraded"},"operationState":{"phase":"Failed","message":"hook timed out"}}"""))
+  }
+
   @Test
   fun aRowSaysWhatItIsWithoutTheNamespaceEveryAppLivesIn() {
     assertEquals("Argo CD app", whereOf(ArgoModule.item("shop", "argocd", "OutOfSync", "Healthy"))?.en())
