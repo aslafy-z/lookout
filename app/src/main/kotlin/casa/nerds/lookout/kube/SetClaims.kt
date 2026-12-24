@@ -35,6 +35,12 @@ object SetClaims {
   private fun made(set: JsonObject, claims: List<JsonObject>): Map<Template, List<Pair<Int, JsonObject>>> =
     templates(set).associateWith { numbered("${it.name}-${nameOf(set)}-", claims) }
 
+  /** Those of [names], the claims of its namespace, that [set] made. */
+  fun namesOf(set: JsonObject, names: List<String>): List<String> {
+    val prefixes = templates(set).map { "${it.name}-${nameOf(set)}-" }
+    return names.filter { name -> prefixes.any { name.startsWith(it) && name.length > it.length && name.drop(it.length).all(Char::isDigit) } }
+  }
+
   /** The numbers of the replicas [set] asks for. */
   private fun ordinals(set: JsonObject): IntRange {
     val first = set.at("spec", "ordinals", "start").text()?.toIntOrNull() ?: 0

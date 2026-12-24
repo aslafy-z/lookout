@@ -1,6 +1,8 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,5 +26,20 @@ class LinksTest {
     val same = Link(raw("namespace"), "shop", ObjectKey("Namespace", null, "shop"))
     val other = Link(raw("namespace"), "web", ObjectKey("Namespace", null, "web"))
     assertEquals(listOf("web", "shop"), withNamespace("shop", listOf(same, other)).map { it.name })
+  }
+
+  @Test
+  fun whatAPodWaitsForComesFirst() {
+    val config = Link(raw("cm"), "settings", ObjectKey("ConfigMap", "shop", "settings"))
+    val secret = Link(raw("secret"), "db-app", ObjectKey("Secret", "shop", "db-app"))
+    val links = missingFirst(Ref("Secret", "shop", "db-app"), listOf(service, config, secret))
+    assertEquals(listOf("missing secret" to "db-app", "svc" to "web", "cm" to "settings"), links.map { it.label.en() to it.name })
+    assertEquals("the page of the object says what is to make it", secret.target, links.first().target)
+  }
+
+  @Test
+  fun linksStayInOrderWhenNothingIsMissing() {
+    assertEquals(listOf(service), missingFirst(null, listOf(service)))
+    assertEquals("one the page does not link", listOf(service), missingFirst(Ref("Secret", "shop", "other"), listOf(service)))
   }
 }

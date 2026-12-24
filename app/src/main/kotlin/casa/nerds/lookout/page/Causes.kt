@@ -3,15 +3,15 @@ package casa.nerds.lookout.page
 import casa.nerds.lookout.text.Txt
 
 /**
- * What went wrong, out of a message that starts with the steps its controller went through. cert-manager,
- * Crossplane and Helm write those first and the cause last, past the lines a card or a row shows.
+ * What went wrong, out of a message that starts with the steps its controller went through. The kubelet,
+ * cert-manager, Crossplane and Helm write those first and the cause last, past the lines a card or a row shows.
  * Only wrapping they are known to write is left out, and never all of a message.
  */
 object Causes {
   /** The cause [message] ends on, without a long value the API server refused and repeats before it says why; [message] itself when nothing known wraps it. */
   fun of(message: String): String {
-    val lead = if (message.startsWith(LEAD)) LEAD else ""
-    val said = message.removePrefix(LEAD).trim()
+    val lead = LEAD.matchAt(message, 0)?.value.orEmpty()
+    val said = message.removePrefix(lead).trim()
     val cause = unwrap(said, WRAPPERS)
     return (if (cause == said) message else lead + cause.replace(TAIL, "")).replace(VALUE) { if (it.groupValues[1].length < LONG) it.value else "Invalid value: {…}: " }
   }
@@ -35,12 +35,21 @@ object Causes {
     }
   }
 
-  /** What joins a message to Lookout's words before it ("Expires in 2 d: ..."). */
-  private const val LEAD = ": "
+  /** What stays before the cause: what joins a message to Lookout's words ("Expires in 2 d: ..."), and the reason of an event that says what was being done. */
+  private val LEAD = Regex("""(: )?((FailedCreatePodSandBox|FailedMount|FailedAttachVolume|FailedMapVolume|ProvisioningFailed): )?""")
 
   /** What comes before the cause, each ending where the next one starts. */
   private val WRAPPERS =
     listOf(
+        // The kubelet and what it calls: the sandbox of a pod, its network, a volume, the driver of either.
+        """Failed to create pod sandbox:\s*""",
+        """failed to setup network for sandbox "[^"]*":\s*""",
+        """failed to create pod network sandbox \S+:\s*""",
+        """error adding pod \S+ to CNI network "[^"]*":\s*""",
+        """(Attach|Mount|Map)Volume\.\w+ failed for volume "[^"]*"\s*:\s*""",
+        """[Ff]ailed to provision volume with StorageClass "[^"]*":\s*""",
+        """Volume provisioning failed with infeasible error\. Retries will be delayed\.\s*""",
+        """rpc error: code = \w+ desc =\s*""",
         // cert-manager: the request, the order it waits for, the state of that order.
         """The certificate request has failed to complete and will be retried:\s*""",
         """Failed to wait for order resource "[^"]*" to become ready:\s*""",

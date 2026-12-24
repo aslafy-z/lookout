@@ -143,6 +143,14 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
     return names.map { ModuleLink(txt(R.string.link_certificate), it, ObjectKey(CERTIFICATE, namespace, it, CertManagerPages.GROUP), check = kind) }
   }
 
+  /** The Certificates that are to fill a Secret the cluster lacks: their page says what they wait for. */
+  override fun makers(kind: String, namespace: String, name: String, read: CertManagerLists?): List<ModuleLink> =
+    if (kind != "Secret") emptyList()
+    else
+      read?.certificates.orEmpty()
+        .filter { it.text("metadata", "namespace") == namespace && it.text("spec", "secretName") == name }
+        .map { c -> Attention.named(c).second.let { ModuleLink(txt(R.string.link_certificate), it, ObjectKey(CERTIFICATE, namespace, it, CertManagerPages.GROUP)) } }
+
   override fun holds(target: NavKey, read: CertManagerLists?): Boolean = target is ObjectKey && read?.certificates.orEmpty().any { Attention.named(it) == (target.namespace to target.name) }
 
   /** A Certificate that is issued says all there is to say; for another one, its last request and the challenges of its names are read. */

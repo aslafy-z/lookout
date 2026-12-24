@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
@@ -52,7 +53,7 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Tx
           .filter { it.starting != null || it.notReadySince != null }
           .flatMap { p -> events.filter { it.isWarning && it.involvedObject.uid == p.metadata.uid && if (p.starting != null) it.reason != UNSCHEDULED else it.reason == UNHEALTHY } }
           .maxByOrNull { it.lastSeen ?: Instant.MIN } ?: return null
-      return raw(EventFold.words(last).take(ObjectFacts.READABLE))
+      return raw(Causes.of(EventFold.words(last)).take(ObjectFacts.READABLE))
     }
 
     /** The label that tells the revision of a pod, and what it holds on those of the revision a rollout brings. */

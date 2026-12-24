@@ -41,11 +41,13 @@ object FluxModule : IntegrationModule<FluxLists> {
 
   /**
    * The sources keep the shape of their conditions from v1beta2 to v1. A HelmRelease has no history
-   * at v2beta1: its page reads the last applied revision there.
+   * at v2beta1: its page reads the last applied revision there. An ImagePolicy may name its image
+   * as one text at v1beta2.
    */
   override val known =
     listOf(Known(FluxPages.KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(FluxPages.HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
-      Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), *SOURCES.keys.toTypedArray())
+      Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), *SOURCES.keys.toTypedArray()) +
+      Known.each(FluxImages.GROUP, listOf("v1", "v1beta2"), FluxImages.REPOSITORY, FluxImages.POLICY, FluxImages.AUTOMATION)
 
   override val searched =
     listOf(
@@ -232,7 +234,12 @@ object FluxModule : IntegrationModule<FluxLists> {
     when (group to kind) {
       FluxPages.KUSTOMIZE to KUSTOMIZATION -> FluxPages.kustomization(obj)
       FluxPages.HELM to "HelmRelease" -> FluxPages.helmRelease(obj)
-      else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxSources.page(kind, obj, emptyList(), complete = false, now) else null
+      else ->
+        when {
+          group == FluxPages.SOURCE && kind in SOURCES -> FluxSources.page(kind, obj, emptyList(), complete = false, now)
+          group == FluxImages.GROUP -> FluxImages.page(kind, obj, now)
+          else -> null
+        }
     }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended

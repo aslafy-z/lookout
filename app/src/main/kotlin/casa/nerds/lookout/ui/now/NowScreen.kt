@@ -854,14 +854,14 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.StuckStarting -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.reason)
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -885,7 +885,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
-      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), item.warning?.let { Causes.of(it) }).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }

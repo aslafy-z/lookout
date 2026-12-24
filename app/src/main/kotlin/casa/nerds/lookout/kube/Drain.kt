@@ -7,7 +7,6 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -165,10 +164,11 @@ object Drain {
   private fun isOpen(node: JsonObject): Boolean =
     node.text("spec", "unschedulable") != "true" && node.list("status", "conditions").any { it.text("type") == "Ready" && it.text("status") == "True" }
 
-  private fun hardTaints(node: JsonObject): List<JsonElement> = node.list("spec", "taints").filter { it.text("effect") in HARD_TAINTS }
+  private fun hardTaints(node: JsonObject): List<NodeTaint> =
+    node.list("spec", "taints").map { NodeTaint(it.text("key").orEmpty(), it.text("effect").orEmpty(), value = it.text("value").orEmpty()) }.filter { it.keepsOff }
 
   /** Whether [pod] tolerates every taint of [node] that would keep it off. */
-  private fun takes(node: JsonObject, pod: JsonObject): Boolean = hardTaints(node).all { tolerates(pod, it) }
+  private fun takes(node: JsonObject, pod: JsonObject): Boolean = hardTaints(node).all { NodeFit.tolerates(pod, it) }
 
   /** Why none of the [others] takes [pod] once it left its node; null when one does. */
   private fun nowhere(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): Nowhere? {
@@ -200,16 +200,6 @@ object Drain {
         claim != null &&
           pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
       }
-
-  /** Whether a toleration of [pod] matches [taint], as the scheduler matches them. */
-  private fun tolerates(pod: JsonElement, taint: JsonElement): Boolean =
-    (pod.at("spec", "tolerations") as? JsonArray).orEmpty().any { t ->
-      val key = t.text("key").orEmpty()
-      val exists = t.text("operator") == "Exists"
-      val effect = t.text("effect").orEmpty()
-      (effect.isEmpty() || effect == taint.text("effect")) &&
-        if (key.isEmpty()) exists else key == taint.text("key") && (exists || t.text("value").orEmpty() == taint.text("value").orEmpty())
-    }
 
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
@@ -268,5 +258,4 @@ object Drain {
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")
-  private val HARD_TAINTS = setOf("NoSchedule", "NoExecute")
 }

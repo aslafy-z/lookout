@@ -172,7 +172,16 @@ data class NodeMeta(
 
 @Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")
 
-@Serializable data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null)
+@Serializable
+data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null, val value: String = "") {
+  /** Whether it keeps a new pod off its node, unless the pod tolerates it. */
+  val keepsOff: Boolean
+    get() = effect == "NoSchedule" || effect == "NoExecute"
+
+  /** As `kubectl taint` writes it: "dedicated=gpu:NoSchedule". */
+  val written: String
+    get() = key + (if (value.isEmpty()) "" else "=$value") + ":$effect"
+}
 
 @Serializable
 data class NodeStatus(

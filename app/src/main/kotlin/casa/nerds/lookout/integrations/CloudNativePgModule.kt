@@ -15,8 +15,10 @@ import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SavedFrom
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -38,6 +40,25 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   /** The trouble of a database, a publication or a subscription that is not in PostgreSQL as it is declared. */
   private const val NOT_APPLIED = "not-applied"
+
+  /**
+   * What the operator adds to the name of [cluster] to name the Secrets it writes for it: the users,
+   * then the certificates. One the spec names in its place is a person's to make, the superuser has
+   * one only when asked for, and a replica takes its users from its source.
+   */
+  private fun secrets(cluster: JsonObject): List<String> {
+    val spec = cluster.at("spec")
+    val (method, start) = (spec.at("bootstrap") as? JsonObject)?.entries?.firstOrNull()?.toPair() ?: (null to null)
+    val makesUser = start.text("database") != null && start.text("owner") != null && start.text("secret", "name") == null && (method == "initdb" || spec.text("replica", "enabled") != "true")
+    fun own(certificate: String) = spec.text("certificates", certificate) == null
+    return listOfNotNull(
+      "-app".takeIf { makesUser },
+      "-superuser".takeIf { spec.text("enableSuperuserAccess") == "true" && spec.text("superuserSecret", "name") == null },
+      "-ca".takeIf { own("serverCASecret") || own("clientCASecret") },
+      "-server".takeIf { own("serverTLSSecret") },
+      "-replication".takeIf { own("replicationTLSSecret") },
+    )
+  }
 
   /** A primary that does not answer within this is not waited for: the page says the rest. */
   private const val LAG_WAIT = 4_000L
@@ -85,6 +106,15 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
+
+  /** The Cluster that is to write a Secret the cluster lacks, such as the one an app waits for to log in. */
+  override fun makers(kind: String, namespace: String, name: String, read: Databases?): List<ModuleLink> =
+    if (kind != "Secret") emptyList()
+    else
+      read?.clusters.orEmpty()
+        .filter { c -> Attention.named(c).let { (ns, database) -> ns == namespace && secrets(c).any { database + it == name } } }
+        .map { c -> Attention.named(c).second }
+        .map { database -> ModuleLink(txt(R.string.now_where_database), database, ObjectKey(CLUSTER, namespace, database, CloudNativePgPages.GROUP)) }
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> =
     when {

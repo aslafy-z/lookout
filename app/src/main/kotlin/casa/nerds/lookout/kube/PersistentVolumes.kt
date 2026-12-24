@@ -13,6 +13,13 @@ import kotlinx.serialization.json.JsonObject
 /** The page of a PersistentVolume. */
 object PersistentVolumes {
   /**
+   * The claim [volume] is bound to, by its namespace and its name; null for one that is not bound. A volume
+   * that was released still names its claim, and a claim made again under that name has another volume.
+   */
+  fun claimOf(volume: JsonObject): Pair<String, String>? =
+    if (volume.text("status", "phase") != "Bound") null else volume.text("spec", "claimRef", "namespace").orEmpty() to volume.text("spec", "claimRef", "name").orEmpty()
+
+  /**
    * What [volume] holds, where it is and what becomes of it when its claim is deleted. The claim
    * is a chip while it is bound: a released volume still names the one that is gone. [holds] are the
    * machines it is attached to. One whose storage should be gone ([VolumesLeft]) says so, with the

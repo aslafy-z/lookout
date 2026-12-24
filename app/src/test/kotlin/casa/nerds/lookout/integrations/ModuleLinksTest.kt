@@ -84,4 +84,54 @@ class ModuleLinksTest {
     assertTrue(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("site-tls") })
     assertFalse(IntegrationModules.holds(IntegrationKind.CERT_MANAGER, site) { read("other") })
   }
+
+  private companion object {
+    /** The spec of a database as its webhook leaves one that asks for nothing. */
+    const val INITDB = """{"bootstrap":{"initdb":{"database":"app","owner":"app"}}}"""
+  }
+
+  /** What is to make the Secret [name] of `storage`, by what cert-manager holds and CloudNativePG, with a database of this [spec]. */
+  private fun makers(name: String, kind: String = "Secret", namespace: String = "storage", on: Boolean = true, spec: String = INITDB): List<Pair<String, Any>> {
+    fun json(text: String) = KubeClient.json.decodeFromString(JsonObject.serializer(), text)
+    val certificates = CertManagerLists(listOf(json("""{"metadata":{"namespace":"storage","name":"site"},"spec":{"secretName":"site-tls"}}""")))
+    val databases = Databases(listOf(json("""{"metadata":{"namespace":"storage","name":"db"},"spec":$spec}""")))
+    val read = { of: IntegrationKind ->
+      when (of) {
+        IntegrationKind.CERT_MANAGER -> ModuleRead.of(CertManagerModule, certificates, now)
+        CloudNativePgModule.kind -> ModuleRead.of(CloudNativePgModule, databases, now)
+        else -> null
+      }
+    }
+    return IntegrationModules.makers(kind, namespace, name, { on }, read).map { it.said.en() to it.target }
+  }
+
+  @Test
+  fun aSecretTheClusterLacksLinksToTheCertificateThatIsToFillIt() {
+    assertEquals(listOf("certificate" to ObjectKey("Certificate", "storage", "site", "cert-manager.io")), makers("site-tls"))
+  }
+
+  @Test
+  fun aSecretTheClusterLacksLinksToTheDatabaseThatIsToWriteIt() {
+    val db = "PostgreSQL cluster" to ObjectKey("Cluster", "storage", "db", "postgresql.cnpg.io")
+    for (name in listOf("db-app", "db-ca", "db-server", "db-replication")) assertEquals(name, listOf(db), makers(name))
+    assertEquals(listOf(db), makers("db-superuser", spec = """{"enableSuperuserAccess":true}"""))
+  }
+
+  @Test
+  fun aSecretTheDatabaseTakesFromElsewhereIsNotOneItWrites() {
+    assertTrue("off unless asked for", makers("db-superuser").isEmpty())
+    assertTrue(makers("db-superuser", spec = """{"enableSuperuserAccess":true,"superuserSecret":{"name":"admin"}}""").isEmpty())
+    assertTrue(makers("db-app", spec = """{"bootstrap":{"initdb":{"database":"app","owner":"app","secret":{"name":"login"}}}}""").isEmpty())
+    assertTrue("a replica", makers("db-app", spec = """{"replica":{"enabled":true},"bootstrap":{"recovery":{"database":"app","owner":"app"}}}""").isEmpty())
+    assertTrue(makers("db-server", spec = """{"certificates":{"serverTLSSecret":"site"}}""").isEmpty())
+  }
+
+  @Test
+  fun anotherObjectTheClusterLacksHasNoMaker() {
+    assertTrue(makers("settings").isEmpty())
+    assertTrue("the Secret of another database", makers("db-app-old").isEmpty())
+    assertTrue(makers("site-tls", kind = "ConfigMap").isEmpty())
+    assertTrue(makers("site-tls", namespace = "media").isEmpty())
+    assertTrue("integrations turned off", makers("site-tls", on = false).isEmpty())
+  }
 }

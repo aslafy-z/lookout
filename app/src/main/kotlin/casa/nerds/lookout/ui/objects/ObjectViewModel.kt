@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
+import casa.nerds.lookout.kube.DaemonNodes
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
@@ -103,6 +104,7 @@ import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.LoadBalancers
+import casa.nerds.lookout.kube.MissingRef
 import casa.nerds.lookout.kube.CsiNodes
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
@@ -139,6 +141,7 @@ import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.TemplateRefs
+import casa.nerds.lookout.kube.UnseenChange
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
@@ -215,6 +218,12 @@ private fun linkOf(link: Pair<Txt, Ref>): Link = link.let { (label, ref) -> Link
 fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
   val own = ObjectKey("Namespace", null, namespace ?: return links)
   return links.filter { it.target != own } + Link(txt(R.string.link_ns), namespace, own)
+}
+
+/** [links] with the one to [missing], which the cluster does not have, first and marked as missing. */
+fun missingFirst(missing: Ref?, links: List<Link>): List<Link> {
+  val link = missing?.let { m -> links.firstOrNull { it.target == ObjectKey(m.kind, m.namespace, m.name) } } ?: return links
+  return listOf(link.copy(label = txt(R.string.link_missing, link.label))) + (links - link)
 }
 
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
@@ -714,7 +723,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val known = data.kindOf(key.kind, key.group) ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          val known = data.kindOf(key.kind, key.group) ?: throw notServed()
           servedKind = known
           val at = KnownVersions.pageRead(known.type, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
@@ -760,7 +769,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) _state.value.goneWith(gone().copy(typed = draft?.takeIf { withContext(Dispatchers.IO) { YamlDrafts.typed(it) != null } })) else _state.value.failedWith(app.failure(e))
+          // A 404 that names no object is of the path: the definition of the kind went, and nothing is said of the object.
+          if (e.missing) _state.value.goneWith(gone().copy(typed = draft?.takeIf { withContext(Dispatchers.IO) { YamlDrafts.typed(it) != null } }))
+          else _state.value.failedWith(app.failure(if (e.code == 404 && key.group != null) notServed() else e))
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }
@@ -858,6 +869,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * the log store, and for any the ways to what is still there. A rollout or an operation that was
    * followed on it ends here.
    */
+  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
@@ -897,6 +910,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     } else if (ns != null && key.group.isNullOrEmpty() && shown == null) {
       GoneWays.maker(key.kind, ns, key.name, data.metadata.last.value.value?.objects.orEmpty())?.let { links += Link(raw(it.kind.lowercase()), it.name, ObjectKey(it.kind, it.namespace, it.name)) }
+      links += IntegrationModules.makers(key.kind, ns, key.name, { app.integrations.active(it) != null }) { data.moduleTrouble.getValue(it).last.value.value }.map { Link(it.said, it.name, it.target) }
     }
     // The others of its kind, where it was.
     links += Link(txt(R.string.link_others), listOfNotNull(key.kind, ns).joinToString(" · "), SearchKey(listOfNotNull(ns?.let { "ns:$it" }, Search.withKind("", key.kind).trim()).joinToString(" ") + " "))
@@ -1225,6 +1239,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
       links += holds.flatMap(VolumeHold::links).map(::linkOf)
       links += templateLinks(raw, key.kind, ns)
+      val ordered = missingFirst(MissingRef.of(p, about)?.takeUnless { MissingRef.isThere(client, it) }, links)
+      links.clear()
+      links += ordered
       podLabels = p.metadata.labels
       servicesAt = links.size
       val read = policyLists.map { it.await() }
@@ -1310,6 +1327,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
+      }
+      if (key.kind == "DaemonSet" && podsRefused == null) {
+        val leftOut = DaemonNodes.leftOut(raw, data?.nodes?.last?.value?.value.orEmpty(), pods)
+        page = page?.let { it.copy(lists = it.lists + listOfNotNull(leftOut)) }
       }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {
@@ -1580,6 +1601,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = designedObject?.health
       }
       if (designedObject == null) page = page ?: PlainFields.page(raw)
+      if (designedPage?.stopped == null)
+        UnseenChange.told(ObjectState(headline, problem, health), raw, java.time.Instant.now()).let { state ->
+          problem = state.problem
+          health = state.health
+        }
     }
   }
 

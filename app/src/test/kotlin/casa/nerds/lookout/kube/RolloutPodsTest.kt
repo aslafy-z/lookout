@@ -85,7 +85,7 @@ class RolloutPodsTest {
     val refused = warning("db-2", "Unhealthy", "Readiness probe failed: dial tcp 10.0.0.7:5432: connect: connection refused", "2026-12-24T19:59:10Z")
     val answered = warning("db-2", "Unhealthy", "Readiness probe failed: HTTP probe failed with statuscode: 500")
     assertEquals("Readiness probe failed: HTTP probe failed with statuscode: 500", unready(listOf(answered, refused), pod("db-1", "db-old"), new("db-2")))
-    assertEquals("FailedMount: configmap \"db-conf\" not found", unready(listOf(warning("db-2", "FailedMount", "configmap \"db-conf\" not found")), new("db-2", waiting = "ContainerCreating")))
+    assertEquals("FailedMount: configmap \"db-conf\" not found", unready(listOf(warning("db-2", "FailedMount", "MountVolume.SetUp failed for volume \"conf\" : configmap \"db-conf\" not found")), new("db-2", waiting = "ContainerCreating")))
   }
 
   @Test
