@@ -6,10 +6,13 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -69,10 +72,16 @@ object KopiurPages {
 
   /**
    * What a page lists beside the object. [job] is whether the mover Job of a Snapshot or a Restore
-   * is still there. [held] are the Snapshots that name a Repository or a ClusterRepository
+   * is still there, [uses] what mounts the claim a Restore wrote. [held] are the Snapshots that name a Repository or a ClusterRepository
    * ([heldBy]), from every namespace read; null when they could not be read.
    */
-  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null)
+  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null, val uses: Uses? = null)
+
+  /** The claim a Restore wrote in [namespace], and beside it the one its snapshot was taken from, where it is known. */
+  data class Written(val namespace: String, val claim: String, val source: String?)
+
+  /** What mounts the claim a Restore wrote ([now]), and what mounts [source], the claim its snapshot was taken from ([before]). */
+  data class Uses(val now: List<WorkloadRef>, val source: String?, val before: List<WorkloadRef>)
 
   /** The page of [kind], or null when Lookout has none for it. */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
@@ -80,7 +89,7 @@ object KopiurPages {
       "SnapshotSchedule" -> schedule(obj, related.snapshots, now)
       "SnapshotPolicy" -> policy(obj, related.snapshots, now)
       "Snapshot" -> snapshot(obj, now, related.job)
-      "Restore" -> restore(obj, now, related.job)
+      "Restore" -> restore(obj, now, related.job, related.uses)
       "Repository", "ClusterRepository" -> repository(kind, obj, now, related.held)
       "Maintenance" -> maintenance(obj, now)
       "RepositoryReplication", "SnapshotReplication" -> replication(kind, obj, now, related.snapshots)
@@ -133,6 +142,26 @@ object KopiurPages {
     val ns = obj.text("status", "job", "namespace") ?: obj.text("status", "execution", "namespace") ?: obj.namespace() ?: return null
     return Ref("Job", ns, name)
   }
+
+  /** What the Restore [obj] wrote; null until it completed. Kopiur saves the claim `data` under the path `/pvc/data` unless told another. */
+  fun written(obj: JsonObject): Written? {
+    if (obj.text("status", "phase") != "Completed") return null
+    val target = obj.at("spec", "target")
+    val into = target?.at("pvcRef") ?: obj.at("status", "target", "pvcRef")
+    val claim = target?.at("pvc").text("name") ?: into.text("name") ?: return null
+    val source = obj.text("status", "resolved", "identity", "sourcePath")?.takeIf { it.startsWith(CLAIM_PATH) }?.removePrefix(CLAIM_PATH)
+    return Written(into.text("namespace") ?: obj.namespace() ?: return null, claim, source?.takeIf { it.isNotEmpty() && '/' !in it && it != claim })
+  }
+
+  /** What mounts the claims of [written] among [pods], those of its namespace: the movers of Kopiur and the pods that ended are left out. */
+  fun uses(written: Written, pods: List<KubePod>): Uses {
+    val lasting = pods.filter { p -> p.metadata.deletionTimestamp == null && p.status.phase !in ENDED && p.metadata.labels.keys.none { it.startsWith(GROUP) } }
+    fun of(claim: String) = lasting.filter { p -> p.spec.volumes.any { it.persistentVolumeClaim?.claimName == claim } }.map { it.workload }.distinct()
+    return Uses(of(written.claim), written.source, written.source?.let(::of).orEmpty())
+  }
+
+  private const val CLAIM_PATH = "/pvc/"
+  private val ENDED = setOf("Succeeded", "Failed")
 
   // Schedules
 
@@ -444,8 +473,12 @@ object KopiurPages {
       }
     )
 
-  /** A Restore: from which snapshot, into which claim, how much it wrote, why it failed, and the tail of its log. */
-  fun restore(obj: JsonObject, now: Instant = Instant.now(), job: Boolean = false): KindPage {
+  /**
+   * A Restore: from which snapshot, into which claim, how much it wrote, why it failed, and the tail
+   * of its log. Of one that completed, what mounts the claim it wrote, or that nothing does and
+   * what is still on the old one.
+   */
+  fun restore(obj: JsonObject, now: Instant = Instant.now(), job: Boolean = false, uses: Uses? = null): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -473,6 +506,7 @@ object KopiurPages {
       listOfNotNull(
         failure?.let { f -> row(R.string.label_velero_failure, listOfNotNull(f.text("kopiaErrorClass"), f.text("op")).joinToString(" · ").ifEmpty { phase.orEmpty() }) },
         failure.text("stderrTail")?.let { row(R.string.label_kopiur_stderr, it) },
+        uses?.let { row(R.string.list_used_by, used(it)) },
         snapshot?.let { row(R.string.label_velero_snapshot, it) },
         fromPolicy?.text("name")?.let { p -> row(R.string.label_kopiur_from_policy, listOfNotNull(raw(p), fromPolicy.text("asOf")?.let(::raw), fromPolicy.text("offset")?.let { txt(R.string.kopiur_offset, it) }).joined(" · ")) },
         status.text("sourceKind")?.let { row(R.string.label_kopiur_source_kind, it) },
@@ -502,9 +536,15 @@ object KopiurPages {
           claim?.let { txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", claimNs, it) },
           repository?.let { txt(R.string.link_kopiur_repository) to it },
           job("Restore", obj)?.takeIf { job }?.let { txt(R.string.link_kopiur_job) to it },
-        ),
+        ) + uses?.let { it.now.ifEmpty { it.before } }.orEmpty().filter { ResourceTypes.forKind(it.kind) != null }.map { raw(it.kind.lowercase()) to Ref(it.kind, it.namespace, it.name) },
       health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
     )
+  }
+
+  private fun used(uses: Uses): Txt {
+    fun said(workloads: List<WorkloadRef>) = workloads.joinToString { "${it.kind} ${it.name}" }
+    if (uses.now.isNotEmpty()) return raw(said(uses.now))
+    return if (uses.source == null || uses.before.isEmpty()) txt(R.string.kopiur_claim_unused) else txt(R.string.kopiur_claim_unused_old, said(uses.before), uses.source)
   }
 
   // Repositories
