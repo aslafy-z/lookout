@@ -224,6 +224,25 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun aFenceIsLiftedWhileItIsTheOneShown() {
+    val path = "/apis/postgresql.cnpg.io/v1/namespaces/media/clusters/pg"
+    fun cluster(fence: String) =
+      json(
+        """{"metadata":{"namespace":"media","name":"pg","resourceVersion":"77"$fence},"status":{"currentPrimary":"pg-1","targetPrimary":"pg-1",
+          "instanceNames":["pg-1","pg-2","pg-3"],"instancesStatus":{"healthy":["pg-1"],"failed":["pg-2","pg-3"]}}}"""
+      )
+    val fenced = cluster(""","annotations":{"cnpg.io/fencedInstances":"[\"pg-2\"]"}""")
+    val lift = CloudNativePgWrites.LiftFence(path, "media", "pg", listOf("pg-2"))
+    assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "pg"), lift), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", fenced, path))
+    assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "pg")), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", cluster(""), path))
+    assertEquals("""{"metadata":{"resourceVersion":"77","annotations":{"cnpg.io/fencedInstances":null}}}""", CloudNativePgWrites.liftFence(fenced, lift.fenced))
+    val more = cluster(""","annotations":{"cnpg.io/fencedInstances":"[\"pg-2\",\"pg-3\"]"}""")
+    for (now in listOf(more, cluster(""))) {
+      assertEquals("The fenced instances changed; open the page again", runCatching { CloudNativePgWrites.liftFence(now, lift.fenced) }.exceptionOrNull()?.en())
+    }
+  }
+
+  @Test
   fun crossplaneIsPausedByAnAnnotationAndResumedWithoutIt() {
     assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":"true"}}}""", CrossplaneWrites.pause(true))
     assertEquals("""{"metadata":{"annotations":{"crossplane.io/paused":null}}}""", CrossplaneWrites.pause(false))
