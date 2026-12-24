@@ -2,7 +2,6 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.EndedRun
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.PodTrouble
@@ -32,7 +31,7 @@ internal object FailingWords {
 
   /** Under the error of the open row: how the last run ended, or only how long it lasted when the error says how, and how many restarts; null when neither is known. */
   fun facts(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt? {
-    val run = if (killed(item, failure) == null) failure.run?.let(::run) else failure.run?.lasted?.let { txt(R.string.now_failing_ran, ObjectFacts.age(it)) }
+    val run = if (killed(item, failure) == null) failure.run?.let(PodTrouble::ended) else failure.run?.lasted?.let { txt(R.string.now_failing_ran, ObjectFacts.age(it)) }
     return listOfNotNull(run, restarts(item)).takeIf { it.isNotEmpty() }?.joined(SEPARATOR)
   }
 
@@ -50,11 +49,6 @@ internal object FailingWords {
   private fun killed(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt? = failure.memory?.takeIf { crashed(item) }
 
   private fun crashed(item: AttentionItem.FailingWorkload): Boolean = Reason.ofFailure(item.reason) == Reason.CRASH
-
-  private fun run(run: EndedRun): Txt {
-    val end = run.reason?.let(::raw) ?: txt(R.string.now_failing_exit, run.exitCode)
-    return run.lasted?.let { txt(R.string.now_failing_after, end, ObjectFacts.age(it)) } ?: end
-  }
 
   private fun restarts(item: AttentionItem.FailingWorkload): Txt? = if (item.restarts > 0) plural(R.plurals.now_compact_restarts, item.restarts, item.restarts) else null
 

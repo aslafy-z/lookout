@@ -48,6 +48,12 @@ object PodTrouble {
     return failure.memory ?: (log ?: failure.said)?.let(::raw)
   }
 
+  /** How a [run] of a container ended, and after how long: "Exit 1 after 3 s". */
+  fun ended(run: EndedRun): Txt {
+    val end = run.reason?.let(::raw) ?: txt(R.string.now_failing_exit, run.exitCode)
+    return run.lasted?.let { txt(R.string.now_failing_after, end, ObjectFacts.age(it)) } ?: end
+  }
+
   /** Whether a container of [pod] ran and failed for a reason that its log tells. */
   fun logTells(pod: KubePod): Boolean = ranAndFailed(pod) && PodFailure.of(pod).let { it.hasLog && it.memory == null }
 

@@ -130,6 +130,7 @@ object ObjectStates {
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
         is AttentionItem.ShortWorkload -> raw(worst.cause)
         is AttentionItem.EvictedAgain -> Evictions.said(pods.filter { it.workload == worst.workload }, now)
+        is AttentionItem.RestartsAgain -> RepeatedFailures.said(worst, now)
         else -> return null
       }
     return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)

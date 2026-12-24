@@ -248,6 +248,11 @@
     <string name="now_job_no_pod">No pod for %1$s</string>
     <string name="now_group_short">%1$d workloads short of pods</string>
     <string name="now_group_evicted_again">%1$d workloads evicted again and again</string>
+    <string name="now_group_restarts_again">%1$d workloads restart again and again</string>
+    <plurals name="restarts_again">
+        <item quantity="one">Restarted %1$d time · last %2$s ago</item>
+        <item quantity="other">Restarted %1$d times · last %2$s ago</item>
+    </plurals>
     <plurals name="evicted_in_day">
         <item quantity="one">%1$d pod evicted in a day</item>
         <item quantity="other">%1$d pods evicted in a day</item>
