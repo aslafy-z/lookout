@@ -46,7 +46,7 @@ class MetricsPagesTest {
     assertEquals(listOf("Version" to "v1.130.0", "Storage" to "10Gi · fast"), single.rows)
     val alert = MetricsPages.metricsComponent(json("""{"metadata":{"namespace":"monitoring","name":"main"},"spec":{"evaluationInterval":"30s","datasource":{"url":"http://vmselect:8481"},"notifiers":[{"url":"http://am:9093"}]}}"""), "VMAlert").en()
     assertEquals("VMAlert", alert.headline)
-    assertEquals(listOf(Stat("1", "replicas"), Stat("30s", "evaluation")), alert.stats)
+    assertEquals(listOf(Stat("1", "replica"), Stat("30s", "evaluation")), alert.stats)
     assertEquals(listOf("Datasource" to "http://vmselect:8481", "Notifiers" to "http://am:9093"), alert.rows)
   }
 
@@ -73,7 +73,7 @@ class MetricsPagesTest {
         )
       ).en()
     assertEquals("3 rules in 2 groups", page.headline)
-    assertEquals(listOf(Stat("2", "groups"), Stat("2", "alerts"), Stat("1", "records")), page.stats)
+    assertEquals(listOf(Stat("2", "groups"), Stat("2", "alerts"), Stat("1", "record")), page.stats)
     assertEquals(Entry("kubernetes-apps", "2 alerts · 1 record · every 30s", lines = "KubePodCrashLooping · warning · for 15m\nKubePodNotReady\npod:restarts:rate5m (record)"), page.entries[0])
     assertEquals(Entry("empty", ""), page.entries[1])
   }

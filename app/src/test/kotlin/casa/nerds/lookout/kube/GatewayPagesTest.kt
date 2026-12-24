@@ -77,7 +77,7 @@ class GatewayPagesTest {
       assertEquals("Backends not resolved", page.headline)
       assertEquals("edge/http: accepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)", page.problem)
       assertEquals("edge/http: accepted, backends not resolved", page.rows.single { it.first == "Gateway" }.second)
-      assertEquals(listOf(Stat("1", "backends"), Stat("0/1", "gateways ok", true)), page.stats)
+      assertEquals(listOf(Stat("1", "backend"), Stat("0/1", "gateways ok", true)), page.stats)
       assertTrue(page.urls.isEmpty())
     }
   }
