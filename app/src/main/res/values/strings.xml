@@ -2889,6 +2889,7 @@
     <string name="link_account_key">account key</string>
     <string name="link_certificate">certificate</string>
     <string name="link_read_write">read-write</string>
+    <string name="link_backup_schedule">backup schedule</string>
     <string name="link_read_only">read-only</string>
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
@@ -3077,6 +3078,7 @@
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
     <string name="label_target_primary">Target primary</string>
+    <string name="label_backups_planned">Backups planned</string>
     <string name="label_last_successful_backup">Last successful backup</string>
     <string name="label_last_failed_backup">Last failed backup</string>
     <string name="label_recoverable_from">Recoverable from</string>
@@ -3280,6 +3282,11 @@
     <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>
+    <string name="intg_last_backup_failed_undated">The last backup failed</string>
+    <string name="intg_backups_suspended">Backups are suspended: the last one was planned %1$s</string>
+    <string name="intg_backups_suspended_new">Backups are suspended, and none ever started</string>
+    <string name="intg_backups_missed">Backups stopped: the last one was planned %1$s</string>
+    <string name="intg_backups_missed_new">Backups are planned, and none ever started</string>
     <string name="intg_wal_archiving_failing">WAL archiving is failing</string>
     <string name="intg_backup_failed">The backup failed.</string>
     <string name="intg_any_host">any host</string>
@@ -3499,6 +3506,8 @@
     <string name="write_argo_no_deployment">This application has no deployment with id %1$d</string>
     <string name="write_argo_no_source">This deployment kept no source: sync to its revision instead</string>
     <string name="write_argo_no_operation">No operation is in progress on this application</string>
+    <string name="write_cnpg_backup_now_effect">The operator makes a backup now, the way the schedule of this cluster does. The schedule stays as it is.</string>
+    <string name="write_cnpg_backup_no_way">Nothing says how to back this cluster up: it has no schedule, no backup plugin and no volume snapshots set</string>
     <string name="write_cnpg_grow">Grow volumes</string>
     <string name="write_cnpg_grow_title">Give its volumes more room?</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>

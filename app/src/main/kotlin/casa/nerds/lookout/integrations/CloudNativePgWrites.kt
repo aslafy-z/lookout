@@ -1,9 +1,13 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.condition
+import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
@@ -12,6 +16,8 @@ import casa.nerds.lookout.kube.annotationsPatch
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.kube.version
+import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.txt
@@ -134,6 +140,42 @@ object CloudNativePgWrites {
     }
   }
 
+  /** The Backup [backup], made now of the Cluster [name] as `kubectl cnpg backup` makes one: the way its schedule does, else the way the Cluster is set for. */
+  data class BackupNow(override val namespace: String, override val name: String, val backup: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
+    override val label
+      get() = R.string.write_velero_backup_now
+
+    override val title
+      get() = R.string.write_velero_backup_now_title
+
+    override val effect
+      get() = R.string.write_cnpg_backup_now_effect
+
+    override val parts
+      get() = listOf(WritePart.Names(txt(R.string.write_velero_backup_name, backup)))
+
+    override val made
+      get() = Made(ObjectKey("Backup", namespace, backup, CloudNativePgPages.GROUP), R.string.write_velero_backup_created, R.string.write_open_backup)
+
+    override fun askedAt(now: Instant) = copy(backup = VeleroWrites.timestamped(name, now))
+
+    override suspend fun send(api: WriteApi): Sent {
+      val version = api.version(CloudNativePgPages.GROUP, "Backup")
+      val base = "/apis/${CloudNativePgPages.GROUP}/$version"
+      val cluster = api.get(KubeClient.collection(base, "clusters", namespace) + "/" + name)
+      val schedules =
+        try {
+          IntegrationReads.items(api.get(KubeClient.collection(base, CloudNativePgBackups.SCHEDULES, namespace)))
+        } catch (_: KubeApiException) {
+          emptyList()
+        }
+      return api.create(KubeClient.collection(base, CloudNativePgBackups.BACKUPS, namespace), backup(cluster, CloudNativePgBackups.schedulesOf(cluster, schedules), backup, version))
+    }
+  }
+
   /** What a person can do to the Cluster [obj] served at [path], given its state. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
@@ -148,9 +190,38 @@ object CloudNativePgWrites {
     return listOfNotNull(
       Restart(path, namespace, name),
       candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
+      // A schedule may back it up by a way its own fields do not tell: one that succeeded shows there is one.
+      if (CloudNativePgBackups.way(obj) == null && obj.condition("LastBackupSucceeded")?.isTrue() != true) null else BackupNow(namespace, name, backup = ""),
       if (sizes.isEmpty()) null else Grow(path, namespace, name, sizes),
     )
   }
+
+  /**
+   * The Backup [name] of [cluster] at [version], made as the one of [schedules] that ran last
+   * makes its own, those that are not suspended first; without any, by the [way][CloudNativePgBackups.way] it is set for.
+   */
+  fun backup(cluster: JsonObject, schedules: List<JsonObject>, name: String, version: String): String {
+    val schedule = schedules.maxWithOrNull(compareBy({ !CloudNativePgBackups.suspended(it) }, { it.text("status", "lastScheduleTime").orEmpty() }))
+    val how = (schedule?.at("spec") as? JsonObject)?.filterKeys { it in HOW } ?: CloudNativePgBackups.way(cluster)
+    checkTxt(how != null) { txt(R.string.write_cnpg_backup_no_way) }
+    val clusterName = cluster.text("metadata", "name").orEmpty()
+    return buildJsonObject {
+      put("apiVersion", "${CloudNativePgPages.GROUP}/$version")
+      put("kind", "Backup")
+      putJsonObject("metadata") {
+        put("name", name)
+        cluster.text("metadata", "namespace")?.let { put("namespace", it) }
+        putJsonObject("labels") { put(CloudNativePgBackups.CLUSTER_LABEL, clusterName) }
+      }
+      putJsonObject("spec") {
+        putJsonObject("cluster") { put("name", clusterName) }
+        how.orEmpty().forEach { (field, value) -> put(field, value) }
+      }
+    }.toString()
+  }
+
+  /** The fields a ScheduledBackup hands to each Backup it makes. */
+  private val HOW = setOf("target", "method", "pluginConfiguration", "online", "onlineConfiguration")
 
   /** The sizes offered over [size], in its unit: half as much again, twice, three and five times. None for a size that does not read. */
   fun larger(size: String): List<String> {

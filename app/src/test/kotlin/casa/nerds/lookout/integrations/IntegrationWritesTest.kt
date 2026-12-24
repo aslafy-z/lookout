@@ -392,6 +392,25 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun aDatabaseIsBackedUpNow() = runTest {
+    val cluster = """{"metadata":{"namespace":"media","name":"pg"},"spec":{"backup":{"volumeSnapshot":{}}},"status":{}}"""
+    val path = "/apis/postgresql.cnpg.io/v1/namespaces/media"
+    assertTrue(IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(cluster), "$path/clusters/pg").contains(CloudNativePgWrites.BackupNow("media", "pg", "")))
+    server.enqueue(MockResponse(body = cluster))
+    // The schedules may be refused: the backup is then made as the cluster is set.
+    server.enqueue(MockResponse(code = 403, body = "{}"))
+    server.enqueue(MockResponse(body = "{}"))
+    val backup = CloudNativePgWrites.BackupNow("media", "pg", "").askedAt(Instant.parse("2026-12-24T18:00:00Z"))
+    val sent = writes().apply(backup, dryRun = false, versionOf = { _, _ -> "v1" })
+    assertEquals(listOf("$path/clusters/pg", "$path/scheduledbackups"), List(2) { server.takeRequest().target })
+    val post = server.takeRequest()
+    assertEquals("POST", post.method)
+    assertTrue(post.target.startsWith("$path/backups?"))
+    assertTrue(sent.body!!.contains(""""name":"pg-20261224180000""""))
+    assertTrue(sent.body.contains(""""method":"volumeSnapshot""""))
+  }
+
+  @Test
   fun theVolumesOfADatabaseGrowFromItsCluster() = runTest {
     val cluster = """{"metadata":{"namespace":"media","name":"pg","resourceVersion":"7"},"spec":{"storage":{"size":"10Gi"%s}},"status":{"currentPrimary":"pg-1"}}"""
     val grow = CloudNativePgWrites.Grow("/p", "media", "pg", mapOf(CloudNativePgWrites.Volume.DATA to "10Gi"), to = "20Gi")
