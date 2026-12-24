@@ -4199,6 +4199,22 @@
     <string name="write_range_min">Min %1$d → %2$d</string>
     <string name="write_range_max">Max %1$d → %2$d</string>
     <string name="write_range_invalid">The minimum must be at least 1 and at most the maximum</string>
+
+    <!-- What a quota counts, what becomes of the volumes of a storage class, what a role allows and who holds it -->
+    <string name="label_applies_to">Applies to</string>
+    <string name="label_provisioner">Provisioner</string>
+    <string name="label_reclaim_policy">Reclaim policy</string>
+    <string name="label_volume_binding">Volume binding</string>
+    <string name="label_volumes_grow">Volumes can grow</string>
+    <string name="label_default_class">Default class</string>
+    <string name="label_aggregates">Rules of roles with</string>
+    <string name="label_api_groups">API groups</string>
+    <string name="label_only_named">Only named</string>
+    <string name="role_every_verb">every verb</string>
+    <string name="role_no_rule">No rule: it allows nothing</string>
+    <string name="list_given_to">Given to</string>
+    <string name="binding_nobody">Given to nobody</string>
+
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
     <string name="now_group_velero_backup_partial">%1$d Velero schedules with partly failed backups</string>
