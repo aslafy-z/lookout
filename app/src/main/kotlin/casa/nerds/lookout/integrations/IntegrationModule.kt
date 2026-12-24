@@ -206,6 +206,9 @@ interface IntegrationModule<R> {
    */
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: R?): List<ModuleLink> = emptyList()
 
+  /** The backups among what the module holds ([read], null before its first read) that cover [of] at [now], in any order. */
+  fun covers(of: Covered, read: R?, now: Instant): List<Cover> = emptyList()
+
   /** Whether [read] holds what a link to check ([ModuleLink.check]) opens at [target]; null when it could not be read. */
   fun holds(target: NavKey, read: R?): Boolean = true
 
@@ -409,6 +412,12 @@ object IntegrationModules {
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> = all.flatMap { marked(it, obj, group, on, read(it.kind)) }
 
   private fun <R> marked(module: IntegrationModule<R>, obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: ModuleRead?): List<ModuleLink> = module.marked(obj, group, on, read?.of(module))
+
+  /** The backups that cover [of] at [now], the newest first, of every module that is [on]; [read] gives what a module holds now. */
+  fun covers(of: Covered, now: Instant, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<Cover> =
+    all.filter { on(it.kind) }.flatMap { covers(it, of, now, read(it.kind)) }.sortedByDescending { it.at }
+
+  private fun <R> covers(module: IntegrationModule<R>, of: Covered, now: Instant, read: ModuleRead?): List<Cover> = module.covers(of, read?.of(module), now)
 
   /** Whether the module of [kind] holds [target], once [read] brought back what it reads. */
   suspend fun holds(kind: IntegrationKind, target: NavKey, read: suspend (IntegrationKind) -> ModuleRead?): Boolean = of(kind)?.let { holds(it, target, read(it.kind)) } ?: true
