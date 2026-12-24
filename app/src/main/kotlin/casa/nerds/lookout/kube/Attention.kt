@@ -54,6 +54,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A CronJob whose runs do not end: [running] of them at once, the first of them since [since];
+   * or each [replaced] by the next one, none having completed since [since], null when none ever did.
+   */
+  @Serializable
+  data class EndlessRuns(val namespace: String, val name: String, val running: Int, val since: String?, val replaced: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
    * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
@@ -687,6 +697,7 @@ object Attention {
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.EndlessRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))

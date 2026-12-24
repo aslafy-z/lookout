@@ -20,6 +20,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.FailedJob -> ObjectKey("Job", namespace, name)
     is AttentionItem.FailingCronJob -> ObjectKey("CronJob", namespace, name)
     is AttentionItem.MissedRuns -> ObjectKey("CronJob", namespace, name)
+    is AttentionItem.EndlessRuns -> ObjectKey("CronJob", namespace, name)
     is AttentionItem.NodeNotReady -> MachineKey(null, node.metadata.name)
     is AttentionItem.NodePressure -> MachineKey(null, node)
     is AttentionItem.NodeCordoned -> MachineKey(null, node)

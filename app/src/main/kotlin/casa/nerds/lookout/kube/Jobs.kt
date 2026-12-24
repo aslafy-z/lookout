@@ -2,7 +2,10 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -80,6 +83,18 @@ object Jobs {
 
   /** When [job] ended: its completion, which only a Job that went well has, else since when it is Failed. */
   fun finishedAt(job: JsonObject): Instant? = instant((job["status"] as? JsonObject)?.text("completionTime")) ?: instant(ended(job)?.text("lastTransitionTime"))
+
+  /** Why [job] failed: its time limit or its tries in words, any other reason as its controller says it. Null when it has not failed. */
+  fun why(job: JsonObject): Txt? {
+    val failed = ended(job)?.takeIf { it.text("type") == FAILED } ?: return null
+    val limit = job.text("spec", "activeDeadlineSeconds")?.toLongOrNull()
+    val pods = job.text("status", "failed")?.toIntOrNull() ?: 0
+    return when {
+      failed.text("reason") == "DeadlineExceeded" && limit != null -> txt(R.string.job_past_limit, ObjectFacts.age(Duration.ofSeconds(limit)))
+      failed.text("reason") == "BackoffLimitExceeded" && pods > 0 -> plural(R.plurals.job_out_of_tries, pods, pods)
+      else -> failed.text("message")?.takeIf { it.isNotBlank() }?.let(::raw)
+    }
+  }
 
   /** What [job] comes to in a few words: how it ended, or what it does or waits for. It has no pod to be ready, so none is counted. */
   fun headline(job: JsonObject): Txt {

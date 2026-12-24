@@ -15,7 +15,7 @@ object MissedRuns {
   private val GRACE: Duration = Duration.ofMinutes(10)
 
   /** How long a run may last past the next ones before it looks stuck: some are meant to outlast their schedule. */
-  private val HELD: Duration = Duration.ofHours(6)
+  internal val HELD: Duration = Duration.ofHours(6)
 
   private val MINUTE: Duration = Duration.ofMinutes(1)
 
@@ -43,17 +43,16 @@ object MissedRuns {
   private fun CronSchedule.dueAfter(from: Instant, now: Instant): Instant? = if (from < now) next(from, Duration.between(from, now)) else null
 
   /** When a person or a tool last wrote [cronJob], from its managed fields; the controller only writes its status. */
-  private fun editedAt(cronJob: JsonObject): Instant? = cronJob.list("metadata", "managedFields").filter { it.text("subresource") == null }.mapNotNull { instant(it.text("time")) }.maxOrNull()
+  internal fun editedAt(cronJob: JsonObject): Instant? = cronJob.list("metadata", "managedFields").filter { it.text("subresource") == null }.mapNotNull { instant(it.text("time")) }.maxOrNull()
 
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
-  /** The CronJobs of the cluster of [kube] that missed a run, the first due first; none where the credentials may not list them. */
-  suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem.MissedRuns> =
+  /** The CronJobs of the cluster of [kube] that missed a run, the first due first, then those whose runs do not end ([EndlessRuns]); none where the credentials may not list them. */
+  suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem> =
     try {
-      kube.access
+      val cronJobs = kube.access
         .list(CRON_JOBS) { namespace -> kube.raw(KubeClient.collection("/apis/batch/v1", CRON_JOBS.resource, namespace) + "?resourceVersion=0").list("items").mapNotNull { it as? JsonObject } }
-        .mapNotNull { of(it, now) }
-        .sortedBy { Instant.parse(it.due) }
+      cronJobs.mapNotNull { of(it, now) }.sortedBy { Instant.parse(it.due) } + cronJobs.mapNotNull { EndlessRuns.of(it, now) }
     } catch (_: ListRefusedException) {
       emptyList()
     }
