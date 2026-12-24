@@ -1348,8 +1348,8 @@ put in it: the icon; the title, with the age beside it for stale content;
 the reason, cut to four lines when it is a failure the technical details
 hold whole (`Notice.excerpt`; open, they take its place, and there are none
 when the lines show all of it), from its cause on where the steps a
-controller writes before it are known (`page/Causes.kt`, for cert-manager,
-Crossplane and Helm, with "{…}" for a long value the API server refused;
+controller writes before it are known (`page/Causes.kt`, for the kubelet's
+sandbox and volumes, cert-manager, Crossplane and Helm, with "{…}" for a long value the API server refused;
 also the rows of Now and of the Resources tab); the parts of a partial
 result, each with its own icon and words; "Technical details", folded, in
 Mono, selectable, with Copy, and on the same row, at its end, up to two
