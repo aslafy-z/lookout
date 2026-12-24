@@ -107,7 +107,8 @@ resources it manages and those that need a look, opening its Resources
 tab, how the last sync ended under "Last sync" (its phase, when, and, unless
 it went well, the cause in Argo CD's message, whole on a tap when it failed and is cut,
 Copy on the title when it failed, and "2
-objects failed" (resources and hooks), which opens the tab on them), every source with the
+objects failed" (resources and hooks) and "3 objects changed", which open
+the tab on them), every source with the
 revision last compared under "Source" (an app with several sources has
 one per source, under "Sources 2"), its project and its history. That tab ("Resources N", after the Overview) lists every resource once
 with what Argo CD knows of it merged on its row: its sync and health state
@@ -122,7 +123,11 @@ PostSync hook"), and under Failed last sync when it failed. Rows come
 worst first (failing, out of sync, under way, the rest), each with its
 kind, and chips filter them, each with its count within the kind picked
 and shown only when it keeps a row: All, Need a look, Out of sync, Failed
-last sync, Hooks, Orphaned, and a Kind chip for one kind (with its group
+last sync, Changed last sync (what the sync made or changed, by the words
+`kubectl apply` gave Argo CD for each object: a preview changes nothing, a
+sync tried again tells its last try alone, and an app that syncs with a
+server-side apply or a replace has no such chip), Hooks, Orphaned,
+and a Kind chip for one kind (with its group
 when two groups name it). Every row opens its
 object. Where Argo CD warns of orphans (the project's
 `orphanedResources.warn`), Lookout lists them from its own reads of

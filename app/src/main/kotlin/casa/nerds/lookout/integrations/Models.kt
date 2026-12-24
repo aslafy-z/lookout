@@ -298,6 +298,8 @@ data class ArgoOperation(
   val startedAt: String? = null,
   val finishedAt: String? = null,
   val syncResult: ArgoSyncResult? = null,
+  /** How many times it was tried again. [syncResult] is of the last try alone. */
+  val retryCount: Int = 0,
   /** The operation as it was asked: who asked, and what of the app a sync is limited to. */
   val operation: ArgoOperationAsk? = null,
 )

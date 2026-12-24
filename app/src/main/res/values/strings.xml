@@ -1698,6 +1698,14 @@
         <item quantity="one">%1$d object failed</item>
         <item quantity="other">%1$d objects failed</item>
     </plurals>
+    <plurals name="argo_last_sync_changed">
+        <item quantity="one">%1$d object changed</item>
+        <item quantity="other">%1$d objects changed</item>
+    </plurals>
+    <plurals name="argo_last_try_changed">
+        <item quantity="one">%1$d object changed in the last try</item>
+        <item quantity="other">%1$d objects changed in the last try</item>
+    </plurals>
     <string name="argo_hook">%1$s hook</string>
     <string name="argo_history_id">#%1$d</string>
     <string name="argo_history_current">current</string>
@@ -1724,6 +1732,7 @@
     <string name="managed_filter_look">Need a look %1$d</string>
     <string name="managed_filter_out_of_sync">Out of sync %1$d</string>
     <string name="managed_filter_sync_failed">Failed last sync %1$d</string>
+    <string name="managed_filter_changed">Changed last sync %1$d</string>
     <string name="managed_filter_hooks">Hooks %1$d</string>
     <string name="managed_filter_orphaned">Orphaned %1$d</string>
     <string name="managed_orphaned">Orphaned</string>

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.annotation.PluralsRes
 import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
@@ -61,6 +62,7 @@ import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.openBrowser
 import casa.nerds.lookout.ui.objects.OpenInBrowser
 import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -142,7 +144,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       // While a sync runs, the block above tells it.
       a.status.operationState?.takeIf { told?.sync == null }?.let { op ->
         item(key = "argo-op-title") { SectionTitle(stringResource(R.string.argo_last_sync)) { Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } } } }
-        item(key = "argo-op") { LastSync(op, managed?.counts?.get(ManagedFilter.SYNC_FAILED) ?: 0, now) { openResources(ManagedFilter.SYNC_FAILED) } }
+        item(key = "argo-op") { LastSync(op, managed?.counts.orEmpty(), now, openResources) }
       }
       item(key = "argo-sources") { SectionTitle(if (v.sources.size > 1) stringResource(R.string.argo_sources, v.sources.size) else stringResource(R.string.argo_source)) }
       itemsIndexed(v.sources, key = { i, _ -> "argo-s-$i" }) { _, s -> SourceCard(s) }
@@ -232,12 +234,13 @@ private fun SourceCard(line: ArgoSourceLine) {
 
 /**
  * How the last sync ended, as flat lines under its title: its phase and when, the cause in Argo
- * CD's message cut to [MESSAGE_LINES] lines, and, when it failed on [failed] resources, a row that
- * opens them on the Resources tab. The message of one that failed unfolds on a tap when the row
- * leaves some of it out; the title copies it.
+ * CD's message cut to [MESSAGE_LINES] lines, and by the [counts] of the Resources tab a row for the
+ * resources it failed on and one for those it changed, each a way ([onOpen]) to them there. The
+ * message of one that failed unfolds on a tap when the row leaves some of it out; the title
+ * copies it.
  */
 @Composable
-internal fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: () -> Unit) {
+internal fun LastSync(op: ArgoOperation, counts: Map<ManagedFilter, Int>, now: Instant, onOpen: (ManagedFilter) -> Unit) {
   val cause = Argo.operationSaid(op)?.let(ArgoConditions::cause)
   // The next sync starts folded.
   var open by rememberSaveable(op.startedAt) { mutableStateOf(false) }
@@ -264,16 +267,23 @@ internal fun LastSync(op: ArgoOperation, failed: Int, now: Instant, onFailed: ()
     if (open && whole != null) {
       Selectable(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { Text(whole, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
-    if (failed > 0) {
-      Hairline()
-      ListRow(
-        onClick = onFailed,
-        leading = { HealthGlyph(Health.FAIL) },
-        trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
-      ) {
-        Text(pluralStringResource(R.plurals.argo_last_sync_failed, failed, failed), style = MaterialTheme.typography.bodyMedium)
-      }
-    }
+    LastSyncRow(counts[ManagedFilter.SYNC_FAILED] ?: 0, R.plurals.argo_last_sync_failed, Health.FAIL) { onOpen(ManagedFilter.SYNC_FAILED) }
+    val changed = if (op.retryCount > 0) R.plurals.argo_last_try_changed else R.plurals.argo_last_sync_changed
+    LastSyncRow(counts[ManagedFilter.CHANGED] ?: 0, changed, null) { onOpen(ManagedFilter.CHANGED) }
+  }
+}
+
+/** How many objects ended a sync in one way, in [words], and the way to them; nothing for none. */
+@Composable
+private fun LastSyncRow(count: Int, @PluralsRes words: Int, health: Health?, onOpen: () -> Unit) {
+  if (count == 0) return
+  Hairline()
+  ListRow(
+    onClick = onOpen,
+    leading = { if (health != null) HealthGlyph(health) else GlyphRoom() },
+    trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
+  ) {
+    Text(pluralStringResource(words, count, count), style = MaterialTheme.typography.bodyMedium)
   }
 }
 

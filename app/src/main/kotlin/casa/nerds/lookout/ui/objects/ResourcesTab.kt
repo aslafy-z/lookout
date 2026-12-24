@@ -83,6 +83,7 @@ private fun ManagedFilter.label(count: Int): String =
     ManagedFilter.LOOK -> stringResource(R.string.managed_filter_look, count)
     ManagedFilter.OUT_OF_SYNC -> stringResource(R.string.managed_filter_out_of_sync, count)
     ManagedFilter.SYNC_FAILED -> stringResource(R.string.managed_filter_sync_failed, count)
+    ManagedFilter.CHANGED -> stringResource(R.string.managed_filter_changed, count)
     ManagedFilter.HOOKS -> stringResource(R.string.managed_filter_hooks, count)
     ManagedFilter.ORPHANED -> stringResource(R.string.managed_filter_orphaned, count)
   }

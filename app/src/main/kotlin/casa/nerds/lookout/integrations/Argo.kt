@@ -268,6 +268,15 @@ object Argo {
   fun failed(result: ArgoSyncResource): Boolean = result.status == "SyncFailed" || result.hookPhase == "Failed" || result.hookPhase == "Error"
 
   /**
+   * Whether the sync made or changed what [result] is of, by the word `kubectl apply` ends its line
+   * with, after the line of `kubectl auth reconcile` for a role or a binding. A server-side apply
+   * and a replace say the same of every object, so they tell nothing; a dry run changes nothing.
+   */
+  fun changed(result: ArgoSyncResource): Boolean = result.status == "Synced" && result.message?.let(CHANGED::containsMatchIn) == true
+
+  private val CHANGED = Regex("(^|\\. )\\S+/\\S+ (created|configured)\\b(?! \\((server )?dry run\\))")
+
+  /**
    * What the last sync did to each object, the failed ones first, in the order Argo CD gave
    * otherwise. A cluster-wide object comes with an empty namespace, read as none.
    */

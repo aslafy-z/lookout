@@ -66,6 +66,7 @@ object ArgoManaged {
               ManagedFilter.LOOK.takeIf { glyph == RowHealth.FAIL || glyph == RowHealth.WARN },
               ManagedFilter.OUT_OF_SYNC.takeIf { outOfSync },
               ManagedFilter.SYNC_FAILED.takeIf { failed },
+              ManagedFilter.CHANGED.takeIf { result != null && Argo.changed(result) },
             ),
           target = key(r.kind, r.namespace, r.name, r.group),
         )
