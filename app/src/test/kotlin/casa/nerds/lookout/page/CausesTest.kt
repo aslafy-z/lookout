@@ -45,6 +45,9 @@ class CausesTest {
     // As older API servers print the value, and a short one that stays.
     assertEquals(told, Causes.of(immutable + "v1.LabelSelector{MatchLabels:map[string]string{\"app\":\"shop\"}, MatchExpressions:[]v1.LabelSelectorRequirement(nil)}: field is immutable"))
     assertEquals("$immutable{\"a\":1}: field is immutable", Causes.of("$immutable{\"a\":1}: field is immutable"))
+    // Two refused fields: each value has its own reason, and only the long one is cut.
+    val labels = "[spec.template.metadata.labels: Invalid value: {\"app\":\"new\"}: `selector` does not match template `labels`, spec.selector: Invalid value: "
+    assertEquals(labels + "{…}: field is immutable]", Causes.of("$labels$selector]"))
   }
 
   @Test

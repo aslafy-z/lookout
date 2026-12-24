@@ -13,7 +13,7 @@ object Causes {
     val lead = if (message.startsWith(LEAD)) LEAD else ""
     val said = message.removePrefix(LEAD).trim()
     val cause = unwrap(said, WRAPPERS)
-    return (if (cause == said) message else lead + cause.replace(TAIL, "")).replace(VALUE, "Invalid value: {…}: ")
+    return (if (cause == said) message else lead + cause.replace(TAIL, "")).replace(VALUE) { if (it.groupValues[1].length < LONG) it.value else "Invalid value: {…}: " }
   }
 
   /** [text] with each part the cluster wrote cut to its cause; Lookout's own words stay. */
@@ -60,8 +60,11 @@ object Causes {
       )
       .map(::Regex)
 
-  /** An object the API server refused, as JSON or as Go prints it, over more than half a line of a phone. */
-  private val VALUE = Regex("""Invalid value: [\w.]*\{[\s\S]{40,}?\}: """)
+  /** An object the API server refused, as JSON or as Go prints it. */
+  private val VALUE = Regex("""Invalid value: ([\w.]*\{[\s\S]*?\}): """)
+
+  /** The length from which such a value hides what is said after it: more than half a line of a phone. */
+  private const val LONG = 40
 
   /** What closes the diagnostics of a Crossplane provider: no path, and the end of their list. */
   private val TAIL = Regex("""\s*\[\]\}\]$""")
