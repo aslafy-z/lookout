@@ -219,7 +219,7 @@ object KopiurWrites {
     val suspend = if (kind in SUSPENDABLE) Suspend(path, namespace, name, kind, suspend = !suspended) else null
     return when (kind) {
       // A schedule that picks its policies by labels runs several: the plugin runs one policy.
-      "SnapshotSchedule" -> listOfNotNull(obj.text("spec", "policyRef", "name")?.let { BackupNow(namespace, it, snapshot = "") }, suspend)
+      "SnapshotSchedule" -> listOfNotNull(KopiurPages.policyOf(obj)?.let { BackupNow(it.namespace.orEmpty(), it.name, snapshot = "") }, suspend)
       "SnapshotPolicy" -> listOfNotNull(BackupNow(namespace, name, snapshot = ""), suspend)
       "Snapshot" -> listOfNotNull(restorable(obj)?.let { claim -> Restore(namespace, name, restore = "", claim = claim, target = "", bytes = obj.text("status", "stats", "sizeBytes")?.toLongOrNull()) })
       "Maintenance" -> if (obj.text("status", "manualRun", "phase") == "Running") emptyList() else listOf(Run(path, namespace, name, kind, full = false, at = ""))

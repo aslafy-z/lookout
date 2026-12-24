@@ -89,6 +89,13 @@ class KopiurWritesTest {
   }
 
   @Test
+  fun aScheduleBacksUpWithThePolicyOfTheNamespaceItNames() {
+    fun first(ref: String) = KopiurWrites.actions("SnapshotSchedule", json("""{"metadata":{"name":"nightly","namespace":"media"},"spec":{"policyRef":$ref}}"""), "/s").first()
+    assertEquals(KopiurWrites.BackupNow("backups", "photos", snapshot = ""), first("""{"name":"photos","namespace":"backups"}"""))
+    assertEquals(KopiurWrites.BackupNow("media", "photos", snapshot = ""), first("""{"name":"photos"}"""))
+  }
+
+  @Test
   fun suspendIsAMergePatchWhereThePluginSetsIt() = runTest {
     server.enqueue(MockResponse(body = "{}"))
     server.enqueue(MockResponse(body = "{}"))

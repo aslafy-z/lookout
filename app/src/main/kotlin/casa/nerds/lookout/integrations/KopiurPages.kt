@@ -119,9 +119,9 @@ object KopiurPages {
     snapshot.list("metadata", "ownerReferences").firstOrNull { o -> o.text("apiVersion")?.startsWith("$GROUP/") == true && o.text("kind").let { it == "Repository" || it == "ClusterRepository" } }?.let { o ->
       return Ref(o.text("kind")!!, if (o.text("kind") == "ClusterRepository") null else ns, o.text("name").orEmpty(), GROUP)
     }
-    val policy = snapshot.text("spec", "policyRef", "name") ?: snapshot.text("metadata", "labels", POLICY_LABEL) ?: return null
-    val recipe = policies.firstOrNull { it.namespace() == ns && it.text("metadata", "name") == policy } ?: return null
-    return repositoryRef(recipe.at("spec", "repository"), ns)
+    val policy = policyBehind(snapshot) ?: return null
+    val recipe = policies.firstOrNull { it.namespace() == policy.namespace && it.text("metadata", "name") == policy.name } ?: return null
+    return repositoryRef(recipe.at("spec", "repository"), policy.namespace)
   }
 
   /** The Snapshots of [snapshots] that go to the Repository or ClusterRepository [repository]: see [repositoryOf]. */
@@ -167,11 +167,14 @@ object KopiurPages {
 
   // Schedules
 
-  /** The SnapshotPolicy a SnapshotSchedule runs, in its own namespace unless it says another; null for one that picks its policies by label. */
-  fun policyOf(schedule: JsonObject): Ref? {
-    val ref = schedule.at("spec", "policyRef")
-    return ref.text("name")?.let { Ref("SnapshotPolicy", ref.text("namespace") ?: schedule.namespace(), it, GROUP) }
+  /** The SnapshotPolicy a SnapshotSchedule or a Snapshot names, in its own namespace unless it says another; null for a schedule that picks its policies by label. */
+  fun policyOf(obj: JsonObject): Ref? {
+    val ref = obj.at("spec", "policyRef")
+    return ref.text("name")?.let { Ref("SnapshotPolicy", ref.text("namespace") ?: obj.namespace(), it, GROUP) }
   }
+
+  /** The policy [snapshot] was made from: the one it names, else that of its label. */
+  private fun policyBehind(snapshot: JsonObject): Ref? = policyOf(snapshot) ?: snapshot.text("metadata", "labels", POLICY_LABEL)?.let { Ref("SnapshotPolicy", snapshot.namespace(), it, GROUP) }
 
   /** When a SnapshotSchedule runs next, as Kopiur worked it out; null for a suspended one. */
   fun nextRun(obj: JsonObject): Instant? = if (obj.text("spec", "schedule", "suspend") == "true") null else time(obj.at("status", "nextSchedule", "at"))
@@ -356,7 +359,7 @@ object KopiurPages {
     val ended = time(status?.at("timing", "endTime"))
     val labels = obj.at("metadata", "labels")
     val schedule = labels.text(SCHEDULE_LABEL)
-    val policy = spec?.at("policyRef").text("name") ?: labels.text(POLICY_LABEL)
+    val policy = policyBehind(obj)
     val repository = repositoryRef(status?.at("resolved", "repository") ?: spec?.at("repository"), ns)
     val copiedFrom = repositoryRef(status?.at("copiedFrom", "repository"), ns)
     val replication = labels.text(REPLICATION_LABEL)
@@ -402,7 +405,7 @@ object KopiurPages {
       links =
         listOfNotNull(
           schedule?.let { txt(R.string.link_velero_schedule) to Ref("SnapshotSchedule", ns, it, GROUP) },
-          policy?.let { txt(R.string.link_kopiur_policy) to Ref("SnapshotPolicy", ns, it, GROUP) },
+          policy?.let { txt(R.string.link_kopiur_policy) to it },
           repository?.let { txt(R.string.link_kopiur_repository) to it },
           copiedFrom?.let { txt(R.string.link_kopiur_copied_from) to it },
           replication?.let { txt(R.string.link_kopiur_replication) to Ref("SnapshotReplication", ns, it, GROUP) },
