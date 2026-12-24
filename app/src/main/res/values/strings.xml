@@ -2979,6 +2979,7 @@
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
     <string name="label_usages">Usages</string>
+    <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
     <!-- How long the current primary has been the primary: "12 d ago". -->
     <string name="label_primary_since">Primary since</string>
