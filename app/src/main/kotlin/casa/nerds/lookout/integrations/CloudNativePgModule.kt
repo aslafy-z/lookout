@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
@@ -14,21 +15,28 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
+import java.io.IOException
+import java.net.URLEncoder
 import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
-/** The PostgreSQL clusters without a primary, short of instances, or whose archiving or backups fail. */
-object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
+/** The PostgreSQL [clusters] and what plans their backups. */
+data class Databases(val clusters: List<JsonObject>, val schedules: List<JsonObject> = emptyList())
+
+/** The PostgreSQL clusters without a primary, short of instances, or whose archiving or backups fail or stopped. */
+object CloudNativePgModule : IntegrationModule<Databases> {
   private const val CLUSTER = "Cluster"
   private const val PLURAL = "clusters"
 
   override val kind = IntegrationKind.CLOUDNATIVE_PG
 
-  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup")
+  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup", CloudNativePgBackups.SCHEDULE)
 
   override val searched = listOf(ResourceType(CLUSTER, CloudNativePgPages.GROUP, "v1", PLURAL, namespaced = true))
 
-  override val lists = setOf(Listed(CloudNativePgPages.GROUP, PLURAL))
+  override val lists = setOf(Listed(CloudNativePgPages.GROUP, PLURAL), Listed(CloudNativePgPages.GROUP, CloudNativePgBackups.SCHEDULES))
 
   override val watched = mapOf(CloudNativePgPages.GROUP to setOf(CLUSTER))
 
@@ -40,11 +48,21 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
   /** Several projects have a kind called Cluster. */
   override fun named(kind: String): Txt = txt(R.string.now_where_database)
 
-  override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<JsonObject> = IntegrationReads.listed(kube, versionOf, CloudNativePgPages.GROUP, CLUSTER, PLURAL)
+  /**
+   * The Backups themselves are left to the page of a Cluster: they pile up, and the Cluster says
+   * how the last one went.
+   */
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): Databases = coroutineScope {
+    val clusters = async { IntegrationReads.listed(kube, versionOf, CloudNativePgPages.GROUP, CLUSTER, PLURAL) }
+    val schedules = async { IntegrationReads.kept(IntegrationReads.Kinds(), kube, versionOf, CloudNativePgPages.GROUP, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES) }
+    Databases(clusters.await(), schedules.await())
+  }
+
+  override fun unread(read: Databases): Int = Kept.unread(read.clusters)
 
   /** Failing first. */
-  override fun problems(read: List<JsonObject>, now: Instant): List<AttentionItem.OfModule> =
-    Attention.troubled(read) { CloudNativePgPages.databaseTrouble(it, now) }.map { (namespace, name, t) -> item(namespace, name, t.message, t.failing) }
+  override fun problems(read: Databases, now: Instant): List<AttentionItem.OfModule> =
+    Attention.troubled(read.clusters) { CloudNativePgPages.databaseTrouble(it, now, CloudNativePgBackups.schedulesOf(it, read.schedules)) }.map { (namespace, name, t) -> item(namespace, name, t.message, t.failing) }
 
   internal fun item(namespace: String, name: String, message: Txt, failing: Boolean) =
     AttentionItem.OfModule(kind, CLUSTER, CloudNativePgPages.GROUP, namespace, name, message, failing, if (failing) Reason.FAILING else Reason.DEGRADED)
@@ -57,6 +75,23 @@ object CloudNativePgModule : IntegrationModule<List<JsonObject>> {
       kind == "Cluster" -> CloudNativePgPages.database(obj, now)
       kind == "Backup" -> CloudNativePgPages.databaseBackup(obj, now)
       else -> null
+    }
+
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
+    val namespace = of.namespace
+    if (of.group != CloudNativePgPages.GROUP || of.kind != CLUSTER || namespace == null) return@coroutineScope null
+    val schedules = async { beside(kube, versionOf, CloudNativePgBackups.SCHEDULE, CloudNativePgBackups.SCHEDULES, namespace, "") }
+    val backups = async { beside(kube, versionOf, "Backup", CloudNativePgBackups.BACKUPS, namespace, "?labelSelector=" + URLEncoder.encode("${CloudNativePgBackups.CLUSTER_LABEL}=${of.name}", "UTF-8")) }
+    val obj = of.json()
+    CloudNativePgPages.database(obj, Instant.now(), CloudNativePgBackups.Beside(schedules.await()?.let { CloudNativePgBackups.schedulesOf(obj, it) }, backups.await()))
+  }
+
+  /** The objects of [kind] in [namespace], for the page of their Cluster; null when they cannot be read, which is not to have none. */
+  private suspend fun beside(kube: KubeClient, versionOf: VersionOf, kind: String, plural: String, namespace: String, query: String): List<JsonObject>? =
+    try {
+      versionOf(CloudNativePgPages.GROUP, kind)?.let { version -> IntegrationReads.items(kube.raw(KubeClient.collection("/apis/${CloudNativePgPages.GROUP}/$version", plural, namespace) + query)) }
+    } catch (_: IOException) {
+      null
     }
 
   override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_databases_failing else R.string.now_group_databases_degraded
