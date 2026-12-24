@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.TalosRead
 
 /** The parts of Now a snapshot saves beside the nodes and pods, each made again by a read of its own. */
@@ -11,11 +12,12 @@ sealed interface NowPart {
   enum class OfCluster : NowPart {
     CLAIMS,
     WEBHOOKS,
-    APIS,
-    NAMESPACES,
     VOLUMES,
     ALERT_RULES,
   }
+
+  /** What the list [watch] tells. */
+  data class OfWatch(val watch: ClusterWatch) : NowPart
 
   /** What [read] of the Talos API tells. */
   data class OfTalos(val read: TalosRead) : NowPart
@@ -25,7 +27,7 @@ sealed interface NowPart {
 
   companion object {
     /** Every part, those of the modules as [IntegrationModules] lists them. */
-    val all: Set<NowPart> by lazy { OfCluster.entries.toSet<NowPart>() + TalosRead.entries.map { OfTalos(it) } + IntegrationModules.all.map { OfModule(it.kind) } }
+    val all: Set<NowPart> by lazy { OfCluster.entries.toSet<NowPart>() + ClusterWatch.entries.map { OfWatch(it) } + TalosRead.entries.map { OfTalos(it) } + IntegrationModules.all.map { OfModule(it.kind) } }
 
     /** The part that tells the firing alerts. */
     val ALERTS: NowPart by lazy { OfModule(IntegrationModules.alerting.first().kind) }
@@ -52,10 +54,9 @@ private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
     when (part) {
       NowPart.OfCluster.CLAIMS -> s.copy(claims = emptyList())
       NowPart.OfCluster.WEBHOOKS -> s.copy(webhooks = emptyList())
-      NowPart.OfCluster.APIS -> s.copy(apis = emptyList())
-      NowPart.OfCluster.NAMESPACES -> s.copy(namespaces = emptyList())
       NowPart.OfCluster.VOLUMES -> s.copy(volumes = emptyList(), volumesAhead = emptyList())
       NowPart.OfCluster.ALERT_RULES -> s.copy(alertRules = emptyList())
+      is NowPart.OfWatch -> s.copy(watches = s.watches - part.watch)
       is NowPart.OfTalos ->
         when (part.read) {
           TalosRead.SERVICES -> s.copy(talos = emptyList())

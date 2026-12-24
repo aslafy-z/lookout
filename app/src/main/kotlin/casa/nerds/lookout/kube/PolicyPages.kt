@@ -143,28 +143,25 @@ object Autoscalers {
     val max = hpa.at("spec").int("maxReplicas", 1)
     val current = status.int("currentReplicas")
     val desired = status.int("desiredReplicas")
-    val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
-    val able = conditions["AbleToScale"]?.takeIf { it.at("status")?.text() == "False" }
-    val active = conditions["ScalingActive"]
-    val off = active?.at("reason")?.text() == DISABLED
-    val unread = active?.takeIf { !off && it.at("status")?.text() == "False" }
+    val stop = stop(hpa)
+    val off = condition(hpa, "ScalingActive")?.text("reason") == DISABLED
     val over = metrics.firstOrNull { it.over }
     val shown = over ?: metrics.firstOrNull { it.current != null }
-    val atMaxOver = able == null && unread == null && !off && current >= max && over != null
+    val atMaxOver = stop == null && !off && current >= max && over != null
     val headline =
       when {
-        able != null -> txt(R.string.hpa_cannot_scale)
+        stop?.unread == false -> txt(R.string.hpa_cannot_scale)
         off -> txt(R.string.hpa_off)
-        unread != null -> plural(R.plurals.hpa_metrics_unread, current, current)
+        stop != null -> plural(R.plurals.hpa_metrics_unread, current, current)
         atMaxOver -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
         current >= max -> txt(R.string.hpa_at_max, current, max)
         desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
         shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
         else -> plural(R.plurals.hpa_steady, current, current)
       }
-    val trouble = able != null || unread != null || atMaxOver
+    val trouble = stop != null || atMaxOver
     val line = if (trouble || off) headline else plural(R.plurals.hpa_row_sets, current, current, min, max)
-    return State(headline, said(able ?: unread), trouble, atMaxOver, line)
+    return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, atMaxOver, line)
   }
 
   /**
@@ -194,7 +191,18 @@ object Autoscalers {
   /** Why ScalingActive is False while the workload is at 0 replicas: the autoscaler waits for a count above it. */
   const val DISABLED = "ScalingDisabled"
 
-  private fun said(c: JsonElement?): Txt? = listOfNotNull(c?.at("reason")?.text(), c?.at("message")?.text()?.ifEmpty { null }).joinToString(": ").ifEmpty { null }?.let(::raw)
+  /** Why an autoscaler sets no replicas: the [condition] that says so, and whether its metrics are not read ([unread]) or it cannot scale. */
+  class Stop(val condition: JsonElement, val unread: Boolean)
+
+  /** What stops [hpa]; null while it works, and while its workload is at 0 replicas, as that is asked for. */
+  fun stop(hpa: JsonObject): Stop? =
+    condition(hpa, "AbleToScale")?.takeIf { it.text("status") == "False" }?.let { Stop(it, unread = false) }
+      ?: condition(hpa, "ScalingActive")?.takeIf { it.text("status") == "False" && it.text("reason") != DISABLED }?.let { Stop(it, unread = true) }
+
+  /** What [condition] says, "Reason: message"; null when it says nothing. */
+  fun words(condition: JsonElement): String? = listOfNotNull(condition.text("reason"), condition.text("message")?.ifEmpty { null }).joinToString(": ").ifEmpty { null }
+
+  private fun condition(hpa: JsonObject, type: String): JsonElement? = hpa.list("status", "conditions").lastOrNull { it.text("type") == type }
 
   /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
   private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
