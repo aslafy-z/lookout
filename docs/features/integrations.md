@@ -158,7 +158,8 @@ What is under way on the app leads its Overview, live: the app is
 watched while a sync is asked or runs, started from the page or by
 auto-sync, or while a refresh asked from the page is not done (and, when
 it finds an app with auto-sync OutOfSync, for 20 s more while no sync has
-started, so the sync Argo CD starts then shows at once), then the
+started, so the sync Argo CD starts then shows at once), or while the app
+is Progressing, as in the list of apps (30 min at most), then the
 page goes back to its poll (where the cluster refuses the watch, it is
 read every 5 s meanwhile). A sync shows its phase in words, "3 of 5
 resources synced" with a bar, the hooks that run (PreSync, PostSync) or
@@ -171,7 +172,13 @@ removed its `argocd.argoproj.io/refresh` annotation or compared the app
 again (`status.reconciledAt` later than before the request), then what it
 found ("OutOfSync at 1a2b3c4", "Still Synced at 1a2b3c4"), or that it is
 not done after 2 min; Refresh and Hard refresh turn meanwhile. The line
-above the action bar says the same in a few words.
+above the action bar says the same in a few words. A sync succeeds once
+its objects are applied, before they work: the line goes on with the
+health it leaves, "Synced to 1a2b3c4", then "· Progressing", then
+"· Healthy" in green or "· Degraded" in red. That health is told once
+Argo CD has compared the app after the sync (the app is watched up to
+30 s for it): until then it is the one of before, and the line stays gray
+at "Synced to 1a2b3c4". It turns only while the page follows the app.
 
 - **An AppProject** has its page, for argoproj.io/v1alpha1: its
   description, source repositories and the namespaces its apps may live
