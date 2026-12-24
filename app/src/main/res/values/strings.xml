@@ -2292,6 +2292,7 @@
     <string name="write_flux_reconciled">Reconciled</string>
     <string name="write_flux_source_suspended">%1$s %2$s is suspended: Flux fetches nothing from it. Resume it, or go on without fetching.</string>
     <string name="write_flux_source_failed">%1$s %2$s could not be fetched: %3$s</string>
+    <string name="write_flux_source_late">%1$s %2$s is still being fetched, so nothing was reconciled. Flux applies a new revision by itself once it has it. To reconcile what it had before, go on without fetching.</string>
     <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
     <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>

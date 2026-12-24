@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WriteApi
 import casa.nerds.lookout.kube.WriteEnd
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import java.time.Duration
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +46,7 @@ class FluxWritesTest {
 
     override suspend fun create(path: String, body: String): Sent = error("nothing is created")
 
-    override suspend fun until(path: String, atMost: Duration, ready: (JsonObject) -> Boolean): JsonObject? = after.at(path)?.takeIf(ready)
+    override suspend fun until(path: String, atMost: Duration, late: Txt, ready: (JsonObject) -> Boolean): JsonObject? = after.at(path)?.let { if (ready(it)) it else throw TxtException(late) }
   }
 
   private fun handled(ready: String, reason: String = "", more: String = "") =
@@ -92,6 +94,20 @@ class FluxWritesTest {
     val suspended = Api(mapOf("/home" to json("""{"spec":{"suspend":true}}""")))
     assertEquals("GitRepository home is suspended: Flux fetches nothing from it. Resume it, or go on without fetching.", refusal(suspended))
     assertTrue(suspended.patched.isEmpty())
+    val slow = Api(mapOf("/home" to json("{}")), after = mapOf("/home" to json("{}")))
+    assertTrue(refusal(slow).startsWith("GitRepository home is still being fetched, so nothing was reconciled."))
+    assertEquals(1, slow.patched.size)
+  }
+
+  @Test
+  fun aSourceIsFetchedAgainWhenTheReconcileIsSentAgain() = runTest {
+    val apps = FluxWrites.Reconcile("/x/apps", "flux-system", "apps", FluxWrites.Of.KUSTOMIZATION, Ref("GitRepository", "flux-system", "home"), at = now)
+    // The first send failed on what the source answered to that mark: it says nothing of a new fetch.
+    val failed = mapOf("/home" to handled("False", "GitOperationFailed"))
+    val again = Api(failed, after = mapOf("/home" to json("""{"status":{"lastHandledReconcileAt":"2999-01-01T00:00:00Z","conditions":[{"type":"Ready","status":"True"}]}}""")))
+    val sent = apps.send(again)
+    assertNotEquals(FluxWrites.reconcile(now), sent.ahead.single().body)
+    assertEquals("its own mark is the one followed", FluxWrites.reconcile(now), sent.body)
   }
 
   @Test
