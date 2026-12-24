@@ -222,7 +222,9 @@ and failing as tiles, the failing pods, the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
 kind, counted from Search's index, each kind opening Search on
-`ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
+`ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
+kind, not read yet, failed or refused, a "Not counted" row names it and
+the count of objects ends with "+"). A workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
