@@ -66,7 +66,7 @@ object NodeResources {
     fun line(resource: String, used: Double?, asked: Double? = null) = room.capacity[resource]?.takeIf { it > 0 }?.let { ResourceLine(resource, used, asked, it) }
     val measured = listOf(line(ContainerResources.CPU, use?.cpuCores, asks?.total?.get(ContainerResources.CPU)), line(ContainerResources.MEMORY, use?.memoryBytes, asks?.total?.get(ContainerResources.MEMORY)), line(PODS, pods?.toDouble()))
     val others = room.capacity.keys.filter(::counted).sorted().map { r -> line(r, asks?.let { a -> a.total[r] ?: 0.0 })?.copy(limit = room.given(r), look = room.broken(r) > 0) }
-    fun line(resource: String, disk: NodeDisk?) = disk?.let { ResourceLine(resource, it.usedBytes.toDouble(), null, it.capacityBytes.toDouble()) }
+    fun line(resource: String, disk: NodeDisk?) = disk?.let { ResourceLine(resource, it.usedBytes.toDouble(), null, it.capacityBytes.toDouble(), warnFrom = it.warnsAt / 100) }
     return (measured + line(DISK, disks?.main) + line(IMAGE_DISK, disks?.images) + others).filterNotNull()
   }
 
