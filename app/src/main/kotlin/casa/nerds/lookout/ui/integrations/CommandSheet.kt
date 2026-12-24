@@ -25,7 +25,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
-/** What a read-only cluster offers in place of a [casa.nerds.lookout.kube.Fetch]: Lookout creates nothing there, and [command] reads the same on a computer. */
+/** A [command] for a computer, where Lookout does not do it itself: a [casa.nerds.lookout.kube.Fetch] on a read-only cluster, the roll back of a Helm release. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommandSheet(command: Command, onDone: () -> Unit) {
@@ -33,12 +33,18 @@ fun CommandSheet(command: Command, onDone: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       SheetTitle(stringResource(command.title))
       Text(stringResource(command.line), style = MaterialTheme.typography.bodyMedium)
-      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-          Selectable(Modifier.weight(1f)) { Text(command.text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-          CopyButton(stringResource(R.string.command_copy)) { command.text }
-        }
-      }
+      CommandLine(command.text)
+    }
+  }
+}
+
+/** A command to run on a computer, to select or to copy whole. */
+@Composable
+internal fun CommandLine(text: String) {
+  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+      Selectable(Modifier.weight(1f)) { Text(text, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+      CopyButton(stringResource(R.string.command_copy)) { text }
     }
   }
 }
