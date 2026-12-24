@@ -36,12 +36,12 @@ data class DebugState(val running: Boolean, val terminated: Boolean = false, val
  */
 class KubeDebug(private val server: String, private val http: OkHttpClient) {
 
-  /** The debug container Lookout added for [container] of [pod] that runs now, if there is one. */
+  /** The debug container Lookout added for [container] of [pod] that runs now, if there is one; without a [container], any it added. */
   suspend fun running(namespace: String, pod: String, container: String?): String? = running(get(namespace, pod), container)
 
   /**
    * Adds the debug container [name] running [image] to [pod], sharing the processes of
-   * [container], or with [dryRun] only has the API server check that it would. Fails in the API
+   * [container], or of none when it is null, or with [dryRun] only has the API server check that it would. Fails in the API
    * server's words when the patch is refused (rights, admission).
    */
   suspend fun add(namespace: String, pod: String, container: String?, name: String, image: String, dryRun: Boolean): Sent =
@@ -104,7 +104,8 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
      * The strategic merge patch that adds the debug container [name]: [image] sleeping for an
      * hour in the process namespace of [target], with the security context the `restricted` Pod
      * Security Standard asks of a container (not root, no privilege escalation, no capabilities,
-     * the runtime's default seccomp profile).
+     * the runtime's default seccomp profile). Without a target it has processes of its own only:
+     * the runtime starts no container next to one that does not run.
      */
     fun patch(name: String, image: String, target: String?): String =
       buildJsonObject {
@@ -117,7 +118,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
                     add("sleep")
                     add(SLEEP_SECONDS.toString())
                   }
-                  put("targetContainerName", target)
+                  target?.let { put("targetContainerName", it) }
                   putJsonObject("securityContext") {
                     put("runAsNonRoot", true)
                     put("runAsUser", NOBODY)
@@ -132,10 +133,10 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
         }
         .toString()
 
-    /** The debug container of [pod] that Lookout added for [target] and that runs now: the first the pod lists, if several do. */
+    /** The debug container of [pod] that Lookout added for [target], or for any without a target, and that runs now: the first the pod lists, if several do. */
     fun running(pod: JsonObject, target: String?): String? =
       list(pod["spec"], "ephemeralContainers")
-        .filter { text(it, "name")?.startsWith(NAME_PREFIX) == true && text(it, "targetContainerName") == target }
+        .filter { text(it, "name")?.startsWith(NAME_PREFIX) == true && (target == null || text(it, "targetContainerName") == target) }
         .mapNotNull { text(it, "name") }
         .firstOrNull { state(pod, it).running }
 

@@ -61,8 +61,14 @@ object ForwardPorts {
   /** The pod a forward asked through a Service goes to: of [pods], the first by name that is ready. */
   fun firstReady(pods: List<JsonObject>): JsonObject? = pods.filter { ready(it) }.minByOrNull { it.text("metadata", "name").orEmpty() }
 
-  /** The pod a forward asked on a workload goes to: of its [pods], the first by name that is ready. */
-  fun taken(pods: List<KubePod>): KubePod? = pods.filter { ready(it) }.minByOrNull { it.metadata.name }
+  /**
+   * The pod a forward asked on a workload goes to: of its [pods], the first by name that is ready, else the first that
+   * runs, as `kubectl port-forward` does. An app that never turns ready is one whose port is worth a look.
+   */
+  fun taken(pods: List<KubePod>): KubePod? {
+    val up = pods.filter { it.status.phase == "Running" && it.metadata.deletionTimestamp == null }.sortedBy { it.metadata.name }
+    return up.firstOrNull { ready(it) } ?: up.firstOrNull { it.runningContainers.isNotEmpty() }
+  }
 
   /** Whether [pod] runs, is ready and was not asked to go. */
   fun ready(pod: KubePod): Boolean = pod.status.phase == "Running" && pod.metadata.deletionTimestamp == null && pod.status.conditions.any { it.type == "Ready" && it.status == "True" }

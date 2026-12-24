@@ -388,8 +388,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = d.schemaFolded) { navigate(it) } },
             // One action for every edit, the first of the changes so it keeps a button: its sheet lists the ones this kind takes.
             d.edits?.let { PageAction(stringResource(R.string.edit), ActionRole.CHANGE, enabled = !readOnly, refused = !mayPatch) { editing = true } },
-            // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu.
-            d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && debuggable(pod), menu = true, refused = !changes.may(Right.DEBUG)) { debugging = ShellAsk(listOf(pod), null) } },
+            // A debug container is added to the pod, so it is a change, seldom needed: the first to go in the menu, unless the pod fails and it is the one way to a shell.
+            d.pod?.let { pod -> PageAction(stringResource(debugLabel(pod)), ActionRole.CHANGE, enabled = !readOnly && debuggable(pod), menu = shellable || d.failingPod == null, refused = !changes.may(Right.DEBUG)) { debugging = ShellAsk(listOf(pod), null) } },
             // What its object is kept for: a claim from a snapshot, a database from its backup.
             d.page?.next?.let { next -> PageAction(next.label.text(), ActionRole.CHANGE, enabled = copyOff == null && gone == null) { drafting = true } },
             // A claim keeps the class it was made with: another one takes a delete, then the form of a new claim.
@@ -416,6 +416,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             !readOnly && d.deleting != null && actions.any { it.role == ActionRole.DESTRUCTIVE && !it.enabled } -> stringResource(if (d.pod != null) R.string.delete_force_wait else R.string.delete_already)
             off != null && actions.any { !it.enabled } -> off.reason()
             actions.any { it.refused } -> stringResource(R.string.actions_rights_reason)
+            !shellable && d.pod?.let(::debuggable) == true -> stringResource(R.string.shell_none_running_debug)
             (shellPods.isNotEmpty() && !shellable) || part.shell?.pods?.none { it.runningContainers.isNotEmpty() } == true -> stringResource(R.string.shell_none_running)
             d.forwardBlock != null -> d.forwardBlock.text()
             else -> null
