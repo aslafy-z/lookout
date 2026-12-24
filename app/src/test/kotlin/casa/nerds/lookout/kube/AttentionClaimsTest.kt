@@ -54,8 +54,10 @@ class AttentionClaimsTest {
     var phase = "Lost"
     val asked = mutableListOf<String>()
     server.dispatcher = { r ->
-      asked += r.url.encodedPath
-      when (r.url.encodedPath) {
+      val path = r.url.encodedPath
+      if (r.method == "GET") asked += path
+      when (path) {
+        "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" -> MockResponse(body = """{"status":{"allowed":true}}""")
         "/api/v1/persistentvolumeclaims" -> MockResponse(body = """{"items":[{"metadata":{"name":"photos","namespace":"media","creationTimestamp":"$old"},"spec":{"storageClassName":"fast"},"status":{"phase":"$phase"}}]}""")
         "/apis/storage.k8s.io/v1/storageclasses" -> MockResponse(body = """{"items":[{"metadata":{"name":"fast"},"volumeBindingMode":"Immediate"}]}""")
         else -> throw AssertionError("unexpected ${r.target}")
