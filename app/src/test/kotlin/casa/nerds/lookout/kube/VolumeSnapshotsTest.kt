@@ -25,10 +25,11 @@ class VolumeSnapshotsTest {
 
   @Test
   fun aSnapshotThatCanBeUsedSaysItsSizeAndWhenItWasTaken() {
-    val page = VolumeSnapshots.snapshot(snapshot(ready), now).en()
+    val read = VolumeSnapshots.snapshot(snapshot(ready), now)
+    val page = read.en()
     assertEquals("Ready", page.headline)
     assertNull(page.problem)
-    assertNull(page.health)
+    assertNull(read.health)
     assertEquals(listOf(StatEn("20Gi", "size")), page.stats)
     assertEquals(listOf("Taken" to "3 h ago"), page.rows)
     assertEquals(
@@ -43,18 +44,20 @@ class VolumeSnapshotsTest {
 
   @Test
   fun aSnapshotItsDriverRefusesSaysWhy() {
-    val page = VolumeSnapshots.snapshot(snapshot(refused), now).en()
+    val read = VolumeSnapshots.snapshot(snapshot(refused), now)
+    val page = read.en()
     assertEquals("Not ready", page.headline)
     assertEquals("rpc error: the pool is full", page.problem)
-    assertEquals(PageHealth.FAIL, page.health)
+    assertEquals(PageHealth.FAIL, read.health)
   }
 
   @Test
   fun aSnapshotBeingTakenIsUnderWay() {
-    val page = VolumeSnapshots.snapshot(snapshot("""{"readyToUse":false}"""), now).en()
+    val read = VolumeSnapshots.snapshot(snapshot("""{"readyToUse":false}"""), now)
+    val page = read.en()
     assertEquals("Not ready", page.headline)
     assertNull(page.problem)
-    assertEquals(PageHealth.PENDING, page.health)
+    assertEquals(PageHealth.PENDING, read.health)
   }
 
   @Test
