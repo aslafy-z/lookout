@@ -293,8 +293,10 @@ server fails, Cluster settings or Sign in when a person has to mend the
 credentials). The words are the same wherever a read fails (Machines,
 Events, Search, an object's page, logs, a machine's page, the widget):
 the device is offline, the server's
-name does not resolve (a VPN that is off), nothing answers at its
-address, no answer in time, the server's certificate is not trusted, is
+name does not resolve, nothing answers at its address, no answer in time
+(each of the three says when Lookout goes through no VPN and the address is
+a private one or the name does not resolve, and opens the VPN settings of
+the device), the server's certificate is not trusted, is
 for another name or has expired, the server refused the client
 certificate, the kubeconfig's client certificate has ended, the cluster
 refused the sign-in (OpenID Connect, a cloud) or the credentials of the
