@@ -163,11 +163,11 @@ import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
-import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.text.clockOf
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)

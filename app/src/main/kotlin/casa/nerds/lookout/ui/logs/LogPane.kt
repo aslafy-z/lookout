@@ -100,7 +100,6 @@ import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.DockActions
-import casa.nerds.lookout.ui.components.dayOf
 import casa.nerds.lookout.ui.components.rememberToday
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.NotSelectable
@@ -120,6 +119,7 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.dayOf
 import casa.nerds.lookout.text.txt
 
 /**

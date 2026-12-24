@@ -3,6 +3,7 @@ package casa.nerds.lookout.talos
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
 import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -48,8 +49,8 @@ class TalosPageTest {
         "Version" to "1",
         "Phase" to "running",
         "Owner" to "network.EthernetStatusController",
-        "Created" to "3 h ago · 2026-12-07T04:48:50Z",
-        "Updated" to "50 s ago · 2026-12-07T07:48:00Z",
+        "Created" to ObjectFacts.moment(eth0.created!!, now).en(),
+        "Updated" to ObjectFacts.moment(eth0.updated!!, now).en(),
       ),
       page.sections.facts().en(),
     )

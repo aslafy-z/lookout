@@ -63,7 +63,6 @@ import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.ui.components.rememberLogsOff
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.ui.components.reason
-import casa.nerds.lookout.ui.components.clockOf
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.data.Fix
@@ -163,6 +162,7 @@ import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.page.Causes
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Sheen

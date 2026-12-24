@@ -57,6 +57,7 @@ import casa.nerds.lookout.integrations.HelmRelease
 import casa.nerds.lookout.integrations.HelmRevision
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.navigation.HelmReleaseKey
@@ -77,7 +78,6 @@ import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.ago
-import casa.nerds.lookout.ui.components.clock
 import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.keyboardPadding
@@ -283,8 +283,8 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
         val rows =
           listOfNotNull(
             payload.chart?.let { row(R.string.label_chart, it) },
-            payload.firstDeployed?.let { row(R.string.helm_first_deployed, clock(it)) },
-            payload.lastDeployed?.let { row(R.string.helm_last_deployed, clock(it)) },
+            payload.firstDeployed?.let { row(R.string.helm_first_deployed, ObjectFacts.moment(it, now)) },
+            payload.lastDeployed?.let { row(R.string.helm_last_deployed, ObjectFacts.moment(it, now)) },
             payload.description?.takeIf { latest.status != Helm.FAILED }?.let { row(R.string.helm_description, it) },
           )
         if (rows.isNotEmpty()) item(key = "chart") { Facts(rows) }

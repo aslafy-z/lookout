@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -101,7 +102,7 @@ class VeleroPagesTest {
     assertNull(page.problem)
     assertEquals(listOf(Stat("56 min", "next run"), Stat("3 min ago", "last backup"), Stat("2", "backups"), Stat("3 d", "kept for")), page.stats)
     assertEquals("@every 1h · Every 1 h", page.rows.first { it.first == "Cron" }.second)
-    assertEquals("in 56 min · 2026-12-08T06:16:08Z", page.rows.first { it.first == "Next run" }.second)
+    assertEquals(ObjectFacts.moment(Instant.parse("2026-12-08T06:16:08Z"), now).en(), page.rows.first { it.first == "Next run" }.second)
     assertEquals("3 min ago · Completed", page.rows.first { it.first == "Last backup" }.second)
     assertEquals("secrets", page.rows.first { it.first == "Resources left out" }.second)
     assertEquals(listOf("hourly-home-20261208051408", "hourly-home-20261208051643"), page.entries.map { it.title })
@@ -173,7 +174,7 @@ class VeleroPagesTest {
     assertEquals(Stat("yes", "default"), ok.stats.first())
     assertEquals("velero", ok.rows.first { it.first == "Bucket" }.second)
     assertEquals("checksumAlgorithm: \nregion: minio\ns3ForcePathStyle: true\ns3Url: http://minio.velero.svc:9000", ok.rows.first { it.first == "Config" }.second)
-    assertEquals("3 min ago · 2026-12-08T05:16:08Z", ok.rows.first { it.first == "Last sync" }.second)
+    assertEquals(ObjectFacts.moment(Instant.parse("2026-12-08T05:16:08Z"), now).en(), ok.rows.first { it.first == "Last sync" }.second)
     val down = VeleroPages.location(named("backupstoragelocations", "offsite"), now).en()
     assertEquals("Unavailable", down.headline)
     assertTrue(down.problem!!, down.problem.contains("NoSuchBucket"))

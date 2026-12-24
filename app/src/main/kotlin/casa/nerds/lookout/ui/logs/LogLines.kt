@@ -68,10 +68,10 @@ import android.content.ClipData
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
-import casa.nerds.lookout.ui.components.dayOf
 import casa.nerds.lookout.ui.components.drawFailGlyph
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.text.dayOf
 import casa.nerds.lookout.ui.components.text
 import java.time.LocalDate
 import casa.nerds.lookout.ui.theme.LookoutTheme

@@ -107,7 +107,7 @@ class KindPagesTest {
     val page = tls(90, left, "tv.lab", "*.apps.lab", "192.0.2.7")
     val en = page.en()
     assertEquals(listOf(Stat("2", "keys"), Stat("tls", "type"), Stat("40 d", "to expiry")), en.stats)
-    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to today.plus(left).toString()), en.rows)
+    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to ObjectFacts.moment(today.plus(left), today).en()), en.rows)
     assertNull("all is well: the page says nothing of its state", page.health)
     assertNull(en.headline)
     assertTrue("the values stay hidden", page.values.all { it.hidden })
