@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import androidx.annotation.StringRes
+import casa.nerds.lookout.kube.BudgetKeeps
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
@@ -85,6 +86,18 @@ data class DrainState(
     val targets = plan?.targets(withBare) ?: return false
     return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked || c.busy } == true })
   }
+}
+
+/** The budgets that hold [pod], in words, once its drain [started] or by its plan: null when none does. */
+fun DrainState.heldBy(pod: DrainPod, started: Boolean): Txt? {
+  val step = step(pod)
+  // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed: the
+  // API server's answer is the better one. Once held, any budget that selects it may be the one (one that allowed a
+  // disruption may have given it to another pod).
+  val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
+  if (holding.isEmpty() || step == DrainStep.GONE || (!started && checks[pod.uid]?.ok == true)) return null
+  val names = holding.joinToString()
+  return pod.kept?.let { txt(R.string.drain_pod_kept, names, txt(it.words)) } ?: txt(R.string.drain_pod_budget, names)
 }
 
 /**
@@ -195,7 +208,7 @@ private fun Notice.notSent(rebootNotSent: Boolean, @StringRes title: Int): Notic
 
 /**
  * The turn-down of a drain whose [left] pods are all held by PodDisruptionBudgets: which ones,
- * and when draining again passes, with the API server's words as the details. A budget is named
+ * and when draining again passes (for a budget that never lets one go, what has to change first), with the API server's words as the details. A budget is named
  * by its namespace and name (budgets are namespaced); one no pod's plan names (made since the
  * plan) is not named. Before a reboot that was [rebootNotSent] it says so, without Retry:
  * draining alone would not reboot.
@@ -205,8 +218,10 @@ private fun DrainState.held(node: String, left: List<DrainPod>, rebootNotSent: B
   val budget = named.singleOrNull()?.takeIf { left.all { p -> p.budgets.isNotEmpty() } }
   val count = plural(R.plurals.drain_pods_held, left.size, left.size)
   val many = budget == null && named.isNotEmpty()
+  val kept = if (budget != null) left.first().kept else null
   val why =
     when {
+      budget != null && kept != null -> txt(R.string.drain_held_body_kept, node, count, budget.name)
       budget != null -> txt(R.string.drain_held_body_one, node, count, budget.name)
       named.isEmpty() -> txt(R.string.drain_held_body_unnamed, node, count)
       // Several may share a name across namespaces.
@@ -214,6 +229,8 @@ private fun DrainState.held(node: String, left: List<DrainPod>, rebootNotSent: B
     }
   val next =
     when {
+      kept == BudgetKeeps.UNTIL_MORE -> if (rebootNotSent) R.string.drain_held_reboot_next_more else R.string.drain_held_next_more
+      kept == BudgetKeeps.ALWAYS -> if (rebootNotSent) R.string.drain_held_reboot_next_always else R.string.drain_held_next_always
       rebootNotSent -> if (many) R.string.drain_held_reboot_next_many else R.string.drain_held_reboot_next
       else -> if (many) R.string.drain_held_next_many else R.string.drain_held_next
     }

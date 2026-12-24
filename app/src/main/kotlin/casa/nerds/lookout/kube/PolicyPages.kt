@@ -247,6 +247,19 @@ object Budgets {
   /** Whether [pdb] lets no pod go now while it covers some: a drain or an eviction of them waits. */
   fun blocks(pdb: JsonObject): Boolean = pdb.at("status").int("expectedPods") > 0 && pdb.at("status").int("disruptionsAllowed") == 0
 
+  /**
+   * How [pdb] keeps every pod it covers, so that none may go even with all of them healthy; null when one may. Null
+   * too for a budget an operator made: it changes it, or moves what it covers, while a node drains.
+   */
+  fun keeps(pdb: JsonObject): BudgetKeeps? {
+    val status = pdb.at("status")
+    val covered = status.int("expectedPods")
+    val made = (pdb.at("metadata", "ownerReferences") as? JsonArray).orEmpty().isNotEmpty()
+    if (made || covered == 0 || status.int("desiredHealthy") < covered) return null
+    val least = pdb.at("spec", "minAvailable")?.text()
+    return if (least == null || least == "100%") BudgetKeeps.ALWAYS else BudgetKeeps.UNTIL_MORE
+  }
+
   /** The row of [pdb] on the page of a workload whose pods it covers: its headline in a line, amber when it [blocks], opening its page. */
   fun row(pdb: JsonObject): Entry {
     val name = pdb.at("metadata", "name")?.text().orEmpty()
@@ -268,7 +281,7 @@ object Budgets {
    * The page of [pdb] and the [pods] its selector picks: how many may go now, how many are
    * healthy of how many must stay, and the pods themselves, the failing first. When none may go,
    * the headline needs a look and says a drain waits; a budget that wants every pod it covers
-   * healthy says it lets none go ever.
+   * healthy says until when it lets none go ([keeps]).
    */
   fun page(pdb: JsonObject, pods: List<KubePod>): KindPage {
     val spec = pdb.at("spec")
@@ -289,7 +302,7 @@ object Budgets {
     val why =
       when {
         !blocked -> null
-        needed >= expected -> txt(R.string.pdb_why_every_pod)
+        needed >= expected -> txt(keeps(pdb)?.words ?: R.string.pdb_why_every_pod)
         else -> txt(R.string.pdb_why_unhealthy, healthy, needed)
       }
     val rows =

@@ -33,7 +33,12 @@ own tool does:
   cordon, then each pod to evict with its controller; DaemonSet pods and
   static (mirror) pods are left on the node and listed with why; a pod with
   an `emptyDir` volume is flagged, its data is lost for good; a pod a
-  PodDisruptionBudget allows no disruption for names that budget. When no
+  PodDisruptionBudget allows no disruption for names that budget. A budget
+  that keeps every pod it covers (one replica and `minAvailable: 1`,
+  `maxUnavailable: 0`) never lets one go: the row says until when, more
+  replicas or a looser budget, and so does the end of the drain. One an
+  operator made (CloudNativePG, Rook) is told as the others, as its operator
+  changes it while the node drains. When no
   other node can take the pods to evict (every one cordoned, not Ready, or
   with a NoSchedule or NoExecute taint none of them tolerates), an amber
   sentence says they will stay Pending; the drain stays possible. So it does,

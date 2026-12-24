@@ -274,7 +274,8 @@ PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
 none go the headline says a drain waits, amber, and a row says why: too
-few pods healthy, or a budget that keeps every pod it covers) and
+few pods healthy, or a budget that keeps every pod it covers, and whether
+more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
