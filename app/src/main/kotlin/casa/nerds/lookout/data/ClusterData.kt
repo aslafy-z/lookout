@@ -56,6 +56,7 @@ import casa.nerds.lookout.kube.ClaimList
 import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.Drain
+import casa.nerds.lookout.kube.DrainRoom
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeApiException
@@ -353,6 +354,12 @@ class ClusterData(
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
           val volumes = if (pods.any(Drain::claims)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else null
           withContext(Dispatchers.Default) { Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()) }
+        }
+      },
+      readRoom = { plan ->
+        call(Priority.VISIBLE) { kube ->
+          val pods = DrainRoom.toRead(plan).associateWith { items(kube.raw(podsOn(it))) }
+          withContext(Dispatchers.Default) { DrainRoom.short(plan, pods.mapValues { NodeResources.asks(it.value) }) }
         }
       },
       podsThere = { call(Priority.USER) { kube -> items(kube.raw(podsOn(node))).mapNotNull { ((it["metadata"] as? JsonObject)?.get("uid") as? JsonPrimitive)?.contentOrNull }.toSet() } },

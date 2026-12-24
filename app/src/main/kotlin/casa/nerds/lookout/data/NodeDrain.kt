@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.NoRoom
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
@@ -81,6 +82,8 @@ data class DrainState(
   val pods: Map<String, PodDrain> = emptyMap(),
   /** The node's pods were read again once this drain cordoned it ([plan] holds the ones that landed since). */
   val relisted: Boolean = false,
+  /** The pods to evict that may find no room on the other nodes; null when each finds some, or while that is not known. */
+  val noRoom: NoRoom? = null,
 ) {
   fun step(pod: DrainPod): DrainStep = pods[pod.uid]?.step ?: DrainStep.WAITING
 
@@ -310,6 +313,7 @@ class NodeDrain(
   /** How many re-reads of the node in a row may see no pod move before what is held is left. */
   private val patience: Int = PATIENCE,
   private val now: () -> Instant = Instant::now,
+  private val readRoom: suspend (DrainPlan) -> NoRoom? = { null },
   /** The last parameter: the tests that stop a run at a look write it as a trailing block. */
   private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
@@ -350,6 +354,23 @@ class NodeDrain(
       }.awaitAll()
     }
     _state.update { it.copy(checked = true) }
+    if (!roomRead) tellRoom(plan)
+  }
+
+  private var roomRead = false
+
+  /** Reads whether the pods of [plan] fit on the other nodes. Once some left this one they count on both, so nothing is told of them. */
+  private suspend fun tellRoom(plan: DrainPlan) {
+    val short =
+      try {
+        readRoom(plan)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        null
+      }
+    roomRead = true
+    _state.update { if (it.pods.isEmpty()) it.copy(noRoom = short) else it }
   }
 
   /** Has the eviction of the pod [uid] asked again by the next [run], or by the one under way. */

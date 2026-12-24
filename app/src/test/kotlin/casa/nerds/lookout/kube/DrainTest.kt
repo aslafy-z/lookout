@@ -264,6 +264,29 @@ class DrainTest {
   }
 
   @Test
+  fun thePlanTellsWhatIsToBePlacedAgainAndWhere() {
+    fun with(name: String, cordoned: Boolean = false, pool: String = "a") =
+      json("""{"metadata":{"name":"$name","labels":{"pool":"$pool"}},"spec":{"unschedulable":$cordoned},"status":{"allocatable":{"cpu":"3900m","memory":"2Ki","pods":"110"},"conditions":[{"type":"Ready","status":"True"}]}}""")
+    val asks = ""","containers":[{"name":"c","resources":{"requests":{"cpu":"500m","memory":"1Ki"}}}]"""
+    val nodes = listOf(with("n1"), with("n2"), with("n3", cordoned = true), with("n4", pool = "b"))
+    val pods =
+      listOf(
+        pod("web", extra = asks),
+        pod("db", extra = ""","nodeSelector":{"pool":"b"}"""),
+        pod("lost", extra = ""","nodeSelector":{"pool":"c"}"""),
+        pod("done", phase = "Succeeded"),
+        pod("cni", owner = "DaemonSet"),
+        pod("lonely", owner = null),
+      )
+    val plan = plan(pods, nodes = nodes)
+    assertEquals(setOf(ToPlace(mapOf("cpu" to 0.5, "memory" to 1024.0, "pods" to 1.0), listOf("n2", "n4")), ToPlace(mapOf("pods" to 1.0), listOf("n4"))), plan.toPlace.toSet())
+    assertEquals(2, plan.toPlace.size)
+    assertEquals(setOf("n2", "n4"), plan.rooms.keys)
+    assertEquals(mapOf("cpu" to 3.9, "memory" to 2048.0, "pods" to 110.0), plan.rooms["n2"])
+    assertEquals("the nodes were not read", emptyList<ToPlace>(), plan(pods).toPlace)
+  }
+
+  @Test
   fun thePlanSaysHowManyPodsHaveNowhereElseToRun() {
     val nodes = listOf(node("n1"), node("n2"))
     val held = pod("db-0", extra = ""","nodeSelector":{"disk":"fast"}""")
