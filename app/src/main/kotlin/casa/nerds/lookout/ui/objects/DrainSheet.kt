@@ -259,6 +259,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
     // They have nowhere else to run. A look, the drain stays possible.
     plan.stranded?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
+    if (!started && plan.interrupted > 0) Text(pluralStringResource(R.plurals.drain_interrupts, plan.interrupted, plan.interrupted), style = MaterialTheme.typography.bodyMedium)
     if (!started) state.noRoom?.let { Text(it.words.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
@@ -353,6 +354,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
         if (step != DrainStep.GONE && !(pod.nowhere == Nowhere.CLOSED && state.plan?.otherNodes == 0)) {
           pod.nowhere?.let { Text(stringResource(it.words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        if (pod.only != null && step != DrainStep.GONE) Text(stringResource(R.string.drain_pod_only), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A budget that holds a pod is a reason, not a fault: the glyph carries the warning.
         state.heldBy(pod, started)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (!started) {

@@ -386,6 +386,11 @@
         <item quantity="one">%1$d pod has no other node to run on: it stays Pending until this node is uncordoned.</item>
         <item quantity="other">%1$d pods have no other node to run on: they stay Pending until this node is uncordoned.</item>
     </plurals>
+    <plurals name="drain_interrupts">
+        <item quantity="one">%1$d workload has no copy on another node: it is down while its pod moves.</item>
+        <item quantity="other">%1$d workloads have no copy on another node: they are down while their pods move.</item>
+    </plurals>
+    <string name="drain_pod_only">No copy on another node</string>
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
     <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>

@@ -274,6 +274,31 @@ class DrainTest {
   }
 
   @Test
+  fun aWorkloadWithoutACopyElsewhereIsDownWhileItsPodMoves() {
+    fun line(name: String, node: String, owner: String = "StatefulSet", ready: Int = 1) =
+      PodSummary("shop", name, node, "Running", ready, 1, 0, meta = PodMeta(ownerReferences = listOf(OwnerReference(owner, "own-" + name.substringBefore('-'), controller = true))))
+    val pods = listOf(pod("web-1"), pod("db-1"), pod("db-2"), pod("api-1"), pod("load-1", owner = "Job"), pod("cni-1", owner = "DaemonSet"), pod("slow-1"))
+    val table =
+      listOf(
+        line("web-1", "n1"),
+        line("web-2", "n2"),
+        line("db-1", "n1"),
+        line("db-2", "n1"),
+        line("api-1", "n1"),
+        line("api-2", "n2", ready = 0),
+        line("load-1", "n1", owner = "Job"),
+        line("cni-1", "n1", owner = "DaemonSet"),
+        line("slow-1", "n1", ready = 0),
+      )
+    val plan = Drain.withOnlyCopies(plan(pods), table)
+    assertEquals(listOf("api-1", "db-1", "db-2"), plan.pods.filter { it.only != null }.map { it.name })
+    assertEquals("both pods are of one workload", 2, plan.interrupted)
+    assertEquals("the pods of the cluster were not read", 0, Drain.withOnlyCopies(plan(pods), emptyList()).interrupted)
+    val stuck = plan(listOf(pod("db-1", extra = ""","nodeSelector":{"disk":"fast"}""")), nodes = listOf(node("n1"), node("n2")))
+    assertEquals("it has nowhere to go, which says more", 0, Drain.withOnlyCopies(stuck, table).interrupted)
+  }
+
+  @Test
   fun thePlanTellsWhatIsToBePlacedAgainAndWhere() {
     fun with(name: String, cordoned: Boolean = false, pool: String = "a") =
       json("""{"metadata":{"name":"$name","labels":{"pool":"$pool"}},"spec":{"unschedulable":$cordoned},"status":{"allocatable":{"cpu":"3900m","memory":"2Ki","pods":"110"},"conditions":[{"type":"Ready","status":"True"}]}}""")
