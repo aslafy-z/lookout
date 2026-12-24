@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -746,8 +747,13 @@ private fun LazyListScope.kindOverview(
 /** The big numbers of a kind, as tiles ([statsARow]); the tiles of a row take the height of the tallest. */
 @Composable
 internal fun Stats(stats: List<Stat>) {
+  val words = stats.flatMap { it.label.text().split(' ') }
+  val style = MaterialTheme.typography.labelMedium
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val longest = remember(words, style, density) { words.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width / density.density } ?: 0f }
   BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val columns = statsARow(stats.size, maxWidth.value, LocalDensity.current.fontScale)
+    val columns = statsARow(stats.size, maxWidth.value, longest)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       stats.chunked(columns).forEach { row -> StatRow(row) }
     }
@@ -755,11 +761,11 @@ internal fun Stats(stats: List<Stat>) {
 }
 
 /**
- * How many of [count] tiles share a row of [width] dp: four at most, fewer where a word of their
- * labels would be cut at [fontScale], and one fewer where the last row would hold a tile alone.
+ * How many of [count] tiles share a row of [width] dp: four at most, fewer where the [longest]
+ * word of their labels, in dp, would be cut, and one fewer where the last row would hold a tile alone.
  */
-internal fun statsARow(count: Int, width: Float, fontScale: Float): Int {
-  val least = STAT_PADDING + STAT_WORD * fontScale
+internal fun statsARow(count: Int, width: Float, longest: Float): Int {
+  val least = STAT_PADDING + longest
   val fit = ((width + STAT_GAP) / (least + STAT_GAP)).toInt().coerceIn(1, STATS_A_ROW)
   return if (fit > 2 && count > fit && count % fit == 1) fit - 1 else fit
 }
@@ -770,9 +776,6 @@ private const val STAT_GAP = 8
 
 /** Both sides of a tile, in dp. */
 private const val STAT_PADDING = 24
-
-/** The width of the longest word of a tile's label ("revision") at font 1.0, in dp. */
-private const val STAT_WORD = 50
 
 @Composable
 private fun StatRow(stats: List<Stat>) {

@@ -12,19 +12,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.FilledTonalButton
+import casa.nerds.lookout.ui.components.STACKED_FONT
 
 /**
- * The one way a config gets in, wherever it is offered: a flat row with what it is, then a file
- * the clipboard or a QR code. File is the filled button while the row is the [primary] action of its
- * screen.
+ * The one way a config gets in, wherever it is offered: a flat row with what it is, then a file,
+ * the clipboard or a QR code, under the words at a large font. File is the filled button while the
+ * row is the [primary] action of its screen.
  */
 @Composable
 fun AddConfigRow(title: String, text: String, onFile: () -> Unit, onPaste: () -> Unit, onScan: () -> Unit, primary: Boolean = false) {
+  if (LocalDensity.current.fontScale >= STACKED_FONT) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(title, style = MaterialTheme.typography.titleMedium)
+      if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      AddConfigButtons(onFile, onPaste, onScan, primary = primary)
+    }
+    return
+  }
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.titleMedium)
