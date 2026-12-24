@@ -176,8 +176,8 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, the pods it picks,
-its EndpointSlices one row each, an endpoint not ready that is none of
+read, or the name an ExternalName one points to, the pods it picks, or why
+they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports. With no ready endpoint it says why: "No pod has
 app=web", or a named port that no pod has, whose slices Kubernetes
 writes as ready and without the port),

@@ -4,7 +4,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import kotlinx.coroutines.CancellationException
 
-/** The pods a workload's selector picks, or why they are not known: [refused] when the credentials may not list them. */
+/** The pods a selector picks, or why they are not known: [refused], most often because the credentials may not list them. */
 data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
   companion object {
     /**
@@ -36,6 +36,22 @@ data class WorkloadPods(val pods: List<KubePod>?, val refused: ReadFailure?) {
       } catch (e: Exception) {
         if (ReadFailure.of(e).kind in CREDENTIALS) throw e
         WorkloadPods(emptyList(), null)
+      }
+
+    /**
+     * The pods [list] reads, or why they were not read, for a page that says enough without them
+     * (a Service, whose slices tell what answers). Credentials the cluster refused fail the read
+     * of the page, as in [readOrNone].
+     */
+    suspend fun readOrFailure(list: suspend () -> List<KubePod>): WorkloadPods =
+      try {
+        WorkloadPods(list(), null)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        val failure = ReadFailure.of(e)
+        if (failure.kind in CREDENTIALS) throw e
+        WorkloadPods(null, failure)
       }
 
     /** The kinds of a read whose credentials the cluster refused or never got, a client certificate refused at the handshake too. */
