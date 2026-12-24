@@ -36,6 +36,7 @@ import casa.nerds.lookout.kube.ImageRef
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.ExitCode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.RowTap
@@ -187,7 +188,10 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
     val state = if (c.state == problem) pluralStringResource(R.plurals.container_restarts, restarts, restarts) else pluralStringResource(R.plurals.container_state, restarts, c.state.text(), restarts)
     Text(state, style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     s?.lastState?.terminated?.let { t ->
-      Text(stringResource(R.string.object_last_exit, t.reason ?: if (t.failed) "Error" else "Completed", t.exitCode), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+      val reason = t.reason ?: if (t.failed) "Error" else "Completed"
+      // A reason of its own (OOMKilled) says more than what the code means.
+      val words = ExitCode.words(t.exitCode)?.takeIf { reason == "Error" }?.text()
+      Text(if (words == null) stringResource(R.string.object_last_exit, reason, t.exitCode) else stringResource(R.string.object_last_exit_words, reason, t.exitCode, words), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     }
     if (open) {
       Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

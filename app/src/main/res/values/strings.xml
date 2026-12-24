@@ -127,6 +127,17 @@
     <string name="now_failing_retry">next try within %1$d min</string>
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
     <string name="now_failing_exit">Exit %1$d</string>
+    <string name="now_failing_exit_words">Exit %1$d (%2$s)</string>
+    <!-- What an exit code says by convention, after it and in parentheses: "Exit 139 (segmentation fault)". -->
+    <string name="exit_not_executable">command cannot run</string>
+    <string name="exit_not_found">command not found</string>
+    <string name="exit_illegal_instruction">instruction this processor lacks</string>
+    <string name="exit_aborted">aborted itself</string>
+    <string name="exit_bus_error">bus error</string>
+    <string name="exit_arithmetic">arithmetic error</string>
+    <string name="exit_killed">killed</string>
+    <string name="exit_segfault">segmentation fault</string>
+    <string name="exit_terminated">asked to stop</string>
     <string name="now_failing_after">%1$s after %2$s</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
@@ -1151,6 +1162,7 @@
     <string name="field_no_kind">This YAML names no kind at its root (apiVersion and kind), so no schema describes it.</string>
     <string name="field_not_described">The schema of %2$s does not describe %1$s.</string>
     <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
+    <string name="object_last_exit_words">Last run ended: %1$s, exit code %2$d (%3$s)</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
     <string name="container_stopped">Stopped</string>
