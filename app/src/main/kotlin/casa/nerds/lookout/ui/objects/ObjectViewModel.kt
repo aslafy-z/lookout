@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
+import casa.nerds.lookout.kube.DaemonNodes
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
@@ -1321,6 +1322,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
+      }
+      if (key.kind == "DaemonSet" && podsRefused == null) {
+        val leftOut = DaemonNodes.leftOut(raw, data?.nodes?.last?.value?.value.orEmpty(), pods)
+        page = page?.let { it.copy(lists = it.lists + listOfNotNull(leftOut)) }
       }
       links += templateLinks(raw, key.kind, ns)
       if (type.group == "apps") {

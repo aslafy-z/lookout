@@ -3749,6 +3749,10 @@
     <string name="label_allows">Allows</string>
     <string name="stat_used_by">used by</string>
     <string name="stat_grant_from">from</string>
+    <string name="list_left_out">Machines left out</string>
+    <string name="left_out_label">No label %1$s</string>
+    <string name="left_out_affinity">Not picked by its node affinity</string>
+    <string name="left_out_taint">Taint %1$s</string>
     <string name="list_used_by">Used by</string>
     <string name="endpoint_not_ready">not ready</string>
     <string name="endpoint_terminating">terminating</string>

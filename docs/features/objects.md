@@ -338,7 +338,10 @@ a budget's headline, amber when it lets no pod go. A StatefulSet lists the
 claims its templates made under Volumes, one row each with its size (or from
 what to what it grows) and how full it is, amber from 85 % and red from 95 %;
 a claim left by a scale down says that no replica uses it, and a template of
-another size than its claims says what a new replica starts with.
+another size than its claims says what a new replica starts with. A
+DaemonSet lists the machines it leaves out, which its count does not tell
+("5 of 5 ready" of a cluster of 6), each with the label it lacks or the taint
+nothing tolerates; one that is only down or cordoned is not among them.
 A published host opens in the browser from a control on its row: each host
 and path of an Ingress (https when a TLS section of the Ingress covers the
 host, else http; a path written as a pattern is left out), each hostname
