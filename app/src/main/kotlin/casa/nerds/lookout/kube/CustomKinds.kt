@@ -99,7 +99,8 @@ object CustomKinds {
    * One object of a list: its health from its Ready condition, else from a condition named after
    * a problem or one that says it is available, else from its phase, else as a snapshot tells
    * it ([VolumeSnapshots.state]) or a volume on its way to a node ([VolumeAttachments.state]); an
-   * object being deleted is under way, unless a node keeps the volume. What is as expected says nothing.
+   * object being deleted is under way, unless a node keeps the volume. What is as expected says
+   * nothing; a Lease names who holds it.
    */
   fun instance(obj: JsonObject): Instance {
     val namespace = obj.text("metadata", "namespace")
@@ -136,7 +137,7 @@ object CustomKinds {
     val phase =
       obj.text("status", "phase")?.takeIf { it.isNotEmpty() }
         ?: return when (val told = VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj)) {
-          null -> Instance(namespace, name, null, null)
+          null -> Instance(namespace, name, null, Leases.holder(obj)?.let(::raw))
           else ->
             when (told.health) {
               null -> Instance(namespace, name, InstanceHealth.OK, null)

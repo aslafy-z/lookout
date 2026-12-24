@@ -70,7 +70,10 @@ Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot p
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
-and fails only when it is also degraded or missing), Argo CD apps whose
+and fails only when it is also degraded or missing). Without such an
+error, a degraded or missing app names the first object that broke it and
+how many more did, and an app out of sync says why its last sync failed,
+with the object it failed on. Then Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
 their apps run on but no longer follow them; one listed stays while they
@@ -83,7 +86,9 @@ a row, a renewal a day late, or one overdue within 7 days of the end), each
 with why: the ACME Challenge of the name that does not pass, read only
 while a certificate has a trouble, else what cert-manager wrote of its last
 try, and
-CloudNativePG clusters without a primary or short of ready instances,
+CloudNativePG clusters without a primary or short of ready instances
+(instances a person fenced are named as such, amber, red when the primary is
+one: no failover follows),
 whose WAL has not been archived for over 10 min, or whose last backup
 failed (as the condition `LastBackupSucceeded` tells it of every method, and
 the dates of the status without it), or whose backups stopped: every
@@ -424,6 +429,10 @@ read the cluster itself, that failure is over: the widget says no more of
 it, and the next run asks as usual. A list that fails (events, claims,
 Jobs, the workloads short of pods, an integration) does not fail the
 read: it keeps what the last one said.
+Without a network, or with a low battery, no read runs and none fails:
+content older than 6 h then says so with the same icon in amber ("As of
+Mon 14:02 · not read since"), unless the background reads are off. Android
+draws the widget again every 3 h from what is stored, whatever the network.
 A widget whose chosen clusters were all removed says "Cluster removed",
 and how to choose another.
 Each cluster is drawn as soon as its own read ends; one that is slow to

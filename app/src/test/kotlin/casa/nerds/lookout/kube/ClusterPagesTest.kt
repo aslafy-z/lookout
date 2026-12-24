@@ -44,6 +44,35 @@ class ClusterPagesTest {
   }
 
   @Test
+  fun anIngressClassTellsWhoServesItAndWhetherItIsTheDefault() {
+    val written =
+      """{"metadata":{"name":"public","annotations":{"ingressclass.kubernetes.io/is-default-class":"true"}},
+        "spec":{"controller":"example.com/ingress","parameters":{"apiGroup":"example.com","kind":"IngressParameters","name":"public-settings"}}}"""
+    assertEquals(
+      listOf("Controller" to "example.com/ingress", "Parameters" to "IngressParameters public-settings", "Default class" to "yes"),
+      page("networking.k8s.io", "IngressClass", written).rows,
+    )
+    assertEquals(
+      listOf("Controller" to "example.com/inner", "Default class" to "no"),
+      page("networking.k8s.io", "IngressClass", """{"metadata":{"name":"inner"},"spec":{"controller":"example.com/inner"}}""").rows,
+    )
+  }
+
+  @Test
+  fun aPriorityClassTellsWhatItsNumberDoes() {
+    val written = """{"metadata":{"name":"batch"},"value":-10,"globalDefault":true,"preemptionPolicy":"Never","description":"Runs when there is room."}"""
+    assertEquals(
+      listOf("Priority" to "-10", "Evicts pods of a lower priority" to "no", "Default class" to "yes", "Description" to "Runs when there is room."),
+      page("scheduling.k8s.io", "PriorityClass", written).rows,
+    )
+    assertEquals(
+      "what the API server takes a field left out for",
+      listOf("Priority" to "1000000", "Evicts pods of a lower priority" to "yes", "Default class" to "no"),
+      page("scheduling.k8s.io", "PriorityClass", """{"metadata":{"name":"front"},"value":1000000}""").rows,
+    )
+  }
+
+  @Test
   fun aRoleListsItsRules() {
     val role =
       """{"metadata":{"name":"ops"},"rules":[

@@ -157,7 +157,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
         val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
         if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null) return@mapNotNull null
         val error = app.status.conditions.firstOrNull(Argo::isError)
-        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString())
+        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app))
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 
@@ -165,15 +165,16 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    * An app that is degraded, missing or out of sync, whose health Argo CD cannot tell, or that it
    * reports an error on: [condition] is the type of its first error condition (ComparisonError,
    * SyncError, InvalidSpecError...) and [message] what that one says. [progressingSince] is set
-   * for an app Progressing for long, [syncingSince] for one whose sync has run for long.
+   * for an app Progressing for long, [syncingSince] for one whose sync has run for long. [why] is
+   * told of an app without such a condition ([Argo.why]).
    */
-  internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null): AttentionItem.OfModule {
+  internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null, why: Txt? = null): AttentionItem.OfModule {
     val failing = health == "Degraded" || health == "Missing"
     // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
     val event = syncingSince?.let { ModuleEvent(txt(R.string.now_argo_syncing), it, lasting = true) } ?: progressingSince?.let { ModuleEvent(raw("Progressing"), it, lasting = true) }
     val states = listOfNotNull(healthLabel(health).takeIf { syncingSince != null || progressingSince == null }, syncLabel(sync))
     val error = condition?.let { type -> raw(listOfNotNull(type, message?.let(ArgoConditions::cause)).joinToString(": ")) }
-    val lines = listOfNotNull(states.takeIf { it.isNotEmpty() }?.joined(" · "), error)
+    val lines = listOfNotNull(states.takeIf { it.isNotEmpty() }?.joined(" · "), error ?: why)
     return AttentionItem.OfModule(
       kind,
       APP,

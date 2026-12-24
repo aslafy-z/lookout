@@ -31,9 +31,9 @@ data class CephRecovery(val degraded: Long, val misplaced: Long, val unfound: Lo
 data class CephMetrics(val pgs: CephPgs?, val osds: Map<Int, OsdState>, val pools: List<CephPoolUsage>, val recovery: CephRecovery?) {
 
   companion object {
-    /** Every series the Ceph screens read, in one query: placement groups and usage per pool, OSD states, recovery. */
+    /** Every series the Ceph screens read, in one query: placement groups and usage per pool, OSD states and fill, recovery. */
     const val QUERY =
-      "{__name__=~\"ceph_pg_.+|ceph_osd_up|ceph_osd_in|ceph_pool_metadata|ceph_pool_stored|ceph_pool_max_avail|ceph_pool_objects|ceph_pool_percent_used" +
+      "{__name__=~\"ceph_pg_.+|ceph_osd_up|ceph_osd_in|ceph_osd_stat_bytes|ceph_osd_stat_bytes_used|ceph_pool_metadata|ceph_pool_stored|ceph_pool_max_avail|ceph_pool_objects|ceph_pool_percent_used" +
         "|ceph_pool_recovering_objects_per_sec|ceph_pool_recovering_bytes_per_sec|ceph_num_objects_degraded|ceph_num_objects_misplaced|ceph_num_objects_unfound\"}"
 
     private const val NAME = "__name__"
@@ -55,6 +55,13 @@ data class CephMetrics(val pgs: CephPgs?, val osds: Map<Int, OsdState>, val pool
       val byName = own.groupBy { it.labels[NAME].orEmpty() }
       fun total(name: String): Double? = byName[name]?.mapNotNull(::last)?.takeIf { it.isNotEmpty() }?.sum()
 
+      fun byOsd(name: String): Map<Int, Double> =
+        byName[name].orEmpty().mapNotNull { s -> s.labels["ceph_daemon"]?.removePrefix("osd.")?.toIntOrNull()?.let { id -> last(s)?.let { id to it } } }.toMap()
+      val room = byOsd("ceph_osd_stat_bytes")
+      val used = byOsd("ceph_osd_stat_bytes_used")
+      // An OSD that never reported has no room at all.
+      fun fill(id: Int): Double? = room[id]?.takeIf { it > 0 }?.let { of -> used[id]?.div(of) }
+
       val osds =
         (byName["ceph_osd_up"].orEmpty().map { it to true } + byName["ceph_osd_in"].orEmpty().map { it to false })
           .mapNotNull { (s, isUp) ->
@@ -63,7 +70,7 @@ data class CephMetrics(val pgs: CephPgs?, val osds: Map<Int, OsdState>, val pool
             Triple(id, isUp, value > 0)
           }
           .groupBy { it.first }
-          .mapValues { (_, of) -> OsdState(up = of.firstOrNull { it.second }?.third, isIn = of.firstOrNull { !it.second }?.third) }
+          .mapValues { (id, of) -> OsdState(up = of.firstOrNull { it.second }?.third, isIn = of.firstOrNull { !it.second }?.third, fill = fill(id)) }
 
       val pgSeries = own.filter { it.labels[NAME].orEmpty().startsWith(PG) }
       val names = byName["ceph_pool_metadata"].orEmpty().mapNotNull { s -> s.labels["pool_id"]?.let { id -> s.labels["name"]?.let { id to it } } }.toMap()

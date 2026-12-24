@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.PodCondition
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodSpec
 import casa.nerds.lookout.kube.PodStatus
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.StateRunning
 import casa.nerds.lookout.kube.StateWaiting
@@ -171,6 +172,34 @@ class CephTest {
     val scaledDown = osds.first { it.id == 7 }
     assertEquals(Triple(null, "rook-ceph-osd-7", "n2"), Triple(scaledDown.pod, scaledDown.deployment, scaledDown.node))
     assertEquals("ssd", scaledDown.deviceClass)
+  }
+
+  @Test
+  fun anOsdDownWithItsMachineOpensTheMachine() {
+    val osds =
+      Ceph.osds(
+        listOf(osdPod(0), osdPod(1, node = "worker-3"), osdPod(2, node = null, status = PodStatus(phase = "Pending"))),
+        listOf(osdDeployment(2, 1, "worker-3"), osdDeployment(4, 1, "worker-3"), osdDeployment(5, 0, "worker-3"), osdDeployment(6, 1, "n1")),
+        notReady = setOf("worker-3"),
+      )
+    val machine = Ref("Node", null, "worker-3")
+    val opens = osds.associate { it.id to it.opens("rook-ceph") }
+    assertEquals(machine, opens[1])
+    assertEquals("its pod waits for the only node it may run on", machine, opens[2])
+    assertEquals("its pod went with the node", machine, opens[4])
+    assertEquals(List(3) { "Node worker-3 is not ready" }, osds.filter { it.id in setOf(1, 2, 4) }.map { it.why?.en() })
+    assertEquals("scaled down by hand", Ref("Deployment", "rook-ceph", "rook-ceph-osd-5"), opens[5])
+    assertEquals(Ref("Pod", "rook-ceph", "rook-ceph-osd-0-6d5f7c9b8-abcde"), opens[0])
+    assertEquals(Ref("Deployment", "rook-ceph", "rook-ceph-osd-6"), opens[6])
+  }
+
+  @Test
+  fun theFullestOsdsFollowTheOnesThatAreDown() {
+    val states = listOf(0.61, 0.86, 0.40, 0.91, 0.95).withIndex().associate { (id, fill) -> id to OsdState(up = id != 4, isIn = true, fill = fill) }
+    val osds = Ceph.osds(List(5) { osdPod(it) }, emptyList(), emptySet(), states)
+    assertEquals(listOf(4, 3, 1, 0, 2), osds.map { it.id })
+    assertEquals(listOf(false, true, true, false, false), osds.map { it.nearFull })
+    assertEquals("an OSD that is down says why, not how full it was", listOf(null, 0.91, 0.86, 0.61, 0.40), osds.map { it.fill })
   }
 
   @Test

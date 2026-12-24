@@ -158,14 +158,20 @@ $user
   private val open = lab("        insecure-skip-tls-verify: true\n        proxy-url: http://me:s3cr3t-word@192.0.2.9:3128", "        as: alice")
 
   @Test
+  fun whatSeveralContextsLeaveOpenIsSaidOnce() {
+    val both = KubeWay(unchecked = true, issuerUnchecked = true)
+    assertEquals(listOf(KubeWay.Open.SERVER), KubeWay.shared(listOf(both, KubeWay(unchecked = true), KubeWay())))
+    assertEquals("one alone says it in full", emptyList<KubeWay.Open>(), KubeWay.shared(listOf(both, KubeWay())))
+  }
+
+  @Test
   fun aContextSaysWhatItsAddressDoesNotTell() {
     val way = preview(open).contexts.single().way!!
-    assertEquals(1, way.cautions.size)
-    assertTrue(way.cautions.single().en(), "certificate is not checked" in way.cautions.single().en())
+    assertEquals(listOf(KubeWay.Open.SERVER), way.open)
     assertEquals(listOf("Goes through the proxy http://me:•••@192.0.2.9:3128", "Acts as alice"), way.told.map { it.en() })
     assertFalse("s3cr3t" in way.toString())
     val plain = preview(kubeconfig).contexts.first().way!!
-    assertTrue(plain.cautions.isEmpty() && plain.told.isEmpty())
+    assertTrue(plain.open.isEmpty() && plain.told.isEmpty())
   }
 
   @Test

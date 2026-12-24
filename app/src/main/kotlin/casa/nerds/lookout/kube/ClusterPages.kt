@@ -23,6 +23,8 @@ object ClusterPages {
       "" to "PersistentVolume" -> PersistentVolumes.page(obj)
       STORAGE to "StorageClass" -> storageClass(obj)
       STORAGE to VolumeAttachments.KIND -> VolumeAttachments.page(obj)
+      "networking.k8s.io" to "IngressClass" -> ingressClass(obj)
+      "scheduling.k8s.io" to "PriorityClass" -> priorityClass(obj)
       RBAC to "ClusterRole", RBAC to "Role" -> role(obj)
       RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)
       VolumeSnapshots.GROUP to "VolumeSnapshot" -> VolumeSnapshots.snapshot(obj)
@@ -55,6 +57,31 @@ object ClusterPages {
         )
     )
   }
+
+  /** Which controller serves the Ingresses of an IngressClass, and whether it takes those that name no class. */
+  private fun ingressClass(obj: JsonObject): KindPage {
+    val parameters = listOfNotNull(obj.text("spec", "parameters", "kind"), obj.text("spec", "parameters", "name"))
+    return KindPage(
+      rows =
+        listOfNotNull(
+          obj.text("spec", "controller")?.let { row(R.string.label_controller, it) },
+          parameters.takeIf { it.isNotEmpty() }?.let { row(R.string.label_parameters, it.joinToString(" ")) },
+          row(R.string.label_default_class, yesNo(obj.at("metadata", "annotations").text(DEFAULT_INGRESS_CLASS) == "true")),
+        )
+    )
+  }
+
+  /** What the number of a PriorityClass does for its pods; a field it leaves out reads as the API server takes it. */
+  private fun priorityClass(obj: JsonObject): KindPage =
+    KindPage(
+      rows =
+        listOfNotNull(
+          obj.text("value")?.let { row(R.string.label_priority, it) },
+          row(R.string.label_evicts, yesNo(obj.text("preemptionPolicy") != "Never")),
+          row(R.string.label_default_class, yesNo(obj.text("globalDefault") == "true")),
+          obj.text("description")?.ifEmpty { null }?.let { row(R.string.label_description, it) },
+        )
+    )
 
   private fun yesNo(value: Boolean): Txt = txt(if (value) R.string.word_yes else R.string.word_no)
 
@@ -109,6 +136,9 @@ object ClusterPages {
       empty = txt(R.string.binding_nobody),
     )
   }
+
+  /** The annotation that makes an IngressClass the one of the Ingresses that name none. */
+  private const val DEFAULT_INGRESS_CLASS = "ingressclass.kubernetes.io/is-default-class"
 
   /** The annotations that make a StorageClass the one of the claims that name none. */
   private val DEFAULT_CLASS = listOf("storageclass.kubernetes.io/is-default-class", "storageclass.beta.kubernetes.io/is-default-class")
