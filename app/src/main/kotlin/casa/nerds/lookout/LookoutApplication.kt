@@ -417,6 +417,7 @@ class LookoutApplication : Application() {
         override fun onActivityDestroyed(activity: Activity) = Unit
       }
     )
+    appScope.launch { foreground.collect { shown -> if (shown) DrainService.clearTold(this@LookoutApplication) } }
     appScope.launch {
       // A network found again, or another one (a VPN turned on, Wi-Fi left for mobile data): every cluster read is tried again at once, not at its next poll.
       networksFound(defaultNetwork, deviceOnline).collect { clusterData.values.forEach { it.networkBack() } }

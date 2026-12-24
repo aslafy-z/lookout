@@ -96,7 +96,9 @@ own tool does:
   many pods are gone and held, comes back to the sheet on a tap, and has
   Stop. Notifications are asked for before the unlock; refused, the drain
   runs without one. When it ends out of the app, a notification says how,
-  in the words of the page. Swiping the app away ends it where it is, and
+  in the words of the page. A tap on it comes back to the sheet, or opens
+  the page of the node, in its own cluster, once Android ended the app
+  meanwhile; coming back to the sheet by itself takes it away. Swiping the app away ends it where it is, and
   Drain again goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
