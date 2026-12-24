@@ -2876,8 +2876,6 @@
     <string name="list_groups">Groups</string>
 
     <!-- Kind pages: the label under the number of a tile -->
-    <string name="stat_up_to_date">up to date</string>
-    <string name="stat_available">available</string>
     <string name="stat_current">current</string>
     <string name="stat_status">status</string>
     <string name="stat_capacity">capacity</string>
