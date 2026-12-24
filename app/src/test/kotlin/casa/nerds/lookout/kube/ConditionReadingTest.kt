@@ -117,6 +117,10 @@ class ConditionReadingTest {
     assertEquals(setOf("DiskPressure"), ConditionReadings.told(conditions, "NodeNotReady: kubelet has disk pressure", headline = false, rollout = false))
     assertTrue(ConditionReadings.news(readings, setOf("Ready")))
     assertFalse(ConditionReadings.news(readings, setOf("Ready", "DiskPressure")))
+    // The headline of a budget says it whether or not it asks for a look, as one that covers no pod does not.
+    val budget = listOf(Condition("DisruptionAllowed", "False", "InsufficientPods", ""))
+    assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = true, rollout = false))
+    assertEquals(setOf("DisruptionAllowed"), ConditionReadings.told(budget, null, headline = false, rollout = false))
     val rollout = listOf(Condition("Progressing", "False", "ProgressDeadlineExceeded", "x"), Condition("Available", "True", null, "y"))
     assertEquals(setOf("Progressing"), ConditionReadings.told(rollout, null, headline = false, rollout = true))
   }
