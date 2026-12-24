@@ -136,7 +136,9 @@ fun ObjectDetail.card(log: String? = null): Notice? {
   val since = told.firstOrNull { rollout == null || it.type != "Progressing" }?.since
   val failing = failingPod
   if (failing == null) {
-    return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
+    // Without a pod to tell why, the run of a CronJob is told by its Job; only its controller's own words are the cluster's.
+    val why = runFailure.takeIf { problem != null && health == PageHealth.FAIL }
+    return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
   val cause = PodTrouble.cause(failing, log)

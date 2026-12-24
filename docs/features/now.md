@@ -164,6 +164,12 @@ suspended one, of the runs due before its last edit, of a schedule Lookout
 does not read (`@every`), nor of one whose last run is at none of its times,
 as its controller is then in a zone the cluster does not tell. One that never
 ran is listed after two missed runs. The page of the CronJob says the same.
+It lists a CronJob whose runs start and do not end, in amber: three at once
+or more, the first for over 6 hours, where each starts beside the others
+(`Allow`), not when they overlap by design (all the runs since the first are
+still there and the ones before them completed); and three runs due in a row
+without one that completed where the next takes the place of each
+(`Replace`), which leaves no failed Job (`kube/EndlessRuns.kt`).
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that

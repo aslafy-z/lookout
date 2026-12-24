@@ -324,7 +324,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns) })
+    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns, now) })
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -343,15 +343,17 @@ object KindPages {
       listOfNotNull(
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         obj.at("spec", "backoffLimit")?.text()?.let { row(R.string.label_retries_allowed, it) },
+        obj.at("spec", "activeDeadlineSeconds")?.text()?.toLongOrNull()?.let { row(R.string.label_time_limit, ObjectFacts.age(Duration.ofSeconds(it))) },
         start?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
         end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
+        obj.at("spec", "ttlSecondsAfterFinished")?.text()?.toLongOrNull()?.let { ttl -> row(R.string.label_job_removed, if (end != null) ObjectFacts.moment(end.plusSeconds(ttl), now) else txt(R.string.job_removed_after, ObjectFacts.age(Duration.ofSeconds(ttl)))) },
       )
     val template = obj.at("spec", "template", "spec")
     return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
   }
 
-  /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. */
-  private fun jobEntry(j: JsonObject, ns: String?): Entry {
+  /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */
+  private fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
     val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =
@@ -362,7 +364,9 @@ object KindPages {
         j.at("status").int("active") > 0 -> R.string.stat_running to null
         else -> R.string.word_pending to null
       }
-    return Entry(name, txt(state), ok = ok, target = Ref("Job", ns, name))
+    val began = (j.at("status", "startTime") ?: j.at("metadata", "creationTimestamp"))?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val took = began?.let { start -> Jobs.finishedAt(j)?.let { txt(R.string.job_took, ObjectFacts.age(Duration.between(start, it))) } }
+    return Entry(name, listOfNotNull(txt(state), began?.let { ObjectFacts.ago(it, now) }, took).joined(" · "), ok = ok, target = Ref("Job", ns, name))
   }
 
   /**

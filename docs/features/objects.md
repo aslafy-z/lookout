@@ -258,9 +258,12 @@ when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words too when it has a common shape
-("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended,
+when it began and how long it took; once no pod of the run that failed is
+left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
-2 of 5 done", "Waiting to try again", never by pods ready),
+2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
+and when the cluster removes it on its own),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
