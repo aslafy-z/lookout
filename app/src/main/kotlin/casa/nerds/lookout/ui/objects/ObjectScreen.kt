@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Made
+import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
@@ -415,7 +416,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
-        val model = remember(d, context, crashLine, madeOf) { d.model(context, crashLine, madeOf) }
+        val logins = rememberPullLogins(d.failingPod)
+        val model = remember(d, context, crashLine, madeOf, logins) { d.model(context, crashLine, madeOf, logins) }
         SideEffect { partHealth = model.part?.health }
         // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
         val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
@@ -683,6 +685,16 @@ private fun rememberCrashLine(pod: KubePod?): String? {
   val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
   if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
   return last[0]
+}
+
+/** The logins [pod] gives the registry that refuses its image; null for one that fails otherwise, and until its pull Secrets are read. */
+@Composable
+private fun rememberPullLogins(pod: KubePod?): PullLogins? {
+  val asked = remember(pod) { pod?.let(PullLogins::asked) } ?: return null
+  if (asked.secrets.isEmpty()) return asked
+  val namespace = pod?.metadata?.namespace.orEmpty()
+  val held = rememberRead("pull-logins|$namespace|${asked.secrets.joinToString()}", ClusterData.SLOW_POLL) { PullLogins.read(kube(), namespace, asked.secrets) }?.collectOnPage()?.value?.value
+  return remember(asked, held) { held?.let { asked.copy(held = it) } }
 }
 
 /** What the pod, or the pods of a workload, use of what they ask for and may use. */

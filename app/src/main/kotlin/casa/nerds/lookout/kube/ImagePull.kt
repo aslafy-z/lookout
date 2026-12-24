@@ -10,13 +10,32 @@ object ImagePull {
   /**
    * [message], "rpc error: code = NotFound desc = failed to pull and unpack image …", in words that
    * name the [image] of the spec, else the one the message names. Null when Lookout has no words
-   * for it, or no name. The events of the pod have it whole.
+   * for it, or no name. The events of the pod have it whole. For a registry that wants a login,
+   * [logins], once read, tells which one it was given or why it was given none.
    */
-  fun said(message: String, image: String?): Txt? {
+  fun said(message: String, image: String?, logins: PullLogins? = null): Txt? {
     val name = (image?.ifBlank { null } ?: NAMED.find(message)?.groupValues?.get(1))?.let { it.substringBefore("@").ifEmpty { it } } ?: return null
-    val text = QUOTED.replace(message, "").lowercase()
-    return WORDS.firstOrNull { (_, marks) -> marks.any { it in text } }?.let { (words, _) -> txt(words, name) }
+    val reason = reason(message) ?: return null
+    val given = logins?.given.orEmpty().joinToString()
+    val lack = logins?.lack()
+    return when {
+      reason == R.string.pull_refused && given.isNotEmpty() -> txt(R.string.pull_refused_login, name, given)
+      reason == R.string.pull_missing_or_private && given.isNotEmpty() -> txt(R.string.pull_missing_or_login, name, given)
+      reason == R.string.pull_refused && lack != null -> txt(R.string.pull_refused_lack, name, lack)
+      reason in WANT_LOGIN && lack != null -> txt(R.string.pull_lack, txt(reason, name), lack)
+      else -> txt(reason, name)
+    }
   }
+
+  /** Whether another login, or one at all, may be what the pull that failed with [message] lacks. */
+  fun wantsLogin(message: String): Boolean = reason(message) in WANT_LOGIN
+
+  private fun reason(message: String): Int? {
+    val text = QUOTED.replace(message, "").lowercase()
+    return WORDS.firstOrNull { (_, marks) -> marks.any { it in text } }?.first
+  }
+
+  private val WANT_LOGIN = setOf(R.string.pull_refused, R.string.pull_missing_or_private, R.string.pull_limited)
 
   private val NAMED = Regex("image (?:tag |name )?\"([^\"]+)\"")
 

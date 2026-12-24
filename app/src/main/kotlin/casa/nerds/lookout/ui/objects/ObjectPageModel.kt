@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.integrations.DesignedObject
+import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ConditionReadings
@@ -48,9 +49,9 @@ fun ObjectKey.copies(cluster: String?): List<PageCopy> = listOf(PageCopy(txt(R.s
  * object) is drawn above these by the screen. [log] is the line that says why it crashed, and
  * [owned] the rows of its Resources tab.
  */
-fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null): PageModel {
+fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = null, logins: PullLogins? = null): PageModel {
   val kind = page
-  val card = card(log)
+  val card = card(log, logins)
   return PageModel(
     title = key.name,
     subtitle = key.subtitle(),
@@ -126,10 +127,11 @@ private val ObjectDetail.trouble: Txt?
 
 /**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
- * and what to read first, the [log] line that says why it crashed or what the kubelet said. The
+ * and what to read first, the [log] line that says why it crashed or what the kubelet said, with
+ * what the pod gave ([logins]) a registry that refuses its image. The
  * state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
  */
-fun ObjectDetail.card(log: String? = null): Notice? {
+fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null): Notice? {
   if (designed?.tellsCauses == true && problem == null) return null
   val told = ConditionReadings.of(conditions).filter { it.type in toldConditions && it.verdict <= Verdict.LOOK }
   // Progressing turns False when the deadline of the rollout passes, long after its pods stopped being ready.
@@ -139,7 +141,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
     return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
-  val cause = PodTrouble.cause(failing, log)
+  val cause = PodTrouble.cause(failing, log, logins)
   val run = trouble
   // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
   val (title, rest) =

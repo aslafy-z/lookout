@@ -125,6 +125,18 @@
     <string name="pull_missing">%1$s is not in its registry</string>
     <string name="pull_missing_or_private">%1$s does not exist, or its registry wants credentials</string>
     <string name="pull_refused">The registry of %1$s refuses the pull: its credentials are missing, wrong or without the right</string>
+    <!-- %2$s is one of the pull_login_ texts below. -->
+    <string name="pull_refused_lack">The registry of %1$s refuses the pull: %2$s</string>
+    <string name="pull_refused_login">The registry of %1$s refuses the login of pull secret %2$s: wrong, expired or without the right</string>
+    <string name="pull_missing_or_login">%1$s does not exist, or the login of pull secret %2$s has no right to it</string>
+    <!-- %1$s is pull_missing_or_private or pull_limited, %2$s one of the pull_login_ texts below. -->
+    <string name="pull_lack">%1$s: %2$s</string>
+    <string name="pull_login_none">the pod names no pull secret</string>
+    <string name="pull_login_gone">pull secret %1$s does not exist</string>
+    <string name="pull_login_empty">pull secret %1$s holds no login</string>
+    <!-- %2$s is the registry of the image, %3$s the ones the secret has a login for. -->
+    <string name="pull_login_other">pull secret %1$s has no login for %2$s, only for %3$s</string>
+    <string name="pull_login_several">none of the pull secrets %1$s has a login for %2$s</string>
     <string name="pull_limited">The registry of %1$s limits how often it is pulled, and the limit is reached</string>
     <string name="pull_silent">The registry of %1$s does not answer the machine</string>
     <string name="pull_untrusted">The machine does not trust the certificate of the registry of %1$s</string>
