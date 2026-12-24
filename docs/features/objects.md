@@ -244,6 +244,17 @@ wildcard host (`*.example.com`) and an Ingress rule without a host have no
 such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
+`ClusterPages` holds the kinds that set what a cluster allows: a
+ResourceQuota (the bars of its namespace's page, and what it applies to when
+it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+StorageClass (provisioner, reclaim policy, volume binding, whether its
+volumes can grow, whether it is the default class, a field left out as the
+API server takes it), a Role or ClusterRole (one row per rule: its resources
+or paths, its verbs, its API groups unless it is of the core one alone, the
+only names it holds for; the labels of the roles an aggregated one is made
+of) and their bindings (a chip to the role, then who it is given to, a
+ServiceAccount opening its page).
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the

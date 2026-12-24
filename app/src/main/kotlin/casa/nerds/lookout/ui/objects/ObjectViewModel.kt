@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
@@ -1274,8 +1275,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             GatewayPages.of(key.kind, raw, related)?.let { it.copy(rows = it.rows + unread) }
           }
           policy != null -> policyPage(client, policy)
-          else -> modulePage.await()
+          else -> ClusterPages.of(type.group, key.kind, raw) ?: modulePage.await()
         }
+      if (key.builtIn == "ResourceQuota") quotas = Namespaces.quotas(listOf(raw))
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {
