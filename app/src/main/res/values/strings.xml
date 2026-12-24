@@ -4326,7 +4326,6 @@
     <string name="label_velero_failure">Failure</string>
     <string name="label_velero_completed">Completed</string>
     <string name="label_velero_expires">Expires</string>
-    <string name="label_velero_schedule">Schedule</string>
     <string name="label_velero_location">Storage location</string>
     <string name="label_velero_namespaces">Namespaces</string>
     <string name="label_velero_excluded_namespaces">Namespaces left out</string>
