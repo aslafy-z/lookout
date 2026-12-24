@@ -1,0 +1,91 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/** What a container is started with, by the spec of its pod: its command and its environment. */
+object ContainerStart {
+  /** The most variables listed, and the most characters of a value or of a command: the YAML has them whole. */
+  private const val VARIABLES = 30
+  private const val VALUE = 120
+  private const val COMMAND = 400
+
+  /** A name whose value is a credential, unless it says where that one is. */
+  private const val SECRET_WORD = """(?:PASS(?:WORD|WD|PHRASE)?|PWD|SECRET|TOKEN|CREDENTIALS?)(?![A-Z])"""
+  private val CREDENTIAL = Regex("""$SECRET_WORD|KEY$""", RegexOption.IGNORE_CASE)
+  private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME)$""", RegexOption.IGNORE_CASE)
+
+  /** Such a name and its value inside a text: `password=x`, `"token": "x"`. */
+  private val ASSIGNED = Regex("""([\w.-]*(?:$SECRET_WORD[\w.-]*|KEY))(["']?\s*[=:]\s*)("[^"]*"?|'[^']*'?|[^\s,;]+)""", RegexOption.IGNORE_CASE)
+
+  /** The user and the password of an address, `postgres://web:s3cret@db`, or the token that stands for both: a user's name is shorter. */
+  private val IN_ADDRESS = Regex("""(?<=://)(?:[^/\s@]*:[^/\s@]+|[^/\s@:]{20,})(?=@)""")
+
+  /** What the [container] of a pod spec sets, a row each; what it leaves to its image has none. */
+  fun rows(container: JsonElement?): List<Pair<Txt, Txt>> =
+    listOfNotNull(command(container)?.let { row(R.string.label_command, it) }, environment(container)?.let { row(R.string.label_environment, it) })
+
+  /** The command in place of the image's own, or the arguments alone, said so as the image's command takes them. */
+  private fun command(container: JsonElement?): Txt? {
+    val command = container.words("command")
+    val args = container.words("args")
+    val words = (command + args).takeIf { it.isNotEmpty() } ?: return null
+    val line = raw(shown(shown(words).joinToString(" "), COMMAND))
+    return if (command.isEmpty()) txt(R.string.command_of_image, line) else line
+  }
+
+  /** [words] without the one after a flag that asks for a credential: `--password x`. */
+  private fun shown(words: List<String>): List<String> =
+    words.mapIndexed { i, word -> if (i > 0 && !word.startsWith("-") && words[i - 1].let { it.startsWith("-") && '=' !in it && secret(it) }) HIDDEN else word }
+
+  /**
+   * A line for each variable: "LOG_LEVEL=info", or where it comes from: "DB_HOST: cm/web · host". The objects read whole
+   * come first, as a variable set by its name wins over theirs. A name set twice has its last value.
+   */
+  private fun environment(container: JsonElement?): Txt? {
+    val whole =
+      container.list("envFrom").mapNotNull { from ->
+        val source = from.text("configMapRef", "name")?.let { KindName("ConfigMap", it) } ?: from.text("secretRef", "name")?.let { KindName("Secret", it) } ?: return@mapNotNull null
+        val prefix = from.text("prefix")?.ifEmpty { null }
+        if (prefix == null) txt(R.string.env_all_of, source.text) else txt(R.string.env_all_of_as, source.text, prefix)
+      }
+    val named = container.list("env").filter { it.text("name") != null }.associateBy { it.text("name").orEmpty() }.map { (name, variable) -> line(name, variable) }
+    val more = (named.size - VARIABLES).takeIf { it > 0 }?.let { txt(R.string.events_more, it) }
+    return (whole + named.take(VARIABLES) + listOfNotNull(more)).takeIf { it.isNotEmpty() }?.joined("\n")
+  }
+
+  private fun line(name: String, variable: JsonElement): Txt {
+    val from = variable.at("valueFrom") as? JsonObject
+    if (from == null) {
+      val value = variable.text("value").orEmpty()
+      return raw("$name=" + if (value.isNotEmpty() && secret(name)) HIDDEN else shown(value, VALUE))
+    }
+    fun key(kind: String, ref: String) = from.text(ref, "name")?.let { listOf(raw(KindName(kind, it).text), raw(from.text(ref, "key").orEmpty())).joined(" · ") }
+    val source =
+      key("ConfigMap", "configMapKeyRef")
+        ?: key("Secret", "secretKeyRef")
+        ?: raw(from.text("fieldRef", "fieldPath") ?: from.text("resourceFieldRef", "resource") ?: from.keys.firstOrNull().orEmpty())
+    return raw("$name: ") + source
+  }
+
+  private fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !PLACE.containsMatchIn(name)
+
+  /** [text] on one line of [most] characters, without the credentials it holds. An address is read whole, as its password ends at the `@`. */
+  private fun shown(text: String, most: Int): String {
+    val line = text.replace('\n', ' ').replace(IN_ADDRESS, HIDDEN)
+    val cut = if (line.length > most) line.take(most) + "…" else line
+    return ASSIGNED.replace(cut) { if (secret(it.groupValues[1])) it.groupValues[1] + it.groupValues[2] + HIDDEN else it.value }
+  }
+
+  private fun JsonElement?.words(key: String): List<String> = list(key).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+  private const val HIDDEN = YamlView.HIDDEN
+}

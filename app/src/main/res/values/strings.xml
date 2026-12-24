@@ -3448,6 +3448,11 @@
     <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
+    <string name="label_command">Command</string>
+    <string name="command_of_image">%1$s, given to the image\'s own command</string>
+    <string name="label_environment">Environment</string>
+    <string name="env_all_of">all of %1$s</string>
+    <string name="env_all_of_as">all of %1$s, each as %2$s…</string>
     <string name="label_runs_as">Runs as</string>
     <string name="runs_as_user">user %1$s</string>
     <string name="runs_as_group">group %1$s</string>
