@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.DiskParts
 import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.StatsSummary
 import casa.nerds.lookout.kube.VolumeStats
@@ -10,6 +12,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
+import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
+import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.ConditionReadings
@@ -176,13 +180,14 @@ private const val READY = "Ready"
  * order the kubelet evicts them.
  * [pods] is null until [all], the cluster's shared list they are taken from, was read. What each
  * uses comes from the kubelet of the machine, and orders them on demand, or at once when the
- * machine is short of it ([pressures]). Without that answer the list is as it is.
+ * machine is short of it ([pressures]). Without that answer the list is as it is. Ordered by their
+ * disk, they come under what fills it, whose rest leads to the files of the machine ([files]).
  */
 @Composable
-fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, navigate: (NavKey) -> Unit, retry: (() -> Unit)? = null) {
+fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, navigate: (NavKey) -> Unit, files: (() -> Unit)? = null, retry: (() -> Unit)? = null) {
   val fixes = clusterFixes(navigate, retry)
   val used = loaded(rememberRead("machine|pod-use|$name", ClusterData.SLOW_POLL) { PodUses.read(kube(), name) })
-  val uses = used.value.orEmpty()
+  val uses = used.value?.pods.orEmpty()
   var picked by rememberSaveable { mutableStateOf<PodSort?>(null) }
   val sort = if (used.value == null) PodSort.STATE else picked ?: PodSort.first(pressures)
   val asks = if (sort == PodSort.STATE) null else nodeAsks(name)?.byPod
@@ -197,6 +202,7 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
           PodSort.entries.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
         }
       }
+    if (sort == PodSort.DISK) used.value?.disk?.let { item(key = "parts") { DiskUse(it, files) } }
     if (evicts && !pods.isNullOrEmpty())
       item(key = "evicts") {
         Text(stringResource(R.string.machine_pods_evicts), Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -237,6 +243,33 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
     }
     // Search narrows them further: by namespace, by state, by name.
     if (!pods.isNullOrEmpty()) item(key = "search") { TextButton(onClick = { navigate(SearchKey("on:$name ")) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.machine_pods_search)) } }
+  }
+}
+
+/** What fills the disk of the machine, the largest part first, each with its share of the disk. The rest opens the [files] where they can be read. */
+@Composable
+private fun DiskUse(parts: DiskParts, files: (() -> Unit)?) {
+  val told = remember(parts) { listOfNotNull(parts.images?.let { R.string.label_images to it }, R.string.label_pods to parts.pods, R.string.disk_rest to parts.rest).sortedByDescending { it.second } }
+  Column(Modifier.padding(vertical = 8.dp)) {
+    told.forEach { (label, bytes) ->
+      val open = files.takeIf { label == R.string.disk_rest }
+      Row(
+        (if (open != null) Modifier.clickable(onClick = open) else Modifier).fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(ContainerResources.showUse(ContainerResources.MEMORY, bytes.toDouble()), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          }
+          ProgressBar({ parts.share(bytes) })
+          if (label == R.string.disk_rest && parts.claims.isNotEmpty())
+            Text(stringResource(R.string.disk_rest_claims, parts.claims.joinToString(limit = 3, truncated = "…")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (open != null) OpensChevron()
+      }
+    }
   }
 }
 

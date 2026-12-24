@@ -2609,6 +2609,8 @@
     <string name="machine_pods_asks">asks %1$s</string>
     <string name="machine_pods_asks_none">asks none</string>
     <string name="machine_pods_evicts">First to be evicted on top</string>
+    <string name="disk_rest">Volumes, logs, system</string>
+    <string name="disk_rest_claims">with the claims %1$s</string>
     <string name="machine_reading_services">Reading services…</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>

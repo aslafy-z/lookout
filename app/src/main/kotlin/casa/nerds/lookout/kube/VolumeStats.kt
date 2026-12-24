@@ -18,7 +18,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class NodeRuntime(val imageFs: NodeFs? = null)
 
-@Serializable data class NodeFs(val availableBytes: Long? = null, val capacityBytes: Long? = null, val inodesFree: Long? = null, val inodes: Long? = null)
+@Serializable data class NodeFs(val availableBytes: Long? = null, val capacityBytes: Long? = null, val usedBytes: Long? = null, val inodesFree: Long? = null, val inodes: Long? = null)
 
 @Serializable
 data class PodStats(

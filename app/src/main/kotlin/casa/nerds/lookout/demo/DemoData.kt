@@ -74,7 +74,7 @@ class DemoData(private val root: JsonObject) {
   /** What the service [service] (`namespace/name:port`) answered at [path], without its query. */
   fun service(service: String, path: String): JsonElement? = (services[service] as? JsonObject)?.get(path)
 
-  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query: what was captured of its volumes, with what the metrics server says each of its pods uses and a disk [DISK_USED] full. */
+  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query: what was captured of its volumes, with what the metrics server says each of its pods uses and a disk [DISK_USED] full, the images on it. */
   fun kubelet(node: String, path: String): JsonElement? {
     val summary = (kubelets[node] as? JsonObject)?.get(path) as? JsonObject ?: return null
     val here = list("v1/pods").orEmpty().filter { (it["spec"] as? JsonObject)?.get("nodeName")?.let(::string) == node }.mapTo(HashSet(), ::id)
@@ -87,13 +87,17 @@ class DemoData(private val root: JsonObject) {
   private fun disk(node: String): Map<String, JsonElement> {
     val size = list("v1/nodes").orEmpty().firstOrNull { (it["metadata"] as? JsonObject)?.get("name")?.let(::string) == node }?.let { ((it["status"] as? JsonObject)?.get("capacity") as? JsonObject)?.get("ephemeral-storage") }?.let(::string)?.toLongOrNull() ?: return emptyMap()
     val used = (size * DISK_USED).toLong()
-    return mapOf("fs" to JsonObject(mapOf("capacityBytes" to JsonPrimitive(size), "usedBytes" to JsonPrimitive(used), "availableBytes" to JsonPrimitive(size - used))))
+    fun fs(of: Long) = JsonObject(mapOf("capacityBytes" to JsonPrimitive(size), "usedBytes" to JsonPrimitive(of), "availableBytes" to JsonPrimitive(size - used)))
+    return mapOf("fs" to fs(used), "runtime" to JsonObject(mapOf("imageFs" to fs((size * IMAGES_USED).toLong()))))
   }
 
   private fun id(o: JsonObject): String = (o["metadata"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" }
 
   companion object {
     private const val DISK_USED = 0.41
+
+    /** What the images take of the disk of a machine. */
+    private const val IMAGES_USED = 0.24
 
     private val json = Json { ignoreUnknownKeys = true }
 
