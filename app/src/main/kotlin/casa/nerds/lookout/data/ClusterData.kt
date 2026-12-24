@@ -1232,6 +1232,9 @@ class ClusterData(
    */
   fun talosPath(node: String?, path: String): Resource<TalosPath> = read("talos|path|$node|${TalosFileGate.normalize(path)}", SLOW_POLL) { talosCall { talos().open(node, path) } }
 
+  /** The bytes under the directory at [path] on the machine at [node], for as long as the machine takes to count them ([casa.nerds.lookout.talos.TalosClient.folderSize]). */
+  suspend fun talosFolderSize(node: String?, path: String): Long? = flow { emit(talosCall { talos() }.folderSize(node, path)) }.talosWorded().first()
+
   /**
    * The regular file at [path] on the machine at [node], whole: found within the deadline of a
    * call, then sent for as long as its bytes are collected. It passes [TalosFileGate] inside the

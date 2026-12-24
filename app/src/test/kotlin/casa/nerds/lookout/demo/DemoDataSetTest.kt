@@ -81,6 +81,14 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun aMachineTellsWhatFillsItsDisk() = runBlocking {
+    val control = kube.listNodes().items.first { it.isControlPlane }.address
+    val containers = talos.folderSize(control, "/var/lib/containerd")!!
+    val all = talos.folderSize(control, "/var")!!
+    assertTrue("$all of which $containers", containers in all / 2..<all)
+  }
+
+  @Test
   fun leavesOutTheTypesThatHoldKeys() = runBlocking {
     val control = kube.listNodes().items.first { it.isControlPlane }.address
     // The demo serves no type that holds secrets: a read of one is refused, not answered empty.
