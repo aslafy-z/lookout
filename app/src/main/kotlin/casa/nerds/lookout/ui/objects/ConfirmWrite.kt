@@ -73,6 +73,7 @@ import casa.nerds.lookout.ui.components.operationNotice
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.STACKED_FONT
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
@@ -94,6 +95,15 @@ import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
+
+/** What the check of a change [said] that does not stop it. */
+@Composable
+internal fun CheckCaution(said: Txt) {
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
+    Text(said.text(), style = MaterialTheme.typography.bodyMedium)
+  }
+}
 
 /**
  * Names the change and its target, lets its options be chosen, checks it with a server-side dry
@@ -200,12 +210,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         }
         detailOf(action)?.let { Details(listOf(stringResource(it))) }
         managed?.let { NoticeView(it) }
-        request?.caution?.let { said ->
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
-            Text(said.text(), style = MaterialTheme.typography.bodyMedium)
-          }
-        }
+        request?.caution?.let { CheckCaution(it) }
         request?.diff?.let { DiffBlock(it) }
         // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
         // length (a Job's whole template) would leave it out of view.
