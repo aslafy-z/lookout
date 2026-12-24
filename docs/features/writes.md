@@ -39,6 +39,14 @@ own tool does:
   Nothing is said of a quota with scopes, of a resource the pod template
   does not name (a LimitRange may set it), nor when the quotas may not be
   listed.
+- A LimitRange that refuses the pods of a change (`kube/LimitBounds.kt`):
+  accepted the same way, and then no pod starts. The check of an edit of the
+  pod template (a CronJob's too) and of a rollback reads the LimitRanges of
+  the namespace and names in amber the bound and who is out of it
+  ("LimitRange bounds refuses these pods: a container may have 1Gi of memory
+  at most, web has 2Gi."), in place of the line on the quota. Only what the
+  template says is compared, as the range gives its defaults to the rest;
+  the ratio of limit to request is not checked.
 - Nodes: Cordon or Uncordon, whichever applies (`spec.unschedulable`), as
   `kubectl cordon` and `kubectl uncordon`. Nothing is drained.
 - Nodes: Drain, as `kubectl drain`. The sheet opens on the plan, read from

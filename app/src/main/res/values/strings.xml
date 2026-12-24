@@ -2679,6 +2679,12 @@
     </plurals>
     <string name="write_quota_none">Quota %1$s has no room for a new pod: %2$s, %3$s of %4$s used.</string>
     <string name="write_quota_waits">This rollout starts a new pod before it stops an old one: it waits until there is room.</string>
+    <!-- 1: the LimitRange, 2: an amount ("1Gi"), 3: a resource ("memory"), 4: the container, 5: what it has ("2Gi"). -->
+    <string name="write_limit_most">LimitRange %1$s refuses these pods: a container may have %2$s of %3$s at most, %4$s has %5$s.</string>
+    <string name="write_limit_least">LimitRange %1$s refuses these pods: a container needs %2$s of %3$s at least, %4$s has %5$s.</string>
+    <!-- 1: the LimitRange, 2: an amount ("1Gi"), 3: a resource ("memory"), 4: what each of these pods has ("2Gi"). -->
+    <string name="write_limit_pod_most">LimitRange %1$s refuses these pods: a pod may have %2$s of %3$s at most, these have %4$s.</string>
+    <string name="write_limit_pod_least">LimitRange %1$s refuses these pods: a pod needs %2$s of %3$s at least, these have %4$s.</string>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
