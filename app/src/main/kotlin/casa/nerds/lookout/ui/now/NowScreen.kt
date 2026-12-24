@@ -131,6 +131,7 @@ import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
 import casa.nerds.lookout.kube.id
@@ -869,6 +870,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.LostClaim -> {
+      SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_lost), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.VolumeFilling -> {
       val fill = stringResource(R.string.now_volume_detail, item.percent, bytes(item.usedBytes.toDouble()), bytes(item.capacityBytes.toDouble()))
       val inodes = item.inodePercent?.takeIf { it >= Attention.VOLUME_WARN }?.let { stringResource(R.string.now_volume_inodes, it) }
@@ -894,6 +898,15 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       // What becomes of writes first, which the row's lines cut last; the page lists the webhooks.
       val detail = listOfNotNull(down, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.WaitingRequest -> {
+      val waits = pluralStringResource(R.plurals.now_request_waits, item.count, item.count, ago(instant(item.since), now))
+      val use = if (item.signer == SigningRequests.KUBELET_SERVING) stringResource(R.string.now_request_kubelet) else null
+      SimpleRow(health, nested, where, SigningRequests.node(item.requester) ?: item.requester, listOfNotNull(waits, use).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.StuckAutoscaler -> {
+      val said = stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, ago(instant(item.since), now))
+      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -991,12 +1004,22 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
-    ReasonClass.CLAIM -> stringResource(if (group.trouble == Reason.NO_CLASS) R.string.now_group_claims_no_class else R.string.now_group_claims, n)
+    ReasonClass.CLAIM ->
+      stringResource(
+        when (group.trouble) {
+          Reason.NO_CLASS -> R.string.now_group_claims_no_class
+          Reason.LOST -> R.string.now_group_claims_lost
+          else -> R.string.now_group_claims
+        },
+        n,
+      )
     ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
     ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
+    ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
+    ReasonClass.AUTOSCALER -> stringResource(if (group.trouble == Reason.UNREAD) R.string.now_group_autoscalers_unread else R.string.now_group_autoscalers_cannot, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }

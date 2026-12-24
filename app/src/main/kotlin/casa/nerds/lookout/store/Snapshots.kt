@@ -7,6 +7,7 @@ import casa.nerds.lookout.data.Saved
 import casa.nerds.lookout.integrations.HelmSummary
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.WorkloadRef
@@ -88,10 +89,8 @@ data class NowSnapshot(
   val webhooksSince: Map<String, Long> = emptyMap(),
   /** When the admission read that left [webhooksSince] was made (epoch milliseconds); null before any. */
   val webhooksAt: Long? = null,
-  /** The APIs of Services that do not answer. */
-  val apis: List<AttentionItem> = emptyList(),
-  /** The namespaces whose deletion does not end. */
-  val namespaces: List<AttentionItem> = emptyList(),
+  /** What each list Now watches told. */
+  val watches: Map<ClusterWatch, List<AttentionItem>> = emptyMap(),
   /** Claims whose volume is nearly full, as the kubelets measured them, and the alerting rules that fail: kept by a background read as Talos is. */
   val volumes: List<AttentionItem> = emptyList(),
   val alertRules: List<AttentionItem> = emptyList(),
