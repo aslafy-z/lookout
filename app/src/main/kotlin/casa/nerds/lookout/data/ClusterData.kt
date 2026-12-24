@@ -296,9 +296,11 @@ class ClusterData(
           AfterWrite.Shared.WORKLOADS -> shortWorkloads
           AfterWrite.Shared.JOBS -> jobRuns
           AfterWrite.Shared.CRON_JOBS -> cronJobs
+          AfterWrite.Shared.CLAIMS -> pendingClaims
+          AfterWrite.Shared.ADMISSION -> admission
         }
       }
-    (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
+    (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] }, AfterWrite.watch(action)?.let { watches[it] })).forEach { list ->
       // A page that shows the list waits from now until the read that shows the change.
       list.expect(Wait.WRITE)
       if (staling.add(list))

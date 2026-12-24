@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.WriteAction
 
@@ -23,6 +24,12 @@ object AfterWrite {
 
     /** The CronJobs themselves: their schedules, and whether they are suspended. */
     CRON_JOBS,
+
+    /** The claims without their volume. */
+    CLAIMS,
+
+    /** The admission webhooks and policies. */
+    ADMISSION,
   }
 
   private val POD_MAKERS = setOf(Shared.PODS, Shared.WORKLOADS)
@@ -41,6 +48,9 @@ object AfterWrite {
       is ModuleWrite -> if (action.movesPods) setOf(Shared.PODS) else emptySet()
       else -> emptySet()
     }
+
+  /** The list Now watches for the trouble of the object [action] changes, null when it watches none of its kind. */
+  @Suppress("UNUSED_PARAMETER") fun watch(action: WriteAction): ClusterWatch? = null
 
   /** The integration whose objects [action] changes, null for none that Now follows. */
   fun module(action: WriteAction): IntegrationKind? =
