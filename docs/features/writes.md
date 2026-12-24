@@ -513,9 +513,20 @@ own tool does:
   (an `automated` block without Argo CD 3's `enabled: false`), which would
   undo it, while an operation runs, and for an entry that kept no source.
   The app's Overview shows its "auto-sync" pill on the same rule.
-- Flux Kustomizations and HelmReleases: Reconcile (the
+- Flux Kustomizations, HelmReleases and sources: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
-  HelmRelease upgrade), Suspend and Resume.
+  HelmRelease upgrade), Suspend and Resume. "Fetch the source first", on
+  unless the person turns it off, asks the same of the source before (of
+  the repository, then of the chart for a HelmRelease) and waits for each
+  15 s at most: without it Flux applies again what it fetched last. A
+  source that is suspended or fails stops it there and says why. A
+  HelmRelease Flux gave up on (`Stalled`) has Retry in place of Reconcile,
+  with `resetAt`, which clears the failures it counted. A HelmRepository of
+  type `oci` has no action: it is an address. The page then says
+  "Reconciling…" until Flux has written that mark in
+  `status.lastHandledReconcileAt`, and how it ended: "Ready at
+  main@4be1a7f", "Fetched main@4be1a7f", the failure in red, or that Flux
+  has not taken it after two minutes.
 - Crossplane composites and managed resources, of any kind: Pause and Resume
   (the `crossplane.io/paused` annotation).
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
