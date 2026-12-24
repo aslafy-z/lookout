@@ -38,6 +38,15 @@ class LinksTest {
   }
 
   @Test
+  fun whatChangedSinceItWasReadComesFirst() {
+    val config = Link(raw("cm"), "settings", ObjectKey("ConfigMap", "shop", "settings"))
+    val secret = Link(raw("secret"), "db-app", ObjectKey("Secret", "shop", "db-app"))
+    val links = changedFirst(setOf(Ref("Secret", "shop", "db-app")), listOf(config, secret))
+    assertEquals(listOf("changed since start, secret" to "db-app", "cm" to "settings"), links.map { it.label.en() to it.name })
+    assertEquals(listOf(config, secret), changedFirst(emptySet(), listOf(config, secret)))
+  }
+
+  @Test
   fun linksStayInOrderWhenNothingIsMissing() {
     assertEquals(listOf(service), missingFirst(null, listOf(service)))
     assertEquals("one the page does not link", listOf(service), missingFirst(Ref("Secret", "shop", "other"), listOf(service)))

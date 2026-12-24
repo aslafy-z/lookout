@@ -437,7 +437,10 @@ with how: environment, single file (a `subPath` mount), volume or image pull.
 The kubelet writes a change in the volumes of a pod that runs and nowhere
 else, so a workload with containers that read it as they started, before its
 last change, comes first in amber with how many of its pods did; it opens on
-the page that restarts it. The last change is the time its managed fields
+the page that restarts it. From the other side, the pages of a pod and of a
+workload put the chip of such a ConfigMap or Secret first and say so ("changed
+since start", `ConfigChanges`: their metadata only, each read once a minute at
+most, eight at most). The last change is the time its managed fields
 give, so one that wrote only a label with the same tool counts too. Pods that
 ended are left out, and a Secret of another type than `Opaque` that no pod
 reads (a certificate of an Ingress, a release of Helm) has no such list: a
