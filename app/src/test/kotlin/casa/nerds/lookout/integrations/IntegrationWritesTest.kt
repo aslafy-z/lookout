@@ -135,6 +135,9 @@ class IntegrationWritesTest {
     assertEquals("""{"metadata":{$noted"$at"}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", ArgoWrites.autoSync(on = false, on, inPlace = true, at = at))
     val off = json("""{"metadata":{$noted"$at"}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""")
     assertEquals("""{"metadata":{${noted}null}},"spec":{"syncPolicy":{"automated":{"enabled":true}}}}""", ArgoWrites.autoSync(on = true, off, inPlace = true, at = "2026-12-24T22:00:00Z"))
+    // Turned on again elsewhere, which leaves the time of before: it goes when no new one is written.
+    val left = json("""{"metadata":{$noted"2026-12-01T09:00:00Z"}},"spec":{"syncPolicy":{"automated":{"enabled":true}}}}""")
+    assertEquals("""{"metadata":{${noted}null}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", ArgoWrites.autoSync(on = false, left, inPlace = true))
     assertEquals(at, ArgoWrites.AutoSync("argocd", "shop", on = false).askedAt(Instant.parse("2026-12-24T21:00:00.512Z")).at)
   }
 

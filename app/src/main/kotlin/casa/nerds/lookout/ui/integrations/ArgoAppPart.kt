@@ -41,7 +41,7 @@ internal fun argoAppPart(read: DesignedObject.Application, follower: ArgoFollowe
         page.navigate,
         managed,
         page.openResources,
-        onAutoSyncOff = { page.onWrite(ArgoWrites.AutoSync(shown.app.metadata.namespace, shown.app.metadata.name, on = false)) },
+        onAutoSyncOff = { page.onWrite(ArgoWrites.AutoSync(shown.app.metadata.namespace, shown.app.metadata.name, on = false).askedAt(Instant.now())) },
       ) { entry ->
         page.onWrite(ArgoWrites.Rollback(shown.app.metadata.namespace, shown.app.metadata.name, entry.id, Argo.sources(entry).mapNotNull { it.revision }.joinToString(" ") { Argo.short(it) }))
       }

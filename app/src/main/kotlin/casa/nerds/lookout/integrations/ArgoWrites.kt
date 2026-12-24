@@ -291,7 +291,7 @@ object ArgoWrites {
           // Settings kept from another time go once the block tells its own.
           if (!inPlace || annotation != null) put(AUTO_SYNC_KEPT, if (on || inPlace) JsonNull else JsonPrimitive(automated.toString()))
           if (!on && at != null) put(AUTO_SYNC_OFF_AT, at)
-          if (on && current.text("metadata", "annotations", AUTO_SYNC_OFF_AT) != null) put(AUTO_SYNC_OFF_AT, JsonNull)
+          else if (current.text("metadata", "annotations", AUTO_SYNC_OFF_AT) != null) put(AUTO_SYNC_OFF_AT, JsonNull)
         }
         if (notes.isNotEmpty()) put("annotations", notes)
       }
