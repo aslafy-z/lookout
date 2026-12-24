@@ -104,6 +104,24 @@ class PodTroubleTest {
   }
 
   @Test
+  fun aPodWithALongGraceSaysHowLongItMayTake() {
+    val stopping = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T14:00:00Z", grace = 1800)
+    assertEquals("Terminating for 5 min, given 30 min to stop", PodDeletion.said(stopping, Instant.parse("2026-12-04T13:35:00Z"))?.en())
+    assertEquals("Terminating for 31 min", PodDeletion.said(stopping, Instant.parse("2026-12-04T14:01:00Z"))?.en())
+  }
+
+  @Test
+  fun aPodTheKubeletCannotStopSaysWhy() {
+    val now = Instant.parse("2026-12-04T14:00:00Z")
+    val stuck = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T13:40:30Z", grace = 30)
+    val refusal = warning("FailedKillPod", "error killing pod: failed to \"KillPodSandbox\" for \"1f\": the network plugin does not answer", "2026-12-04T13:58:00Z")
+    assertEquals("failed to \"KillPodSandbox\" for \"1f\": the network plugin does not answer", PodDeletion.refused(stuck, listOf(mount, refusal))?.en())
+    assertEquals(PodDeletion.refused(stuck, listOf(refusal)), ObjectStates.pod(stuck, listOf(refusal), now).problem)
+    assertNull("a warning of before", PodDeletion.refused(stuck, listOf(mount, refusal.copy(lastTimestamp = "2026-12-04T13:30:00Z"))))
+    assertNull("not asked to go", PodDeletion.refused(pod(), listOf(refusal)))
+  }
+
+  @Test
   fun aPodIsStuckTenMinutesPastItsGraceAsNowSays() {
     val held = pod(phase = "Running", waiting = null, running = true, deleted = "2026-12-04T13:50:00Z", grace = 30, finalizers = listOf("lookout.test/hold"))
     assertFalse(PodDeletion.stuck(held, Instant.parse("2026-12-04T13:59:59Z")))

@@ -116,6 +116,7 @@ import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.PodInfo
+import casa.nerds.lookout.kube.PodMachine
 import casa.nerds.lookout.kube.PodPolicies
 import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
@@ -1228,9 +1229,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      if (p.metadata.deletionTimestamp != null) problem = PodDeletion.refused(p, about)
       // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
-      found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
+      found = joined("\n", PodMachine.said(client, p, now), *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }

@@ -145,8 +145,8 @@ object ObjectStates {
   fun pod(pod: KubePod, events: Collection<KubeEvent>, now: Instant): ObjectState {
     val failing = pod.problem?.takeIf { !pod.lost }?.let(::raw) ?: if (pod.replaced || pod.metadata.deletionTimestamp != null) null else PodTrouble.stopped(pod)
     if (failing != null) return ObjectState(null, failing, PageHealth.FAIL)
-    // One being deleted says in its headline for how long, and what holds it.
-    lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now), problem = it.problem.takeIf { pod.metadata.deletionTimestamp == null }) }
+    // One being deleted says in its headline for how long, and what holds it: under it stands only why its kubelet does not stop it.
+    lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now), problem = if (pod.metadata.deletionTimestamp == null) it.problem else PodDeletion.refused(pod, events)) }
     return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
   }
 

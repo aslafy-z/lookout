@@ -3148,6 +3148,12 @@
     <!-- Object pages: headline and problem -->
     <string name="object_containers_ready">%1$d of %2$d containers ready</string>
     <string name="pod_terminating">Terminating for %1$s</string>
+    <!-- 1: how long ago it was asked to go ("5 min"), 2: how long it may take ("30 min"). -->
+    <string name="pod_terminating_given">Terminating for %1$s, given %2$s to stop</string>
+    <!-- 1: a machine, 2: a length of time ("12 min"). -->
+    <string name="pod_machine_silent">%1$s has not answered for %2$s</string>
+    <string name="pod_machine_not_ready">%1$s has not been ready for %2$s</string>
+    <string name="pod_machine_way">The pod goes once %1$s answers. Force delete only once that machine is off.</string>
     <plurals name="pod_terminating_held">
         <item quantity="one">Terminating for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Terminating for %1$s, held by the finalizers %2$s</item>
