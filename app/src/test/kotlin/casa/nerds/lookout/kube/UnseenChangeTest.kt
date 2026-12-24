@@ -30,7 +30,7 @@ class UnseenChangeTest {
   @Test
   fun aStateFromBeforeTheLastChangeAsksForALook() {
     val told = told(grafana("3"))
-    assertEquals("Its controller has not reported on the change made 30m ago: this state is from before it", told.problem?.en())
+    assertEquals("Its controller has not reported on the change made 30 min ago: this state is from before it", told.problem?.en())
     assertEquals(PageHealth.WARN, told.health)
     assertEquals("Ready", told.headline?.en())
   }
@@ -38,7 +38,7 @@ class UnseenChangeTest {
   @Test
   fun aBrokenObjectStaysBrokenAndKeepsItsWords() {
     val told = told(grafana("3"), ObjectState(raw("Not ready"), raw("NoSecret"), PageHealth.FAIL))
-    assertEquals("NoSecret\nIts controller has not reported on the change made 30m ago: this state is from before it", told.problem?.en())
+    assertEquals("NoSecret\nIts controller has not reported on the change made 30 min ago: this state is from before it", told.problem?.en())
     assertEquals(PageHealth.FAIL, told.health)
   }
 
