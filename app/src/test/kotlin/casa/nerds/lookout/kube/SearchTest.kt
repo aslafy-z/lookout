@@ -393,4 +393,48 @@ class SearchTest {
     assertEquals(listOf("grafna"), hits.map { it.obj.name })
     assertFalse(hits.single().close)
   }
+
+  /** The words of [query] by how they were read: `+` a filter, `-` left out, as they are when looked for. */
+  private fun read(query: String) = Search.words(query).joinToString(" ") { (range, role) -> (if (role == ReadWord.Role.FILTER) "+" else if (role == ReadWord.Role.IGNORED) "-" else "") + query.substring(range) }
+
+  @Test
+  fun eachWordSaysHowItWasRead() {
+    assertEquals("+ns:shop web +is:failing", read("ns:shop  web is:failing "))
+    assertEquals("+deploy/web +app=web +of:cm/a +uses:cm/b +on:n1 +pool:p +is:talos", read("deploy/web app=web of:cm/a uses:cm/b on:n1 pool:p is:talos"))
+    // A filter without its value yet, and a word that names a kind and a part of a name.
+    assertEquals("ns: kind: of: app=", read("ns: kind: of: app="))
+    assertEquals("node exporter", read("node exporter"))
+    // One value is used, the last.
+    assertEquals("-ns:a web +ns:b", read("ns:a web ns:b"))
+    assertEquals("-app=a +app=b +tier=c", read("app=a app=b tier=c"))
+    assertEquals("deploy/web +kind:pod", read("deploy/web kind:pod"))
+    assertEquals("+ns:shop web ---context -prod", read("ns:shop web --context prod"))
+  }
+
+  @Test
+  fun aPastedLineSaysWhatItLeavesOut() {
+    assertEquals("-$ -kubectl -get +pods +-n +shop +-l +app=web --o -wide", read("$ kubectl get pods -n shop -l app=web -o wide"))
+    assertEquals("-kubectl -exec web-1 --- -sh --c -ls", read("kubectl exec web-1 -- sh -c ls"))
+    assertEquals("-kubectl -get +pods -| -grep web -| -wc --l", read("kubectl get pods | grep web | wc -l"))
+    assertEquals("-kubectl -get -all +-n +shop", read("kubectl get all -n shop"))
+  }
+
+  @Test
+  fun aPastedLineIsRewrittenInTheWordsOfAQuery() {
+    assertEquals("kind:pod ns:shop app=web ", Search.rewritten("kubectl get pods -n shop -l app=web"))
+    assertEquals("kind:pod ns:media immich-ml-7f9c ", Search.rewritten("$ kubectl -n media logs pod/immich-ml-7f9c -f"))
+    assertEquals("kind:certificate ns:shop web ", Search.rewritten("kubectl describe certificate web -n shop -o yaml"))
+    // What it cannot ask stays in sight.
+    assertEquals("kind:pod ns:shop --context prod ", Search.rewritten("kubectl --context prod get pods -n shop"))
+    assertEquals("kind:pod app=web -l env!=dev ", Search.rewritten("kubectl get po -l app=web,env!=dev"))
+    for (other in listOf("", "web", "ns:shop web", "node exporter", "kubectl", "kubectl get all")) assertNull(other, Search.rewritten(other))
+  }
+
+  @Test
+  fun aRewrittenLineAsksTheSame() {
+    for (line in listOf(
+      "kubectl -nshop get pods -lapp=web", "kubectl logs -f web-1 -c app --tail 100 -n shop", "kubectl port-forward -n shop svc/web 8080:80", "kubectl get job restart -n shop",
+      "kubectl get pods -A | grep web", "kubectl logs logs -n shop", "k rollout restart deployment web --namespace=shop", "kubectl get pods --field-selector status.phase=Failed",
+    )) assertEquals(line, Search.parse(line), Search.parse(Search.rewritten(line)!!))
+  }
 }

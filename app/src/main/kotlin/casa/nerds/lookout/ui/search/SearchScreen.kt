@@ -226,8 +226,14 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
             // The keyboard may only move the cursor or end a word it was composing, a moment after an arrow or a chip
             // changed the query: the text it hands over is then the one before, and nobody typed it.
             val changed = typed.text != field.text
+            val rewritten = if (changed && isPaste(field.text, typed.text)) Search.rewritten(typed.text) else null
             field = typed
             if (changed) viewModel.ask(typed.text)
+            // Back gives the pasted line again.
+            rewritten?.let {
+              field = TextFieldValue(it, TextRange(it.length))
+              viewModel.narrow(it)
+            }
           },
           // One line at any font size: the syntax is taught by the suggestion bar and the browse page.
           placeholder = { Text(stringResource(R.string.search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -240,6 +246,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
                 focus.requestFocus()
               }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear)) }
             }),
+          visualTransformation = rememberQueryColors(),
           singleLine = !compact,
           maxLines = if (compact) COMPACT_QUERY_LINES else 1,
           // Names and kinds are typed as they are: a keyboard correcting `pvc` into `PVC` finds nothing.
