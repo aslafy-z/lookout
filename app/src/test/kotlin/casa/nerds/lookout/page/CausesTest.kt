@@ -27,6 +27,13 @@ class CausesTest {
   }
 
   @Test
+  fun aWarningOfAProviderIsNotTheCause() {
+    val said = "async create failed: failed to create the resource: [{1 Argument is deprecated  []} {0 creating S3 Bucket: BucketAlreadyExists  []}]"
+    assertEquals("creating S3 Bucket: BucketAlreadyExists", Causes.of(said))
+    assertEquals("warnings alone", "Argument is deprecated", Causes.of("create failed: [{1 Argument is deprecated  []}]"))
+  }
+
+  @Test
   fun anOrderThatSaysNoMoreKeepsItsState() = assertEquals("order is in \"invalid\" state:", Causes.of(order.replace("errored", "invalid")))
 
   @Test

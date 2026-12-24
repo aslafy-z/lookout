@@ -47,9 +47,10 @@ object Causes {
         """order is in "[^"]*" state:\s*""",
         // Crossplane: its reason, the step of its reconciler, the diagnostics of the provider, the call it made.
         """ReconcileError:\s*""",
-        """(async )?(connect|observe|create|update|delete|apply) failed:\s*""",
+        """(async )?(connect|observe|create|update|delete|apply|refresh|plan|destroy) failed:\s*""",
         """failed to (observe|create|update|delete) the resource:\s*""",
-        """\[\{\d+\s+""",
+        // The diagnostics come as {severity text path}: a warning (1) before the first error (0) is not the cause.
+        """\[(\{[1-9][\s\S]*?(?=\{0 ))?\{\d+\s+""",
         """error sending [A-Z]+ request to \S+:\s+""",
       )
       .map(::Regex)

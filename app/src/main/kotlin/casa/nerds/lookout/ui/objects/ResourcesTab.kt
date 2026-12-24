@@ -186,12 +186,12 @@ private fun KindChip(kinds: List<Pair<ManagedKind, Int>>, kind: ManagedKind?, on
 
 /**
  * One managed resource: its glyph, its kind, its name, and under it its namespace when it is not
- * the page's, the states that are not as expected and what its message says went wrong ([Causes]), in
- * the failing color when it fails. A healthy row says nothing but where it is.
+ * the page's, the states that are not as expected and what its message says went wrong ([Causes];
+ * the whole message when no page has it), in the failing color when it fails. A healthy row says nothing but where it is.
  */
 @Composable
 fun ManagedRowView(r: ManagedRow, owner: String?, onClick: () -> Unit) {
-  val line = listOfNotNull(r.namespace?.takeIf { it != owner }) + r.states.map { it.text() } + listOfNotNull(r.message?.let { Causes.of(it).text() })
+  val line = listOfNotNull(r.namespace?.takeIf { it != owner }) + r.states.map { it.text() } + listOfNotNull(r.message?.let { if (r.target != null) Causes.of(it) else it }?.text())
   ListRow(
     onClick = onClick,
     enabled = r.target != null,
