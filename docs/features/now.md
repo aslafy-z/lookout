@@ -286,6 +286,14 @@ that work under way stays out:
   machines, in amber, with how many, even while a pod of them runs: a
   ReplicaSet runs another in place of each, which goes the same way; the
   item opens the workload;
+- workloads with a container that fails again and again and runs in between,
+  in amber (`kube/RepeatedFailures.kt`): 3 restarts or more, the last run ended
+  in failure after 10 min to 12 h, and the container has not run for twice as
+  long since. The item says how many restarts, when the last one was and how
+  the run before ended ("Killed for memory · limit 512Mi · Ran 40 min"). A
+  shorter run is a crash loop, listed in red as such. Only pods whose line in
+  the pod table counts that many restarts, the last within 12 h, are read
+  whole for it;
 - PersistentVolumeClaims whose volume no longer exists (phase Lost), at
   once and in red;
 - PersistentVolumeClaims being deleted for over 1 h, in amber: a claim

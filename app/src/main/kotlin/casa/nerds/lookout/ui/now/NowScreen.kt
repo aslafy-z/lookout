@@ -132,6 +132,7 @@ import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
+import casa.nerds.lookout.kube.RepeatedFailures
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
 import casa.nerds.lookout.kube.Severity
@@ -864,6 +865,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.EvictedAgain ->
       SimpleRow(health, nested, where, item.workload.name, pluralStringResource(R.plurals.evicted_in_day, item.count, item.count), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.RestartsAgain -> SimpleRow(health, nested, where, item.workload.name, RepeatedFailures.said(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.ShortWorkload -> {
       val since = ago(instant(item.since), now)
       // How many pods a Job wants is not told by its list.
@@ -1061,6 +1063,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
     ReasonClass.EVICTED -> stringResource(R.string.now_group_evicted_again, n)
+    ReasonClass.RESTARTS -> stringResource(R.string.now_group_restarts_again, n)
     ReasonClass.CLAIM ->
       stringResource(
         when (group.trouble) {
