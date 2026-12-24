@@ -34,6 +34,12 @@ data object AlertsKey : IntegrationScreen {
   override val pane get() = Pane.LIST
 }
 
+/** The alerts of the Alertmanager in use, opened on those a silence holds back. */
+@Serializable
+data object SilencedAlertsKey : IntegrationScreen {
+  override val pane get() = Pane.LIST
+}
+
 /** One alert of the Alertmanager in use, named by its fingerprint. */
 @Serializable data class AlertKey(val fingerprint: String) : IntegrationScreen
 
@@ -90,6 +96,7 @@ data class VeleroFileKey(val file: VeleroFile) : IntegrationScreen {
 /** The screens of the integrations that a view reopens on. */
 internal fun PolymorphicModuleBuilder<NavKey>.integrationScreens() {
   subclass(AlertsKey::class)
+  subclass(SilencedAlertsKey::class)
   subclass(AlertKey::class)
   subclass(AlertLinkKey::class)
   subclass(SilencesKey::class)

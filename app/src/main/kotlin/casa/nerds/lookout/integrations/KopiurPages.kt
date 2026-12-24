@@ -260,6 +260,7 @@ object KopiurPages {
           lastName?.let { txt(R.string.link_kopiur_last_snapshot) to Ref("Snapshot", ns, it, GROUP) },
         ),
       health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
+      stopped = txt(R.string.state_suspended).takeIf { suspended },
     )
   }
 
@@ -325,6 +326,7 @@ object KopiurPages {
           (resolved.mapNotNull { claim -> claim.split('/').takeIf { it.size == 2 } }.map { (n, c) -> txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", n, c) }
             .ifEmpty { claims.map { txt(R.string.link_velero_claim) to Ref("PersistentVolumeClaim", ns, it) } }),
       health = PageHealth.WARN.takeIf { !notReady && failed != null },
+      stopped = txt(R.string.state_suspended).takeIf { suspended },
     )
   }
 
@@ -677,6 +679,7 @@ object KopiurPages {
           maintenanceNs?.takeIf { maintained }?.let { m -> txt(R.string.link_kopiur_maintenance) to Ref("Maintenance", m, obj.text("metadata", "name").orEmpty(), GROUP) },
         ),
       health = PageHealth.WARN.takeIf { trouble?.failing != true && (trouble != null || advisory != null) },
+      stopped = txt(R.string.state_suspended).takeIf { spec.text("suspend") == "true" },
     )
   }
 
@@ -773,6 +776,7 @@ object KopiurPages {
         },
       phaseTold = true,
       problem = if (phase == "Failed") condition(obj, "Ready")?.text("message")?.let(::raw) ?: txt(R.string.kopiur_replication_failed) else null,
+      stopped = txt(R.string.state_suspended).takeIf { phase == "Suspended" },
       links = listOfNotNull(source?.let { txt(R.string.link_kopiur_source) to it }, destination?.let { txt(R.string.link_kopiur_destination) to it }),
     )
   }

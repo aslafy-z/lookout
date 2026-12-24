@@ -80,6 +80,10 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val isUnschedulable: Boolean
     get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
 
+  /** The scheduling gates that keep the scheduler from this pod until who set them takes them off (a queue lets it in); empty once it may look for a node. */
+  val gates: List<String>
+    get() = if (status.phase == "Pending" && metadata.deletionTimestamp == null) spec.schedulingGates.map { it.name } else emptyList()
+
   val unschedulableMessage: String?
     get() = status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message
 
@@ -201,6 +205,7 @@ data class PodSpec(
   val ephemeralContainers: List<EphemeralContainerSpec> = emptyList(),
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
+  val schedulingGates: List<NamedRef> = emptyList(),
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

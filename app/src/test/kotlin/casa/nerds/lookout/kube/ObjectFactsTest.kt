@@ -125,5 +125,7 @@ class ObjectFactsTest {
     assertEquals("Being deleted for 2 h, goes once no pod mounts it", said("kubernetes.io/pvc-protection"))
     assertEquals("Being deleted for 2 h, goes once its claim is gone", said("external-provisioner.volume.kubernetes.io/finalizer", "kubernetes.io/pv-protection"))
     assertEquals("Being deleted for 2 h, held by the finalizer example.com/hold", said("example.com/hold"))
+    assertEquals("Being deleted for 2 h, goes once no pod mounts it · also held by example.com/hold, example.com/copy", said("example.com/hold", "kubernetes.io/pvc-protection", "example.com/copy"))
+    assertEquals("the driver lets it go as it deletes the volume", "Being deleted for 2 h, goes once its claim is gone", said("kubernetes.io/pv-protection", "external-attacher/rbd-csi-example-com"))
   }
 }

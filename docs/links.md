@@ -149,13 +149,14 @@ receivers:
           topic: alerts
           title: '{{ .CommonLabels.alertname }}'
           message: '{{ .CommonAnnotations.summary | toJson }}'
-          click: 'lookout://alert/{{ (index .Alerts 0).Fingerprint }}?cluster=lab&name={{ .CommonLabels.alertname }}&object=pod/{{ .CommonLabels.namespace }}/{{ .CommonLabels.pod }}'
+          click: 'lookout://alert/{{ (index .Alerts 0).Fingerprint }}?cluster=lab&name={{ .CommonLabels.alertname | urlquery }}&object=pod/{{ .CommonLabels.namespace }}/{{ .CommonLabels.pod }}'
 ```
 
 `name` and `object` are optional, and only read once the alert is over: a
 tap on a notification of this morning then says which alert it was and
 leads to its pod. An alert without a pod leaves `object` with an empty
-name, which is ignored.
+name, which is ignored; so is a `name` that does not read. `urlquery`
+encodes the name of an alert that has a space, a `&` or a `%`.
 
 Replace `lab` by the context name the cluster has in Lookout. For alerts
 that name a pod, link the pod or its logs instead:
@@ -179,7 +180,7 @@ ntfy:
     templates:
       title: '{{ index .Annotations "summary" }}'
       headers:
-        X-Click: 'lookout://alert/{{ .Fingerprint }}?cluster=lab&name={{ index .Labels "alertname" }}&object=pod/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}'
+        X-Click: 'lookout://alert/{{ .Fingerprint }}?cluster=lab&name={{ index .Labels "alertname" | urlquery }}&object=pod/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}'
         X-Actions: 'view, Logs, lookout://logs/{{ index .Labels "namespace" }}/{{ index .Labels "pod" }}?cluster=lab'
 ```
 
