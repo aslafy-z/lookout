@@ -192,8 +192,9 @@ shown only when it has something:
   card or the headline: its unhealthy services by name, a stage that is not
   running, what keeps it from being ready, a clock out of sync, an upgrade
   staged. When the API server reads but neither the kubelet nor the Talos API
-  answers, the card says that the machine is off, or cut from the network; when
-  the Talos API alone is silent, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
+  answers, the endpoint is asked too: when it answers, the card says that the
+  machine is off, or cut from the network, else that the way from this device
+  may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
   counted (a GPU, an extended resource), used now of what the machine has,
   with a dashed mark where the requests of its pods stand (their specs,
   read every 5 minutes); a tap adds the share in words, what the pods may

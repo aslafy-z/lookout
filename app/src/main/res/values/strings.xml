@@ -2465,6 +2465,7 @@
     <string name="cloud_name_vsphere">vSphere</string>
     <string name="machine_dead">The machine does not answer</string>
     <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
+    <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
     <string name="machine_talos_silent_what">Its kubelet does, so the node is still Ready. Its logs, its files and a reboot wait for the Talos API.</string>
     <string name="machine_no_node">Not a Kubernetes node</string>
     <string name="machine_node_not_read">Kubernetes node not read</string>

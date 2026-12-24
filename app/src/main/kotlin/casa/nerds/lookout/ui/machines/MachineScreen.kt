@@ -10,6 +10,7 @@ import casa.nerds.lookout.ui.components.rememberPagePull
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.tone
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.answeredSince
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.PageSkeleton
@@ -198,6 +199,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     }
   // Its Talos API does not answer while the cluster does: the machine is at fault, not the way to the cluster.
   val cut = info.error?.kind?.takeIf { it.cutsOff && it != FailureKind.OFFLINE && (state as? ObjectUiState.Ready)?.problem == null }
+  // Neither its kubelet nor its Talos API answers. The endpoint is asked too: when it does not answer either, the way from this device may be cut.
+  val dead = cut == FailureKind.NO_ANSWER && kubeNode?.isSilent == true
+  val deadSince = remember(dead) { System.currentTimeMillis() }
+  val endpoint = loaded(data?.talosRoster.takeIf { dead })
+  LaunchedEffect(data, dead) { if (dead) data?.talosRoster?.stale() }
 
   var pending by remember { mutableStateOf<WriteAction?>(null) }
   val last = viewModel.last
@@ -284,8 +290,14 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
               // A machine in trouble says its state and why in one card.
               val card =
                 when {
-                  ofNode != null -> if (cut == FailureKind.NO_ANSWER && kubeNode?.isSilent == true) ofNode.copy(title = txt(R.string.machine_dead), body = txt(R.string.machine_dead_what)) else ofNode
+                  ofNode != null && dead -> {
+                    val body = if (endpoint.answeredSince(deadSince)) txt(R.string.machine_dead_what) else if (endpoint.error != null) txt(R.string.machine_dead_from_here) else ofNode.body
+                    ofNode.copy(title = txt(R.string.machine_dead), body = body)
+                  }
+                  ofNode != null -> ofNode
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
+                  // Refused for its credentials or its role, say: the header is red for it.
+                  machine?.ready == true && info.error?.kind?.cutsOff == false -> PageProblem.card(info.error.sentence, null, PageHealth.FAIL)
                   else -> look?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
                 }
               val inCard = look.takeIf { ofNode == null }
