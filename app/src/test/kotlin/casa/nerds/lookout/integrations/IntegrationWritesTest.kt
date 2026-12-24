@@ -3,7 +3,6 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
-import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.en
 import java.time.Instant
