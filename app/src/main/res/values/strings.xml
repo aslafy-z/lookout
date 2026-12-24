@@ -2044,6 +2044,10 @@
     <string name="delete_flux_release_except">Those annotated helm.sh/resource-policy: keep stay.</string>
     <string name="delete_flux_release_keeps">Flux leaves the Helm release: it is suspended.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
+    <plurals name="delete_volumes_lost">
+        <item quantity="one">The data on %1$d volume is lost.</item>
+        <item quantity="other">The data on %1$d volumes is lost.</item>
+    </plurals>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
     <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>

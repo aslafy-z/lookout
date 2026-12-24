@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -161,6 +162,7 @@ fun ConfirmDelete(
         Text(next ?: stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        goes?.volumes?.lost?.takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.delete_volumes_lost, it, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           if (finalizers.isNotEmpty()) FateCard { FateRows(stringResource(R.string.delete_force_finalizers), finalizers.map { FateRow(raw(it)) }) }

@@ -40,6 +40,10 @@ data class DeleteScope(
   val volume: String? = null,
   val reclaimPolicy: String? = null,
   val module: ModuleDelete? = null,
+  /** What becomes of the volumes of the claims that go with it; null when none goes. */
+  val volumes: VolumesGone? = null,
+  /** How many claims a StatefulSet leaves behind. */
+  val left: Int = 0,
   /** The kinds the index lacks because the credentials may not list them: not counted in [owned] or [held]. */
   val unlisted: List<String> = emptyList(),
   /** The kinds the index lacks because their read failed (a timeout, a 5xx): not counted either. */
@@ -47,6 +51,12 @@ data class DeleteScope(
   /** Why nothing was counted: a list the index is made of was never read. [owned] and [held] then say nothing. */
   val uncounted: ReadFailure? = null,
 )
+
+/**
+ * The volumes of the claims a delete takes: those [lost] with their data, and those [kept] by
+ * their reclaim policy. [unread] when their policies could not be read.
+ */
+data class VolumesGone(val lost: Int = 0, val kept: Int = 0, val unread: Boolean = false)
 
 /**
  * What an integration says of the delete of one of its objects, beyond what Kubernetes does:
@@ -83,6 +93,9 @@ object Deletes {
   const val COUNT_LIMIT = 500
 
   const val CRD_GROUP = "apiextensions.k8s.io"
+
+  private const val CLAIM = "PersistentVolumeClaim"
+  private const val VOLUME = "PersistentVolume"
 
   /**
    * The options of a delete, as kubectl sends them: what the object owns goes after it, in the
@@ -121,7 +134,9 @@ object Deletes {
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
 
   /** Everything [uid] owns in [index], its children's children included, counted by kind, the largest count first. */
-  fun owned(index: List<IndexedObject>, uid: String): List<KindCount> {
+  fun owned(index: List<IndexedObject>, uid: String): List<KindCount> = counts(ownedBy(index, uid))
+
+  private fun ownedBy(index: List<IndexedObject>, uid: String): List<IndexedObject> {
     if (uid.isEmpty()) return emptyList()
     val children = HashMap<String, MutableList<IndexedObject>>()
     index.forEach { o -> o.owners.forEach { children.getOrPut(it) { mutableListOf() } += o } }
@@ -129,7 +144,18 @@ object Deletes {
     val found = mutableListOf<IndexedObject>()
     val next = ArrayDeque(listOf(uid))
     while (next.isNotEmpty()) children[next.removeFirst()]?.forEach { c -> if (c.uid.isNotEmpty() && seen.add(c.uid)) { found += c; next += c.uid } }
-    return counts(found)
+    return found
+  }
+
+  /** The claims of [index], each as its namespace and its name, that go with the object of [uid], or with the namespace [held]. */
+  fun claims(index: List<IndexedObject>, uid: String, held: String? = null): Set<Pair<String, String>> =
+    (if (held != null) index.filter { it.namespace == held } else ownedBy(index, uid)).filter { it.kind == CLAIM && it.group.isNullOrEmpty() }.mapTo(HashSet()) { it.namespace.orEmpty() to it.name }
+
+  /** What becomes of the volumes of [claims], by the list of volumes [volumes]; null when no claim has one. */
+  fun volumes(volumes: JsonObject, claims: Set<Pair<String, String>>): VolumesGone? {
+    val policies = volumes.list("items").mapNotNull { it as? JsonObject }.filter { PersistentVolumes.claimOf(it) in claims }.map { it.text("spec", "persistentVolumeReclaimPolicy") }
+    val kept = policies.count { it == "Retain" }
+    return VolumesGone(lost = policies.size - kept, kept = kept).takeIf { policies.isNotEmpty() }
   }
 
   /** What [index] holds in the namespace [name], counted by kind. */
@@ -176,15 +202,18 @@ object Deletes {
       else if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
       addAll(rows(scope.module?.goes.orEmpty()))
       if (scope.reclaimPolicy == "Delete") volume?.let(::add)
+      addAll(rows(listOf(KindCount(VOLUME, scope.volumes?.lost ?: 0)).filter { it.count > 0 }))
     }
     return buildMap {
       if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
       val stays = buildList {
         addAll(rows(scope.module?.stays.orEmpty()))
         if (scope.reclaimPolicy == "Retain") volume?.let(::add)
+        addAll(rows(listOf(KindCount(CLAIM, scope.left), KindCount(VOLUME, scope.volumes?.kept ?: 0)).filter { it.count > 0 }))
       }
       if (stays.isNotEmpty()) put(Fate.STAYS, stays)
       if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
+      if (scope.volumes?.unread == true) put(Fate.POLICY, listOf(FateRow(raw(VOLUME), txt(R.string.delete_policy_unread))))
       scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
       if (!crd && counted) {
         val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + (scope.module?.unread.orEmpty() + scope.unread).map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
