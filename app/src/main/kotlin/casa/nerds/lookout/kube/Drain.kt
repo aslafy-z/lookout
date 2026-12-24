@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -56,7 +57,8 @@ enum class Nowhere(@StringRes val words: Int) {
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
  * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
- * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known.
+ * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known,
+ * [grace] how long it has to stop before it is ended.
  */
 data class DrainPod(
   val namespace: String,
@@ -69,6 +71,7 @@ data class DrainPod(
   val budgets: List<String> = blockedBy,
   val kept: BudgetKeeps? = null,
   val nowhere: Nowhere? = null,
+  val grace: Duration? = null,
 )
 
 /**
@@ -239,6 +242,7 @@ object Drain {
             blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
             budgets = selecting.map { it.name },
             kept = selecting.singleOrNull()?.keeps,
+            grace = pod.text("spec", "terminationGracePeriodSeconds")?.toLongOrNull()?.let(Duration::ofSeconds),
             // One that has run to its end starts nowhere again.
             nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,
           )

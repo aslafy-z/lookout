@@ -70,6 +70,12 @@ own tool does:
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Over Stop, the sheet counts the pods gone and the ones held, as the
+  notification does. The pods held, turned away or refused are listed first,
+  and the ones gone are only named, under the others. A pod that stops says
+  how long it has when that is over a minute
+  (`terminationGracePeriodSeconds`), and that it is still there once that
+  time is past by 30 s.
   Stop sends no further eviction. Once the node is cordoned its pods are
   read again, and a pod scheduled there since the plan was read is checked
   by a dry run, added and evicted too, as `kubectl drain` lists the pods

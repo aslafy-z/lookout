@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
+import java.time.Duration
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
@@ -86,6 +87,12 @@ class DrainTest {
     val p = plan(listOf(pod("web-1"), pod("lonely", owner = null), pod("proxy", owner = "DaemonSet")))
     assertEquals(listOf("web-1"), p.targets(withBare = false).map { it.name })
     assertEquals(listOf("web-1", "lonely"), p.targets(withBare = true).map { it.name })
+  }
+
+  @Test
+  fun aPodSaysHowLongItHasToStop() {
+    assertEquals(Duration.ofMinutes(30), plan(listOf(pod("db-0", extra = ""","terminationGracePeriodSeconds":1800"""))).pods.single().grace)
+    assertEquals(null, plan(listOf(pod("web-1"))).pods.single().grace)
   }
 
   @Test

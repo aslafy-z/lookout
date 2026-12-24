@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -16,6 +17,8 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,8 +54,11 @@ enum class DrainStep {
   FAILED,
 }
 
-/** Where one pod of a drain is, with the API server's words when it refused. */
-data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null)
+/** Where one pod of a drain is, with the API server's words when it refused, or [since] when it has been stopping. */
+data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null, val since: Instant? = null)
+
+/** Pods of a drain as its sheet lists them: those still [here], and the ones [gone] from the node. */
+data class DrainRows(val here: List<DrainPod>, val gone: List<DrainPod>)
 
 /**
  * What a dry run said of one eviction: accepted, held by a budget ([blocked]), turned away by a
@@ -87,6 +93,41 @@ data class DrainState(
     return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked || c.busy } == true })
   }
 }
+
+/**
+ * The pods [of] a section of the sheet, in the order of the plan. Once the drain [started] those
+ * that were held, turned away or refused come first, and those gone from the node are set apart.
+ */
+fun DrainState.rows(of: List<DrainPod>, started: Boolean): DrainRows {
+  if (!started) return DrainRows(of, emptyList())
+  val (gone, here) = of.partition { step(it) == DrainStep.GONE }
+  return DrainRows(here.sortedBy { step(it) !in TURNED_DOWN }, gone)
+}
+
+/**
+ * What is said [now] of [pod], which the API server let go and which is still on the node: how
+ * long it may take, when that is long, and that its time is over once it is.
+ */
+fun DrainState.stopping(pod: DrainPod, now: Instant): Txt {
+  val since = pods[pod.uid]?.since
+  if (pod.grace == null || since == null) return txt(R.string.drain_step_leaving)
+  val lasted = Duration.between(since, now)
+  val given = ObjectFacts.age(pod.grace)
+  return when {
+    lasted > pod.grace.plus(LATE) -> txt(R.string.drain_step_late, ObjectFacts.age(lasted), given)
+    pod.grace > LONG -> txt(R.string.drain_step_leaving_long, given)
+    else -> txt(R.string.drain_step_leaving)
+  }
+}
+
+/** The steps of a pod that stays on the node until it is asked again. */
+private val TURNED_DOWN = setOf(DrainStep.BLOCKED, DrainStep.BUSY, DrainStep.FAILED)
+
+/** How long past its time a pod may still be there without it being told: the kubelet has to end it, and the API server to hear of it. */
+private val LATE = Duration.ofSeconds(30)
+
+/** From how long on the time a pod has to stop is told from the start. */
+private val LONG = Duration.ofMinutes(1)
 
 /** The budgets that hold [pod], in words, once its drain [started] or by its plan: null when none does. */
 fun DrainState.heldBy(pod: DrainPod, started: Boolean): Txt? {
@@ -268,6 +309,8 @@ class NodeDrain(
   private val confirm: suspend (Proof?, suspend (Confirmed) -> Unit) -> Unit,
   /** How many re-reads of the node in a row may see no pod move before what is held is left. */
   private val patience: Int = PATIENCE,
+  private val now: () -> Instant = Instant::now,
+  /** The last parameter: the tests that stop a run at a look write it as a trailing block. */
   private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
   private val _state = MutableStateFlow(DrainState())
@@ -414,7 +457,7 @@ class NodeDrain(
     val after =
       try {
         val _ = write(evict(pod), false, confirmed)
-        PodDrain(DrainStep.LEAVING)
+        PodDrain(DrainStep.LEAVING, since = now())
       } catch (e: CancellationException) {
         // Whether the request left is unknown: asked again, a pod that went answers 404.
         set(pod, before)
