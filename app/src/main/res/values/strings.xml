@@ -1439,6 +1439,10 @@
     <string name="alert_runbook">Runbook</string>
     <string name="alert_source">Generator</string>
     <string name="alert_labels">Labels</string>
+    <string name="alert_chart">What the rule measures</string>
+    <string name="alert_chart_measured">measured</string>
+    <string name="alert_chart_fires">fires when %1$s</string>
+    <string name="alert_chart_started">started %1$s</string>
     <string name="alert_annotations">Annotations</string>
     <string name="alert_source_title">Source</string>
     <string name="alert_generator">generatorURL</string>
@@ -2791,6 +2795,7 @@
     <string name="shell_debug_chip">debug %1$s</string>
     <string name="metrics_no_data">No data over %1$s</string>
     <string name="metrics_max">max %1$s · %2$s</string>
+    <string name="metrics_min">min %1$s · %2$s</string>
     <string name="metrics_peak_of">peak %1$s, %2$s of %3$s · %4$s</string>
     <string name="metrics_capacity">capacity %1$s</string>
     <string name="metrics_off_scale">%1$s, off scale</string>
