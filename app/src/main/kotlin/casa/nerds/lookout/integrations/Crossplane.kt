@@ -3,6 +3,8 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
@@ -11,7 +13,6 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.RowHealth
 import casa.nerds.lookout.navigation.ObjectKey
-import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -125,23 +126,21 @@ object Crossplane {
 
   /**
    * The parts of a composite as the rows of its Resources tab. An Object shows as what it holds,
-   * whose page a tap opens; while it could not apply it, its own page opens, which says why. An
-   * object of Kubernetes made without a provider has no state of its own here.
+   * whose page a tap opens; while it could not apply it, its own page opens, which says why. Of
+   * the objects of Kubernetes made without a provider, only a pod has a state here, its own.
    */
   fun managed(parts: List<Part>, keyOf: (Ref) -> ObjectKey?, now: Instant): Managed =
     Managed(
       Managed.sorted(
         parts.map { part ->
+          if (part.obj != null && part.ref.kind == "Pod" && part.ref.group.isNullOrEmpty()) return@map Managed.pod(KubeClient.json.decodeFromJsonElement(KubePod.serializer(), part.obj), keyOf(part.ref), now)
           val state = part.obj?.let { CrossplanePages.state(it, now) }
           val held = part.obj?.let(::held)
           val health =
             when {
               part.failure != null -> RowHealth.WARN
               part.obj == null -> RowHealth.FAIL
-              state?.health == PageHealth.FAIL -> RowHealth.FAIL
-              state?.health == PageHealth.WARN -> RowHealth.WARN
-              state?.health == PageHealth.PENDING -> RowHealth.PENDING
-              else -> RowHealth.OK
+              else -> RowHealth.of(state?.health)
             }
           val shown = held ?: part.ref
           val states =

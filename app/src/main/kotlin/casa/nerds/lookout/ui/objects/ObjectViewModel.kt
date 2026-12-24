@@ -996,13 +996,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
       }
       val now = Instant.now()
-      headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: containersReady(p)
+      headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
-      val lasting = if (p.problem == null) ObjectStates.lasting(listOf(p), null, about, now) else null
-      if (p.starting != null || p.notReadySince != null) lasting?.let { problem = it.problem }
-      // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. What a pod
-      // that does not fail waits for is broken in no way: it is under way, then asks for a look.
-      health = PageHealth.WARN.takeIf { PodDeletion.stuck(p, now) } ?: PageHealth.PENDING.takeIf { coming } ?: lasting?.health ?: PageHealth.PENDING.takeIf { underWay && p.problem == null }
+      val state = ObjectStates.pod(p, about, now)
+      if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
+      // is told by its problem ([PageHealth.of]).
+      health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
       val w = p.workload
       if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
@@ -1386,9 +1386,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
      * than wanted: the headline then says all are, and the rollout block tells new pods from old.
      */
     fun readyOf(ready: Int, want: Int): Txt = txt(R.string.object_ready_of, ready.coerceAtMost(want), want)
-
-    /** A pod's headline: how many of its containers are ready, its sidecars counted as Kubernetes counts them. */
-    fun containersReady(p: KubePod): Txt = p.readyContainers.let { (ready, of) -> txt(R.string.object_containers_ready, ready, of) }
 
     /** The Services of [list], a namespace's, whose selector matches [podLabels], as links. */
     fun services(list: List<ServiceSelector>?, namespace: String?, podLabels: Map<String, String>): List<Link> {
