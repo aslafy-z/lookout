@@ -291,6 +291,11 @@ class ArgoTest {
     assertEquals("https://github.com/acme/homelab/commit/$commit", web("https://github.com/acme/homelab.git"))
     assertEquals("https://github.com/acme/homelab/commit/$commit", web("git@github.com:acme/homelab.git"))
     assertEquals("https://gitlab.com/acme/infra/homelab/-/commit/$commit", web("ssh://git@gitlab.com:22/acme/infra/homelab.git"))
+    // A forge of one's own is known by its name.
+    assertEquals("https://gitlab.example.com/acme/homelab/-/commit/$commit", web("git@gitlab.example.com:acme/homelab.git"))
+    assertEquals("https://forgejo.example.com/acme/homelab/commit/$commit", web("https://forgejo.example.com/acme/homelab"))
+    assertEquals("https://gitea.example.com/acme/homelab/commit/$commit", web("https://gitea.example.com:3000/acme/homelab"))
+    assertEquals("https://bitbucket.org/acme/homelab/commits/$commit", web("https://bitbucket.org/acme/homelab"))
     // A tag or a branch is no commit, and a forge Lookout does not know has no address of one it can tell: the repository.
     assertEquals("https://github.com/acme/homelab", web("https://github.com/acme/homelab/", revision = "main"))
     assertEquals("https://forge.example/homelab/gitops", web("https://user:secret@forge.example/homelab/gitops.git"))

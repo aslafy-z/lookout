@@ -61,30 +61,17 @@ object ManagedIndex {
   }
 
   /**
-   * The inventory of a Flux Kustomization ([obj]'s `status.inventory.entries`, each id written
-   * `namespace_name_group_kind`, the namespace empty for a cluster-wide object), each with what
-   * [index] holds of it; null when the Kustomization keeps no inventory. It last changed when a
-   * condition of its status last did, an apply among them.
+   * The inventory of a Flux Kustomization ([FluxPages.inventory]), each object with what [index]
+   * holds of it; null when the Kustomization keeps none. It last changed when a condition of its
+   * status last did, an apply among them.
    */
   fun flux(obj: JsonObject, keyOf: (group: String, kind: String, namespace: String?, name: String) -> ObjectKey?, index: Index?): Managed? {
-    val status = obj["status"] as? JsonObject
-    val entries = (status?.get("inventory") as? JsonObject)?.get("entries") as? JsonArray ?: return null
+    val objects = FluxPages.inventory(obj) ?: return null
     val since =
-      (status["conditions"] as? JsonArray)
+      ((obj["status"] as? JsonObject)?.get("conditions") as? JsonArray)
         ?.mapNotNull { c -> ((c as? JsonObject)?.get("lastTransitionTime") as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it) }.getOrNull() } }
         ?.maxOrNull()
-    val rows =
-      entries.mapNotNull { e ->
-        val id = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-        val parts = id.split('_')
-        if (parts.size < 4) return@mapNotNull null
-        val kind = parts.last()
-        val group = parts[parts.size - 2]
-        val namespace = parts.first().ifEmpty { null }
-        // A name may hold underscores: what lies between the namespace and the group is the name.
-        val name = parts.subList(1, parts.size - 2).joinToString("_")
-        row(group, kind, namespace, name, keyOf(group, kind, namespace, name), index, since)
-      }
+    val rows = objects.map { o -> o.group.orEmpty().let { group -> row(group, o.kind, o.namespace, o.name, keyOf(group, o.kind, o.namespace, o.name), index, since) } }
     return Managed(Managed.sorted(rows), txt(R.string.managed_source_lookout))
   }
 

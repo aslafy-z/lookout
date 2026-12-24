@@ -3084,6 +3084,7 @@
     <string name="label_notifiers">Notifiers</string>
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
+    <string name="list_flux_failed">Objects that failed</string>
     <string name="label_attempted_revision">Attempted revision</string>
     <string name="label_interval">Interval</string>
     <string name="label_prune">Prune</string>
