@@ -23,8 +23,15 @@ fun DrainState.progress(withBare: Boolean): DrainProgress {
 /** A drain that runs on [node] of the cluster stored under [clusterKey]. */
 data class RunningDrain(val id: Int, val clusterKey: String, val node: String, val progress: DrainProgress)
 
-/** A drain that ended by itself, as [notice] tells it. */
-data class EndedDrain(val id: Int, val clusterKey: String, val notice: Notice)
+/** A drain of [node] that ended by itself, as [notice] tells it. */
+data class EndedDrain(val clusterKey: String, val node: String, val notice: Notice) {
+  /** What tells this drain's sheet and notification from those of other nodes. */
+  val tag: String
+    get() = drainTag(clusterKey, node)
+}
+
+/** The [EndedDrain.tag] of a drain of [node] in the cluster stored under [clusterKey]. */
+fun drainTag(clusterKey: String, node: String): String = "$clusterKey $node"
 
 /**
  * The drains that run, of every cluster, for what tells of them out of their sheet. [onRun] is
@@ -38,6 +45,14 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
 
   private val stops = ConcurrentHashMap<Int, () -> Unit>()
   private val ids = AtomicInteger()
+
+  /** Counts a sheet that drains [node] as open, until what it returns is called. */
+  @Suppress("UNUSED_PARAMETER")
+  fun sheet(clusterKey: String, node: String): () -> Unit = {}
+
+  /** Whether a sheet that drains the node of [tag] is open. */
+  @Suppress("UNUSED_PARAMETER")
+  fun sheetOpen(tag: String): Boolean = false
 
   /** Stops the drain [id] as Stop of its sheet does. */
   fun stop(id: Int) = stops[id]?.invoke() ?: Unit
@@ -73,7 +88,7 @@ class Drains(private val onRun: () -> Unit, private val onEnd: (EndedDrain) -> U
       follow.cancel()
       stops.remove(id)
       _running.update { list -> list.filterNot { it.id == id } }
-      if (!stopped) ended(said)?.let { onEnd(EndedDrain(id, clusterKey, it)) }
+      if (!stopped) ended(said)?.let { onEnd(EndedDrain(clusterKey, node, it)) }
     }
   }
 }

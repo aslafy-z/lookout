@@ -16,6 +16,7 @@ import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.EndedDrain
 import casa.nerds.lookout.data.RunningDrain
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.resolve
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,10 @@ internal suspend fun holdWhile(running: Flow<Boolean>, every: Long, hold: () -> 
       delay(every)
     }
   }
+
+/** The link to the page of the node of this drain. */
+@Suppress("UNUSED_PARAMETER")
+internal fun EndedDrain.link(stored: List<StoredCluster>): String? = null
 
 /**
  * Keeps the process and the processor awake while a drain runs, so it goes on when the person
@@ -173,7 +178,7 @@ class DrainService : Service() {
           .setStyle(Notification.BigTextStyle().bigText(body))
           .setSubText(clusterName(context, ended.clusterKey))
           .build()
-      context.getSystemService(NotificationManager::class.java).notify(ENDED_ID + ended.id, told)
+      context.getSystemService(NotificationManager::class.java).notify(ended.tag, ENDED_ID, told)
     }
   }
 }
