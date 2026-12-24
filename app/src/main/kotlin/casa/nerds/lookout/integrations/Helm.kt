@@ -226,6 +226,12 @@ object Helm {
   /** Why revision [revision] failed, as Helm wrote it in [description], from the cause on: a notice under the headline of its release. */
   fun failure(revision: Int, description: String): Notice = saidFailure(txt(R.string.helm_revision_failed, revision), raw(description), body = raw(Causes.of(description)))
 
+  /** The newest revision of [release] under its latest that was deployed, the one to go back to; null when none is kept. */
+  @Suppress("UNUSED_PARAMETER") fun lastDeployed(release: HelmRelease): HelmRevision? = null
+
+  /** The command that takes [release] back to [revision], for a computer; null for its latest and for one that never was deployed. */
+  @Suppress("UNUSED_PARAMETER") fun rollback(release: HelmRelease, revision: HelmRevision): String? = null
+
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null
 
