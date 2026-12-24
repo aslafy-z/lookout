@@ -50,12 +50,15 @@ class ClusterPagesTest {
         {"apiGroups":[""],"resources":["pods","pods/log"],"verbs":["get","list"]},
         {"apiGroups":["","apps"],"resources":["configmaps"],"resourceNames":["settings"],"verbs":["update"]},
         {"apiGroups":["*"],"resources":["*"],"verbs":["*"]},
-        {"nonResourceURLs":["/healthz","/metrics"],"verbs":["get"]}]}"""
+        {"nonResourceURLs":["/healthz","/metrics"],"verbs":["get"]},
+        {"apiGroups":["batch"],"resources":["*"],"verbs":["get"]}]}"""
+    // A long role is cut after a few rules: the ones that give the most lead, the rest keep their order.
     val expected =
       listOf(
+        EntryEn("*", "every verb", facts = listOf("API groups" to "*")),
+        EntryEn("*", "get", facts = listOf("API groups" to "batch")),
         EntryEn("pods, pods/log", "get, list"),
         EntryEn("configmaps", "update", facts = listOf("API groups" to "core, apps", "Only named" to "settings")),
-        EntryEn("*", "every verb", facts = listOf("API groups" to "*")),
         EntryEn("/healthz, /metrics", "get"),
       )
     for (kind in listOf("ClusterRole", "Role")) {
@@ -74,6 +77,15 @@ class ClusterPagesTest {
     assertEquals(listOf("Rules of roles with" to "rbac.example.com/to-admin=true · team=ops"), page.rows)
     assertEquals(emptyList<EntryEn>(), page.entries)
     assertEquals("No rule: it allows nothing", page.empty)
+  }
+
+  @Test
+  fun aRoleMadeOfEveryOtherSaysSo() {
+    fun madeOf(selectors: String) = page("rbac.authorization.k8s.io", "ClusterRole", """{"metadata":{"name":"admin"},"aggregationRule":{"clusterRoleSelectors":[$selectors]}}""").rows
+    // The API server reads an empty selector as every ClusterRole.
+    assertEquals(listOf("Rules of roles with" to "any label or none"), madeOf("{}"))
+    assertEquals("an operator not known here is told as written", listOf("Rules of roles with" to "tier Near (ops)"), madeOf("""{"matchExpressions":[{"key":"tier","operator":"Near","values":["ops"]}]}"""))
+    assertEquals(emptyList<Pair<String, String>>(), madeOf(""))
   }
 
   @Test
