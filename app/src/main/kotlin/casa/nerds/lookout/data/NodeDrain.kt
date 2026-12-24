@@ -16,6 +16,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,8 +52,11 @@ enum class DrainStep {
   FAILED,
 }
 
-/** Where one pod of a drain is, with the API server's words when it refused. */
-data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null)
+/** Where one pod of a drain is, with the API server's words when it refused, or [since] when it has been stopping. */
+data class PodDrain(val step: DrainStep = DrainStep.WAITING, val said: String? = null, val since: Instant? = null)
+
+/** Pods of a drain as its sheet lists them: those still [here], and the ones [gone] from the node. */
+data class DrainRows(val here: List<DrainPod>, val gone: List<DrainPod>)
 
 /**
  * What a dry run said of one eviction: accepted, held by a budget ([blocked]), turned away by a
@@ -87,6 +91,14 @@ data class DrainState(
     return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked || c.busy } == true })
   }
 }
+
+/** The pods [of] a section of the sheet, in the order they are listed once the drain [started]. */
+@Suppress("UNUSED_PARAMETER")
+fun DrainState.rows(of: List<DrainPod>, started: Boolean): DrainRows = DrainRows(of, emptyList())
+
+/** What is said [now] of [pod], which the API server let go and which is still on the node. */
+@Suppress("UNUSED_PARAMETER")
+fun DrainState.stopping(pod: DrainPod, now: Instant): Txt = txt(R.string.drain_step_leaving)
 
 /** The budgets that hold [pod], in words, once its drain [started] or by its plan: null when none does. */
 fun DrainState.heldBy(pod: DrainPod, started: Boolean): Txt? {
@@ -269,6 +281,7 @@ class NodeDrain(
   /** How many re-reads of the node in a row may see no pod move before what is held is left. */
   private val patience: Int = PATIENCE,
   private val pause: suspend (Long) -> Unit = { delay(it) },
+  private val now: () -> Instant = Instant::now,
 ) {
   private val _state = MutableStateFlow(DrainState())
   val state: StateFlow<DrainState> = _state
@@ -414,7 +427,7 @@ class NodeDrain(
     val after =
       try {
         val _ = write(evict(pod), false, confirmed)
-        PodDrain(DrainStep.LEAVING)
+        PodDrain(DrainStep.LEAVING, since = now())
       } catch (e: CancellationException) {
         // Whether the request left is unknown: asked again, a pod that went answers 404.
         set(pod, before)
