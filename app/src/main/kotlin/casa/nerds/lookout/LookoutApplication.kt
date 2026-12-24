@@ -134,6 +134,9 @@ class LookoutApplication : Application() {
   private val fetches = FetchQueues()
   private val clusterData = ConcurrentHashMap<String, ClusterData>()
 
+  /** The machines of [cluster] on their way back from a reboot sent from here ([ClusterData.rebooting]); none for a cluster not read in this run. */
+  fun rebooting(cluster: StoredCluster): Map<String, Long> = clusterData[cluster.key]?.rebooting?.value.orEmpty()
+
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
     clusterData.computeIfAbsent(cluster.key) {

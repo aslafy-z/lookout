@@ -11,6 +11,7 @@ import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.Serializable
 
 /** The read of the Talos API an item comes from. */
@@ -234,5 +235,20 @@ object TalosItems {
    * not ready, a service, its clock, its stage) told as that reboot, once. [reboots] is when each
    * was sent (epoch milliseconds), by the Talos address of the machine.
    */
-  @Suppress("UNUSED_PARAMETER") fun rebooting(items: List<AttentionItem>, reboots: Map<String, Long>): List<AttentionItem> = items
+  fun rebooting(items: List<AttentionItem>, reboots: Map<String, Long>): List<AttentionItem> {
+    if (reboots.isEmpty()) return items
+    val told = mutableSetOf<String>()
+    return items.mapNotNull { item ->
+      val (machine, address) =
+        when (item) {
+          is AttentionItem.NodeNotReady -> item.node.metadata.name to item.node.address
+          is TalosItem.Services -> item.machine to item.node
+          is TalosItem.Time -> item.machine to item.node
+          is TalosItem.Stage -> item.machine to item.node
+          else -> return@mapNotNull item
+        }
+      val sent = reboots[address] ?: return@mapNotNull item
+      if (told.add(machine)) TalosItem.Rebooting(machine, address, Instant.ofEpochMilli(sent).toString()) else null
+    }
+  }
 }

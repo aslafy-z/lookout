@@ -68,6 +68,7 @@ import kotlin.math.roundToInt
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Duration
 import java.time.Instant
 
 /** The glyph of a machine, and of a group by its worst machine. */
@@ -217,6 +218,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
         counts[MachineRank.DOWN]?.let { stringResource(R.string.fleet_group_down, it) },
         counts[MachineRank.ALERT]?.let { stringResource(R.string.fleet_group_alert, it) },
         counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
+        counts[MachineRank.REBOOTING]?.let { stringResource(R.string.fleet_group_rebooting, it) },
       )
       .joinToString(" · ")
   ListRow(
@@ -314,8 +316,11 @@ private fun listEdge(): Dp = if (LocalPane.current.compact) 4.dp else 16.dp
  */
 internal class Why(val text: String, val failing: Boolean = false, val look: Boolean = true, val services: Boolean = false, val finding: FleetFinding? = null)
 
+/** The line of a machine on its way back from a reboot sent from here at [sent]. */
+@Composable internal fun rebooting(sent: Instant) = Why(stringResource(R.string.now_talos_rebooting, ObjectFacts.age(Duration.between(sent, Instant.now()))), look = false)
+
 /**
- * The one thing to know of [m], the worst first: that it is down, then a critical alert, then what is said of the
+ * The one thing to know of [m], the worst first: that it reboots, asked here, which explains the rest, that it is down, then a critical alert, then what is said of the
  * machine itself, then of its pods, then a usage that nears its room. Null for a machine as
  * expected: its row is its name.
  */
@@ -325,6 +330,7 @@ internal fun why(m: FleetMachine): Why? {
   val cpu = m.cpuPercent
   val memory = m.memoryPercent
   return when {
+    m.rebooting != null -> rebooting(m.rebooting)
     !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
     m.talosError != null -> Why(m.talosError.text(), failing = true)
     m.criticalAlerts.isNotEmpty() -> Why(m.criticalAlerts.joinToString(", "))

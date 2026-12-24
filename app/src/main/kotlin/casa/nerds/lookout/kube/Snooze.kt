@@ -46,10 +46,14 @@ object Snoozes {
     }
   }
 
-  /** [items] without the snoozed ones, grouped into cards, and the snoozed ones aside; [underWay] grouped the same way. [alertsOn] as in [live]. */
+  /**
+   * [items] without the snoozed ones, grouped into cards, and the snoozed ones aside; what is
+   * under way among them goes with [underWay], grouped the same way. [alertsOn] as in [live].
+   */
   fun arrange(items: List<AttentionItem>, snoozes: Map<String, Snooze>, now: Long, underWay: List<AttentionItem> = emptyList(), alertsOn: Map<String, List<String>> = emptyMap()): NowList {
     val live = live(snoozes, items, now, alertsOn)
-    val (aside, shown) = items.partition { it.id.key in live }
-    return NowList(AttentionGroups.entries(shown), aside.map { it to live.getValue(it.id.key) }, shown.size, AttentionGroups.entries(underWay))
+    val (moving, standing) = items.partition { it.severity == Severity.UNDER_WAY }
+    val (aside, shown) = standing.partition { it.id.key in live }
+    return NowList(AttentionGroups.entries(shown), aside.map { it to live.getValue(it.id.key) }, shown.size, AttentionGroups.entries(moving + underWay))
   }
 }

@@ -403,6 +403,10 @@ class ClusterData(
    */
   val talosWrites = TalosWrites(gate, talosTarget, { talos().send(it) }) { talosFollows.after(it) }
 
+  /** The machines on their way back from a reboot sent from here ([TalosFollows.rebooting]). */
+  val rebooting: StateFlow<Map<String, Long>>
+    get() = talosFollows.rebooting
+
   /** How the machine of [op], which it just took, ends up: once it has settled, or is followed no longer. */
   suspend fun talosEnd(op: TalosOp): Followed? = talosFollows.end(op.node)
 

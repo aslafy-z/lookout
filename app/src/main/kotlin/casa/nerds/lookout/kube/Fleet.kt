@@ -89,7 +89,7 @@ data class FleetMachine(
     get() = down || criticalAlerts.isNotEmpty() || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
+    get() = if (rebooting != null) MachineRank.REBOOTING else MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
 }
 
 /**
@@ -295,7 +295,7 @@ object Fleet {
   }
 
   /** [machines] with those on their way back from a reboot asked here: [reboots] is when each was sent (epoch milliseconds), by its address. */
-  @Suppress("UNUSED_PARAMETER") fun withReboots(machines: List<FleetMachine>, reboots: Map<String, Long>): List<FleetMachine> = machines
+  fun withReboots(machines: List<FleetMachine>, reboots: Map<String, Long>): List<FleetMachine> = machines.map { m -> m.copy(rebooting = reboots[m.address]?.let(Instant::ofEpochMilli)) }
 
   /**
    * Every node of [nodes] as a machine, each with its pool: [poolLabel] is the label the person
