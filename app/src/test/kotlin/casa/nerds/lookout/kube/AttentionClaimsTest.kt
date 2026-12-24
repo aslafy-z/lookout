@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -68,6 +69,39 @@ class AttentionClaimsTest {
     assertEquals(listOf("/api/v1/persistentvolumeclaims"), asked)
     phase = "Pending"
     assertEquals(listOf(AttentionItem.PendingClaim("media", "photos", old, "fast", classMissing = false)), ClaimReads.trouble(kube) { now })
+  }
+
+  @Test
+  fun aClaimBeingDeletedForOverAnHourIsListedWithWhatHappensToItsData() = runTest {
+    val server = FakeServer()
+    val held = """"finalizers":["kubernetes.io/pvc-protection"]"""
+    server.dispatcher = { r ->
+      when (val path = r.url.encodedPath) {
+        "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews" -> MockResponse(body = """{"status":{"allowed":true}}""")
+        "/api/v1/persistentvolumeclaims" ->
+          MockResponse(
+            body =
+              """{"items":[
+                {"metadata":{"name":"photos","namespace":"media","creationTimestamp":"$old","deletionTimestamp":"2026-12-04T13:05:00Z",$held},"spec":{"volumeName":"pvc-1"},"status":{"phase":"Bound"}},
+                {"metadata":{"name":"kept","namespace":"media","creationTimestamp":"$old","deletionTimestamp":"2026-12-04T13:04:00Z",$held},"spec":{"volumeName":"pvc-2"},"status":{"phase":"Bound"}},
+                {"metadata":{"name":"just","namespace":"media","creationTimestamp":"$old","deletionTimestamp":"2026-12-04T13:30:00Z",$held},"spec":{"volumeName":"pvc-3"},"status":{"phase":"Bound"}}]}"""
+          )
+        "/api/v1/persistentvolumes/pvc-1" -> MockResponse(body = """{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}""")
+        "/api/v1/persistentvolumes/pvc-2" -> MockResponse(code = 403, body = """{"message":"forbidden"}""")
+        else -> throw AssertionError("unexpected $path")
+      }
+    }
+    val items = ClaimReads.trouble(KubeClient(server.url("").toString().trimEnd('/'), server.client)) { now }.map { it as AttentionItem.LeavingClaim }
+    assertEquals(listOf("kept" to null, "photos" to "Delete"), items.map { it.name to it.policy })
+    assertEquals(Reason.LEAVING, items.first().trouble)
+    assertEquals("Being deleted for 1 h, goes once no pod mounts it", ObjectFacts.deleting(items[1].since, items[1].finalizers, now).en())
+    assertEquals(listOf("Its data is deleted with it", "Its volume is kept, with the data", null), listOf("Delete", "Retain", null).map { ObjectStates.fate(it)?.en() })
+  }
+
+  @Test
+  fun aPendingClaimBeingDeletedWaitsForNothing() {
+    val gone = claim("data").let { it.copy(metadata = it.metadata.copy(deletionTimestamp = "2026-12-04T14:00:00Z")) }
+    assertEquals(emptyList<AttentionItem>(), Attention.claims(listOf(gone), classes, now))
   }
 
   @Test

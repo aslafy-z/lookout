@@ -42,7 +42,7 @@ object CloudNativePgPages {
   val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
 
   /** The annotation a person fences instances with: a JSON list of their names, or of a star for all. */
-  private const val FENCED = "cnpg.io/fencedInstances"
+  internal const val FENCED = "cnpg.io/fencedInstances"
 
   /**
    * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
@@ -212,7 +212,7 @@ object CloudNativePgPages {
   private fun instances(obj: JsonObject): List<String> = obj.list("status", "instanceNames").mapNotNull { it.text() }
 
   /** The instances of the cluster a person fenced: PostgreSQL is stopped on them while their pods run. */
-  private fun fenced(obj: JsonObject): List<String> {
+  internal fun fenced(obj: JsonObject): List<String> {
     val written = obj.at("metadata", "annotations", FENCED)?.text() ?: return emptyList()
     val names = (runCatching { Json.parseToJsonElement(written) }.getOrNull() as? JsonArray).orEmpty().mapNotNull { it.text() }
     return instances(obj).filter { it in names || "*" in names }

@@ -107,6 +107,7 @@
     <string name="now_failing_crashed">Crashed</string>
     <string name="now_failing_image">Cannot pull its image</string>
     <string name="now_failing_config">Cannot start a container</string>
+    <string name="now_failing_evicted">Evicted, nothing brings it back</string>
     <!-- When the kubelet starts a crashed container again, in whole minutes rounded up: "next try within 4 min". -->
     <string name="now_failing_retry">next try within %1$d min</string>
     <!-- How the last run of a container ended, then for how long it had run: "Exit 1 after 3 s", "OOMKilled after 12 min". -->
@@ -165,6 +166,7 @@
     <string name="now_claim_class">StorageClass %1$s does not provision it</string>
     <string name="now_claim_lost">The volume it was bound to no longer exists</string>
     <string name="now_group_claims_lost">%1$d claims lost their volume</string>
+    <string name="now_group_claims_leaving">%1$d claims being deleted, still mounted</string>
     <string name="now_group_claims">%1$d claims Pending, not provisioned</string>
     <string name="now_group_claims_no_class">%1$d claims Pending, their StorageClass not found</string>
     <string name="now_ahead_volume">Claim · %1$s · %2$d %% full · %3$s of %4$s</string>
@@ -195,6 +197,8 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
+    <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
+    <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
     <plurals name="now_alert_detail">
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
@@ -221,6 +225,7 @@
     <string name="now_group_crash">%1$d workloads keep crashing</string>
     <string name="now_group_image">%1$d workloads cannot pull their image</string>
     <string name="now_group_config">%1$d workloads cannot start a container</string>
+    <string name="now_group_evicted">%1$d pods evicted, nothing brings them back</string>
     <string name="now_group_jobs">%1$d Jobs failed</string>
     <string name="now_group_missed_runs">%1$d CronJobs no longer run</string>
     <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
@@ -1172,6 +1177,13 @@
     <string name="object_gone_actions">It is no longer in the cluster: nothing can change it.</string>
     <string name="link_replaced_by">replaced by</string>
     <string name="link_others">all</string>
+    <string name="link_cover">backup</string>
+    <string name="list_covers">Backups that cover it</string>
+    <string name="cover_partial">partly failed</string>
+    <string name="cover_part">part of it</string>
+    <string name="cover_no_volume">no volume snapshot</string>
+    <string name="cover_earlier">before this one was created</string>
+    <string name="cover_after">One made after it was deleted does not hold it.</string>
     <string name="object_gone_typed">An edit of its YAML was typed and not sent. It is kept for a day after it was typed.</string>
     <string name="yaml_gone">This object is no longer in the cluster. The text can be copied, not sent.</string>
     <string name="yaml_gone_copy">Copy the text</string>
@@ -1912,6 +1924,8 @@
     <string name="delete_done">Deleted: %1$s</string>
     <string name="delete_stays">Deleting %1$s: it stops within its grace period.</string>
     <string name="delete_stays_cleanup">Deleting %1$s: it goes once the cluster has cleaned up what it holds.</string>
+    <string name="delete_stays_mounted">Deleting %1$s: it goes once no pod mounts it.</string>
+    <string name="delete_stays_claimed">Deleting %1$s: it goes once its claim is gone.</string>
     <plurals name="delete_stays_held">
         <item quantity="one">Deleting %1$s: the finalizer %2$s holds it.</item>
         <item quantity="other">Deleting %1$s: the finalizers %2$s hold it.</item>
@@ -1919,6 +1933,10 @@
     <string name="delete_gone">Deleted</string>
     <string name="delete_gone_what">This %1$s was deleted from the cluster.</string>
     <string name="object_deleting">Being deleted for %1$s</string>
+    <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
+    <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="claim_data_goes">Its data is deleted with it</string>
+    <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
         <item quantity="one">Being deleted for %1$s, held by the finalizer %2$s</item>
         <item quantity="other">Being deleted for %1$s, held by the finalizers %2$s</item>
@@ -1931,6 +1949,7 @@
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
+    <string name="edit_size_growing">Has %1$s, asks for %2$s. Until it has grown, any size over %1$s can still be asked.</string>
     <string name="edit_size_set_by">%1$s %2$s sets the size of this claim and of its others: changed here, this one alone grows.</string>
     <string name="edit_size_not_allowed">StorageClass %1$s does not allow expansion</string>
     <string name="edit_size_no_class">Bound to a volume made by hand, without a StorageClass: it cannot grow</string>
@@ -1938,6 +1957,7 @@
     <string name="edit_refused_size_quantity">%1$s is not a size. Write it as 20Gi or 500Gi.</string>
     <string name="edit_refused_size_same">The claim asks for %1$s already.</string>
     <string name="edit_refused_size_smaller">A claim never shrinks: give more than %1$s.</string>
+    <string name="edit_refused_size_has">The volume has %1$s already: ask for more.</string>
     <string name="edit_data">Data key</string>
     <string name="edit_field">Spec field</string>
     <string name="edit_field_reading">Reading the schema of this kind.</string>
@@ -2368,6 +2388,26 @@
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_promote">Switch primary</string>
+    <string name="write_lift_fence">Lift fence</string>
+    <string name="cnpg_recover">Recover into a new cluster</string>
+    <string name="cnpg_recover_new">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw.</string>
+    <string name="cnpg_recover_new_secret">A new cluster is made, %1$s is not touched. Apps reach the new one as %2$s-rw, with the secret %2$s-app.</string>
+    <string name="cnpg_recover_back">%1$s is gone: the new cluster takes its name, so the apps find it again.</string>
+    <string name="cnpg_recover_no_backups">It has no backups of its own yet: in the same place, they would mix with those of %1$s. Give them another serverName.</string>
+    <string name="cnpg_recover_target">What was archived since the backup is replayed, up to now. To stop before, add recoveryTarget.targetTime.</string>
+    <string name="cnpg_recover_no_archive">It was taken while PostgreSQL ran, so it needs the WAL archived since: name that archive as the source, under externalClusters.</string>
+    <string name="cnpg_recover_native">CloudNativePG 1.32 and later refuse this backup, made without the Barman Cloud plugin: there, recover from its place through an ObjectStore.</string>
+    <string name="cnpg_recover_size">Set its size, and its image when it is not the default one.</string>
+    <string name="cnpg_recover_store">Set barmanObjectName, the ObjectStore that holds the backup.</string>
+    <string name="snapshot_claim">New claim from it</string>
+    <string name="snapshot_claim_unused">No pod uses %1$s until a workload names it.</string>
+    <string name="snapshot_claim_back">%1$s is gone: this one takes its name, so the pods that wait for it find it.</string>
+    <string name="snapshot_claim_class">The storage class is left to the default one: it must be of the driver that took the snapshot.</string>
+    <string name="snapshot_claim_size">Set its size: the snapshot does not tell it.</string>
+    <string name="write_lift_fence_title">Lift the fence?</string>
+    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances, as kubectl cnpg fencing off does.</string>
+    <string name="write_lift_fence_names">Fenced now: %1$s</string>
+    <string name="write_lift_fence_changed">The fenced instances changed; open the page again</string>
     <string name="write_promote_title">Switch the primary?</string>
     <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
@@ -2433,7 +2473,9 @@
     <string name="drain_requests">The requests</string>
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
-    <string name="drains_channel">Node drains</string>
+    <string name="drains_channel">Node drains and reboots</string>
+    <string name="reboot_notify_title">Rebooting %1$s</string>
+    <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
     <string name="drain_notify_text">%1$d of %2$d pods gone</string>
     <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
@@ -2721,6 +2763,7 @@
         <item quantity="other">Critical alerts: %1$s</item>
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
+    <string name="fleet_group_rebooting">%1$d rebooting</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
@@ -2897,6 +2940,7 @@
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>
     <string name="claim_use_grow">Give it more room</string>
+    <string name="claim_use_grow_other">Ask for another size</string>
     <string name="claim_use_grow_on">Give it more room on %1$s</string>
     <string name="claim_use_full">Nearly full: writes will soon fail</string>
     <string name="claim_use_shared">On a disk it shares with its node: this is the disk\'s fill.</string>
@@ -3906,6 +3950,7 @@
     </plurals>
     <string name="pod_ended_shutdown">Stopped by a node shutdown</string>
     <string name="pod_ended_evicted">Evicted by its node</string>
+    <string name="pod_lost_next">Once it is deleted, Create again makes it on a node that takes it.</string>
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
     <string name="pod_ended">Ended, replaced by another</string>
@@ -4825,8 +4870,15 @@
     <string name="write_velero_restore">Restore</string>
     <string name="write_velero_restore_title">Restore backup</string>
     <string name="write_velero_restore_effect">Velero puts back everything this backup holds, in the namespaces it was taken from. What exists there already is kept as it is.</string>
-    <string name="write_velero_restore_detail">Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
+    <string name="write_velero_restore_namespace_effect">Velero puts back what this backup holds of one namespace. What exists there already is kept as it is.</string>
+    <string name="write_velero_restore_kind_effect">Velero puts back every object of this kind the backup holds of this namespace: it takes no name. What exists there already is kept as it is.</string>
+    <string name="write_velero_restore_pick">Namespace to put back, * for all of them</string>
+    <string name="write_velero_restore_asks">Pick what to put back</string>
+    <string name="write_velero_restore_detail">To put back one namespace or one kind alone, pick it in Contents. Objects outside namespaces, such as a ClusterRole, come back with the whole backup only. Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
+    <string name="write_velero_restore_part_detail">Objects outside namespaces, such as a ClusterRole, come back with the whole backup only. Volumes come back only where their claim does not exist any more. To restore into other namespaces, use velero restore create with --namespace-mappings.</string>
     <string name="write_velero_restore_name">Restore %1$s</string>
+    <string name="velero_contents_restore">Restore %1$s</string>
+    <string name="velero_contents_with_files">Comes back with the whole namespace only: it carries files.</string>
     <string name="write_velero_restore_created">Restore %1$s created</string>
     <string name="write_velero_delete_title">Delete backup</string>
     <string name="write_velero_delete_effect">Velero deletes the backup, its files in the storage location and its volume snapshots.</string>
@@ -5298,6 +5350,13 @@
     <string name="write_kopiur_restore_names">Restore %1$s into claim %2$s</string>
     <string name="write_kopiur_restore_effect">Kopiur makes a new claim the size of the one this snapshot was taken from, and writes the snapshot into it. Nothing that exists is written over.</string>
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
+    <string name="write_kopiur_restore_lost_title">Restore the lost claim</string>
+    <string name="write_kopiur_restore_lost_effect">The claim this snapshot was taken from is gone. Kopiur makes it again under its name, and writes the snapshot into it: the pods that ask for it find its data.</string>
+    <string name="write_kopiur_size">Its size:</string>
+    <string name="write_kopiur_size_held">The snapshot holds %1$s. Size of the claim:</string>
+    <string name="write_kopiur_class">StorageClass:</string>
+    <string name="write_kopiur_claim_gone">The claim %1$s is gone</string>
+    <string name="write_kopiur_claim_back">The claim %1$s is there again</string>
     <string name="write_kopiur_no_capacity">The claim the snapshot was taken from tells no size.</string>
     <string name="delete_effect_kopiur_snapshot">Kopiur deletes the kopia snapshot from its repository too, unless the snapshot\'s deletion policy is Retain or Orphan. No restore can use it after.</string>
     <string name="adm_kind_mutating_webhook">Mutating webhook</string>

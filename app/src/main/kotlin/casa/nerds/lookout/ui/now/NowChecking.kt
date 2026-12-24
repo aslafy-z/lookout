@@ -76,6 +76,7 @@ data class NowChecking(
         is AttentionItem.KubeconfigCertificate -> null
         is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
+        is AttentionItem.LeavingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
         is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.conditions.isEmpty() }
         is AttentionItem.Alert -> NowPart.ALERTS

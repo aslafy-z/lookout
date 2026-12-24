@@ -22,6 +22,7 @@ import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Drains
+import casa.nerds.lookout.data.EndedDrain
 import casa.nerds.lookout.data.FetchQueues
 import casa.nerds.lookout.data.FileTransfers
 import casa.nerds.lookout.data.PortForwards
@@ -133,6 +134,9 @@ class LookoutApplication : Application() {
   /** Every list call waits its turn here, in the queue of its cluster. */
   private val fetches = FetchQueues()
   private val clusterData = ConcurrentHashMap<String, ClusterData>()
+
+  /** The machines of [cluster] on their way back from a reboot sent from here ([ClusterData.rebooting]); none for a cluster not read in this run. */
+  fun rebooting(cluster: StoredCluster): Map<String, Long> = clusterData[cluster.key]?.rebooting?.value.orEmpty()
 
   /** Every read of [cluster] goes through this, kept for the life of the process. */
   fun data(cluster: StoredCluster): ClusterData =
@@ -264,7 +268,10 @@ class LookoutApplication : Application() {
   val forwards = PortForwards()
 
   /** The drains that run, of every cluster: a service keeps them going out of the app, and a notification says how one ended there. */
-  val drains = Drains(onRun = { DrainService.start(this) }, onEnd = { if (!foreground.value) DrainService.tell(this, it) })
+  val drains = Drains(onRun = { DrainService.start(this) }, onEnd = { if (!foreground.value || !sheetOpen(it)) DrainService.tell(this, it) })
+
+  /** Whether the sheet or the page that tells how [ended] went is open. */
+  private fun sheetOpen(ended: EndedDrain): Boolean = drains.sheetOpen(ended.tag)
 
   /** Whether a screen of the app has shown in this process: one started for a job, a broadcast or a widget reads nothing of a cluster. */
   val screenShown = MutableStateFlow(false)

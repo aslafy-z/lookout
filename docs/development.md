@@ -138,9 +138,10 @@ sets to the same: every Node's capacity is what it allocates, and every
 machine's CPUs, memory and disk are its Node's. The homelab runs no
 Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
-of, one of them not ready) and `dev/demo/devices.py` the GPUs of its
-machines, one of them held by Jellyfin through a claim; `capture.py` adds
-both at every run;
+of, one of them not ready), `dev/demo/devices.py` the GPUs of its
+machines, one of them held by Jellyfin through a claim, and
+`dev/demo/acme.py` the Order and the Challenge of the certificate that is not
+renewed; `capture.py` adds them at every run;
 `python3 dev/demo/capture.py --rewrite` alone puts a change of them in the data
 held, with no cluster. Run the capture again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
@@ -1313,7 +1314,9 @@ the APK for 7 days as the run's artifact `lookout-pr-<number>`, signed with
 `dev/debug.keystore` like local builds. That APK takes the demo's intent extras and the test
 source of updates (see "Taking screenshots" and "Testing updates on an
 emulator"), so no check needs a debug build. A second job starts that APK on an emulator
-and goes through the demo (`dev/walk.py <apk>`): it is the build that ships, after R8. The
+and goes through the demo (`dev/walk.py <apk>`): it is the build that ships, after R8. It leaves
+a picture of each page it opens in the run's artifact `walk-<number>-<attempt>`, for 7 days: add
+the page a change is about to the walk to see it. The
 demo makes no TLS connection, so a change of Bouncy Castle's version or of
 `app/proguard-rules.pro` still asks for a walk by hand on a cluster whose Talos
 keys are Ed25519, RSA and ECDSA. To try a pull request on an

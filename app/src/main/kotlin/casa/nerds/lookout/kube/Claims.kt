@@ -6,7 +6,14 @@ import kotlinx.serialization.Serializable
 @Serializable data class Claim(val metadata: ClaimMeta = ClaimMeta(), val spec: ClaimSpec = ClaimSpec(), val status: ClaimStatus = ClaimStatus())
 
 @Serializable
-data class ClaimMeta(val name: String = "", val namespace: String = "", val creationTimestamp: String? = null, val annotations: Map<String, String> = emptyMap())
+data class ClaimMeta(
+  val name: String = "",
+  val namespace: String = "",
+  val creationTimestamp: String? = null,
+  val annotations: Map<String, String> = emptyMap(),
+  val deletionTimestamp: String? = null,
+  val finalizers: List<String> = emptyList(),
+)
 
 /** [storageClassName] is null when the claim names no class, and empty when it asks for a volume made by hand. */
 @Serializable data class ClaimSpec(val storageClassName: String? = null, val volumeName: String? = null)

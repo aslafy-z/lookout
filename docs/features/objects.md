@@ -169,7 +169,10 @@ hold it, with the amber glyph once Now lists it as stuck, and no line
 under it; one a ReplicaSet replaced (its node shut down or evicted it, its
 phase is Failed) says why it ended and is no trouble of its workload, of
 Now or of a machine: its row comes last on the workload's page, in gray,
-"Stopped by a node shutdown · Fri 21:00", with no glyph; an init
+"Stopped by a node shutdown · Fri 21:00", with no glyph; one its node
+evicted and that no object owns is failing instead, on Now too ("Evicted,
+nothing brings it back", then what the node was short of), and its page tells
+how to make it again; an init
 container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
@@ -202,15 +205,17 @@ with "Give it more room" under the bar of one that fills, which opens the
 form of its size, or the object to change when an operator made the claim
 (a database), or says why its class lets none grow; a claim that asks for
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
-get there, and that it waits for a pod, is read every 10 s meanwhile, and
-its fill anew once it has grown,
+get there, and that it waits for a pod, offers "Ask for another size"
+under its bar, is read every 10 s meanwhile, and its fill anew once it has
+grown,
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
 not answer, the fill is the last one in the metrics store, which the line
 under the bar names; with neither, one gray line says so, as it does of a
 volume type without stats. A metrics store, when there is one, keeps the
-fill over time on the Metrics tab), ConfigMaps (keys and values, each
+fill over time on the Metrics tab; the backups that cover it, below),
+ConfigMaps (keys and values, each
 copyable; a value longer than 3 lines folds to its size and lines until
 tapped; a compressed value says how it is packed, a gzip one (as the
 Prometheus operator writes its configuration) unpacks to the text it
@@ -258,7 +263,18 @@ kind in the grid of Browse, with how many of a kind have a problem in
 red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
-the count of objects ends with "+"). A workload names its
+the count of objects ends with "+"). The page of a claim, of a namespace and
+of an object that is gone lists the backups that cover it, the newest first,
+each opening its page (`integrations/Covers.kt`): the Velero Backups that
+ended with their files written and have not expired, whose namespaces,
+kinds and labels take the object (`VeleroScope`), and the Kopiur Snapshots
+that took the claim. It says "cover" because the contents of a backup
+alone prove that it holds the object. A row says what the backup may lack:
+partly failed, part of the namespace, no volume snapshot for a claim, taken
+before the object was created. They are what the integrations hold from
+their last read: the page asks for nothing, and lists none before that
+read. A Pod and the other kinds made again by their owner list none. A
+workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
@@ -317,7 +333,8 @@ A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
 condition nor phase: they are Ready or Not ready by `readyToUse`, with the
 last error of the driver, on their page and in the list of their kind. The
 page of a snapshot adds its size, when it was taken, and chips to its
-claim, its content and its class; the page of a content adds its driver,
+claim, its content and its class, and once it is ready it offers a new
+claim filled from it, read from the claim it was taken from; the page of a content adds its driver,
 its handle and what becomes of the data when the VolumeSnapshot is deleted.
 A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the

@@ -69,6 +69,10 @@ interface ModuleWrite : WriteAction {
   val made: Made?
     get() = null
 
+  /** What the person has still to pick before it can be checked and sent; null for nothing. */
+  val asks: Txt?
+    get() = null
+
   /** What it only asks a controller to hand over, where nothing of the object changes; null for a change. */
   val fetch: Fetch?
     get() = null
@@ -81,6 +85,9 @@ interface ModuleWrite : WriteAction {
   fun askedAt(now: Instant): ModuleWrite = this
 
   suspend fun send(api: WriteApi): Sent
+
+  /** The change to ask for in its place when [e], what [send] refused it with, says the cluster is not as its page had it; null when there is none. */
+  fun instead(e: Throwable): ModuleWrite? = null
 }
 
 /** An object a change creates: its page, what is [said] of it by name once it is there, and the word on the button that opens it. */

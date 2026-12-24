@@ -26,6 +26,7 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.ClaimFill
 import casa.nerds.lookout.kube.VolumeUse
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -40,6 +41,7 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.util.Locale
+import kotlinx.serialization.json.JsonObject
 
 /** The read of the claims' fill of the cluster in use, shared with Now; null without a cluster. */
 @Composable
@@ -52,9 +54,21 @@ internal fun rememberVolumeUse(): Resource<VolumeUse>? {
 /**
  * What gives a claim more room: [open] its size form, null while the cluster takes no change, or
  * the page of what asks for its size ([on], as "Cluster pg-main"). [blocked] says why no size
- * would do.
+ * would do. While it is [growing], the form takes back a size its storage cannot give.
  */
-internal class Grow(val on: String?, val blocked: Txt?, val open: (() -> Unit)?)
+internal class Grow(val on: String?, val blocked: Txt?, val growing: Boolean = false, val open: (() -> Unit)?)
+
+/** What the claim [obj] uses of its volume, in one line; nothing while that is not known, or for a volume that shares the disk of its node. */
+@Composable
+internal fun ClaimUsed(obj: JsonObject) {
+  val use = rememberVolumeUse()?.collectOnPage()?.value?.value
+  val fill = use?.of(obj.text("metadata", "namespace").orEmpty(), obj.text("metadata", "name").orEmpty())?.takeIf { !it.shared } ?: return
+  Text(
+    stringResource(R.string.machine_used_of, bytes(fill.usedBytes.toDouble()), bytes(fill.capacityBytes.toDouble())),
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+}
 
 /**
  * How full the volume of the claim [claim] of [namespace] is, as the kubelet measures it: a bar
@@ -62,8 +76,8 @@ internal class Grow(val on: String?, val blocked: Txt?, val open: (() -> Unit)?)
  * it was measured through. While it is not measured it says why in one gray line: the
  * credentials may not read the kubelets, or a kubelet did not answer, or the volume type has no
  * stats; a read that failed whole says why in the words of [casa.nerds.lookout.data.ReadFailure].
- * Nothing shows for a claim no pod [mounted], or before the first answer. One that fills shows
- * [grow] under its bar; null while it grows.
+ * Nothing shows for a claim no pod [mounted], or before the first answer. One that fills or
+ * grows shows [grow] under its bar.
  */
 @Composable
 internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: Resource<VolumeUse>, grow: Grow?, seeAccess: (() -> Unit)? = null) {
@@ -86,7 +100,7 @@ internal fun ClaimUse(namespace: String, claim: String, mounted: Boolean, read: 
       Text(line.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
       Fill(fill)
-      grow?.takeIf { !fill.shared && (fill.percent >= Attention.VOLUME_WARN || (fill.inodePercent ?: 0.0) >= Attention.VOLUME_FULL) }?.let { More(it) }
+      grow?.takeIf { !fill.shared && (it.growing || fill.percent >= Attention.VOLUME_WARN || (fill.inodePercent ?: 0.0) >= Attention.VOLUME_FULL) }?.let { More(it) }
     }
   }
 }
@@ -132,7 +146,7 @@ private fun More(grow: Grow) {
   if (grow.blocked != null) Text(grow.blocked.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   else
     OutlinedButton(onClick = { grow.open?.invoke() }, enabled = grow.open != null, modifier = Modifier.heightIn(min = 48.dp)) {
-      Text(if (grow.on != null) stringResource(R.string.claim_use_grow_on, grow.on) else stringResource(R.string.claim_use_grow))
+      Text(if (grow.on != null) stringResource(R.string.claim_use_grow_on, grow.on) else stringResource(if (grow.growing) R.string.claim_use_grow_other else R.string.claim_use_grow))
     }
 }
 
