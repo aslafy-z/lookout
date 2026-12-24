@@ -128,6 +128,17 @@ class IntegrationWritesTest {
   }
 
   @Test
+  fun whenAutoSyncWentOffIsWrittenDown() {
+    val on = json("""{"spec":{"syncPolicy":{"automated":{"enabled":true}}}}""")
+    val at = "2026-12-24T21:00:00Z"
+    val noted = """"annotations":{"lookout.nerds.casa/auto-sync-off-at":"""
+    assertEquals("""{"metadata":{$noted"$at"}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", ArgoWrites.autoSync(on = false, on, inPlace = true, at = at))
+    val off = json("""{"metadata":{$noted"$at"}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""")
+    assertEquals("""{"metadata":{${noted}null}},"spec":{"syncPolicy":{"automated":{"enabled":true}}}}""", ArgoWrites.autoSync(on = true, off, inPlace = true, at = "2026-12-24T22:00:00Z"))
+    assertEquals(at, ArgoWrites.AutoSync("argocd", "shop", on = false).askedAt(Instant.parse("2026-12-24T21:00:00.512Z")).at)
+  }
+
+  @Test
   fun autoSyncStaysInItsBlockWhereTheClusterKnowsEnabled() = runTest {
     val app = """{"metadata":{"name":"shop"%s},"spec":{"syncPolicy":{"automated":{"prune":true%s}}}}"""
     val ofSet = ""","ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]"""
@@ -135,14 +146,16 @@ class IntegrationWritesTest {
       server.enqueue(MockResponse(body = app.format(owners, "")))
       server.enqueue(MockResponse(body = app.format(owners, enabled)))
       server.enqueue(MockResponse(body = "{}"))
-      return writes().apply(ArgoWrites.AutoSync("argocd", "shop", on = false), dryRun = false)
+      return writes().apply(ArgoWrites.AutoSync("argocd", "shop", on = false, at = "2026-12-24T21:00:00Z"), dryRun = false)
     }
     val known = turnOff("", ""","enabled":false""")
-    assertEquals("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", known.body)
+    assertEquals("""{"metadata":{"annotations":{"lookout.nerds.casa/auto-sync-off-at":"2026-12-24T21:00:00Z"}},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", known.body)
     assertNull(known.caution)
     server.takeRequest()
     assertTrue("the question changes nothing", "dryRun=All" in server.takeRequest().target)
-    assertEquals("ApplicationSet shops made this application, and may undo the change at once.", turnOff(ofSet, ""","enabled":false""").caution?.en())
+    val made = turnOff(ofSet, ""","enabled":false""")
+    assertEquals("ApplicationSet shops made this application, and may undo the change at once.", made.caution?.en())
+    assertEquals("the set owns the annotations", """{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}}}""", made.body)
     assertTrue("""{"prune":true}""" in json(turnOff("", "").body.orEmpty()).text("metadata", "annotations", "lookout.nerds.casa/auto-sync").orEmpty())
     // The set owns the annotations: what would be kept there is lost at once.
     val refused = runCatching { turnOff(ofSet, "") }.exceptionOrNull()?.en()

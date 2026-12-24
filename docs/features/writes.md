@@ -579,7 +579,9 @@ own tool does:
   while no operation runs (it would go on). Its settings are kept: where the
   cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry
   run), the block stays and says `enabled: false`; else it moves to the
-  `lookout.nerds.casa/auto-sync` annotation. The pill then says "auto-sync
+  `lookout.nerds.casa/auto-sync` annotation. The time goes to
+  `lookout.nerds.casa/auto-sync-off-at`, except on an app an ApplicationSet
+  made, and both go when it is turned on again. The pill then says "auto-sync
   off", and Turn auto-sync on puts the block back. What Git holds of the
   Application may undo either, which the sheet says as for any such change. An
   ApplicationSet that made the app may too, which the sheet says; it also owns
