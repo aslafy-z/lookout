@@ -100,7 +100,7 @@ class SparsePagesTest {
   }
 
   private fun <R> read(module: IntegrationModule<R>, client: KubeClient): ModuleRead =
-    runBlocking { withTimeout(10_000) { ModuleRead.of(module, module.read(client, versions), now) } }.also { it.runsAhead(now) }
+    runBlocking { withTimeout(10_000) { ModuleRead.of(module, module.read(client, versions), now) } }.also { val _ = it.runsAhead(now) }
 
   /** Where the list of a [kind] of [group] is asked: the group and the plural Kubernetes gives it. */
   private fun listOfKind(group: String, kind: String): String {
