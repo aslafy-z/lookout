@@ -226,7 +226,12 @@ shown only when it has something:
   the list Now and Machines share. Each says the memory it uses (its
   working set), and State, Memory, CPU and Disk order them, the largest
   use first: a machine under MemoryPressure opens on Memory, one under
-  DiskPressure on Disk (the ephemeral storage). It is one read of the
+  DiskPressure on Disk (the ephemeral storage). Ordered by a use, each says
+  under it what it asks for ("2Gi", "asks 128Mi"), from the requests Resources
+  reads. While the machine is under the pressure of that resource, the pods
+  are in the order the kubelet evicts them, and "First to be evicted on top"
+  says so: those that use more than they ask for, in amber, then the lowest
+  priority, then the most over. The uses are one read of the
   kubelet's `stats/summary` through the API server, every 5 min while the
   tab is open; credentials without `nodes/proxy` see the list without it.
   "Search these pods" opens Search on
