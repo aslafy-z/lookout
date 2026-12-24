@@ -54,6 +54,19 @@ class KubeDebugTest {
   }
 
   @Test
+  fun aContainerAddedNextToNoneNamesNoTarget() {
+    val patch = KubeDebug.patch("lookout-debug-ab12c", "busybox:stable", null)
+    assertFalse(patch, "targetContainerName" in patch)
+    assertTrue(patch, """"command":["sleep","3600"],"securityContext"""" in patch)
+  }
+
+  @Test
+  fun withNoContainerToGoNextToAnyRunningDebugContainerServes() {
+    val terminated = """{"terminated":{"reason":"Completed","exitCode":0}}"""
+    assertEquals("lookout-debug-ccccc", KubeDebug.running(pod(terminated, terminated), null))
+  }
+
+  @Test
   fun newNamesCarryThePrefixAndFiveCharactersANameMayHave() {
     val name = KubeDebug.newName()
     assertTrue(Regex("lookout-debug-[a-z0-9]{5}").matches(name))

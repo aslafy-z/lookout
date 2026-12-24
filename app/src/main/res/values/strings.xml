@@ -60,6 +60,9 @@
         <item quantity="other">warnings, 1&#160;h</item>
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
+    <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_cordoned">cordoned</string>
+    <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
         <item quantity="one">alert firing</item>
         <item quantity="other">alerts firing</item>
@@ -284,6 +287,7 @@
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
     <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
+    <string name="now_group_policies">%1$d gateway policies not applied</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
@@ -336,6 +340,11 @@
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
     <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
+    <plurals name="drain_no_room">
+        <item quantity="one">%1$d pod may not fit on the other nodes, short of %2$s. It stays Pending unless an autoscaler adds a node.</item>
+        <item quantity="other">%1$d pods may not fit on the other nodes, short of %2$s. They stay Pending unless an autoscaler adds a node.</item>
+    </plurals>
+    <string name="drain_no_slot">pod slots</string>
     <plurals name="drain_stranded">
         <item quantity="one">%1$d pod has no other node to run on: it stays Pending until this node is uncordoned.</item>
         <item quantity="other">%1$d pods have no other node to run on: they stay Pending until this node is uncordoned.</item>
@@ -2196,6 +2205,7 @@
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
     <string name="shell_none_running">No container is running: no shell to open.</string>
+    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -2217,6 +2227,8 @@
     <string name="forward_service_no_selector">No pod to forward to: this Service selects no pods.</string>
     <string name="forward_service_no_port">No port to forward: this Service declares no TCP port.</string>
     <string name="forward_no_pod">No ready pod with a TCP port to forward to.</string>
+    <string name="forward_no_running">No running pod to forward to.</string>
+    <string name="forward_not_ready">The pod is not ready: the app in it may not answer.</string>
     <string name="forward_other">Other port</string>
     <string name="forward_other_hint">Port in the pod, 1 to 65535</string>
     <string name="forward_port_leads">%1$d → %2$d</string>
@@ -2270,6 +2282,7 @@
     <string name="debug_action">Debug container</string>
     <string name="debug_pick">Next to which container? The debug container sees its processes.</string>
     <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
+    <string name="debug_next_to_none">In the pod, next to no container: it shares the network, not the processes</string>
     <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
     <string name="debug_image">Image</string>
     <string name="debug_image_missing">Name an image for the debug container.</string>
@@ -2370,6 +2383,7 @@
     <string name="shell_key_esc">Esc</string>
     <string name="shell_key_tab">Tab</string>
     <string name="shell_key_backtab">⇧</string>
+    <string name="shell_key_backtab_name">Shift+Tab</string>
     <string name="shell_key_ctrl">Ctrl</string>
     <string name="shell_key_paste">Paste</string>
     <string name="shell_key_left">Left</string>
@@ -2511,6 +2525,7 @@
     <string name="drain_bare_skipped">Skipped: nothing would start them again. They keep running on the cordoned node.</string>
     <string name="drain_bare_evicted">Evicted too, and lost for good: nothing starts them again.</string>
     <string name="drain_bare_choice">Also delete pods without a controller</string>
+    <string name="drain_gone">Gone from the node · %1$d</string>
     <string name="drain_left">Left on the node · %1$d</string>
     <plurals name="drain_left_daemon">
         <item quantity="one">%1$d DaemonSet pod, skipped: its DaemonSet would put it right back.</item>
@@ -2547,8 +2562,8 @@
     <string name="reboot_notify_title">Rebooting %1$s</string>
     <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
-    <string name="drain_notify_text">%1$d of %2$d pods gone</string>
-    <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
+    <string name="drain_far">%1$d of %2$d pods gone</string>
+    <string name="drain_far_held">%1$d of %2$d pods gone, %3$d held</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
     <string name="drain_continue">Unlock and continue</string>
@@ -2558,6 +2573,8 @@
     <string name="drain_step_waiting">Waiting its turn</string>
     <string name="drain_step_evicting">Evicting…</string>
     <string name="drain_step_leaving">Evicted; stopping…</string>
+    <string name="drain_step_leaving_long">Evicted; stopping, which may take %1$s</string>
+    <string name="drain_step_late">Still stopping after %1$s; it was given %2$s</string>
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
@@ -2669,6 +2686,16 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <plurals name="machine_left_to_drain">
+        <item quantity="one">%1$d pod left to drain</item>
+        <item quantity="other">%1$d pods left to drain</item>
+    </plurals>
+    <plurals name="machine_left_to_drain_least">
+        <item quantity="one">At least %1$d pod left to drain</item>
+        <item quantity="other">At least %1$d pods left to drain</item>
+    </plurals>
+    <string name="machine_drained">Nothing left to drain: its pods are static or of DaemonSets</string>
+    <string name="machine_drained_bare">Nothing left to drain</string>
     <string name="machine_dead">The machine does not answer</string>
     <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
     <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
@@ -2796,6 +2823,8 @@
     </plurals>
     <string name="copy_name">name</string>
     <string name="copy_link">link</string>
+    <string name="copy_summary">summary</string>
+    <string name="summary_since">since %1$s</string>
     <string name="copy_runbook">runbook address</string>
     <string name="copy_generator">generator address</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
@@ -3564,6 +3593,33 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <string name="envoy_policies">Policies</string>
+    <string name="envoy_on_gateway">from Gateway %1$s</string>
+    <string name="envoy_only_for">only %1$s</string>
+    <string name="envoy_replaced_here">Not applied: this route has its own</string>
+    <plurals name="envoy_replaced_on">
+        <item quantity="one">Not applied to %1$d route that has its own</item>
+        <item quantity="other">Not applied to %1$d routes that have their own</item>
+    </plurals>
+    <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
+    <string name="envoy_and_more">%1$s and %2$d more</string>
+    <string name="envoy_label_replaced">Not applied to</string>
+    <string name="envoy_label_replaced_there">Not applied on listener</string>
+    <string name="envoy_label_merged">Merged with that of</string>
+    <string name="envoy_no_answer">No Gateway has answered: check that what it targets exists and is attached to one.</string>
+    <string name="envoy_unread">Not read: %1$s</string>
+    <string name="envoy_api_key">API key</string>
+    <string name="envoy_basic_auth">basic auth</string>
+    <string name="envoy_oidc">OIDC sign-in</string>
+    <string name="envoy_jwt">JWT</string>
+    <string name="envoy_ext_auth">external authorization</string>
+    <string name="envoy_authorization">access rules</string>
+    <string name="envoy_cors">CORS</string>
+    <string name="envoy_csrf">CSRF check</string>
+    <string name="envoy_rate_limit">rate limit</string>
+    <string name="envoy_faults">injected faults</string>
+    <string name="envoy_request_timeout">request timeout %1$s</string>
+    <string name="envoy_no_request_timeout">no request timeout</string>
     <string name="label_allows">Allows</string>
     <string name="stat_used_by">used by</string>
     <string name="stat_grant_from">from</string>
@@ -4250,6 +4306,8 @@
     <string name="helm_back_to">Revision %1$d was the last one deployed. To go back to it, on a computer:</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
+    <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>
+    <string name="helm_remap">To fix the stored release, on a computer with Helm\'s mapkubeapis plugin:</string>
     <string name="helm_section_notes">Notes</string>
     <string name="helm_section_values">Values</string>
     <string name="helm_values_none">No values were given: the chart runs on its defaults.</string>
@@ -5236,6 +5294,10 @@
     <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
     <string name="now_node_group_backoff">In backoff</string>
     <string name="now_node_removed">On %1$s, which %2$s is taking away</string>
+    <plurals name="now_on_lost_nodes">
+        <item quantity="one">On %1$s, which is not ready</item>
+        <item quantity="other">On %1$s, which are not ready</item>
+    </plurals>
     <string name="now_group_node_pools">%1$d NodePools launch no node</string>
     <string name="now_group_node_claims">%1$d NodeClaims not %2$s</string>
     <string name="now_group_node_groups">%1$d node groups in backoff</string>
@@ -5334,6 +5396,7 @@
     <string name="kopiur_schedule_suspended">Suspended</string>
     <string name="kopiur_schedule_blocked">Blocked</string>
     <string name="kopiur_schedule_late">The next run is %1$s late</string>
+    <string name="kopiur_schedule_no_policy">SnapshotPolicy %1$s does not exist: this schedule takes no snapshot</string>
     <string name="kopiur_policy_suspended">Suspended</string>
     <string name="kopiur_suspended">suspended</string>
     <string name="kopiur_suspended_word">Suspended</string>
@@ -5536,6 +5599,8 @@
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
+    <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it.</string>
+    <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s.</string>
     <string name="now_api_others">Down with it: %1$s</string>
     <string name="now_stuck_namespace">Being deleted for %1$s</string>
     <string name="now_group_stuck_namespaces">%1$d namespaces whose deletion does not end</string>

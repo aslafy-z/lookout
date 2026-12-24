@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.DrainBlock
+import casa.nerds.lookout.ui.objects.DrainFar
 import casa.nerds.lookout.ui.objects.Tick
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -196,7 +199,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(title, style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(title)
           OnCluster(cluster)
           Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +250,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         }
       }
       if (attempt.sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      attempt.error?.let { Selectable { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      attempt.error?.let { AnswerError(it.text()) }
       if (attempt.stopped && !running && attempt.result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
       attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = if (lasts) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.healthOk) }
       val quorumOk = !guarded || attempt.verdict?.lets(allDown) == true
@@ -255,6 +258,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       when {
         attempt.result != null -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
         running && attempt.drainStarted && !attempt.sending -> {
+          DrainFar(drainState, withBare)
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = stop,

@@ -50,7 +50,8 @@ object NodeResources {
     return NodeAsks(total, holders, held.associate { (pod, asks) -> "${pod.text("metadata", "namespace")}/${pod.text("metadata", "name")}" to asks })
   }
 
-  private fun requests(pod: JsonObject): PodRequests {
+  /** What [pod] asks for as the scheduler counts it. */
+  fun requests(pod: JsonObject): PodRequests {
     val asks = ContainerResources.pod(pod["spec"]).asks.mapNotNull { (resource, ask) -> ask.request?.takeIf { it > 0 }?.let { resource to it } }.toMap()
     return PodRequests(asks, pod.text("spec", "priority")?.toIntOrNull() ?: 0)
   }

@@ -68,7 +68,8 @@ that opens the app), CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
-Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
+set aside, then switched off, reads apart from one that fell), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
@@ -94,7 +95,11 @@ each with the count of the routes that go through nothing else, HTTPRoutes
 and GRPCRoutes that a Gateway refuses or that none answers (red when none
 takes them), or with a backend that is not resolved (amber), in the words of
 their page; a route refused or unanswered because of a Gateway listed is told
-by that Gateway alone, and the other kinds of route by their page, and
+by that Gateway alone, and the other kinds of route by their page,
+policies of Envoy Gateway that a Gateway refuses for over 5 min, in its
+words (red for a SecurityPolicy, as who may enter is not checked as asked,
+amber for the others and for one in conflict with another), or that no
+Gateway has answered (amber: its target may be misspelt or gone), and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows),
@@ -149,6 +154,11 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
+It lists the DNS of the cluster, before anything else, once the Service
+`kube-dns` of `kube-system` has had no endpoint that answers for 2 minutes:
+workloads that ask for a name fail after it, and the newest trouble comes
+first, so they would stand above their cause. It opens that Service. A
+cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
 in amber, the longest first, with how long it has lasted and what holds it
 in the words of its conditions, as on its own page.
@@ -225,12 +235,15 @@ that work under way stays out:
   listed as NotReady or under pressure;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount);
+  event of one of them (FailedAttachVolume, FailedMount), and the machine
+  when it is not ready;
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload;
+  Terminating, a finalizer or a dead node), one item per workload, naming
+  the machines when none of those that hold its pods is ready ("On
+  worker-2, which is not ready"), as only their kubelet ends a pod;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being
@@ -329,7 +342,8 @@ that work under way stays out:
   their repository is listed already); Repositories and
   ClusterRepositories that failed, are degraded, or did not come up
   within 15 min, with Kopiur's message (not while suspended); schedules
-  Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+  Kopiur stalled, schedules whose SnapshotPolicy does not exist (Kopiur
+  keeps them Ready), and schedules whose next run, as Kopiur wrote it, is
   over 30 min past (not while suspended); restores that failed in the
   last day, that wait on something for over 15 min, or that run for over
   6 h; Maintenances whose quick or full pass failed on its last runs;

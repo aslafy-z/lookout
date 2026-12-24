@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
@@ -107,14 +109,14 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       val title = stringResource(if (reuse != null) R.string.debug_title_running else R.string.debug_title)
-      Text(title, style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(title)
       OnCluster(cluster)
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
             Selectable { Text(target.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (target.container.isEmpty()) stringResource(R.string.debug_next_to_none) else stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(stringResource(R.string.copy_pod_name)) { target.pod }
         }
@@ -157,7 +159,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
       status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      error?.let { Selectable { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) } }
+      error?.let { AnswerError(it) }
       Button(
         enabled = !busy && (reuse != null || (check != null && !checkFailed)),
         onClick = {
@@ -173,7 +175,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
                 val chosen = image.trim()
                 val added = name
                 // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container}", cluster))
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, listOf("${target.namespace}/${target.pod}", target.container).filter { it.isNotEmpty() }.joinToString(" · "), cluster))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

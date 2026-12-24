@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.MASK
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -183,7 +184,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
       if (form == null) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           SheetTitle(stringResource(R.string.edit))
-          refused?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+          refused?.let { AnswerError(it) }
           val yamlLong = remember(source.obj) { ObjectEdits.tooLongForYaml(SecretText.open(source.obj)) }
           // A Secret may hold a Helm release, hundreds of kilobytes on one line.
           val whole = onForm?.takeUnless { secret && yamlLong }

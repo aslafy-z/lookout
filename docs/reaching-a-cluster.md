@@ -528,6 +528,24 @@ every shell and every port-forward before anything is sent. It guards
 against a slip of the thumb. It does not replace a narrow identity, which
 holds when the device or the file is in other hands.
 
+### When the device is lost or replaced
+
+What Lookout holds is encrypted with a key that stays in the device, and
+the app lock (Settings) asks who opens it. Neither replaces ending the
+access. What ends it depends on what the device held:
+
+| On the device | What ends its access |
+|---|---|
+| The ServiceAccount above | `kubectl -n kube-system delete serviceaccount lookout` |
+| A client certificate, as in the kubeconfig a cluster gives its administrator | Nothing by itself: Kubernetes cannot revoke one. Remove the role bindings of its user. One of the group `system:masters` needs no binding: only a new certificate authority shuts it out |
+| A sign-in (OpenID Connect, a cloud account) | End the sessions of the account at the provider. An ID token already given holds until it ends, about an hour for most |
+| An access key or a service principal's secret | Delete it at the provider |
+| A talosconfig | A new authority for the Talos API: `talosctl -n <control plane> rotate-ca --talos=true --kubernetes=false`, with `--dry-run=true` first ([CA rotation](https://docs.siderolabs.com/talos/v1.13/security/ca-rotation)) |
+
+A new device starts empty: Android's backup and its transfer from one device
+to another both leave Lookout out, as the key would not come along. Import
+the files again, one identity per device, and end the old one's.
+
 ## Getting the config onto the device
 
 The file must stand alone: certificates and keys embedded, no paths. The

@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -56,7 +57,8 @@ enum class Nowhere(@StringRes val words: Int) {
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
  * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
- * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known.
+ * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known,
+ * [grace] how long it has to stop before it is ended.
  */
 data class DrainPod(
   val namespace: String,
@@ -69,6 +71,7 @@ data class DrainPod(
   val budgets: List<String> = blockedBy,
   val kept: BudgetKeeps? = null,
   val nowhere: Nowhere? = null,
+  val grace: Duration? = null,
 )
 
 /**
@@ -89,6 +92,9 @@ data class DrainPlan(
   val otherNodes: Int? = null,
   /** The kubelet of the node does not answer: what is evicted stays Terminating until it does. */
   val silent: Boolean = false,
+  /** The pods to evict that other nodes can take, and what those nodes have for their pods, by name and resource. */
+  val toPlace: List<ToPlace> = emptyList(),
+  val rooms: Map<String, Map<String, Double>> = emptyMap(),
 ) {
 
   /** What the pods to evict are up against, before they are listed: no other node for them; null when each has one. */
@@ -178,6 +184,12 @@ object Drain {
     }
   }
 
+  /** The names of the [others] that take [pod] now, their room aside. */
+  private fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): List<String> {
+    val mounted = volumes.filter { mounts(pod, it) }
+    return others.filter { n -> isOpen(n) && takes(n, pod) && NodeFit.allows(pod, n) && mounted.all { NodeFit.reaches(it, n) } }.mapNotNull { it.text("metadata", "name") }
+  }
+
   /** Whether one of the volumes of [pod] is a claim. */
   fun claims(pod: JsonObject): Boolean = pod.list("spec", "volumes").any { it.at("persistentVolumeClaim") != null || it.at("ephemeral") != null }
 
@@ -239,6 +251,7 @@ object Drain {
             blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
             budgets = selecting.map { it.name },
             kept = selecting.singleOrNull()?.keeps,
+            grace = pod.text("spec", "terminationGracePeriodSeconds")?.toLongOrNull()?.let(Duration::ofSeconds),
             // One that has run to its end starts nowhere again.
             nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,
           )
@@ -247,7 +260,11 @@ object Drain {
     // Only the pods a controller starts again need a node: what a DaemonSet's pod tolerates says nothing of them.
     val moving = planned.filter { it.fate == DrainFate.EVICT }.map { it.uid }.toSet()
     val evicted = pods.filter { it.text("metadata", "uid") in moving }
-    return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) })
+    val placed =
+      evicted.filter { it.text("status", "phase") !in FINISHED }.map { pod -> ToPlace(NodeResources.requests(pod).of + (NodeResources.PODS to 1.0), takers(pod, others.orEmpty(), volumes)) }.filter { it.nodes.isNotEmpty() }
+    val open = placed.flatMap { it.nodes }.toSet()
+    val rooms = others.orEmpty().filter { it.text("metadata", "name") in open }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
+    return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) }, toPlace = placed, rooms = rooms)
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")

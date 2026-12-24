@@ -87,6 +87,7 @@ data class NowChecking(
         is AttentionItem.OfModule -> NowPart.OfModule(item.integration)
         is AttentionItem.Webhook -> NowPart.OfCluster.WEBHOOKS
         is AttentionItem.ApiDown -> NowPart.OfWatch(ClusterWatch.APIS)
+        is AttentionItem.NoDns -> NowPart.OfWatch(ClusterWatch.DNS)
         is AttentionItem.StuckNamespace -> NowPart.OfWatch(ClusterWatch.NAMESPACES)
         is AttentionItem.WaitingRequest -> NowPart.OfWatch(ClusterWatch.REQUESTS)
         is AttentionItem.MissedRuns,

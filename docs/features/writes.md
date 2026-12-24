@@ -44,8 +44,12 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. So it does, with an amber
-  sentence, on a node whose kubelet does not answer: its pods stay
+  picks no other, or others that are closed for now. Once the dry runs are
+  back, what the pods on the nodes open to them ask for is read, ten nodes at
+  most, and an amber sentence counts the pods that may not fit there and what
+  is short (`cpu`, `memory`, pod slots, a GPU): it says may, as the scheduler
+  can place them another way or an autoscaler add a node. An amber sentence is
+  there too on a node whose kubelet does not answer: its pods stay
   Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
@@ -70,6 +74,12 @@ own tool does:
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Over Stop, the sheet counts the pods gone and the ones held, as the
+  notification does. The pods held, turned away or refused are listed first,
+  and the ones gone are only named, under the others. A pod that stops says
+  how long it has when that is over a minute
+  (`terminationGracePeriodSeconds`), and that it is still there once that
+  time is past by 30 s.
   Stop sends no further eviction. Once the node is cordoned its pods are
   read again, and a pod scheduled there since the plan was read is checked
   by a dry run, added and evicted too, as `kubectl drain` lists the pods
@@ -787,7 +797,8 @@ with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A long press on the text selects it, Copy all
+the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
@@ -825,7 +836,11 @@ running container or sidecar when the pod runs more than one), Debug
 container on a running container's unfolded row, next to Open a shell, and
 Add a debug container in the menu of a pod's shell screen. When one already
 runs in the pod, the page's action and the rows read Open the debug
-container and open it again with one unlock. Adding one is a change: a
+container and open it again with one unlock. In a pod on a node none of whose
+containers runs, the debug container goes next to none, and the action leaves
+the menu for the bar when they crash or their image cannot be pulled:
+it shares the pod's network, to test a name or a port from, and no processes.
+Adding one is a change: a
 read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
@@ -990,7 +1005,8 @@ port typed in; a Service offers its ports, each led to its target port in
 the first ready pod behind it (a Service that selects no pods, an
 ExternalName among them, or declares no TCP port keeps the action dimmed and
 says why); a workload offers the ports of its first
-ready pod. The local port is the pod's own number when it is free and above
+ready pod, else of the first that runs, as `kubectl` does. The sheet says when
+the pod is not ready. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the

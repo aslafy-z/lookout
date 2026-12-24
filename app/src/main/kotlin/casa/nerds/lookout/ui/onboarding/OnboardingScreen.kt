@@ -55,6 +55,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.FlatRows
@@ -216,7 +217,7 @@ private fun FoundPage(vm: FirstRunViewModel) {
     // The way past an exec plugin Lookout does not know, under the rows it keeps out.
     if (vm.found.any { it.execProgram != null }) PhoneIdentityLink()
     StartReadOnly(vm.readOnly, Modifier.padding(vertical = 16.dp)) { vm.readOnly = it }
-    vm.failure?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 16.dp)) }
+    vm.failure?.let { AnswerError(it.text(), Modifier.padding(bottom = 16.dp)) }
   }
   editing?.let { cluster -> EditDialog(cluster) { editing = null } }
 }

@@ -69,6 +69,20 @@ class ForwardPortsTest {
   }
 
   @Test
+  fun aWorkloadForwardsToAReadyPodElseToOneThatRuns() {
+    fun pod(name: String, ready: Boolean, state: String = "running", phase: String = "Running", going: Boolean = false) =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"$name"${if (going) ""","deletionTimestamp":"2026-01-01T00:00:00Z"""" else ""}},"spec":{"containers":[{"name":"app"}]},
+          "status":{"phase":"$phase","conditions":[{"type":"Ready","status":"${if (ready) "True" else "False"}"}],"containerStatuses":[{"name":"app","state":{"$state":{}}}]}}""",
+      )
+    assertEquals("web-c", ForwardPorts.taken(listOf(pod("web-a", ready = false), pod("web-d", ready = true), pod("web-c", ready = true)))?.metadata?.name)
+    // As kubectl takes a pod that fails its probe: its ports are what one wants to see then.
+    assertEquals("web-b", ForwardPorts.taken(listOf(pod("web-c", ready = false), pod("web-b", ready = false), pod("web-a", ready = false, state = "waiting")))?.metadata?.name)
+    assertNull(ForwardPorts.taken(listOf(pod("web-a", ready = false, going = true), pod("web-b", ready = false, phase = "Pending"))))
+  }
+
+  @Test
   fun theSelectorIsWrittenAsAQueryValue() {
     assertEquals("app=web,tier=front", ForwardPorts.selector(json("""{"spec":{"selector":{"app":"web","tier":"front"}}}""")))
     assertNull(ForwardPorts.selector(json("""{"spec":{"type":"ExternalName"}}""")))

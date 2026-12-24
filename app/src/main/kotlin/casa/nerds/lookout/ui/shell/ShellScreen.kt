@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.NoImeLearning
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.navigation.LocalPane
@@ -169,7 +170,7 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
     if (!state.unlocked) {
       Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        unlockError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        unlockError?.let { AnswerError(it, style = MaterialTheme.typography.bodySmall) }
         val title = stringResource(R.string.shell_connect_title)
         Button(
           onClick = {

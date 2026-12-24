@@ -7,6 +7,8 @@ package casa.nerds.lookout.kube
  * `group/plural`: a change of one of them asks for the list again. Null when it lists none.
  */
 enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient) -> List<AttentionItem>) {
+  /** The DNS of the cluster, when nothing answers behind it. */
+  DNS("discovery.k8s.io/endpointslices", { ClusterDns.read(it) }),
   /** The APIs of Services that do not answer. */
   APIS("apiregistration.k8s.io/apiservices", { ApiServices.read(it) }),
   /** The namespaces whose deletion does not end. */
