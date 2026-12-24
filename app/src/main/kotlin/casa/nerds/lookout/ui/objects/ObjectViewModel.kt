@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.Waiting
 import casa.nerds.lookout.data.stronger
 import casa.nerds.lookout.integrations.ModuleRead
 import casa.nerds.lookout.integrations.WorkloadGuard
+import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
@@ -1219,8 +1220,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
       }
-      // While it is being deleted, what happens to its data comes first: until it goes, the data can be saved.
-      if (raw.path("metadata", "deletionTimestamp") != null) ObjectStates.fate(ClaimReads.policy(client, raw.path("spec", "volumeName")?.str()))?.let { problem = it }
+      // While it is being deleted, the loss of its data comes first: until it goes, the data can be saved.
+      if (raw.path("metadata", "deletionTimestamp") != null) {
+        val policy = ClaimReads.policy(client, raw.path("spec", "volumeName")?.str())
+        problem = if (policy == "Delete") ObjectStates.fate(policy) else problem ?: ObjectStates.fate(policy)
+      }
     }
   }
 

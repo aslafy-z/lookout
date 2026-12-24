@@ -167,7 +167,11 @@ own tool does:
   the notice says whether the object is gone, still within its grace
   period, or held by finalizers (named), and its page says Deleted with
   Back once it is gone. An object being deleted says so as its headline,
-  for how long and which finalizers hold it; its Delete is dimmed.
+  for how long and which finalizers hold it; its Delete is dimmed. The two
+  finalizers Kubernetes takes off on its own are told by what they wait
+  for, not named: a claim goes once no pod mounts it, a volume once its
+  claim is gone. The page of such a claim says whether its data is deleted
+  with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
   `kubectl delete --grace-period=0 --force`. The sheet warns that the

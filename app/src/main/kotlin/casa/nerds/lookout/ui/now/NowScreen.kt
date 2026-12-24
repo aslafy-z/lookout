@@ -2,6 +2,8 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.kube.ObjectStates
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem

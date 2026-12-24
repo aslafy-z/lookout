@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.io.IOException
 import java.time.Instant
 
 /** What Now reads of the PersistentVolumeClaims of a cluster. */
@@ -25,7 +26,7 @@ object ClaimReads {
   suspend fun policy(kube: KubeClient, volume: String?): String? =
     try {
       volume?.ifEmpty { null }?.let { kube.raw("/api/v1/persistentvolumes/$it").text("spec", "persistentVolumeReclaimPolicy") }
-    } catch (_: KubeApiException) {
+    } catch (_: IOException) {
       null
     }
 

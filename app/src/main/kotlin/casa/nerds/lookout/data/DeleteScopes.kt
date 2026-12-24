@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
