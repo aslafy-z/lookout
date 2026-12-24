@@ -9,6 +9,7 @@ import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -139,7 +140,13 @@ data class KindPage(
   val plain: Boolean = false,
   val next: Drafted? = null,
   val stopped: Txt? = null,
-)
+) {
+  /** This page without the rows one of its [links] says already: the same label, as [say] words it, over the same object (its name, or `Kind/name`). */
+  fun withoutLinked(say: (Txt) -> String): KindPage {
+    val linked = links.flatMapTo(HashSet()) { (label, ref) -> say(label).lowercase().let { listOf(it to ref.name, it to "${ref.kind}/${ref.name}") } }
+    return copy(rows = rows.filterNot { (label, value) -> value is Txt.Raw && say(label).lowercase() to value.value in linked })
+  }
+}
 
 object KindPages {
 
@@ -237,15 +244,16 @@ object KindPages {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
     // Null for the default class, empty for a volume made by hand.
     val storageClass = obj.at("spec", "storageClassName")?.text()
+    val capacity = obj.at("status", "capacity", "storage")?.text()
     val stats =
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
-        obj.at("status", "capacity", "storage")?.text()?.let { stat(it, R.string.stat_capacity) },
+        capacity?.let { stat(it, R.string.stat_capacity) },
         mountedBy?.let { Stat(raw("${it.size}"), plural(R.plurals.stat_pods_mount_it, it.size)) },
       )
     val rows =
       listOfNotNull(
-        obj.at("spec", "resources", "requests", "storage")?.text()?.let { row(R.string.label_requested, it) },
+        obj.at("spec", "resources", "requests", "storage")?.text()?.takeIf { it != capacity }?.let { row(R.string.label_requested, it) },
         if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
@@ -286,9 +294,9 @@ object KindPages {
       listOfNotNull(
         countStat(data.size, R.plurals.stat_keys),
         stat(type.substringAfterLast('/'), R.string.stat_type),
-        end?.let { if (over) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
+        end?.takeIf { !over }?.let { stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, soon) },
       ),
-      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, ObjectFacts.moment(it, now)) }),
+      listOfNotNull(certificate?.names?.takeIf { it.isNotEmpty() }?.let { row(R.string.list_names, it.joinToString()) }, end?.let { row(R.string.label_not_after, clockOf(it, now)) }),
       headline = end?.takeIf { over }?.let { txt(R.string.intg_expired_ago, ObjectFacts.ago(it, now)) } ?: txt(R.string.state_expiring).takeIf { soon },
       health = if (over) PageHealth.FAIL else PageHealth.WARN.takeIf { soon },
       listTitle = txt(R.string.list_keys),

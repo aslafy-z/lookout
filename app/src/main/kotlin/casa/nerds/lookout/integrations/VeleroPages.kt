@@ -393,8 +393,8 @@ object VeleroPages {
       listOfNotNull(
         status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_validation, it.joinToString("\n")) },
         row(R.string.label_velero_cron, listOfNotNull(raw(text), cron?.words()).joined(" · ")),
-        next?.let { row(R.string.label_velero_next_run, listOf(if (it.isAfter(now)) txt(R.string.time_in, ObjectFacts.age(Duration.between(now, it))) else txt(R.string.velero_due), clockOf(it, now)).joined(" · ")) },
-        lastAt?.let { at -> row(R.string.label_velero_last_backup, listOfNotNull(ObjectFacts.ago(at, now), newest?.let { backupPhase(it.text("status", "phase")) }).joined(" · ")) },
+        next?.let { row(R.string.label_velero_next_run, listOfNotNull(txt(R.string.velero_due).takeIf { _ -> !it.isAfter(now) }, clockOf(it, now)).joined(" · ")) },
+        lastAt?.let { at -> row(R.string.label_velero_last_backup, listOfNotNull(clockOf(at, now), newest?.let { backupPhase(it.text("status", "phase")) }).joined(" · ")) },
         time(status?.at("lastSkipped"))?.let { row(R.string.label_velero_last_skipped, ObjectFacts.moment(it, now)) },
       ) + scope(template) +
         listOfNotNull(

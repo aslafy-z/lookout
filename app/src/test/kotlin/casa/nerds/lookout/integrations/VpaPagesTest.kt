@@ -53,13 +53,12 @@ class VpaPagesTest {
     assertEquals(
       listOf(
         "Updates" to "Recreate: evicts pods to give them new requests",
-        "Recommendation" to "provided",
       ),
       en.rows,
     )
     assertEquals(listOf("deployment" to Ref("Deployment", "vpa-lab", "api")), en.links)
     val api = en.entries.first { it.title == "api" }
-    assertEquals("memory requests 64 MiB, VPA targets 410 MiB", api.detail)
+    assertEquals("memory request below its target", api.detail)
     assertEquals(listOf("CPU" to "target 143m, from 25m to 612m · requests 50m", "Memory" to "target 410 MiB, from 250 MiB to 1.0 GiB · requests 64 MiB"), api.facts)
     assertEquals(listOf("Allowed" to "CPU 25m to 1 core · memory 64 MiB to 1.0 GiB", "Controls" to "cpu, memory · requests and limits"), api.more)
     val proxy = en.entries.first { it.title == "proxy" }
@@ -86,7 +85,7 @@ class VpaPagesTest {
     assertTrue(page.rows.contains("Confidence" to "low, too little history yet"))
     assertEquals("Off: recommends only, changes no pod", page.rows.first { it.first == "Updates" }.second)
     // CPU is 9 times over its target, memory 4 times: CPU is told first.
-    assertEquals("CPU requests 100m, VPA targets 11m", page.entries.single().detail)
+    assertEquals("CPU request above its target", page.entries.single().detail)
     val row = Vpas.row(cache, podsOf("StatefulSet", "cache"), hpas)
     assertFalse(row.look)
     assertEquals("vertical autoscaler · Off · CPU requests 100m, VPA targets 11m", row.en().detail)

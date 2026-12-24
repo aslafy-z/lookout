@@ -268,8 +268,7 @@ object GatewayPages {
       )
     val state = txt(if (ok) R.string.state_accepted else R.string.state_not_accepted)
     return KindPage(
-      listOf(stat(state, R.string.stat_status, !ok)),
-      rows,
+      rows = rows,
       headline = state,
       problem = if (ok) null else why(accepted)?.let(::raw) ?: txt(R.string.intg_class_no_controller),
     )

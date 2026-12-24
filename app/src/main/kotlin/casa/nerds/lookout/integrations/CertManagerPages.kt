@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -117,8 +118,7 @@ object CertManagerPages {
     val expired = notAfter != null && !notAfter.isAfter(now)
     val stats =
       listOfNotNull(
-        stat(readiness(ready), R.string.stat_status, !ready),
-        notAfter?.let { if (expired) Stat(ObjectFacts.ago(it, now), txt(R.string.stat_expired), failed = true) else stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, trouble != null && ready) },
+        notAfter?.takeIf { !expired }?.let { stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_expiry, trouble != null && ready) },
         renewal?.takeIf { !expired }?.let {
           if (it.isAfter(now)) stat(ObjectFacts.age(Duration.between(now, it)), R.string.stat_to_renewal) else stat(ObjectFacts.ago(it, now), R.string.stat_renewal_due, trouble != null)
         },
@@ -128,9 +128,9 @@ object CertManagerPages {
     val key = listOfNotNull(spec?.at("privateKey", "algorithm")?.text(), spec?.at("privateKey", "size")?.text()).joinToString(" ")
     val rows =
       listOfNotNull(
-        notAfter?.let { row(R.string.label_not_after, ObjectFacts.moment(it, now)) },
-        renewal?.let { row(R.string.label_renewal_time, ObjectFacts.moment(it, now)) },
-        time(status?.at("notBefore"))?.let { row(R.string.label_not_before, ObjectFacts.moment(it, now)) },
+        notAfter?.let { row(R.string.label_not_after, clockOf(it, now)) },
+        renewal?.let { row(R.string.label_renewal_time, clockOf(it, now)) },
+        time(status?.at("notBefore"))?.let { row(R.string.label_not_before, clockOf(it, now)) },
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         secret?.let { row(R.string.label_secret, it) },
         spec?.at("commonName")?.text()?.let { row(R.string.label_common_name, it) },
@@ -196,7 +196,7 @@ object CertManagerPages {
           conf?.at("privateKeySecretRef", "name")?.text()?.let { txt(R.string.link_account_key) to Ref("Secret", ns, it) },
         )
     return KindPage(
-      listOf(stat(readiness(ok), R.string.stat_status, !ok), stat(type?.second ?: txt(R.string.state_unknown), R.string.stat_type)),
+      listOf(stat(type?.second ?: txt(R.string.state_unknown), R.string.stat_type)),
       rows,
       headline = readiness(ok),
       problem = if (ok) null else why(ready)?.let(::raw) ?: txt(R.string.intg_no_ready_condition),

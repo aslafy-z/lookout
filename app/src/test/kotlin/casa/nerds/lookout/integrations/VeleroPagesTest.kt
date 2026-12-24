@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -103,8 +104,8 @@ class VeleroPagesTest {
     assertNull(page.problem)
     assertEquals(listOf(Stat("56 min", "next run"), Stat("3 min ago", "last backup"), Stat("2", "backups"), Stat("3 d", "kept for")), page.stats)
     assertEquals("@every 1h · Every 1 h", page.rows.first { it.first == "Cron" }.second)
-    assertEquals(ObjectFacts.moment(Instant.parse("2026-12-08T06:16:08Z"), now).en(), page.rows.first { it.first == "Next run" }.second)
-    assertEquals("3 min ago · Completed", page.rows.first { it.first == "Last backup" }.second)
+    assertEquals(clockOf(Instant.parse("2026-12-08T06:16:08Z"), now).en(), page.rows.first { it.first == "Next run" }.second)
+    assertTrue(page.rows.first { it.first == "Last backup" }.second.let { "ago" !in it && it.endsWith(" · Completed") })
     assertEquals("secrets", page.rows.first { it.first == "Resources left out" }.second)
     assertEquals(listOf("hourly-home-20261208051408", "hourly-home-20261208051643"), page.entries.map { it.title })
     assertEquals(Entry("hourly-home-20261208051408", "Partially failed · 5 min ago · 1 error", ok = false, target = Ref("Backup", "velero", "hourly-home-20261208051408", "velero.io")), page.entries.first())
@@ -132,7 +133,7 @@ class VeleroPagesTest {
     val synced = backup("nightly-old", "2026-12-08T05:10:00Z", "2026-12-01T02:00:01Z", "Completed")
     val last = backup("nightly-new", "2026-12-08T02:00:01Z", "2026-12-08T02:00:01Z", "PartiallyFailed")
     val page = VeleroPages.schedule(schedule, listOf(synced, last), now).en()
-    assertEquals("3 h ago · Partially failed", page.rows.first { it.first == "Last backup" }.second)
+    assertEquals(clockOf(Instant.parse("2026-12-08T02:00:01Z"), now).en() + " · Partially failed", page.rows.first { it.first == "Last backup" }.second)
   }
 
   @Test

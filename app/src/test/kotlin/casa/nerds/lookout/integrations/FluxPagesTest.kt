@@ -25,7 +25,7 @@ class FluxPagesTest {
           "status":{"lastAppliedRevision":"main@sha1:4be1a7f0c2d9e1","lastAttemptedRevision":"main@sha1:4be1a7f0c2d9e1","conditions":[{"type":"Ready","status":"True"}]}}"""
         )
       ).en()
-    assertEquals(listOf(Stat("Ready", "status"), Stat("4be1a7f", "applied revision")), ready.stats)
+    assertEquals(listOf(Stat("4be1a7f", "applied revision")), ready.stats)
     assertEquals(
       listOf("source" to Ref("GitRepository", "flux-system", "homelab", "source.toolkit.fluxcd.io"), "depends on" to Ref("Kustomization", "flux-system", "infra", "kustomize.toolkit.fluxcd.io")),
       ready.links,
@@ -147,7 +147,7 @@ class FluxPagesTest {
       ).en()
     assertEquals("Not ready", page.headline)
     assertEquals("UpgradeFailed: timed out waiting for the condition", page.problem)
-    assertEquals(listOf(Stat("Not ready", "status", true), Stat("2.3.1", "chart version", true), Stat("7", "release revision")), page.stats)
+    assertEquals(listOf(Stat("2.3.1", "chart version", true), Stat("7", "release revision")), page.stats)
     assertEquals("jellyfin · 2.x", page.rows.first { it.first == "Chart" }.second)
     assertEquals("media/jellyfin · deployed", page.rows.first { it.first == "Release" }.second)
     assertEquals("3 upgrade", page.rows.first { it.first == "Failures" }.second)
