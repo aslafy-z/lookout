@@ -470,7 +470,7 @@ left out. A pull reads again all that a Resources tab lists, that of a
 Kustomization or a composite too. A kind of Kubernetes' own has no such
 tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
-group: cert-manager Certificates (Ready, time to expiry and renewal, names,
+group: cert-manager Certificates (time to expiry and renewal, names,
 issuer and secret; while one is issued or fails, its last request and the
 challenge of each name), Issuers, CertificateRequests and ACME Challenges
 (whether it passed, why not, where the authority looks for the proof); the
@@ -596,7 +596,7 @@ the copies a SnapshotReplication made); VerticalPodAutoscalers in `autoscaling.k
 one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
 ConfigUnsupported in plain words; per container the target and its range
 from lower to upper bound next to the requests of the running pods, the
-biggest gap said as "memory requests 64 MiB, VPA targets 410 MiB", and
+biggest gap said as "memory request below its target", and
 folded under it the uncapped target, the allowed range and what it
 controls; an HPA on the same workload and resource while the VPA applies
 its targets to running pods is said to fight it, amber).
