@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.failedStat
@@ -461,7 +462,7 @@ object MonitoringPages {
     val stats =
       listOfNotNull(
         version?.let { stat(it, R.string.mon_stat_version) },
-        retention?.let { stat(it, R.string.stat_retention) },
+        retention?.let { stat(durationSaid(it), R.string.stat_retention) },
         stat(size?.let(::raw) ?: txt(R.string.mon_none), R.string.stat_storage, size == null && kind != "Alertmanager"),
         spec.int("shards")?.takeIf { it > 1 }?.let { countStat(it, R.plurals.mon_stat_shards) },
       )
@@ -471,7 +472,7 @@ object MonitoringPages {
     // The tiles hold the version, the retention and the size of the storage: a row only adds what they cannot say.
     val rows =
       listOfNotNull(
-        spec?.at("retentionSize")?.text()?.let { row(R.string.mon_label_retention, listOfNotNull(retention?.let(::raw), txt(R.string.mon_at_most, it)).joined(" · ")) },
+        spec?.at("retentionSize")?.text()?.let { row(R.string.mon_label_retention, listOfNotNull(retention?.let { raw(durationSaid(it)) }, txt(R.string.mon_at_most, it)).joined(" · ")) },
         row(R.string.label_storage, storage).takeIf { size == null || claim.at("spec", "storageClassName") != null },
         spec?.at("externalUrl")?.text()?.let { row(R.string.mon_label_external_url, it) },
         spec?.at("scrapeInterval")?.text()?.let { row(R.string.label_scrape_interval, it) },
@@ -662,7 +663,7 @@ object MonitoringPages {
       listOfNotNull(
         countStat(spec.int("replicaCount") ?: 1, R.plurals.stat_replicas),
         version?.let { stat(it, R.string.mon_stat_version) },
-        stat(retention, R.string.stat_retention),
+        stat(durationSaid(retention), R.string.stat_retention),
         stat(size?.let(::raw) ?: txt(R.string.mon_none), R.string.stat_storage),
       )
     val rows =

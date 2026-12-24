@@ -139,6 +139,6 @@ private fun SideRow(side: RolloutSide, navigate: (NavKey) -> Unit) {
     Selectable(Modifier.weight(1f), enabled = target == null) {
       Text(side.name.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
     }
-    Text(side.detail.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    side.detail?.let { Text(it.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
   }
 }

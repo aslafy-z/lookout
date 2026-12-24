@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.text
 import kotlinx.serialization.json.JsonObject
 
@@ -38,7 +39,7 @@ sealed interface FluxDrift {
       val spec = obj["spec"] as? JsonObject ?: return null
       fun marked(key: String, vararg values: String) = listOf(labels[key], annotations[key]).any { v -> values.any { it.equals(v, ignoreCase = true) } }
       val suspended = spec.text("suspend") == "true"
-      val interval = spec.text("interval")?.takeIf { it.isNotEmpty() }
+      val interval = spec.text("interval")?.takeIf { it.isNotEmpty() }?.let(::durationSaid)
       return when (kind) {
         "Kustomization" ->
           when {

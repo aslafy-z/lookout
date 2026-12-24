@@ -65,8 +65,8 @@ class LastSyncTest {
 
   @Test
   fun aMessageThatFitsHasNothingToUnfold() {
-    show("Succeeded", "successfully synced (all tasks run)")
-    assertFalse(cut("successfully synced (all tasks run)"))
+    show("Failed", "Operation terminated")
+    assertFalse(cut("Operation terminated"))
     rule.onNodeWithContentDescription("Unfold the details", useUnmergedTree = true).assertDoesNotExist()
   }
 }

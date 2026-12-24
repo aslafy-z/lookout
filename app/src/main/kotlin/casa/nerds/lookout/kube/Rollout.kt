@@ -26,9 +26,10 @@ enum class RolloutPhase {
 
 /**
  * One side of a rollout: the pods of a ReplicaSet or of a revision, or a count of the whole.
- * [name] is the cluster's (a ReplicaSet, a revision); [target] opens it when it is an object.
+ * [name] is the cluster's (a ReplicaSet, a revision); [target] opens it when it is an object. [detail]
+ * is null where the summary of the rollout counts the same pods.
  */
-data class RolloutSide(val label: Txt, val name: String?, val detail: Txt, val target: Ref? = null)
+data class RolloutSide(val label: Txt, val name: String?, val detail: Txt?, val target: Ref? = null)
 
 /**
  * The rollout of a Deployment, a StatefulSet or a DaemonSet, read from its JSON: [summary] and
@@ -102,12 +103,12 @@ object Rollouts {
         else -> RolloutPhase.COMPLETE
       }
     val ready = (new?.int("status", "readyReplicas") ?: if (new == null) updated else 0).coerceAtMost(desired)
-    fun side(label: Int, rs: JsonObject, of: Int): RolloutSide? {
+    fun side(label: Int, rs: JsonObject, of: Int, counted: Boolean = false): RolloutSide? {
       val name = rs.text("metadata", "name") ?: return null
-      return RolloutSide(txt(label), name, txt(R.string.object_ready_of, rs.int("status", "readyReplicas") ?: 0, of), Ref("ReplicaSet", namespace, name))
+      return RolloutSide(txt(label), name, if (counted) null else txt(R.string.object_ready_of, rs.int("status", "readyReplicas") ?: 0, of), Ref("ReplicaSet", namespace, name))
     }
     // What is as expected says nothing: a condition speaks when it is not True, and pausing is the title of the block.
-    val lines =
+    val telling =
       conditions
         .filter { c ->
           when (c.text("type")) {
@@ -118,18 +119,19 @@ object Rollouts {
           }
         }
         .sortedBy { if (it.text("type") == "Progressing") 0 else 1 }
-        .mapNotNull { c -> listOfNotNull(c.text("reason"), c.text("message")).joinToString(": ").ifEmpty { null }?.let(::raw) }
-    val said = lines.takeIf { it.isNotEmpty() }?.joined("\n")
+    fun words(c: JsonObject): Txt? = listOfNotNull(c.text("reason"), c.text("message")).joinToString(": ").ifEmpty { null }?.let(::raw)
+    val said = telling.mapNotNull(::words).takeIf { it.isNotEmpty() }?.joined("\n")
     // A Deployment fails a rollout only past its progress deadline, 10 min unless its spec says.
     val deadline = Duration.ofSeconds((obj.int("spec", "progressDeadlineSeconds") ?: 600).toLong())
-    // The notice starts with the condition that says why it stopped; every condition is in its details.
-    val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = lines.first(), scope = Scope.SECTION) }
+    // The title is what the condition of the deadline says: under it comes only why no pod is made. Every condition is in its details.
+    val refused = telling.firstOrNull { it.text("type") == "ReplicaFailure" }?.let(::words)
+    val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = refused, scope = Scope.SECTION) }
     return Rollout(
       phase,
       txt(R.string.rollout_new_ready, ready, desired),
       ready,
       desired.takeIf { observed },
-      listOfNotNull(new?.let { side(R.string.rollout_side_new, it, it.int("spec", "replicas") ?: 0) }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
+      listOfNotNull(new?.let { rs -> (rs.int("spec", "replicas") ?: 0).let { side(R.string.rollout_side_new, rs, it, counted = old.isEmpty() && it == desired) } }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
       listOfNotNull(txt(R.string.rollout_not_observed).takeIf { !observed }),
       said,
       failure = failure,

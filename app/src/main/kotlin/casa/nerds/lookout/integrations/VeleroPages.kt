@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.countStat
@@ -142,7 +143,7 @@ object VeleroPages {
         expires?.let { row(R.string.label_velero_expires, ObjectFacts.moment(it, now)) },
       ) + scope(spec) +
         listOfNotNull(
-          spec.text("ttl")?.takeIf { expires == null }?.let { row(R.string.label_velero_ttl, it) },
+          spec.text("ttl")?.takeIf { expires == null }?.let { row(R.string.label_velero_ttl, durationSaid(it)) },
           spec.list("volumeSnapshotLocations").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_snapshot_locations, it.joinToString()) },
           spec.text("defaultVolumesToFsBackup")?.let { row(R.string.label_velero_fs_backup, onOff(it)) },
           spec.text("snapshotMoveData")?.takeIf { it == "true" }?.let { row(R.string.label_velero_move_data, onOff(it)) },
@@ -386,7 +387,7 @@ object VeleroPages {
         },
         stat(lastAt?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_velero_last_backup, trouble != null && !invalid),
         countStat(backups.size, R.plurals.stat_velero_backups),
-        template.text("ttl")?.let { ttl -> stat(VeleroCron.goDuration(ttl)?.let(ObjectFacts::age) ?: ttl, R.string.stat_velero_ttl) },
+        template.text("ttl")?.let { ttl -> stat(durationSaid(ttl), R.string.stat_velero_ttl) },
       )
     val rows =
       listOfNotNull(

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.CronSchedule
 import java.time.DateTimeException
@@ -14,24 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-
-/** A duration as Go writes it (`1h`, `90m`, `1h30m`, `1.5h`), or null when it is not one. */
-fun goDuration(text: String): Duration? {
-  val t = text.trim()
-  if (t.isEmpty()) return null
-  if (t == "0") return Duration.ZERO
-  val units = mapOf("ns" to 1L, "us" to 1_000L, "µs" to 1_000L, "ms" to 1_000_000L, "s" to 1_000_000_000L, "m" to 60_000_000_000L, "h" to 3_600_000_000_000L)
-  val part = Regex("(\\d+(?:\\.\\d*)?|\\.\\d+)(ns|us|µs|ms|s|m|h)")
-  val body = t.removePrefix("-").removePrefix("+")
-  var nanos = 0.0
-  var at = 0
-  while (at < body.length) {
-    val m = part.matchAt(body, at) ?: return null
-    nanos += m.groupValues[1].toDouble() * units.getValue(m.groupValues[2])
-    at = m.range.last + 1
-  }
-  return Duration.ofNanos((if (t.startsWith("-")) -nanos else nanos).toLong())
-}
 
 /**
  * Whether [name] matches [pattern] as Argo CD's globs (gobwas) do: `*` stands for any run of

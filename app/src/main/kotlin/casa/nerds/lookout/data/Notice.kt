@@ -216,10 +216,10 @@ data class Notice(
 
 /**
  * A failure the cluster told in its own words, [said], too long for a line: [title] says it in
- * Lookout's words, [body] (the start of [said] unless given) is cut to a few lines under it, and
- * [said] stays whole as the technical details. A person has to act on it; nothing reads it away.
+ * Lookout's words, [body] (the start of [said] unless given, null when [title] says it all) is cut
+ * to a few lines under it, and [said] stays whole as the technical details. A person has to act on it; nothing reads it away.
  */
-fun saidFailure(title: Txt, said: Txt, body: Txt = said, tone: Tone = Tone.CRITICAL, cause: Cause = Cause.FAILED, scope: Scope = Scope.PAGE): Notice =
+fun saidFailure(title: Txt, said: Txt, body: Txt? = said, tone: Tone = Tone.CRITICAL, cause: Cause = Cause.FAILED, scope: Scope = Scope.PAGE): Notice =
   Notice(cause, title, body, said, tone = tone, recovery = Recovery.PERSON, scope = scope, excerpt = true)
 
 fun defaultTone(cause: Cause): Tone =

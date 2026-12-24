@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.Stat
@@ -133,7 +134,7 @@ object CertManagerPages {
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         secret?.let { row(R.string.label_secret, it) },
         spec?.at("commonName")?.text()?.let { row(R.string.label_common_name, it) },
-        spec?.at("duration")?.text()?.let { d -> row(R.string.label_duration, listOfNotNull(raw(d), spec.at("renewBefore")?.text()?.let { txt(R.string.intg_renewed_before_end, it) }).joined(" · ")) },
+        spec?.at("duration")?.text()?.let { d -> row(R.string.label_duration, listOfNotNull(raw(durationSaid(d)), spec.at("renewBefore")?.text()?.let { txt(R.string.intg_renewed_before_end, durationSaid(it)) }).joined(" · ")) },
         key.takeIf { it.isNotEmpty() }?.let { row(R.string.label_key, it) },
         status?.at("revision")?.text()?.let { row(R.string.label_revision, it) },
         status?.at("failedIssuanceAttempts")?.text()?.takeIf { it != "0" }?.let { n ->
@@ -203,7 +204,7 @@ object CertManagerPages {
     )
   }
 
-  /** A CertificateRequest: whether it was approved, whether the certificate was issued, and for whom. */
+  /** A CertificateRequest: its headline tells whether it was approved and the certificate issued, its rows for whom. */
   fun certificateRequest(obj: JsonObject): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
@@ -219,15 +220,12 @@ object CertManagerPages {
       listOfNotNull(
         issuer?.let { row(R.string.label_issuer, "${it.kind}/${it.name}") },
         spec?.at("username")?.text()?.let { row(R.string.label_requested_by, it) },
-        spec?.at("duration")?.text()?.let { row(R.string.label_duration, it) },
+        spec?.at("duration")?.text()?.let { row(R.string.label_duration, durationSaid(it)) },
         spec.list("usages").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_usages, it.joinToString()) },
         spec?.at("isCA")?.text()?.takeIf { it == "true" }?.let { row(R.string.label_certificate_authority, txt(R.string.word_yes)) },
       )
     return KindPage(
-      listOf(
-        stat(txt(if (denied.isTrue()) R.string.state_denied else if (approved) R.string.state_approved else R.string.state_pending), R.string.stat_approval, denied.isTrue()),
-        stat(if (issued) txt(R.string.state_issued) else ready?.at("reason")?.text()?.let(::raw) ?: txt(R.string.state_pending), R.string.stat_certificate, failed || denied.isTrue()),
-      ),
+      emptyList(),
       rows,
       headline =
         txt(
@@ -242,7 +240,8 @@ object CertManagerPages {
       problem =
         when {
           denied.isTrue() -> why(denied)?.let(::raw) ?: txt(R.string.intg_request_denied)
-          failed -> (if (invalid.isTrue()) why(invalid) else why(ready))?.let(::raw) ?: txt(R.string.intg_issuer_failed_request)
+          // The reason of one that failed is the headline.
+          failed -> (if (invalid.isTrue()) why(invalid) else ready?.at("message")?.text()?.ifBlank { null })?.let(::raw) ?: txt(R.string.intg_issuer_failed_request)
           else -> null
         },
       links = owners.map { txt(R.string.link_certificate) to Ref("Certificate", ns, it, GROUP) } + listOfNotNull(issuer?.let { txt(R.string.link_issuer) to it }),

@@ -280,8 +280,8 @@ nginx in this cluster" while it has no address; and an Address row that says
 when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
-its pod is there, its schedule, in words too when it has a common shape
-("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended,
+its pod is there, its schedule, in words before it when it has a common shape
+("Every day at 03:00 UTC · 0 3 * * *"), its last runs, jobs, each by how it ended,
 when it began and how long it took; once no pod of the run that failed is
 left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
@@ -913,7 +913,8 @@ place:
   the new pods against the old ones:
   - Deployment: the new ReplicaSet and each old one that still has pods, with
     how many of their pods are ready; a tap opens the ReplicaSet. The bar is
-    the new pods that are ready, of the replicas wanted.
+    the new pods that are ready, of the replicas wanted: a new ReplicaSet
+    alone, at its full size, has no count of its own.
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order
@@ -935,7 +936,8 @@ place:
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the
   conditions become a notice in it: "No progress within its deadline of 10
-  min", their first lines under it, the whole as its technical details),
+  min", why no pod is made under it when a quota or a webhook refuses them,
+  the whole as its technical details),
   `Available` False, `ReplicaFailure` True.
 - **Live.** While the block shows and the page is on screen, the workload is
   watched, and for a Deployment the ReplicaSets of its namespace: the block
