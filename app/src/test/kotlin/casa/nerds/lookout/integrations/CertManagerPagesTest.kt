@@ -75,7 +75,7 @@ class CertManagerPagesTest {
   fun anExpiredCertificate() {
     val cert = certificate("2026-12-03T12:00:00Z", "2026-11-03T12:00:00Z")
     assertEquals(Trouble("Expired 2 d ago", failing = true), CertManagerPages.certificateTrouble(cert, now)?.en())
-    assertEquals(Stat("2 d ago", "expired", true), CertManagerPages.certificate(cert, now).en().stats[1])
+    assertEquals(Stat("2 d ago", "expired", failed = true), CertManagerPages.certificate(cert, now).en().stats[1])
   }
 
   @Test

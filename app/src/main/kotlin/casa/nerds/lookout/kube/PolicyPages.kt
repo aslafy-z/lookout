@@ -322,7 +322,7 @@ object Namespaces {
         val failing = it.count { p -> p.problem != null }
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
-          stat("$failing", R.string.stat_failing, failing > 0),
+          failedStat(failing, R.string.stat_failing),
           stat("${held.counts.values.sum() + it.size}" + if (gaps == null) "" else "+", R.string.stat_objects),
         )
       }.orEmpty()
