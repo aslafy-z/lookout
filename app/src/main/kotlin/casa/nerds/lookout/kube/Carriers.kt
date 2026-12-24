@@ -12,6 +12,9 @@ enum class Carried { HOST, IMAGE, POD_IMAGE }
 /** An object with the hosts it takes, or the images it runs, as its spec has them. */
 data class Carrier(val obj: IndexedObject, val values: List<String>)
 
+/** What carries a host or an image as far as it is read: [unread] pods are left for the next read. */
+data class CarriedList(val carriers: List<Carrier>, val unread: Int = 0)
+
 /** The objects a host name, a URL or an image leads to. */
 object Carriers {
 

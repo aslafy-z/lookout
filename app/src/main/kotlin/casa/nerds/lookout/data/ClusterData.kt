@@ -12,7 +12,7 @@ import casa.nerds.lookout.integrations.AlertSilences
 import casa.nerds.lookout.integrations.HelmPayloads
 import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Carried
-import casa.nerds.lookout.kube.Carrier
+import casa.nerds.lookout.kube.CarriedList
 import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.NamespaceRules
@@ -1096,18 +1096,18 @@ class ClusterData(
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
 
   /** The Ingresses and routes with their hosts, the workloads with their images, or the pods with theirs, read while a search names one ([Carriers], [ImagePods]). */
-  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { if (what == Carried.POD_IMAGE) podImages(kube()) else Carriers.read(what, kube(), ::versionOf) }
+  fun carriers(what: Carried): Resource<CarriedList> = read("carriers|$what", WORKLOAD_POLL) { if (what == Carried.POD_IMAGE) podImages(kube()) else CarriedList(Carriers.read(what, kube(), ::versionOf)) }
 
   private val imagesOfPods = ConcurrentHashMap<String, List<String>>()
 
   /** Nothing where the credentials may not list pods: the workloads answer alone. */
-  private suspend fun podImages(kube: KubeClient): List<Carrier> {
+  private suspend fun podImages(kube: KubeClient): CarriedList {
     val lines =
       pods.state.value.value
         ?: try {
           kube.access.list(Listed.PODS) { kube.podLines(it) }
         } catch (_: ListRefusedException) {
-          return emptyList()
+          return CarriedList(emptyList())
         }
     val workloads = metadata.state.value.value?.objects?.mapTo(HashSet()) { WorkloadRef(it.kind, it.namespace.orEmpty(), it.name) }
     return withContext(Dispatchers.Default) { ImagePods.read(kube, lines, imagesOfPods) { workloads == null || it in workloads } }

@@ -517,8 +517,9 @@ class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms
  * PodDisruptionBudget as its cause, as an eviction it holds answers (429); a 429 without one is
  * the API server turning requests away while busy (API Priority and Fairness). [missing]: a 404
  * whose Status names the object, which is not there, rather than a path the server does not serve.
+ * [noNamespace]: the namespace that a 404 says is not there.
  */
-class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false, val missing: Boolean = false) : IOException(message) {
+class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false, val missing: Boolean = false, val noNamespace: String? = null) : IOException(message) {
   companion object {
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
@@ -530,7 +531,8 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
       val message = status?.message ?: said?.let { "HTTP ${response.code}: $it" } ?: "HTTP ${response.code}"
       val proxied = "/proxy" in response.request.url.encodedPath
       val budget = status?.kind == "Status" && status.details?.causes.orEmpty().any { it.reason == DISRUPTION_BUDGET }
-      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status", budget = budget, missing = response.code == 404 && status?.details?.name != null)
+      val absent = status?.details?.takeIf { response.code == 404 }
+      return KubeApiException(response.code, message, proxied = proxied, byService = proxied && status?.kind != "Status", budget = budget, missing = absent?.name != null, noNamespace = absent?.takeIf { it.kind == "namespaces" }?.name)
     }
   }
 }
@@ -545,7 +547,7 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 
 @Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null, val details: StatusDetails? = null)
 
-@Serializable private data class StatusDetails(val name: String? = null, val causes: List<StatusCause> = emptyList())
+@Serializable private data class StatusDetails(val name: String? = null, val kind: String? = null, val causes: List<StatusCause> = emptyList())
 
 /** One cause of a Status; its `reason` is a CauseType (`DisruptionBudget` for an eviction a budget holds). */
 @Serializable private data class StatusCause(val reason: String? = null)

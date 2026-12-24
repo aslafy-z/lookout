@@ -1347,6 +1347,10 @@
     <string name="search_close">Nothing holds “%1$s”. The closest names:</string>
     <string name="search_not_searched">Not searched: these credentials may not list %1$s.</string>
     <string name="search_not_read">Not searched: %1$s not read yet. Lookout asks again.</string>
+    <plurals name="search_pods_unread">
+        <item quantity="one">Not searched yet: the images of %d pod. Lookout reads them next.</item>
+        <item quantity="other">Not searched yet: the images of %d pods. Lookout reads them next.</item>
+    </plurals>
     <string name="search_not_found">No %1$s in this cluster, so nothing to list.</string>
     <string name="search_talos">Talos</string>
     <string name="search_talos_filtered">%1$s · rows with %2$s</string>
