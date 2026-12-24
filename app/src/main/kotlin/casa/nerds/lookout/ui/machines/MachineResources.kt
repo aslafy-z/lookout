@@ -65,6 +65,7 @@ internal fun nodeAsks(name: String): NodeAsks? {
  */
 @Composable
 internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, devices: List<DeviceGroup>, disks: NodeDisks?, navigate: (NavKey) -> Unit, toldAbove: Boolean, retry: (() -> Unit)?) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
   val asks = if (room != null) nodeAsks(name) else null
   val s = stats?.value
   val read = usage?.value?.byNode?.get(name)
