@@ -135,6 +135,15 @@ val LocalChartZoom = compositionLocalOf<((Instant, Instant) -> Unit)?> { null }
  */
 val LocalChartCursor = compositionLocalOf<MutableState<Instant?>?> { null }
 
+/**
+ * When the charts under it were read: a chart whose data stopped well before that says so, and
+ * leaves its room empty from there on. Null where nobody tells it: a chart ends at its newest point.
+ */
+val LocalChartReadAt = compositionLocalOf<Instant?> { null }
+
+/** The newest point with a value, for what is told as the current one; null when there is none, or when the data had stopped by [readAt] ([MetricWindow.stopped]). */
+fun List<Point>.latest(window: MetricWindow, readAt: Instant?): Point? = lastOrNull { !it.value.isNaN() }?.takeIf { window.stopped(it.time, readAt) == null }
+
 /** The point nearest [at], when one stands [within] that of it ([MetricWindow.reach]): in a gap of the series, none. */
 fun List<Point>.nearest(at: Instant, within: Duration): Point? =
   minByOrNull { abs(it.time.toEpochMilli() - at.toEpochMilli()) }?.takeIf { abs(it.time.toEpochMilli() - at.toEpochMilli()) <= within.toMillis() }
@@ -233,7 +242,8 @@ suspend fun PointerInputScope.chartGestures(scrub: (Float?) -> Unit, select: (Fl
 /**
  * Metrics over time inside a [ChartCard]: the peak of [window] against the reference level (or
  * [summary] in its place), a line each placed by its time in the window, and [levels] they are
- * read against, over a value axis in [unit]. A level far above the data is told in the legend
+ * read against, over a value axis in [unit]. Data that stopped is told in the line over it
+ * ([LocalChartReadAt]). A level far above the data is told in the legend
  * instead of drawn ([chartScale]). The axis reaches [ceiling] when the values have a known end.
  * A long press reads the first line at that time; a drag from it across the chart selects a
  * span, which [LocalChartZoom] shows. A [mark] tells one instant apart.
@@ -247,8 +257,11 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
   val phrase = windowPhrase(window)
   // The instant a finger stands on, shared by the charts of a panel so they all read it.
   val cursor = LocalChartCursor.current ?: remember { mutableStateOf<Instant?>(null) }
-  // The time the plot spans: the window's end, or its newest point while it follows the clock.
-  val to = window.end ?: drawn.flatMap { it.second }.maxOfOrNull { it.time }
+  val readAt = LocalChartReadAt.current
+  val newest = drawn.flatMap { it.second }.maxOfOrNull { it.time }
+  val stopped = window.stopped(newest, readAt)
+  // The time the plot spans: the window's end, or its newest point while it follows the clock. Data that stopped leaves its room empty up to when it was read.
+  val to = window.end ?: if (stopped != null) readAt else newest
   val from = to?.minus(window.duration)
   // A cursor outside the span (left from another window, or from before a refresh moved it) reads nothing.
   val at = cursor.value?.takeIf { from != null && !it.isBefore(from) && !it.isAfter(to) }
@@ -272,6 +285,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
       summary
         ?: reference?.value?.takeIf { used != null }?.let { stringResource(R.string.metrics_peak_of, format(used!!), percent(used * 100 / it), reference.label, window.label) }
         ?: stringResource(R.string.metrics_max, format(max), window.label)
+    val told = listOfNotNull(stopped?.let { stringResource(R.string.metrics_stopped, chartInstant(it, from, to, Instant.now()).text()) }, peak).joinToString(" · ")
     val span = (to.toEpochMilli() - from.toEpochMilli()).coerceAtLeast(1).toDouble()
     val zoom = LocalChartZoom.current
     var selected by remember { mutableStateOf<Pair<Float, Float>?>(null) }
@@ -297,8 +311,8 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         "${stringResource(R.string.metrics_at_time, chartInstant(t, from, to, Instant.now()).text())}: $values"
       }
     val latest = stringResource(R.string.metrics_scrub_latest)
-    // While a finger is on the chart, the line says the instant read or what letting go will show, in the first text color.
-    Text(reading ?: peak, style = MaterialTheme.typography.labelSmall, color = if (reading != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
+    // While a finger is on the chart, the line says the instant read or what letting go will show. That and data that stopped are in the first text color.
+    Text(reading ?: told, style = MaterialTheme.typography.labelSmall, color = if (reading != null || stopped != null) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.textTertiary)
     val band = LookoutTheme.colors.usage
     Canvas(
       Modifier.padding(top = 8.dp)
@@ -306,7 +320,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
         .height(LINE_HEIGHT)
         .semantics {
           contentDescription = described
-          stateDescription = heard ?: peak
+          stateDescription = heard ?: told
           if (stops.size >= 2) {
             val stop = scrubStop(stops, at)
             progressBarRangeInfo = ProgressBarRangeInfo(stop.toFloat(), 0f..stops.lastIndex.toFloat(), steps = stops.size - 2)
@@ -362,7 +376,7 @@ fun LineChart(title: String, lines: List<ChartLine>, window: MetricWindow, forma
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
       named.forEach { (line, points) ->
         // At the cursor, the value there, or "–" where the line has no point near it.
-        val shown = if (at != null) points.nearest(at, reach)?.value?.let(format) ?: "–" else points.lastOrNull()?.value?.let(format)
+        val shown = if (at != null) points.nearest(at, reach)?.value?.let(format) ?: "–" else points.latest(window, readAt)?.value?.let(format) ?: "–"
         LegendEntry(listOfNotNull(line.label, shown).joinToString(" ")) { drawLine(line.color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 3.dp.toPx()) }
       }
       // A level off the scale of the lines is named without a sample: no line on the chart stands for it.

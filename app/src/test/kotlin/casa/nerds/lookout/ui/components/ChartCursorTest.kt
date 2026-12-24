@@ -35,6 +35,30 @@ class ChartCursorTest {
   }
 
   @Test
+  fun dataThatStoppedIsNoCurrentValue() {
+    val hour = MetricWindow.HOUR
+    val last = points.last().time
+    // A scrape and its way to the store take a while: the last value still stands.
+    assertEquals(3000.0, points.latest(hour, last.plusSeconds(240))!!.value, 0.0)
+    assertNull(hour.stopped(last, last.plusSeconds(240)))
+    assertNull(points.latest(hour, last.plusSeconds(400)))
+    assertEquals(last, hour.stopped(last, last.plusSeconds(400)))
+    // A point of a long window stands for a long time: two of them may be missing.
+    assertNull(MetricWindow.WEEK.stopped(last, last.plusSeconds(2 * MetricWindow.WEEK.step())))
+    assertEquals(last, MetricWindow.WEEK.stopped(last, last.plusSeconds(2 * MetricWindow.WEEK.step() + 1)))
+    // A window with an end is not about now, and nobody told when the others were read.
+    assertNull(MetricWindow(Duration.ofHours(1), last).stopped(last, last.plusSeconds(9000)))
+    assertEquals(3000.0, points.latest(hour, null)!!.value, 0.0)
+  }
+
+  @Test
+  fun theLatestValueSkipsPointsWithoutOne() {
+    val late = points + Point(points.last().time.plusSeconds(60), Double.NaN)
+    assertEquals(3000.0, late.latest(MetricWindow.HOUR, late.last().time)!!.value, 0.0)
+    assertNull(emptyList<Point>().latest(MetricWindow.HOUR, t0))
+  }
+
+  @Test
   fun aCursorOutsideTheWindowIsNotRead() {
     val now = t0
     assertTrue(MetricWindow.HOUR.holds(now.minusSeconds(600), now))
