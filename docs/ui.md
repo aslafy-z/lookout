@@ -701,8 +701,8 @@ same twice: Machines is flat rows there, as for a large cluster.
 phone, one pane from 600 dp included. Tabs keep their own width from
 the start of the pane. The action bar gathers its buttons at the end, by
 the menu, and says why some are dimmed in the room they leave at its
-start. A page of flat rows (Settings, a cluster's page) and an Overview
-of one column (a Helm release) keep 640 dp of content from the start of
+start. A page of flat rows (Settings, a cluster's page), an Overview
+of one column (a Helm release) and a form with its buttons keep 640 dp of content from the start of
 the pane; a cluster's page keeps the row of a version still read ("…"),
 Talos's too while a paired talosconfig waits for the nodes to name its
 control plane, so the sections under it do not move when it comes. While a page reads, a pane shows the shape of a page, not a

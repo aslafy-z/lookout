@@ -109,6 +109,7 @@ import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.UnderLock
 import casa.nerds.lookout.ui.components.rememberSheetState
+import casa.nerds.lookout.ui.components.readableWidth
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
@@ -297,7 +298,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
             }
           }
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-          Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(Modifier.weight(1f).readableWidth().fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val draw: @Composable (CreateForm.Field, Boolean) -> Unit = { f, completes -> key(f.id) { form.FormField(f, small = f.optional && (parts == null || f.label.length <= INLINE_MOST), completes = completes, onRemove = f.group?.let { group -> { state.remove(group) } }) } }
             parts?.forEach { part ->
               part.under?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() }) }
@@ -348,7 +349,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
           }
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           notice?.invoke()
-          Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+          Row(Modifier.readableWidth().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             OutlinedButton(onClick = onYaml, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_yaml)) }
             Button(onClick = review, enabled = notice == null && (state.from == null || !state.untouched), modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_review)) }
           }
