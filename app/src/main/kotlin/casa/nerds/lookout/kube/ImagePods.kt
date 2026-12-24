@@ -50,7 +50,7 @@ object ImagePods {
     val gate = Semaphore(PARALLEL)
     val running = jobs(pods)
     val jobs = async { if (running.isEmpty()) emptyList() else jobImages(kube).filter { WorkloadRef("Job", it.obj.namespace.orEmpty(), it.obj.name) in running } }
-    val unknown = made.filter { runOf(it.first()) !in known }
+    val unknown = made.filterNot { known.containsKey(runOf(it.first())) }
     unknown
       .take(MOST)
       .map { alike ->
