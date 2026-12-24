@@ -992,7 +992,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val modulePage = async { if (designed) IntegrationModules.page(pageObject, client, versionOf) else null }
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
-    val moduleLists = async { if (key.builtIn != null) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
+    val moduleLists = async { if (key.builtIn != null || type.group == GatewayPages.GROUP) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -1311,7 +1311,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A claim one replica of a StatefulSet mounts has others like it, which fill the same way.
       val mounts = users.firstOrNull { it.workload.kind == "StatefulSet" }
       if (mounts != null && ns != null)
-        ofSet = runCatching { items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims")) }.getOrNull()?.let { SetClaims.beside(key.name, mounts.metadata.name, mounts.workload.name, ns, it) }
+        ofSet =
+          runCatching {
+              coroutineScope {
+                val set = async { client.raw("/apis/apps/v1/namespaces/$ns/statefulsets/${mounts.workload.name}") }
+                val others = items(client.raw("/api/v1/namespaces/$ns/persistentvolumeclaims"))
+                SetClaims.beside(key.name, mounts.metadata.name, set.await(), others)
+              }
+            }
+            .getOrNull()
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim

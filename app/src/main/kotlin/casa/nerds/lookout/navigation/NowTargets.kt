@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterDns
 import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.TalosItem
 
@@ -40,7 +41,9 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.StuckAutoscaler -> ObjectKey("HorizontalPodAutoscaler", namespace, name)
     is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
     is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
+    is AttentionItem.NoDns -> ObjectKey("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE)
     is AttentionItem.KubeconfigCertificate -> cluster?.let(::ClusterKey)
+    is AttentionItem.ServerCertificate -> cluster?.let(::ClusterKey)
     is AttentionItem.AlertRules -> AlertsKey
     is AttentionItem.Unschedulable -> ObjectKey(workload.kind, workload.namespace, workload.name)
   }

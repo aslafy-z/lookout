@@ -271,8 +271,10 @@ class Access(private val server: String, private val http: OkHttpClient, private
   }
 
   /**
-   * The user the API server takes these credentials for, asked once; null when it does not say
-   * (before Kubernetes 1.28). Fails when it cannot be reached.
+   * The user the API server takes these credentials for, themselves and not whom they act as;
+   * null when it does not say (before Kubernetes 1.28). Asked once, and again after an answer
+   * that says nothing of who it is: too many requests, or a server that fails. Fails when it
+   * cannot be reached.
    */
   suspend fun user(): String? =
     who.withLock {
@@ -281,13 +283,12 @@ class Access(private val server: String, private val http: OkHttpClient, private
           put("apiVersion", "$AUTHENTICATION/v1")
           put("kind", "SelfSubjectReview")
         }
-        user =
-          try {
-            KubeClient.json.parseToJsonElement(post("selfsubjectreviews", review.toString(), AUTHENTICATION)).at("status", "userInfo", "username")?.text()?.ifBlank { null }
-          } catch (_: KubeApiException) {
-            null
-          }
-        whoAsked = true
+        try {
+          user = KubeClient.json.parseToJsonElement(post("selfsubjectreviews", review.toString(), AUTHENTICATION, unmasked = true)).at("status", "userInfo", "username")?.text()?.ifBlank { null }
+          whoAsked = true
+        } catch (e: KubeApiException) {
+          whoAsked = e.code != TOO_MANY && e.code < SERVER_ERROR
+        }
       }
       user
     }
@@ -321,9 +322,10 @@ class Access(private val server: String, private val http: OkHttpClient, private
     return NamespaceRules.parse(post("selfsubjectrulesreviews", review.toString()))
   }
 
-  private suspend fun post(resource: String, body: String, group: String = AUTHORIZATION): String =
+  /** What the API server answers to a review; [unmasked], of the credentials themselves when they act as another. */
+  private suspend fun post(resource: String, body: String, group: String = AUTHORIZATION, unmasked: Boolean = false): String =
     withContext(Dispatchers.IO) {
-      val request = Request.Builder().url("$server/apis/$group/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).build()
+      val request = Request.Builder().url("$server/apis/$group/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).apply { if (unmasked) tag(Impersonation.Unmasked::class.java, Impersonation.Unmasked) }.build()
       http.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
@@ -332,6 +334,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
 
   companion object {
     private const val FORBIDDEN = 403
+    private const val TOO_MANY = 429
+    private const val SERVER_ERROR = 500
     private const val AUTHORIZATION = "authorization.k8s.io"
     private const val AUTHENTICATION = "authentication.k8s.io"
 

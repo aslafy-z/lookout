@@ -2,14 +2,23 @@ package casa.nerds.lookout.kube
 
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.abs
 import kotlinx.serialization.Serializable
 
 /**
  * A disk of a machine as its kubelet measures it to decide whether to put pods out: what is not
- * [availableBytes] is in use, the blocks kept for root included. [fullSince] is the first read of
- * those that found it at [WARN] % or more without a break.
+ * [availableBytes] is in use, the blocks kept for root included. [evictsAt] is the percent in use
+ * from which it does, unless it is told otherwise. [fullSince] is the first read of those that
+ * found it [nearlyFull] without a break.
  */
-data class NodeDisk(val capacityBytes: Long, val availableBytes: Long, val inodes: Long? = null, val inodesFree: Long? = null, val fullSince: Instant? = null) {
+data class NodeDisk(
+  val capacityBytes: Long,
+  val availableBytes: Long,
+  val inodes: Long? = null,
+  val inodesFree: Long? = null,
+  val fullSince: Instant? = null,
+  val evictsAt: Double = WITH_IMAGES,
+) {
   val usedBytes: Long
     get() = (capacityBytes - availableBytes).coerceAtLeast(0)
 
@@ -21,22 +30,31 @@ data class NodeDisk(val capacityBytes: Long, val availableBytes: Long, val inode
   val inodePercent: Double?
     get() = if (inodes != null && inodesFree != null && inodes > 0) (inodes - inodesFree) * 100.0 / inodes else null
 
+  /** The percent in use from which it is about to run out. */
+  val warnsAt: Double
+    get() = evictsAt - AHEAD
+
   val nearlyFull: Boolean
-    get() = percent >= WARN || (inodePercent ?: 0.0) >= FULL
+    get() = percent >= warnsAt || (inodePercent ?: 0.0) >= INODES
 
-  /** Too close to the end to wait for a second read. */
-  private val full: Boolean
-    get() = percent >= FULL || (inodePercent ?: 0.0) >= FULL
+  /** How far it is past the mark it ends at, by its bytes or its inodes; below 0 before it. */
+  val past: Double
+    get() = maxOf(percent - evictsAt, (inodePercent ?: 0.0) - INODES)
 
-  /** Whether at [now] it is to be told: the kubelet removes unused images on its own from [WARN] %, so one that has just passed it may go back down. */
-  fun tellsAt(now: Instant): Boolean = full || fullSince != null && Duration.between(fullSince, now) >= HOLDS
+  /** Whether at [now] it is to be told: at once past its mark, else once it stays close to it, as the kubelet removes unused images on the way there. */
+  fun tellsAt(now: Instant): Boolean = past >= 0 || fullSince != null && Duration.between(fullSince, now) >= HOLDS
 
   companion object {
-    /** Where the kubelet starts to remove images by itself, unless it is told otherwise. */
-    const val WARN = 85.0
+    /** `imagefs.available<15%` of the kubelet, which it also measures on the one disk of a machine. */
+    const val WITH_IMAGES = 85.0
 
-    /** Where it puts pods out, unless it is told otherwise. */
-    const val FULL = 90.0
+    /** `nodefs.available<10%`, all that counts on a disk without the images. */
+    const val WITHOUT_IMAGES = 90.0
+
+    private const val AHEAD = 5.0
+
+    /** The percent of the inodes from which they are about to run out: the kubelet puts pods out from 95. */
+    private const val INODES = 90.0
 
     private val HOLDS: Duration = Duration.ofMinutes(4)
   }
@@ -47,24 +65,32 @@ data class NodeDisk(val capacityBytes: Long, val availableBytes: Long, val inode
  * where they have a disk of their own. [pressed] is whether its kubelet reported DiskPressure then.
  */
 data class NodeDisks(val main: NodeDisk, val images: NodeDisk? = null, val pressed: Boolean = false) {
-  /** The one closest to its end. */
+  /** The one closest to its end, by its bytes or its inodes: one nearly full before one that is not. */
   val fullest: NodeDisk
-    get() = if (images != null && images.percent > main.percent) images else main
+    get() = listOfNotNull(main, images).maxWith(compareBy<NodeDisk> { it.nearlyFull }.thenBy { it.past })
 
   /** Under pressure with room again: the kubelet keeps the condition a while (5 min unless told otherwise) after the last read that found it short. */
   val spaceIsBack: Boolean
-    get() = pressed && listOfNotNull(main, images).all { it.percent < BACK && (it.inodePercent ?: 0.0) < BACK }
+    get() = pressed && listOfNotNull(main, images).none { it.nearlyFull }
 
   companion object {
-    /** What the kubelet brings a disk down to when it removes images, unless it is told otherwise. */
-    private const val BACK = 80.0
-
     /** What the kubelet says in [summary] of its disks; null when it does not measure them. */
     fun of(summary: StatsSummary): NodeDisks? {
-      val main = disk(summary.node.fs) ?: return null
+      val fs = summary.node.fs
+      val main = disk(fs) ?: return null
       // The images on the main disk are told as that same filesystem.
-      val images = disk(summary.node.runtime?.imageFs)?.takeIf { it.capacityBytes != main.capacityBytes || it.inodes != main.inodes }
-      return NodeDisks(main, images)
+      val images = summary.node.runtime?.imageFs?.takeUnless { sameDisk(it, fs) }?.let(::disk)
+      return NodeDisks(if (images == null) main else main.copy(evictsAt = NodeDisk.WITHOUT_IMAGES), images)
+    }
+
+    /**
+     * Whether [a] and [b] are measures of one filesystem, which the kubelet does not name. It
+     * takes them a moment apart, so what is free may have moved a little, and with it the count of
+     * the inodes on XFS. Two disks of one size as full as each other pass for one.
+     */
+    fun sameDisk(a: NodeFs?, b: NodeFs?): Boolean {
+      fun close(x: Long?, y: Long?, of: Long?) = x == null || y == null || abs(x - y) <= (of ?: 0) / 100
+      return a != null && b != null && a.capacityBytes == b.capacityBytes && close(a.availableBytes, b.availableBytes, a.capacityBytes) && close(a.inodes, b.inodes, a.inodes)
     }
 
     /** [read] at [at], each disk with the first of the reads that found it nearly full, from those [before] it. */
@@ -80,9 +106,10 @@ data class NodeDisks(val main: NodeDisk, val images: NodeDisk? = null, val press
   }
 }
 
-/** How full a disk of a machine is as Now tells it, [ofImages] when it is the one of the images alone, [back] when a pressure is about to end ([NodeDisks.spaceIsBack]). */
+/**
+ * How full a disk of a machine is as Now tells it, [ofImages] when it is the one of the images
+ * alone, [back] when a pressure is about to end ([NodeDisks.spaceIsBack]), [nearlyFull] as the
+ * disk is ([NodeDisk.nearlyFull]).
+ */
 @Serializable
-data class DiskFill(val percent: Int, val leftBytes: Long, val inodePercent: Int? = null, val ofImages: Boolean = false, val back: Boolean = false) {
-  val nearlyFull: Boolean
-    get() = percent >= NodeDisk.WARN || (inodePercent ?: 0) >= NodeDisk.FULL
-}
+data class DiskFill(val percent: Int, val leftBytes: Long, val inodePercent: Int? = null, val ofImages: Boolean = false, val back: Boolean = false, val nearlyFull: Boolean = true)

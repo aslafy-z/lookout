@@ -61,6 +61,15 @@ class SilencesTest {
     assertEquals("the pod of the exporter is what this one is about", mapOf(*own), start(*own))
   }
 
+  @Test
+  fun aSilenceKeepsTheSiteAnExporterProbes() {
+    val down = arrayOf("alertname" to "ProbeFailed", "namespace" to "monitoring", "pod" to "blackbox-7d9f8c6b5-x2x9z")
+    for (site in listOf("https://shop.example.com", "192.0.2.7", "switch-3.example.com:161")) assertEquals(site, start(*down, "instance" to site)["instance"])
+    for (scrape in listOf("10.0.3.4:9115", "[fd00::4]:9115")) assertNull(scrape, start(*down, "instance" to scrape)["instance"])
+    assertNull("the pod itself", start(*down, "instance" to "web-6f9c5-x2x9z:8080", "pod" to "web-6f9c5-x2x9z")["instance"])
+    assertNull("the node the pod was on", start(*down, "instance" to "w-1:10250", "node" to "w-1")["instance"])
+  }
+
   private fun pod(name: String, owner: Pair<String, String>?) =
     KubePod(PodMeta(name = name, namespace = "shop", ownerReferences = listOfNotNull(owner?.let { (kind, by) -> OwnerReference(kind = kind, name = by) }), labels = mapOf("pod-template-hash" to "7d9f8c6b5")))
 
@@ -79,6 +88,11 @@ class SilencesTest {
     assertEquals("a StatefulSet makes its pod again under the same name", false, scope("pg-0", listOf(pod("pg-0", "StatefulSet" to "pg")))!!.renamed)
     assertNull("a pod of its own", scope("lone", listOf(pod("lone", null))))
     assertNull("a static pod is not named after its Node", scope("kube-apiserver-cp-1", listOf(pod("kube-apiserver-cp-1", "Node" to "cp-1"))))
+    assertNull("a prefix would take the pods of pg-test too", scope("pg-1", listOf(pod("pg-1", "Cluster" to "pg"))))
+    val agent = pod("cart-db-x2x9z", "DaemonSet" to "cart-db")
+    assertEquals("the names of that DaemonSet read like those of the Deployment", true, covers("cart-db-x2x9z"))
+    assertNull(scope("cart-7d9f8c6b5-x2x9z", listOf(cart, agent)))
+    assertEquals("cart-db", scope("cart-db-x2x9z", listOf(cart, agent))!!.workload)
     assertNull("about a claim", scope("cart-7d9f8c6b5-x2x9z", listOf(cart), "persistentvolumeclaim" to "data"))
   }
 

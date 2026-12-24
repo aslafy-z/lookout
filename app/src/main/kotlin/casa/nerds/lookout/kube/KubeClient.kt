@@ -35,6 +35,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import org.bouncycastle.cert.X509CertificateHolder
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -74,8 +75,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private fun <T> decode(deserializer: DeserializationStrategy<T>, response: Response): T = json.decodeFromStream(deserializer, response.body.byteStream())
 
   /** Every event of [namespace], or of every namespace, about any object or only those of [kind], read in pages of 500 from one consistent snapshot. */
-  suspend fun listEvents(namespace: String? = null, kind: String? = null): EventList {
-    val about = kind?.let { "&fieldSelector=" + enc("involvedObject.kind=$it") }.orEmpty()
+  suspend fun listEvents(namespace: String? = null, kind: String? = null): EventList = eventPages(namespace, kind?.let { "involvedObject.kind=$it" })
+
+  /** The warning events of [namespace], or of every namespace, all of them: the API server lists by namespace, so a first page alone would leave out the last ones. */
+  suspend fun warningEvents(namespace: String? = null): List<KubeEvent> = eventPages(namespace, "type=Warning").items
+
+  private suspend fun eventPages(namespace: String?, selector: String?): EventList {
+    val about = selector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
     val items = mutableListOf<KubeEvent>()
     var token: String? = null
     var page: EventList
@@ -87,10 +93,6 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     } while (token != null)
     return EventList(ListMeta(resourceVersion = page.metadata.resourceVersion), items)
   }
-
-  /** The warning events of [namespace], or of every namespace: one page of at most 500, for a count and the last warning of each pod. */
-  suspend fun warningEvents(namespace: String? = null): List<KubeEvent> =
-    get(collection("/api/v1", "events", namespace) + "?fieldSelector=" + enc("type=Warning") + "&limit=500", EventList.serializer()).items
 
   /** From the API server's cache (resourceVersion=0): no etcd round trip, fine for a view. */
   suspend fun listNodes(): NodeList = get("/api/v1/nodes?resourceVersion=0", NodeList.serializer())
@@ -238,6 +240,16 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
    */
   suspend fun probe() =
     withContext(Dispatchers.IO) { prober.newCall(request("/version").newBuilder().tag(Probe::class.java, Probe).build()).await().close() }
+
+  /**
+   * The certificate the server showed on the connection of a small request, whatever it answers
+   * to it. Null without TLS, and where the kubeconfig asks not to check the certificate: the chain
+   * is then not held.
+   */
+  suspend fun served(): ServedCertificate? =
+    withContext(Dispatchers.IO) {
+      http.newCall(request("/version")).await().use { response -> response.handshake?.peerCertificates?.firstOrNull()?.let { ServedCertificate.of(X509CertificateHolder(it.encoded)) } }
+    }
 
   /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */
   private val prober by lazy {

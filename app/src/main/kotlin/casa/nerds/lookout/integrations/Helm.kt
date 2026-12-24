@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.saidFailure
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.YamlView
@@ -65,6 +66,9 @@ enum class HelmSeen {
 data class HelmObject(val apiVersion: String, val kind: String, val namespace: String?, val name: String) {
   val group: String
     get() = apiVersion.substringBeforeLast('/', "")
+
+  val version: String
+    get() = apiVersion.substringAfterLast('/')
 }
 
 /**
@@ -158,6 +162,26 @@ object Helm {
   /** A payload is at most a Secret, 1 MiB, of gzip: past this once unpacked it is not a release. */
   private const val MAX_BYTES = 64 * 1024 * 1024
 
+  /** The API groups whose removed versions the mapkubeapis plugin of Helm rewrites (its `config/Map.yaml`). */
+  private val REMAPPED =
+    setOf(
+      "admissionregistration.k8s.io",
+      "apiextensions.k8s.io",
+      "apiregistration.k8s.io",
+      "apps",
+      "autoscaling",
+      "batch",
+      "certificates.k8s.io",
+      "coordination.k8s.io",
+      "extensions",
+      "flowcontrol.apiserver.k8s.io",
+      "networking.k8s.io",
+      "policy",
+      "rbac.authorization.k8s.io",
+      "scheduling.k8s.io",
+      "storage.k8s.io",
+    )
+
   private const val FLUX_NAME = "helm.toolkit.fluxcd.io/name"
   private const val FLUX_NAMESPACE = "helm.toolkit.fluxcd.io/namespace"
 
@@ -232,10 +256,36 @@ object Helm {
   /** The command that takes [release] back to [revision], for a computer; null for its latest and for one that never was deployed. */
   fun rollback(release: HelmRelease, revision: HelmRevision): String? =
     if (!ran(release, revision)) null
-    else (if (revision.storage == HelmStorage.CONFIG_MAP) "HELM_DRIVER=configmap " else "") + "helm rollback ${release.name} ${revision.revision} -n ${release.namespace}"
+    else driver(revision) + "helm rollback ${release.name} ${revision.revision} -n ${release.namespace}"
 
   /** Whether [revision] is an earlier one of [release] that was deployed: Helm leaves a failed one "failed", and calls a deployed one "superseded" only once another took its place. */
   private fun ran(release: HelmRelease, revision: HelmRevision): Boolean = revision.revision < release.latest.revision && (revision.status == DEPLOYED || revision.status == SUPERSEDED)
+
+  /**
+   * The [objects] of the manifest of [release], one per API, whose API the cluster of [catalog] no
+   * longer serves: `helm upgrade` builds what it stored before the new chart, and fails on them. A
+   * kind the catalog does not hold may be one it could not read, so only one Kubernetes dropped
+   * whole is named without it. None unless the latest revision is deployed: the next upgrade
+   * starts from another one.
+   */
+  fun removed(release: HelmRelease, objects: List<HelmObject>, catalog: ApiCatalog?): List<HelmObject> {
+    if (catalog == null || release.latest.status != DEPLOYED) return emptyList()
+    val versions = catalog.kinds.associate { (it.type.group to it.kind) to it.versions }
+    return objects
+      .filter { o -> versions[o.group to o.kind]?.let { o.version !in it } ?: (o.group == "extensions" || (o.group == "policy" && o.kind == "PodSecurityPolicy")) }
+      .distinctBy { it.apiVersion to it.kind }
+  }
+
+  /**
+   * The command that rewrites the APIs [removed] in what Helm stored of [release], for a computer:
+   * the plugin of the Helm project. Null when it does not know one of them: the upgrade would
+   * fail on that one still.
+   */
+  fun remap(release: HelmRelease, removed: List<HelmObject>): String? =
+    if (removed.isEmpty() || removed.any { it.group !in REMAPPED }) null else driver(release.latest) + "helm mapkubeapis ${release.name} --namespace ${release.namespace}"
+
+  /** What a command for a computer starts with, for Helm to read [revision] where it is stored. */
+  private fun driver(revision: HelmRevision): String = if (revision.storage == HelmStorage.CONFIG_MAP) "HELM_DRIVER=configmap " else ""
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null

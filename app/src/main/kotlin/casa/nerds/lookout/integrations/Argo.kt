@@ -125,8 +125,20 @@ object Argo {
     return instant(app.status.health.lastTransitionTime) ?: instant(running?.startedAt)
   }
 
-  /** Since when a person has kept [app] from syncing on its own; null when nobody has, or when its managed fields do not tell. */
-  fun autoSyncOffSince(app: ArgoApp): Instant? = app.takeIf { it.autoSyncOff }?.let { instant(it.metadata.autoSyncOffAt) }
+  /** How long a person has kept an app from syncing on its own: from [since], or from before it ([least]). */
+  data class SyncOff(val since: Instant, val least: Boolean)
+
+  /**
+   * Since when a person has kept [app] from syncing on its own, as Lookout wrote it down, else at
+   * least since the last change of who did: a sync asked for later moves the time of the managed
+   * fields. Null when nobody has, or when they do not tell.
+   */
+  fun autoSyncOff(app: ArgoApp): SyncOff? {
+    val who = app.metadata.autoSyncOffBy
+    val changed = instant(who.at)?.takeIf { app.autoSyncOff } ?: return null
+    val written = if (who.by == ArgoSyncOff.LOOKOUT) instant(app.metadata.annotations[ArgoWrites.AUTO_SYNC_OFF_AT]) else null
+    return SyncOff(written ?: changed, least = written == null)
+  }
 
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 

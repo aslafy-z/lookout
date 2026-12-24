@@ -4,6 +4,7 @@ import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.WritePart
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -16,6 +17,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -144,7 +146,8 @@ class KopiurWritesTest {
     val again = asked.instead(refused) as KopiurWrites.Restore
     assertEquals(KopiurWrites.Lost(listOf("fast", "cold"), "20Gi", "fast"), again.lost)
     assertEquals(null, asked.instead(IllegalStateException("no")))
-    val (size, storageClass) = again.parts.filterIsInstance<WritePart.Pick>()
+    val (size, mode, storageClass) = again.parts.filterIsInstance<WritePart.Pick>()
+    assertEquals("ReadWriteOnce", mode.picked)
     assertEquals(listOf("20Gi", "50Gi", "100Gi", "200Gi", "500Gi"), size.choices)
     val picked = (size.pick("50Gi") as KopiurWrites.Restore).parts.filterIsInstance<WritePart.Pick>().last().pick("cold")
     assertEquals(listOf("fast", "cold"), storageClass.choices)
@@ -152,10 +155,29 @@ class KopiurWritesTest {
     server.enqueue(MockResponse(body = "{}"))
     val sent = json(writes().apply(picked, dryRun = true, versionOf = versions).body!!)["spec"] as JsonObject
     assertEquals(json("""{"pvc":{"name":"photos-data","capacity":"50Gi","accessModes":["ReadWriteOnce"],"storageClassName":"cold"}}"""), sent["target"])
+    val shared = mode.pick("ReadWriteMany")
+    server.enqueue(gone)
+    server.enqueue(MockResponse(body = "{}"))
+    val many = json(writes().apply(shared, dryRun = true, versionOf = versions).body!!)["spec"] as JsonObject
+    assertEquals(json("""{"pvc":{"name":"photos-data","capacity":"20Gi","accessModes":["ReadWriteMany"],"storageClassName":"fast"}}"""), many["target"])
     // A claim that came back in between is not written into: the restore goes to a new one again.
     server.enqueue(MockResponse(body = "{}"))
     val back = runCatching { writes().apply(picked, dryRun = false, versionOf = versions) }.exceptionOrNull()!!
     assertEquals(asked, again.instead(back))
+  }
+
+  @Test
+  fun aSnapshotThatTellsNoSizeAsksForOne() = runTest {
+    val asked = KopiurWrites.Restore("media", "s", "restore-s", "photos-data", "photos-data-restored")
+    server.enqueue(MockResponse(code = 404, body = """{"kind":"Status","message":"not found"}"""))
+    server.enqueue(MockResponse(body = """{"items":[]}"""))
+    val again = asked.instead(runCatching { writes().apply(asked, dryRun = true, versionOf = versions) }.exceptionOrNull()!!) as KopiurWrites.Restore
+    assertNull(asked.asks)
+    assertEquals("Pick a size: the snapshot does not tell how much it holds", again.asks!!.en())
+    val size = again.parts.filterIsInstance<WritePart.Pick>().first()
+    assertEquals("", size.picked)
+    assertEquals("1Gi" to "1Ti", size.choices.first() to size.choices.last())
+    assertNull((size.pick("10Gi") as KopiurWrites.Restore).asks)
   }
 
   @Test

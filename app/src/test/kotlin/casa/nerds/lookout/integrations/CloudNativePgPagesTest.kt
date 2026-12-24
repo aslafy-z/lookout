@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -195,5 +196,26 @@ class CloudNativePgPagesTest {
       assertEquals("Not applied yet", waiting.headline?.en())
       assertEquals(PageHealth.PENDING, waiting.health)
     }
+  }
+
+  @Test
+  fun whatTheOperatorCouldNotApplyIsListedAfterTheClusters() {
+    fun declared(name: String, status: String, created: String = "2026-12-01T00:00:00Z") = json("""{"metadata":{"name":"$name","namespace":"media","creationTimestamp":"$created"},"spec":{"cluster":{"name":"pg-main"}}$status}""")
+    val refused = ""","status":{"applied":false,"message":"role app does not exist"}"""
+    val read =
+      Databases(
+        listOf(database("""{"readyInstances":0}""")),
+        declared =
+          mapOf(
+            "Database" to listOf(declared("shop", refused), declared("fine", ""","status":{"applied":true}"""), declared("waits", ""), declared("new", refused, created = "2026-12-05T11:58:00Z")),
+            "Subscription" to listOf(declared("orders", ""","status":{"applied":false}""")),
+          ),
+      )
+    val items = CloudNativePgModule.problems(read, now)
+    assertEquals(listOf("Cluster pg-main", "Database shop", "Subscription orders"), items.map { "${it.kind} ${it.name}" })
+    assertEquals(listOf("Not applied: role app does not exist", "Not applied"), items.drop(1).map { it.message.en() })
+    assertTrue(items.all { it.failing })
+    assertEquals("PostgreSQL Database", CloudNativePgModule.named("Database").en())
+    assertEquals("2 PostgreSQL objects not applied", txt(CloudNativePgModule.groupTitle(items.last().trouble), 2).en())
   }
 }

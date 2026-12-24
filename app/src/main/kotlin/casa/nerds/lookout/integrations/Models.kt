@@ -208,8 +208,7 @@ enum class ArgoDrift {
 
 /**
  * [annotations] hold `argocd.argoproj.io/refresh` while a refresh is asked and the controller has
- * not done it yet. [autoSyncOffAt] is when a person turned auto-sync off, empty when nobody did
- * ([ArgoSyncOff]).
+ * not done it yet. [autoSyncOffBy] is who turned auto-sync off ([ArgoSyncOff]).
  */
 @Serializable
 data class ArgoMeta(
@@ -217,7 +216,7 @@ data class ArgoMeta(
   val namespace: String = "",
   val creationTimestamp: String? = null,
   val annotations: Map<String, String> = emptyMap(),
-  @SerialName("managedFields") @Serializable(with = ArgoSyncOff::class) val autoSyncOffAt: String = "",
+  @SerialName("managedFields") @Serializable(with = ArgoSyncOff::class) val autoSyncOffBy: ArgoOff = ArgoOff(),
 )
 
 @Serializable

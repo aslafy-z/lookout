@@ -75,6 +75,16 @@ class KubeClientTest {
     assertEquals("/api/v1/events?fieldSelector=involvedObject.kind%3DNode%2CinvolvedObject.name%3Dpolaris", server.takeRequest().target)
   }
 
+  // The API server lists by namespace: what one page leaves out is always the end of the alphabet.
+  @Test
+  fun theWarningsOfTheBackgroundCheckAreReadToTheLastPage() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"9","continue":"abc"},"items":[{"metadata":{"name":"w1","namespace":"apps","uid":"u1"},"type":"Warning"}]}"""))
+    server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"9"},"items":[{"metadata":{"name":"w2","namespace":"shop","uid":"u2"},"type":"Warning"}]}"""))
+    assertEquals(listOf("u1", "u2"), client().warningEvents().map { it.metadata.uid })
+    assertEquals("/api/v1/events?limit=500&fieldSelector=type%3DWarning", server.takeRequest().target)
+    assertEquals("/api/v1/events?limit=500&fieldSelector=type%3DWarning&continue=abc", server.takeRequest().target)
+  }
+
   @Test
   fun listsTheEventsOfOneKindInPages() = runTest {
     server.enqueue(MockResponse(body = """{"metadata":{"resourceVersion":"40","continue":"a+b"},"items":[$eventJson]}"""))

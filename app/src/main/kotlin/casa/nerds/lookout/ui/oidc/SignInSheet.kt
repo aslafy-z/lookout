@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.oidc
 
+import casa.nerds.lookout.ui.components.AnswerError
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,7 +87,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
 
   Sheet(onDismissRequest = close, sheetState = rememberSheetState()) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.oidc_sheet_title, app.clusters.nameOf(cluster)))
       when (state) {
         null, SignInState.Starting ->
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -95,7 +97,7 @@ fun SignInSheet(cluster: StoredCluster, onClose: () -> Unit) {
         is SignInState.Device -> DeviceCode(state)
         is SignInState.Browser -> Text(stringResource(R.string.oidc_browser_text), style = MaterialTheme.typography.bodyMedium)
         is SignInState.Done -> Text(state.who?.let { stringResource(R.string.oidc_done, it) } ?: stringResource(R.string.oidc_done_anonymous), style = MaterialTheme.typography.bodyLarge)
-        is SignInState.Failed -> Selectable { Text(state.message.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        is SignInState.Failed -> AnswerError(state.message.text())
       }
       if (noBrowser) Text(stringResource(R.string.oidc_no_browser), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 

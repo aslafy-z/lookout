@@ -74,9 +74,10 @@ object KopiurPages {
   /**
    * What a page lists beside the object. [job] is whether the mover Job of a Snapshot or a Restore
    * is still there, [uses] what mounts the claim a Restore wrote. [held] are the Snapshots that name a Repository or a ClusterRepository
-   * ([heldBy]), from every namespace read; null when they could not be read.
+   * ([heldBy]), from every namespace read; null when they could not be read. [policyGone] is
+   * whether the SnapshotPolicy a SnapshotSchedule names does not exist.
    */
-  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null, val uses: Uses? = null)
+  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null, val uses: Uses? = null, val policyGone: Boolean = false)
 
   /** The claim a Restore wrote in [namespace], and beside it the one its snapshot was taken from, where it is known. */
   data class Written(val namespace: String, val claim: String, val source: String?)
@@ -87,7 +88,7 @@ object KopiurPages {
   /** The page of [kind], or null when Lookout has none for it. */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
     when (kind) {
-      "SnapshotSchedule" -> schedule(obj, related.snapshots, now)
+      "SnapshotSchedule" -> schedule(obj, related.snapshots, now, related.policyGone)
       "SnapshotPolicy" -> policy(obj, related.snapshots, now)
       "Snapshot" -> snapshot(obj, now, related.job)
       "Restore" -> restore(obj, now, related.job, related.uses)
@@ -166,6 +167,12 @@ object KopiurPages {
 
   // Schedules
 
+  /** The SnapshotPolicy a SnapshotSchedule runs, in its own namespace unless it says another; null for one that picks its policies by label. */
+  fun policyOf(schedule: JsonObject): Ref? {
+    val ref = schedule.at("spec", "policyRef")
+    return ref.text("name")?.let { Ref("SnapshotPolicy", ref.text("namespace") ?: schedule.namespace(), it, GROUP) }
+  }
+
   /** When a SnapshotSchedule runs next, as Kopiur worked it out; null for a suspended one. */
   fun nextRun(obj: JsonObject): Instant? = if (obj.text("spec", "schedule", "suspend") == "true") null else time(obj.at("status", "nextSchedule", "at"))
 
@@ -184,8 +191,8 @@ object KopiurPages {
   /** A cron in words where it has a common shape, in its time zone; Kopiur's `H` (a minute or hour picked per schedule) is shown as written. */
   private fun cronWords(cron: String, zone: String?): Txt? = VeleroCron.parse(if (zone.isNullOrEmpty()) cron else "CRON_TZ=$zone $cron")?.words()
 
-  /** A SnapshotSchedule: its cron in words, when it runs next, its last run and how it went, its policy, and the snapshots it made, the worst first. */
-  fun schedule(obj: JsonObject, snapshots: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
+  /** A SnapshotSchedule: its cron in words, when it runs next, its last run and how it went, its policy, and the snapshots it made, the worst first. [policyGone]: that policy does not exist. */
+  fun schedule(obj: JsonObject, snapshots: List<JsonObject> = emptyList(), now: Instant = Instant.now(), policyGone: Boolean = false): KindPage {
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val plan = spec?.at("schedule")
@@ -199,9 +206,9 @@ object KopiurPages {
     val lastSnapshot = snapshots.firstOrNull { it.text("metadata", "name") == lastName }
     val lastOk = time(status?.at("lastSuccessfulSchedule", "at"))
     val failures = status.int("consecutiveFailures") ?: 0
-    val policy = spec?.at("policyRef").text("name")
+    val policy = policyOf(obj)
     val stalled = condition(obj, "Stalled")?.takeIf { it.text("status") == "True" }
-    val trouble = scheduleTrouble(obj, now) ?: failedSnapshots(snapshots, now).firstOrNull()?.let { f -> KopiurTrouble.Found(failedLine(f, now), true, KopiurTrouble.SNAPSHOT_FAILED) }
+    val trouble = scheduleTrouble(obj, now, policyGone) ?: failedSnapshots(snapshots, now).firstOrNull()?.let { f -> KopiurTrouble.Found(failedLine(f, now), true, KopiurTrouble.SNAPSHOT_FAILED) }
     val stats =
       listOfNotNull(
         when {
@@ -224,7 +231,7 @@ object KopiurPages {
         next?.let { row(R.string.label_velero_next_run, listOf(if (it.isAfter(now)) txt(R.string.time_in, ObjectFacts.age(Duration.between(now, it))) else txt(R.string.velero_due), clockOf(it, now)).joined(" · ")) },
         last?.let { at -> row(R.string.label_kopiur_last_run, listOfNotNull(ObjectFacts.ago(at, now), lastSnapshot?.let { snapshotPhase(it.text("status", "phase")) }).joined(" · ")) },
         lastOk?.let { row(R.string.label_kopiur_last_success, ObjectFacts.moment(it, now)) },
-        policy?.let { row(R.string.label_kopiur_policy, it) },
+        policy?.let { row(R.string.label_kopiur_policy, it.name) },
         LabelSelectors.text(spec?.at("policySelector"))?.let { row(R.string.label_kopiur_policies, it) },
         plan.text("concurrencyPolicy")?.let { row(R.string.label_kopiur_concurrency, it) },
         plan.text("runOnCreate")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_run_on_create, txt(R.string.word_on)) },
@@ -241,7 +248,7 @@ object KopiurPages {
         txt(
           when {
             suspended -> R.string.kopiur_schedule_suspended
-            stalled != null -> R.string.kopiur_schedule_blocked
+            trouble?.trouble == KopiurTrouble.SCHEDULE_BLOCKED -> R.string.kopiur_schedule_blocked
             trouble != null -> R.string.velero_schedule_needs_look
             else -> R.string.kopiur_schedule_active
           }
@@ -249,7 +256,7 @@ object KopiurPages {
       problem = stalled?.text("message")?.let(::raw) ?: trouble?.message,
       links =
         listOfNotNull(
-          policy?.let { txt(R.string.link_kopiur_policy) to Ref("SnapshotPolicy", ns, it, GROUP) },
+          policy?.takeUnless { policyGone }?.let { txt(R.string.link_kopiur_policy) to it },
           lastName?.let { txt(R.string.link_kopiur_last_snapshot) to Ref("Snapshot", ns, it, GROUP) },
         ),
       health = PageHealth.WARN.takeIf { trouble != null && !trouble.failing },
@@ -806,11 +813,20 @@ object KopiurPages {
     }
   }
 
-  /** Why a SnapshotSchedule needs a person: Kopiur stalled it, or its next run is past by over [LATE]. A suspended one is stopped on purpose. */
-  fun scheduleTrouble(obj: JsonObject, now: Instant): KopiurTrouble.Found? {
+  /**
+   * Why a SnapshotSchedule needs a person: Kopiur stalled it, the policy it names does not exist
+   * ([policyGone]; told once the schedule is older than [WAIT_GRACE], as both may be applied
+   * together), or its next run is past by over [LATE]. Kopiur keeps a schedule without its policy
+   * Ready. A suspended one is stopped on purpose.
+   */
+  fun scheduleTrouble(obj: JsonObject, now: Instant, policyGone: Boolean = false): KopiurTrouble.Found? {
     if (obj.text("spec", "schedule", "suspend") == "true") return null
     condition(obj, "Stalled")?.takeIf { it.text("status") == "True" }?.let { c ->
       return KopiurTrouble.Found(c.text("message")?.let(::raw) ?: txt(R.string.kopiur_schedule_blocked), failing = true, KopiurTrouble.SCHEDULE_BLOCKED)
+    }
+    val created = time(obj.at("metadata", "creationTimestamp"))
+    if (policyGone && (created == null || Duration.between(created, now) > WAIT_GRACE)) {
+      policyOf(obj)?.let { return KopiurTrouble.Found(txt(R.string.kopiur_schedule_no_policy, it.name), failing = true, KopiurTrouble.SCHEDULE_BLOCKED) }
     }
     val next = nextRun(obj) ?: return null
     if (Duration.between(next, now) <= LATE) return null

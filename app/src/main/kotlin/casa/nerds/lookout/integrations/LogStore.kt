@@ -70,6 +70,12 @@ object LogQueries {
   /** The characters Kubernetes draws the generated end of a name from. */
   private const val RAND = "[bcdfghjklmnpqrstvwxz2456789]"
 
+  /** The kinds whose pods have names only their controller gives; those of any other are told by a prefix. */
+  private val NAMING = setOf("Deployment", "ReplicaSet", "StatefulSet", "DaemonSet", "Job", "CronJob")
+
+  /** Whether [podPattern] tells the pods of a workload of [kind] from those of a longer name. */
+  fun namesPods(kind: String): Boolean = kind in NAMING
+
   /**
    * A regular expression (RE2) of the whole name of the pods of the workload [name]: what its
    * controller appends to it. Tighter than a prefix, which would take the pods of `web-api` for

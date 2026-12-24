@@ -44,8 +44,12 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. So it does, with an amber
-  sentence, on a node whose kubelet does not answer: its pods stay
+  picks no other, or others that are closed for now. Once the dry runs are
+  back, what the pods on the nodes open to them ask for is read, ten nodes at
+  most, and an amber sentence counts the pods that may not fit there and what
+  is short (`cpu`, `memory`, pod slots, a GPU): it says may, as the scheduler
+  can place them another way or an autoscaler add a node. An amber sentence is
+  there too on a node whose kubelet does not answer: its pods stay
   Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
@@ -70,6 +74,12 @@ own tool does:
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Over Stop, the sheet counts the pods gone and the ones held, as the
+  notification does. The pods held, turned away or refused are listed first,
+  and the ones gone are only named, under the others. A pod that stops says
+  how long it has when that is over a minute
+  (`terminationGracePeriodSeconds`), and that it is still there once that
+  time is past by 30 s.
   Stop sends no further eviction. Once the node is cordoned its pods are
   read again, and a pod scheduled there since the plan was read is checked
   by a dry run, added and evicted too, as `kubectl drain` lists the pods
@@ -143,7 +153,8 @@ own tool does:
   template until it is resumed; its page says Paused in the rollout block.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
-  which). It names the claims that ask for less and leaves the others. Each
+  which). It names the claims that ask for less and leaves the others, those
+  a scale down left behind too, unless the set is scaled to none. Each
   is read, checked and sent on its own, at the version read, as the size
   form sends one; when one is refused the sheet says which, and which took
   it. A StorageClass that does not allow expansion refuses them all. The API
@@ -197,7 +208,7 @@ own tool does:
   for how long and which finalizers hold it; its Delete is dimmed. The two
   finalizers Kubernetes takes off on its own are told by what they wait
   for, not named: a claim goes once no pod mounts it, a volume once its
-  claim is gone. The page of such a claim says whether its data is deleted
+  claim is gone. Any other that holds it past that is named after. The page of such a claim says whether its data is deleted
   with it.
 - Pods: Force delete, in place of Delete pod once the pod is being deleted,
   dimmed until its grace period is over: `gracePeriodSeconds: 0`, as
@@ -573,7 +584,9 @@ own tool does:
   while no operation runs (it would go on). Its settings are kept: where the
   cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry
   run), the block stays and says `enabled: false`; else it moves to the
-  `lookout.nerds.casa/auto-sync` annotation. The pill then says "auto-sync
+  `lookout.nerds.casa/auto-sync` annotation. The time goes to
+  `lookout.nerds.casa/auto-sync-off-at`, except on an app an ApplicationSet
+  made, and both go when it is turned on again. The pill then says "auto-sync
   off", and Turn auto-sync on puts the block back. What Git holds of the
   Application may undo either, which the sheet says as for any such change. An
   ApplicationSet that made the app may too, which the sheet says; it also owns
@@ -667,8 +680,9 @@ own tool does:
   `kubectl kopiur restore --from-snapshot --create-pvc`; nothing that
   exists is written over, and the new claim stays when the Restore is
   deleted. When that claim is gone the sheet turns to making it again under
-  its own name, ReadWriteOnce, with a size to pick (from half as much again
-  as the snapshot holds) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
+  its own name, with a size to pick (from half as much again as the snapshot
+  holds; none is picked when it does not tell), an access mode
+  (ReadWriteOnce first) and a StorageClass, the default one first. A restore in place or of some paths only is left to the plugin.
   Delete on a Snapshot is the plain delete, which Kopiur's finalizer turns
   into the deletion of the kopia snapshot unless its `deletionPolicy` is
   Retain or Orphan; the sheet says so. The files in a snapshot are not
@@ -697,13 +711,18 @@ own tool does:
 - Alertmanager: Silence, from an alert (a matcher per label) or from a group
   (a matcher per label its alerts share), without the labels that change
   when a pod is made again: its `uid`, its address, the pod of the exporter.
+  An `instance` that is no address of a scrape stays: the site a blackbox or
+  SNMP exporter probes.
   For an alert about a pod of a workload, "This pod" or "Any pod of cart"
   (a regular expression of the names its controller gives, so those that
-  replace it are covered too). A matcher can be removed or turned
+  replace it are covered too). The choice is not there when that expression
+  would take a pod of another workload of the namespace, nor for a workload
+  whose pods have names it cannot tell apart (a CloudNativePG cluster). A matcher can be removed or turned
   into a regular expression, which starts as the escaped value and can then
   be typed over. It lasts 1 h, 4 h, 24 h or a typed duration (`90m`, `2h30m`,
   `3d`), starts with a comment that names the alert, and is created by
-  `alice (lookout)`, the user the API server takes the credentials for
+  `alice (lookout)`, the user the API server takes the credentials for, not
+  the one they act as
   (`lookout` alone before Kubernetes 1.28, which does not say). On a silence
   of an alert's page or in the bar of a silence's own page, Longer moves its
   end 1 h, 4 h or 24 h further (the same silence, sent with its id) and
@@ -787,7 +806,8 @@ with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A long press on the text selects it, Copy all
+the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
@@ -825,7 +845,11 @@ running container or sidecar when the pod runs more than one), Debug
 container on a running container's unfolded row, next to Open a shell, and
 Add a debug container in the menu of a pod's shell screen. When one already
 runs in the pod, the page's action and the rows read Open the debug
-container and open it again with one unlock. Adding one is a change: a
+container and open it again with one unlock. In a pod on a node none of whose
+containers runs, the debug container goes next to none, and the action leaves
+the menu for the bar when they crash or their image cannot be pulled:
+it shares the pod's network, to test a name or a port from, and no processes.
+Adding one is a change: a
 read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
@@ -990,7 +1014,8 @@ port typed in; a Service offers its ports, each led to its target port in
 the first ready pod behind it (a Service that selects no pods, an
 ExternalName among them, or declares no TCP port keeps the action dimmed and
 says why); a workload offers the ports of its first
-ready pod. The local port is the pod's own number when it is free and above
+ready pod, else of the first that runs, as `kubectl` does. The sheet says when
+the pod is not ready. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the

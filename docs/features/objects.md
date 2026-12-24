@@ -178,7 +178,9 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) or its last warning event, "FailedMount: ..."; a pod
+conditions), the scheduling gates that hold it before that ("Held before
+scheduling by example.com/queue", under way however long, as a queue may
+take its time) or its last warning event, "FailedMount: ..."; a pod
 being deleted says in its headline for how long, counted from the
 request as on Now, and, once its grace period is over, which finalizers
 hold it, with the amber glyph once Now lists it as stuck, and no line
@@ -455,7 +457,17 @@ backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants
 (what each lets in, "HTTPRoutes of apps may point at Services here", and
-the routes and Gateways that point into its namespace through it). Each line of an Ingress or a route says what the page of its Service says
+the routes and Gateways that point into its namespace through it). Where
+Envoy Gateway runs, the page of a route or of a Gateway ends with the policies
+that apply to it, by name or by label: what each asks for ("SecurityPolicy ·
+API key", "BackendTrafficPolicy · no request timeout"), for a route those of
+its Gateways too ("from Gateway main"), "Not applied: this route has its own"
+when the route's replaces it for all its rules (one with a `mergeType` adds to
+it instead), "Not applied on https, replaced there" when a listener has its
+own, and why a refused one is, in red, by the Gateways of that route alone.
+Policies that may not be read are named, as what they ask for is not known.
+The page of a policy says whether each Gateway took it, the listeners and the
+routes that have their own in its place, and its fields. Each line of an Ingress or a route says what the page of its Service says
 ("0 of 2 endpoints ready", "Service not found", "the Service has no port
 8080"), green or red, amber when only some ports of the Service answer, and
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
@@ -774,9 +786,12 @@ red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
-no pull secret, the one it names is not there or has a login for other
-registries, or the registry refuses that login (of the Secrets read for it,
-only the names of the registries are kept), a long message of the cluster kept whole under
+no pull secret (nor has its machine a login with the right to it, for a
+registry of ECR, Google or Azure), the one it names is not there, is of a
+type the kubelet does not read or has a login for other registries, or the
+registry refuses that login (of the Secrets read for it, only the names of
+the registries are kept, and none is read on a page shown at rest beside a
+list or reopened after an update), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while

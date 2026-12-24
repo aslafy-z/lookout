@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -112,7 +113,7 @@ fun GoToSheet(path: String, onDismiss: () -> Unit, onGo: (String) -> Unit) {
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.files_go_to), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        SheetTitle(stringResource(R.string.files_go_to), Modifier.weight(1f))
         CopyButton(stringResource(R.string.files_path_label)) { path }
       }
       Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {

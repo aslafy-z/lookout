@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterDns
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
@@ -33,6 +34,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.VolumeFilling -> line(CLAIM, item.namespace)
     is AttentionItem.Webhook -> raw(item.kind)
     is AttentionItem.ApiDown -> raw(ApiServices.KIND)
+    is AttentionItem.NoDns -> line("Service", ClusterDns.NAMESPACE)
     is AttentionItem.StuckNamespace -> raw("Namespace")
     is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
     is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
@@ -46,6 +48,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.Alert,
     is AttentionItem.AlertRules,
     is AttentionItem.KubeconfigCertificate -> null
+    is AttentionItem.ServerCertificate -> null
   }
 
 private fun of(workload: WorkloadRef) = line(workload.kind, workload.namespace)

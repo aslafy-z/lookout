@@ -535,7 +535,7 @@ object GatewayPages {
   private val GRACE: Duration = Duration.ofMinutes(5)
 
   /** Whether the [condition] of [obj] has said the same for [GRACE]. It counts from the creation of [obj] when it has no date or an older one: the conditions a Gateway is created with are dated 1970. */
-  private fun lasting(obj: JsonObject, condition: JsonElement?, now: Instant): Boolean {
+  internal fun lasting(obj: JsonObject, condition: JsonElement?, now: Instant): Boolean {
     val since = listOfNotNull(time(condition?.at("lastTransitionTime")), time(obj.at("metadata", "creationTimestamp"))).maxOrNull() ?: return true
     return Duration.between(since, now) >= GRACE
   }
@@ -543,7 +543,7 @@ object GatewayPages {
   private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** Whether [obj] is being deleted. */
-  private fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null
+  internal fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null
 
   private fun JsonElement.namespace(): String? = at("metadata", "namespace")?.text()
 
@@ -552,7 +552,7 @@ object GatewayPages {
   private fun JsonElement?.isTrue(): Boolean = this?.at("status")?.text() == "True"
 
   /** A condition's reason and message, as one line. */
-  private fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
+  internal fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
 
   private fun JsonElement?.int(key: String): Int? = this?.at(key)?.text()?.toIntOrNull()
 }

@@ -11,7 +11,7 @@ import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.GeneralNames
 import org.bouncycastle.cert.X509CertificateHolder
 
-/** What the certificate a server shows says of itself, read from the public half of a TLS Secret: the [names] it holds for, and its [end]. */
+/** What the certificate a server shows says of itself, read from the public half of a TLS Secret or from a connection: the [names] it holds for, and its [end]. */
 data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
   /**
    * Whether a client that asks for [host] takes it: a wildcard stands for one label, the first. A
@@ -29,8 +29,10 @@ data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
      * certificate renewed on its own is renewed with a third of its life left, so one in its last
      * quarter is late.
      */
-    fun of(pem: String): ServedCertificate? {
-      val holder = CertificateEnd.holder(pem) ?: return null
+    fun of(pem: String): ServedCertificate? = CertificateEnd.holder(pem)?.let(::of)
+
+    /** What [holder] says, as the first certificate of a PEM does. */
+    fun of(holder: X509CertificateHolder): ServedCertificate {
       val end = holder.notAfter.time / 1000
       return ServedCertificate(names(holder), CertificateEnd(end, CertificateEnd.quarter(holder.notBefore.time / 1000, end, SOON)))
     }

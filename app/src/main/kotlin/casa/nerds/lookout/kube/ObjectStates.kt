@@ -102,11 +102,12 @@ object ObjectStates {
 
   /**
    * A workload with a pod of [pods] no node takes, and why ([Scheduling]): under way at first,
-   * then a look, as Now lists it past [Attention.PENDING_GRACE]. Null when every pod has its node.
+   * then a look, as Now lists it past [Attention.PENDING_GRACE]. One whose pods are only held before
+   * that ([PodTrouble.gated]) stays under way: a queue may take its time. Null when every pod has its node.
    */
   fun unscheduled(pods: List<KubePod>, now: Instant): ObjectState? {
     val waiting = pods.filter { it.isUnschedulable }
-    val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return null
+    val said = waiting.firstNotNullOfOrNull { it.unschedulableMessage } ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
     return ObjectState(null, Scheduling.said(said), if (long) PageHealth.WARN else PageHealth.PENDING)
   }
@@ -148,9 +149,10 @@ object ObjectStates {
     return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
   }
 
-  /** What a pod that is not settled is at: going, why no node has it, what it starts with, or how many of its containers are ready. */
+  /** What a pod that is not settled is at: going, what holds it, why no node has it, what it starts with, or how many of its containers are ready. */
   private fun stage(pod: KubePod, now: Instant): Txt =
     PodDeletion.said(pod, now)
+      ?: PodTrouble.gated(pod)
       ?: (pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.reason ?: pod.starting ?: "Pending".takeIf { pod.status.phase == it })?.let(::raw)
       ?: containersReady(pod)
 

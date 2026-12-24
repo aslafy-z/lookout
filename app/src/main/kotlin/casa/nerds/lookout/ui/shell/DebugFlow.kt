@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,9 +39,16 @@ import casa.nerds.lookout.ui.theme.Mono
 fun debugLabel(pod: KubePod): Int = if (ShellChoice.debugContainers(pod).isNotEmpty()) R.string.debug_title_running else R.string.debug_action
 
 /**
+ * Whether a debug container can be added to [pod]: one of its containers runs, or the pod is on a node and not over. The
+ * kubelet starts one whatever the others do, so the pod of an app that crashes at start can be tested from.
+ */
+fun debuggable(pod: KubePod): Boolean =
+  pod.runningContainers.isNotEmpty() || (pod.spec.nodeName != null && pod.status.phase in setOf("Pending", "Running") && pod.metadata.deletionTimestamp == null)
+
+/**
  * A debug container asked for from a page: next to [container] of [pod], or next to the one
  * picked among its running containers and sidecars when [container] is null and it runs more
- * than one. [DebugContainerSheet] adds it, or finds the one that runs, behind the device
+ * than one, or in the pod alone when it runs none. [DebugContainerSheet] adds it, or finds the one that runs, behind the device
  * unlock; [onDone] then gets the shell to open in it, or null when cancelled.
  */
 @Composable
@@ -48,7 +56,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
   val app = LocalContext.current.applicationContext as LookoutApplication
   remember { app.clusters.selected.value } ?: return
   val running = pod.runningContainers
-  var picked by remember { mutableStateOf(container ?: running.singleOrNull()) }
+  var picked by remember { mutableStateOf(container ?: if (running.size > 1) null else running.firstOrNull().orEmpty()) }
   val namespace = pod.metadata.namespace.orEmpty()
   val next = picked
   if (next == null) {
@@ -71,7 +79,7 @@ fun DebugContainerFlow(pod: KubePod, container: String?, onDone: (ShellKey?) -> 
 private fun DebugTargetPicker(containers: List<String>, onPick: (String?) -> Unit) {
   Sheet(onDismissRequest = { onPick(null) }, sheetState = rememberSheetState()) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(stringResource(R.string.debug_title), style = MaterialTheme.typography.headlineSmall)
+      SheetTitle(stringResource(R.string.debug_title))
       Text(stringResource(R.string.debug_pick), style = MaterialTheme.typography.bodyMedium)
       // Flat rows on the sheet: a row's own surface would stand out from the sheet as a card.
       FlatRows(containers) { c ->

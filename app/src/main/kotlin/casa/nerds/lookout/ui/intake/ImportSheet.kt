@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Text
+import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -104,11 +105,11 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
               is ConfigPreview.Talos -> R.plurals.fleet_talos_imported
               else -> R.plurals.aws_imported
             }
-          Text(pluralStringResource(done, count, count), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(pluralStringResource(done, count, count))
           MainButton(stringResource(R.string.oidc_close), onClick = onClose)
         }
         preview is ConfigPreview.Refused -> {
-          Text(stringResource(R.string.import_title_refused), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.import_title_refused))
           Selectable {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(preview.why.text(), style = MaterialTheme.typography.bodyMedium)
@@ -122,7 +123,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
         preview is ConfigPreview.Talos -> {
           val replaces = TalosImport.plan(talosConfigs, preview.contexts.associate { it.name to it.where?.split(", ").orEmpty() }).replaced.isNotEmpty()
           val paired = clusters.firstOrNull { it.key == pairWith }?.let { clusterName(it) }
-          Text(stringResource(R.string.import_title_talos), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.import_title_talos))
           Consequence(listOfNotNull(stringResource(if (replaces) R.string.import_replaces_talos else R.string.settings_add_text), paired?.let { stringResource(R.string.import_pairs, it) }).joinToString(" "))
           Contexts(preview.contexts)
           failure?.let { Failure(it) }
@@ -134,7 +135,7 @@ private fun ImportSheet(incoming: Incoming, preview: ConfigPreview, onClose: () 
           val replaces = stored?.let { (preview.config.hasConfig && it.hasConfig) || (preview.config.hasCredentials && it.hasCredentials) } == true
           // The EKS cluster whose sign-in asked for this file, signed in once it is stored.
           val asking = clusters.firstOrNull { it.key == incoming.cluster && it.cloud == CloudProvider.EKS }
-          Text(stringResource(R.string.import_title_aws), style = MaterialTheme.typography.headlineSmall)
+          SheetTitle(stringResource(R.string.import_title_aws))
           Consequence(stringResource(if (replaces) R.string.import_replaces_aws else R.string.import_aws_text))
           if (preview.keys > 0) Consequence(pluralStringResource(R.plurals.import_aws_keys, preview.keys, preview.keys))
           preview.note?.let { Consequence(it.text()) }

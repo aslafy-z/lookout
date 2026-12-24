@@ -211,7 +211,7 @@ package `casa.nerds.lookout`).
   cancelled when the last widget is removed. Each run reads, through
   `ClusterData` at background priority and once each, the clusters the
   widgets report on: nodes, pods as table lines and at most 20 troubled
-  pods whole, Jobs, PersistentVolumeClaims, one page of warning events, and
+  pods whole, Jobs, PersistentVolumeClaims, every warning event, and
   the lists of the integrations Now lists items of that were found and are
   on (Alertmanager's alerts, Argo CD Applications, CephClusters,
   Certificates, CloudNativePG clusters, Flux objects, Karpenter's NodePools

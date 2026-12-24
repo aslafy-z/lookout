@@ -35,8 +35,10 @@ object ReasonClass {
   const val DATABASE = "database"
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
+  const val SERVER_CERTIFICATE = "server-certificate"
   const val WEBHOOK = "webhook"
   const val API = "api"
+  const val DNS = "dns"
   const val STUCK_NAMESPACE = "stuck-namespace"
   const val AUTOSCALER = "autoscaler"
   const val SIGNING_REQUEST = "signing-request"
@@ -121,11 +123,13 @@ val AttentionItem.id: ItemId
       is AttentionItem.OfModule -> IntegrationModules.of(integration).let { ItemId(kind, namespace, name, (it?.reasonClass(kind) ?: integration.name.lowercase()) + (if (underWay) UNDER_WAY else ""), if (it?.timing(trouble) == true) ItemId.TIMING else "") }
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", if (token) "token" else "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
+      is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
+      is AttentionItem.NoDns -> ItemId("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE, ReasonClass.DNS)
     }
 
 /** What the reason class of an item under way ends with: it is another card than the trouble of the same kind. */
@@ -166,6 +170,7 @@ val AttentionItem.trouble: String
       is AttentionItem.AlertRules -> if (blind) Reason.BLIND else Reason.FAILING
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
+      is AttentionItem.ServerCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       // A pool that cannot launch at all is another trouble than one at its limits.
       // Claims stuck at the same step go together.
       // Groups backing off for the same error go together.
@@ -173,6 +178,7 @@ val AttentionItem.trouble: String
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
+      is AttentionItem.NoDns -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE

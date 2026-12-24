@@ -52,15 +52,19 @@ class SetClaimsTest {
     assertEquals("a claim that has as much is left as it is", "data-db-0", (grow.parts.last() as WritePart.Names).line.en())
     assertEquals("data-db-0\ndata-db-1", (grow.copy(to = "30Gi").parts.last() as WritePart.Names).line.en())
     assertNull("no claim, nothing to grow", SetClaims.grow(set(), emptyList()))
+    fun grown(replicas: Int) = SetClaims.grow(set(replicas), claims)!!.volumes.getValue("data").map { it.claim }
+    assertEquals("not the ones a scale down left", listOf("data-db-0"), grown(1))
+    assertEquals("a set scaled to none, to grow them", listOf("data-db-0", "data-db-1", "data-db-10"), grown(0))
   }
 
   @Test
   fun aClaimKnowsTheOthersOfItsTemplate() {
-    val grow = SetClaims.beside("data-db-0", "db-0", "db", "shop", claims)!!
-    assertEquals(listOf("data-db-0", "data-db-1", "data-db-10"), grow.volumes.getValue("data").map { it.claim })
+    val grow = SetClaims.beside("data-db-0", "db-0", set(), claims)!!
+    assertEquals(listOf("data-db-0", "data-db-1"), grow.volumes.getValue("data").map { it.claim })
     assertEquals("db", grow.name)
-    assertNull("one replica grows on its own", SetClaims.beside("data-db-0", "db-0", "db", "shop", listOf(claim("data-db-0"))))
-    assertNull("a claim the pod names itself is of no template", SetClaims.beside("shared", "db-0", "db", "shop", claims))
+    assertNull("one replica grows on its own", SetClaims.beside("data-db-0", "db-0", set(), listOf(claim("data-db-0"))))
+    assertNull("a pod about to go with a scale down", SetClaims.beside("data-db-10", "db-10", set(), claims))
+    assertNull("a claim the pod names itself is of no template", SetClaims.beside("shared", "db-0", set(), claims))
   }
 
   @Test

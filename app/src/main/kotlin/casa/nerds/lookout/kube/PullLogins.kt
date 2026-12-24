@@ -22,6 +22,9 @@ data class PullLogins(val image: String, val secrets: List<String>, val held: Ma
     data class Registries(val registries: List<String>) : Held
 
     data object Missing : Held
+
+    /** It is of a [type] the kubelet takes no login from, whatever it holds. */
+    data class Unused(val type: String) : Held
   }
 
   /** The Secrets with a login for the image: the registry was given it, and refused. */
@@ -31,9 +34,10 @@ data class PullLogins(val image: String, val secrets: List<String>, val held: Ma
   /** Why the registry was given no login; null when it was given one, or when a Secret that was not read may have it. */
   fun lack(): Txt? {
     if (given.isNotEmpty()) return null
-    if (secrets.isEmpty()) return txt(R.string.pull_login_none)
+    if (secrets.isEmpty()) return txt(if (CLOUDS.matches(registry(image))) R.string.pull_login_machine else R.string.pull_login_none)
     if (secrets.any { it !in held }) return null
     secrets.firstOrNull { held[it] == Held.Missing }?.let { return txt(R.string.pull_login_gone, it) }
+    secrets.forEach { s -> (held[s] as? Held.Unused)?.let { return txt(R.string.pull_login_type, s, it.type) } }
     if (secrets.size > 1) return txt(R.string.pull_login_several, secrets.joinToString(), registry(image))
     val others = registries(secrets.single()).map(::shown).distinct()
     return if (others.isEmpty()) txt(R.string.pull_login_empty, secrets.single()) else txt(R.string.pull_login_other, secrets.single(), registry(image), others.joinToString(limit = 3, truncated = "…"))
@@ -46,6 +50,14 @@ data class PullLogins(val image: String, val secrets: List<String>, val held: Ma
 
     /** The name Docker's own configuration gives Docker Hub. */
     private const val HUB_INDEX = "index.docker.io"
+
+    /** The registries the kubelet logs in to by itself on the machines of their cloud: ECR, Google's two, Azure's. */
+    private val CLOUDS = Regex("""\d{12}\.dkr[.-]ecr(-fips)?\..+|gcr\.io|.+\.gcr\.io|.+\.pkg\.dev|.+\.azurecr\.(io|cn|de|us)""")
+
+    private const val TYPE_JSON = "kubernetes.io/dockerconfigjson"
+
+    /** The type of the format before. */
+    private const val TYPE_CFG = "kubernetes.io/dockercfg"
 
     /** What to look for of [pod], whose image a registry does not give for want of a right; null for one that fails otherwise. */
     fun asked(pod: KubePod): PullLogins? {
@@ -63,11 +75,19 @@ data class PullLogins(val image: String, val secrets: List<String>, val held: Ma
 
     private suspend fun one(client: KubeClient, namespace: String, name: String): Held? =
       runCatching { client.raw(KubeClient.collection("/api/v1", "secrets", namespace) + "/" + name) }
-        .fold({ Held.Registries(registries(it)) }, { e -> Held.Missing.takeIf { (e as? KubeApiException)?.code == 404 } })
+        .fold({ s -> s.text("type").orEmpty().let { if (it == TYPE_JSON || it == TYPE_CFG) Held.Registries(registries(s)) else Held.Unused(it) } }, { e -> Held.Missing.takeIf { (e as? KubeApiException)?.code == 404 } })
 
-    /** The registries the pull [secret] has a login for; an entry left empty, as Docker writes when it keeps its logins elsewhere, has none. */
+    /**
+     * The registries the pull [secret] has a login for, under the one key the kubelet reads for its
+     * type; an entry left empty, as Docker writes when it keeps its logins elsewhere, has none.
+     */
     fun registries(secret: JsonObject): List<String> {
-      val logins = config(secret, ".dockerconfigjson")?.at("auths") ?: config(secret, ".dockercfg")
+      val logins =
+        when (secret.text("type")) {
+          TYPE_JSON -> config(secret, ".dockerconfigjson")?.at("auths")
+          TYPE_CFG -> config(secret, ".dockercfg")
+          else -> null
+        }
       return (logins as? JsonObject).orEmpty().filterValues { login -> LOGIN.any { !login.text(it).isNullOrBlank() } }.keys.toList()
     }
 

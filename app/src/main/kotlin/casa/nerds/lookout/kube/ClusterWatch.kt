@@ -1,12 +1,14 @@
 package casa.nerds.lookout.kube
 
 /**
- * A list of the cluster that Now reads for the trouble it tells and for nothing else. An entry
+ * A read of the cluster that Now makes for the trouble it tells and for nothing else. An entry
  * here is all it takes: Now follows it, the widget's background read asks for it, and the saved
  * state of Now keeps what it told until it answers again. [resource] is the kind it lists, as
- * `group/plural`: a change of one of them asks for the list again.
+ * `group/plural`: a change of one of them asks for the list again. Null when it lists none.
  */
-enum class ClusterWatch(val resource: String, val read: suspend (KubeClient) -> List<AttentionItem>) {
+enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient) -> List<AttentionItem>) {
+  /** The DNS of the cluster, when nothing answers behind it. */
+  DNS("discovery.k8s.io/endpointslices", { ClusterDns.read(it) }),
   /** The APIs of Services that do not answer. */
   APIS("apiregistration.k8s.io/apiservices", { ApiServices.read(it) }),
   /** The namespaces whose deletion does not end. */
@@ -16,7 +18,9 @@ enum class ClusterWatch(val resource: String, val read: suspend (KubeClient) -> 
   /** The certificate requests that wait for an approval. */
   REQUESTS("certificates.k8s.io/certificatesigningrequests", { SigningRequests.read(it) }),
   /** The CronJobs that no longer run, or whose runs do not end. */
-  RUNS("batch/cronjobs", { MissedRuns.read(it) });
+  RUNS("batch/cronjobs", { MissedRuns.read(it) }),
+  /** The certificate of the server itself, near its end. */
+  CERTIFICATE(null, { ServerCertificates.read(it) });
 
   companion object {
     /** The entry that lists [resource], a `group/plural`; null for a kind Now does not watch this way. */

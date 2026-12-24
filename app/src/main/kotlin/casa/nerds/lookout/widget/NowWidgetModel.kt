@@ -232,6 +232,7 @@ object NowWidgetModels {
       is TalosItem -> item.title ?: raw(item.id.name)
       is AttentionItem.AlertRules -> txt(R.string.now_rules_title)
       is AttentionItem.KubeconfigCertificate -> txt(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title)
+      is AttentionItem.ServerCertificate -> txt(R.string.now_server_certificate_title)
       else -> raw(item.id.name)
     }
 

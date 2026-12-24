@@ -52,6 +52,8 @@ is followed (10 min at most).
 
 The Resources of a machine's page have a **Disk** line, in use of what it
 holds, and an **Image disk** line where the images have a disk of their own.
+Each turns amber from the share at which Now tells it: 80 % for the disk that
+holds the images, 85 % for a main disk without them.
 Its kubelet measures them (one `stats/summary` through the API server, every
 5 min while the page is open); credentials without `nodes/proxy` do not see
 the lines.
@@ -173,7 +175,9 @@ Search (kind `node`), an item of Now, an event, a member of etcd, a
 machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
 as `kubectl` does (with "cordoned" when it is, and under it the reason and
-message of the kubelet when it is not ready), and a machine that runs
+message of the kubelet when it is not ready, or how many pods are left to
+drain on a cordoned one: static pods and those of DaemonSets stay, and with
+credentials held to some namespaces the count is a least), and a machine that runs
 Talos has its Talos version under the headline, from the machine when a
 talosconfig is paired, else from the image its Node names. Any other
 node says there how it was installed: the distribution and the kubelet's
@@ -232,8 +236,9 @@ shown only when it has something:
   are in the order the kubelet evicts them, and "First to be evicted on top"
   says so: those that use more than they ask for, in amber, then the lowest
   priority, then the most over. Under Disk, what fills the disk comes first,
-  the largest part on top, each with its bar: images, pods, and "Volumes,
-  logs, system", which the kubelet does not split. That one names the claims
+  the largest part on top, each with its bar: images, pods (the layers their
+  containers write included), and "Volumes, logs, system", which the kubelet
+  does not split. That one names the claims
   kept on the disk (a local path) and, with Talos, opens the files of `/var`.
   The images are not in it where they have a disk of their own. The uses are one read of the
   kubelet's `stats/summary` through the API server, every 5 min while the

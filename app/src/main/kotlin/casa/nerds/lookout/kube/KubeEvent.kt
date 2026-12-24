@@ -98,6 +98,10 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   val isReady: Boolean
     get() = status.conditions.any { it.type == "Ready" && it.status == "True" }
 
+  /** Since when it is not ready; null when it is, or when its condition does not say. */
+  val notReadySince: Instant?
+    get() = status.conditions.firstOrNull { it.type == "Ready" && it.status != "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
   /** Its kubelet stopped answering: what the API server asks of it waits until it is back. */
   val isSilent: Boolean
     get() = status.conditions.any { it.type == "Ready" && it.status == SILENT }
