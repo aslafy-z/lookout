@@ -3579,6 +3579,8 @@
         <item quantity="other">%1$d tries</item>
     </plurals>
     <string name="label_ports">Ports</string>
+    <string name="label_builds">Builds</string>
+    <string name="builds_of_tag">%1$d for one tag</string>
     <string name="label_created">Created</string>
     <string name="label_phase">Phase</string>
     <string name="label_owner">Owner</string>

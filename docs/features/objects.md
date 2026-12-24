@@ -817,7 +817,10 @@ here and in the command), what the spec sets of its user ("user 1000
 what it holds ("/data: pvc/data-db-0", eight at most and without the token
 every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
-the headers of a request. Over the containers, as on the page of
+the headers of a request. When the pods of a workload run several builds of
+one image reference, as a tag was pushed again between two pulls, the row
+says how many and lists the start of each digest with its pods; machines
+with different processors are not compared. Over the containers, as on the page of
 a pod, **Resources** says what the pods that run use now, together, of
 what they ask for and may use: a line for CPU and for memory ("420m / 2",
 "420m, asks 1" without a limit) with a bar that ends at the limit, amber
