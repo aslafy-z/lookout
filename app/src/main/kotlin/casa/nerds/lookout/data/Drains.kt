@@ -1,5 +1,8 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,7 +17,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** How many of the [total] pods of a drain are [gone] from the node, and how many a budget or a busy API server holds. */
-data class DrainProgress(val gone: Int, val total: Int, val held: Int)
+data class DrainProgress(val gone: Int, val total: Int, val held: Int) {
+  /** The same in words, for its notification and its sheet. */
+  val words: Txt
+    get() = if (held > 0) txt(R.string.drain_far_held, gone, total, held) else txt(R.string.drain_far, gone, total)
+}
 
 /** How far this drain is, for the pods it evicts [withBare]. */
 fun DrainState.progress(withBare: Boolean): DrainProgress {

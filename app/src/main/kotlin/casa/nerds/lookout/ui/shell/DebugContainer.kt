@@ -114,7 +114,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           Column(Modifier.weight(1f)) {
             Selectable { Text(target.pod, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
             Selectable { Text(target.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (target.container.isEmpty()) stringResource(R.string.debug_next_to_none) else stringResource(R.string.debug_next_to, target.container), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           CopyButton(stringResource(R.string.copy_pod_name)) { target.pod }
         }
@@ -173,7 +173,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
                 val chosen = image.trim()
                 val added = name
                 // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, "${target.namespace}/${target.pod} · ${target.container}", cluster))
+                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, listOf("${target.namespace}/${target.pod}", target.container).filter { it.isNotEmpty() }.joinToString(" · "), cluster))
                 name = KubeDebug.newName()
                 app.shellSettings.setDebugImage(cluster.key, chosen)
                 starting = added

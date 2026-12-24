@@ -121,14 +121,13 @@ class DrainService : Service() {
   private fun notification(drain: RunningDrain): Notification {
     val progress = drain.progress ?: return rebooting(drain)
     val stop = Intent(this, DrainService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, drain.id)
-    val (gone, total, held) = progress
     return builder(this)
       .setOngoing(true)
       .setCategory(Notification.CATEGORY_PROGRESS)
       .setContentTitle(getString(R.string.drain_notify_title, drain.node))
-      .setContentText(if (held > 0) getString(R.string.drain_notify_held, gone, total, held) else getString(R.string.drain_notify_text, gone, total))
+      .setContentText(progress.words.resolve(resources))
       .setSubText(clusterName(this, drain.clusterKey))
-      .setProgress(total, gone, false)
+      .setProgress(progress.total, progress.gone, false)
       .addAction(Notification.Action.Builder(null, getString(R.string.drain_stop), PendingIntent.getService(this, drain.id, stop, FLAGS)).build())
       .atOnce()
       .build()

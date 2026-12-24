@@ -60,6 +60,9 @@
         <item quantity="other">warnings, 1&#160;h</item>
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
+    <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_cordoned">cordoned</string>
+    <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
         <item quantity="one">alert firing</item>
         <item quantity="other">alerts firing</item>
@@ -125,6 +128,18 @@
     <string name="pull_missing">%1$s is not in its registry</string>
     <string name="pull_missing_or_private">%1$s does not exist, or its registry wants credentials</string>
     <string name="pull_refused">The registry of %1$s refuses the pull: its credentials are missing, wrong or without the right</string>
+    <!-- %2$s is one of the pull_login_ texts below. -->
+    <string name="pull_refused_lack">The registry of %1$s refuses the pull: %2$s</string>
+    <string name="pull_refused_login">The registry of %1$s refuses the login of pull secret %2$s: wrong, expired or without the right</string>
+    <string name="pull_missing_or_login">%1$s does not exist, or the login of pull secret %2$s has no right to it</string>
+    <!-- %1$s is pull_missing_or_private or pull_limited, %2$s one of the pull_login_ texts below. -->
+    <string name="pull_lack">%1$s: %2$s</string>
+    <string name="pull_login_none">the pod names no pull secret</string>
+    <string name="pull_login_gone">pull secret %1$s does not exist</string>
+    <string name="pull_login_empty">pull secret %1$s holds no login</string>
+    <!-- %2$s is the registry of the image, %3$s the ones the secret has a login for. -->
+    <string name="pull_login_other">pull secret %1$s has no login for %2$s, only for %3$s</string>
+    <string name="pull_login_several">none of the pull secrets %1$s has a login for %2$s</string>
     <string name="pull_limited">The registry of %1$s limits how often it is pulled, and the limit is reached</string>
     <string name="pull_silent">The registry of %1$s does not answer the machine</string>
     <string name="pull_untrusted">The machine does not trust the certificate of the registry of %1$s</string>
@@ -252,6 +267,10 @@
     <string name="cron_no_run">No run for %1$s, one was due %2$s</string>
     <string name="cron_never_ran">Never ran, the first run was due %1$s</string>
     <string name="cron_held">%1$s has run for %2$s and lets no other run start</string>
+    <string name="now_group_endless_runs">%1$d CronJobs have runs that do not end</string>
+    <string name="cron_piled">%1$d runs at once, the first has run for %2$s</string>
+    <string name="cron_replaced">No run completed for %1$s, the next one replaced each</string>
+    <string name="cron_never_completed">No run ever completed, the next one replaced each</string>
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
@@ -321,6 +340,13 @@
     <string name="search_show_fewer">Show fewer</string>
     <string name="search_clear">Clear the search</string>
     <string name="drain_silent">The kubelet of this node does not answer: evicted pods stay Terminating, and the drain waits for them, until it is back.</string>
+    <plurals name="drain_stranded">
+        <item quantity="one">%1$d pod has no other node to run on: it stays Pending until this node is uncordoned.</item>
+        <item quantity="other">%1$d pods have no other node to run on: they stay Pending until this node is uncordoned.</item>
+    </plurals>
+    <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
+    <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
+    <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -2167,6 +2193,7 @@
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
     <string name="shell_none_running">No container is running: no shell to open.</string>
+    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -2179,7 +2206,7 @@
     <string name="shell_check_denied_reason">The API server refuses a shell in %1$s (create pods/exec): %2$s</string>
     <string name="shell_check_unknown">Access could not be checked (%1$s). Container %2$s is running; the API server decides at the first command.</string>
     <string name="shell_check_stopped">Container %1$s is not running (%2$s).</string>
-    <string name="shell_warning">Runs in the live container. No dry run. Argo CD neither sees nor reverts what you do here; changes are lost when the container restarts.</string>
+    <string name="shell_warning">Runs in the live container, with no dry run. No manifest knows what you change here, and a restart of the container loses it.</string>
     <string name="shell_unlock_connect">Unlock and connect</string>
     <string name="shell_connect">Connect</string>
     <string name="forward_port">Forward port</string>
@@ -2188,6 +2215,8 @@
     <string name="forward_service_no_selector">No pod to forward to: this Service selects no pods.</string>
     <string name="forward_service_no_port">No port to forward: this Service declares no TCP port.</string>
     <string name="forward_no_pod">No ready pod with a TCP port to forward to.</string>
+    <string name="forward_no_running">No running pod to forward to.</string>
+    <string name="forward_not_ready">The pod is not ready: the app in it may not answer.</string>
     <string name="forward_other">Other port</string>
     <string name="forward_other_hint">Port in the pod, 1 to 65535</string>
     <string name="forward_port_leads">%1$d → %2$d</string>
@@ -2234,11 +2263,14 @@
     <string name="shell_unlock">Unlock</string>
     <string name="actions_more">More actions</string>
     <string name="shell_no_shell">No shell in this image</string>
+    <string name="shell_no_program">No %1$s in this image</string>
+    <string name="shell_open_sh">Open sh</string>
     <string name="debug_title">Add a debug container</string>
     <string name="debug_title_running">Open the debug container</string>
     <string name="debug_action">Debug container</string>
     <string name="debug_pick">Next to which container? The debug container sees its processes.</string>
     <string name="debug_next_to">Next to container %1$s, sharing its processes</string>
+    <string name="debug_next_to_none">In the pod, next to no container: it shares the network, not the processes</string>
     <string name="debug_warning">Adds a container to this pod. It cannot be removed; it stops after 1 hour and stays listed until the pod is replaced.</string>
     <string name="debug_image">Image</string>
     <string name="debug_image_missing">Name an image for the debug container.</string>
@@ -2326,7 +2358,7 @@
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
-    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work.</string>
+    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than a minute away from Lookout ends it, with what runs in it.</string>
     <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
@@ -2339,6 +2371,7 @@
     <string name="shell_key_esc">Esc</string>
     <string name="shell_key_tab">Tab</string>
     <string name="shell_key_backtab">⇧</string>
+    <string name="shell_key_backtab_name">Shift+Tab</string>
     <string name="shell_key_ctrl">Ctrl</string>
     <string name="shell_key_paste">Paste</string>
     <string name="shell_key_left">Left</string>
@@ -2480,6 +2513,7 @@
     <string name="drain_bare_skipped">Skipped: nothing would start them again. They keep running on the cordoned node.</string>
     <string name="drain_bare_evicted">Evicted too, and lost for good: nothing starts them again.</string>
     <string name="drain_bare_choice">Also delete pods without a controller</string>
+    <string name="drain_gone">Gone from the node · %1$d</string>
     <string name="drain_left">Left on the node · %1$d</string>
     <plurals name="drain_left_daemon">
         <item quantity="one">%1$d DaemonSet pod, skipped: its DaemonSet would put it right back.</item>
@@ -2492,6 +2526,8 @@
     <string name="drain_pod_bare">No controller: lost for good, nothing starts it again</string>
     <string name="drain_pod_empty_dir">emptyDir data is lost for good: %1$s</string>
     <string name="drain_pod_budget">Held by PodDisruptionBudget %1$s: it allows no disruption now</string>
+    <!-- %2$s is pdb_keeps_until_more or pdb_keeps_always. -->
+    <string name="drain_pod_kept">Held by PodDisruptionBudget %1$s: %2$s</string>
     <string name="drain_pod_check_held">Dry run: held (429). %1$s</string>
     <string name="drain_pod_check_refused">Dry run: refused. %1$s</string>
     <string name="drain_pod_check_busy">Dry run: turned away, the API server is busy. %1$s</string>
@@ -2514,8 +2550,8 @@
     <string name="reboot_notify_title">Rebooting %1$s</string>
     <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
-    <string name="drain_notify_text">%1$d of %2$d pods gone</string>
-    <string name="drain_notify_held">%1$d of %2$d pods gone, %3$d held</string>
+    <string name="drain_far">%1$d of %2$d pods gone</string>
+    <string name="drain_far_held">%1$d of %2$d pods gone, %3$d held</string>
     <string name="drain_stop">Stop</string>
     <string name="drain_stop_note">Stop sends no further eviction. The node stays cordoned, and pods already evicted go on stopping.</string>
     <string name="drain_continue">Unlock and continue</string>
@@ -2525,6 +2561,8 @@
     <string name="drain_step_waiting">Waiting its turn</string>
     <string name="drain_step_evicting">Evicting…</string>
     <string name="drain_step_leaving">Evicted; stopping…</string>
+    <string name="drain_step_leaving_long">Evicted; stopping, which may take %1$s</string>
+    <string name="drain_step_late">Still stopping after %1$s; it was given %2$s</string>
     <string name="drain_step_gone">Gone from the node</string>
     <string name="drain_step_blocked">Held (429): %1$s</string>
     <string name="drain_step_failed">Failed: %1$s</string>
@@ -2539,11 +2577,16 @@
     <string name="drain_not_cordoned">the node was not cordoned</string>
     <string name="drain_held">Drain held by a PodDisruptionBudget</string>
     <string name="drain_held_body_one">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s allows no disruption now.</string>
+    <string name="drain_held_body_kept">%1$s stays cordoned; %2$s: PodDisruptionBudget %3$s keeps every pod it covers.</string>
     <string name="drain_held_body_unnamed">%1$s stays cordoned; %2$s: a PodDisruptionBudget allows no disruption now.</string>
     <string name="drain_held_body_many">%1$s stays cordoned; %2$s: their PodDisruptionBudgets allow no disruption now (among them %3$s).</string>
     <string name="drain_held_next">Drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_next_more">Drain again once there are more replicas or the budget is looser.</string>
+    <string name="drain_held_next_always">Drain again once the budget is looser: more replicas would not help.</string>
     <string name="drain_held_next_many">Drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
     <string name="drain_held_reboot_next">Reboot with the drain again once it allows a disruption, when more replicas are ready or the budget is looser.</string>
+    <string name="drain_held_reboot_next_more">Reboot with the drain again once there are more replicas or the budget is looser.</string>
+    <string name="drain_held_reboot_next_always">Reboot with the drain again once the budget is looser: more replicas would not help.</string>
     <string name="drain_held_reboot_next_many">Reboot with the drain again once they allow a disruption, when more replicas are ready or the budgets are looser.</string>
     <string name="drain_held_reboot">Drain held, reboot not sent</string>
     <plurals name="drain_pods_held">
@@ -2631,6 +2674,16 @@
     <string name="cloud_name_scaleway">Scaleway</string>
     <string name="cloud_name_openstack">OpenStack</string>
     <string name="cloud_name_vsphere">vSphere</string>
+    <plurals name="machine_left_to_drain">
+        <item quantity="one">%1$d pod left to drain</item>
+        <item quantity="other">%1$d pods left to drain</item>
+    </plurals>
+    <plurals name="machine_left_to_drain_least">
+        <item quantity="one">At least %1$d pod left to drain</item>
+        <item quantity="other">At least %1$d pods left to drain</item>
+    </plurals>
+    <string name="machine_drained">Nothing left to drain: its pods are static or of DaemonSets</string>
+    <string name="machine_drained_bare">Nothing left to drain</string>
     <string name="machine_dead">The machine does not answer</string>
     <string name="machine_dead_what">Neither its kubelet nor its Talos API: it is off, or cut from the network.</string>
     <string name="machine_dead_from_here">Its kubelet is silent, and the Talos API does not answer this device, for any machine. Check the way to it (a VPN?) before the machine.</string>
@@ -2758,6 +2811,8 @@
     </plurals>
     <string name="copy_name">name</string>
     <string name="copy_link">link</string>
+    <string name="copy_summary">summary</string>
+    <string name="summary_since">since %1$s</string>
     <string name="copy_runbook">runbook address</string>
     <string name="copy_generator">generator address</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
@@ -3094,6 +3149,13 @@
     <string name="object_job_retrying">Waiting to try again</string>
     <string name="object_job_waiting">Waiting for a pod</string>
     <string name="list_jobs">Jobs (%1$d)</string>
+    <string name="job_took">took %1$s</string>
+    <string name="job_past_limit">Stopped at its time limit, %1$s</string>
+    <plurals name="job_out_of_tries">
+        <item quantity="one">%1$d pod failed, no try is left</item>
+        <item quantity="other">%1$d pods failed, no try is left</item>
+    </plurals>
+    <string name="job_removed_after">%1$s after it ends</string>
     <string name="list_names">Names</string>
     <string name="list_instances">Instances</string>
     <string name="list_listeners">Listeners</string>
@@ -3215,6 +3277,8 @@
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
     <string name="label_retries_allowed">Retries allowed</string>
+    <string name="label_time_limit">Time limit</string>
+    <string name="label_job_removed">Removed</string>
     <string name="label_started">Started</string>
     <string name="label_finished">Finished</string>
     <string name="label_image">Image</string>
@@ -4656,6 +4720,8 @@
         <item quantity="other">%1$d disruptions allowed</item>
     </plurals>
     <string name="pdb_why_every_pod">it keeps every pod it covers, so no eviction passes</string>
+    <string name="pdb_keeps_until_more">it keeps every pod it covers, until there are more replicas or the budget is looser</string>
+    <string name="pdb_keeps_always">it keeps every pod it covers, however many there are, until the budget is looser</string>
     <string name="pdb_why_unhealthy">%1$d healthy, %2$d kept: one waits until another pod is healthy</string>
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>
@@ -5312,6 +5378,7 @@
     <string name="kopiur_schedule_suspended">Suspended</string>
     <string name="kopiur_schedule_blocked">Blocked</string>
     <string name="kopiur_schedule_late">The next run is %1$s late</string>
+    <string name="kopiur_schedule_no_policy">SnapshotPolicy %1$s does not exist: this schedule takes no snapshot</string>
     <string name="kopiur_policy_suspended">Suspended</string>
     <string name="kopiur_suspended">suspended</string>
     <string name="kopiur_suspended_word">Suspended</string>

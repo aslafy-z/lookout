@@ -172,7 +172,20 @@ class PolicyPagesTest {
     val en = page.en()
     assertEquals("No disruption allowed: a drain waits", en.headline)
     assertEquals(listOf(Stat("0", "allowed", warn = true), Stat("2", "healthy"), Stat("2", "kept healthy"), Stat("2", "pods covered")), en.stats)
-    assertEquals(listOf("Min available" to "2", "Evictions" to "it keeps every pod it covers, so no eviction passes", "Selector" to "app=web"), en.rows)
+    assertEquals(listOf("Min available" to "2", "Evictions" to "it keeps every pod it covers, until there are more replicas or the budget is looser", "Selector" to "app=web"), en.rows)
+  }
+
+  @Test
+  fun aBudgetThatKeepsThemAllSaysThatMoreWouldNotHelp() {
+    fun why(spec: String, owners: String = "[]") =
+      Budgets.page(Json.parseToJsonElement("""{"metadata":{"name":"db","ownerReferences":$owners},"spec":{$spec},"status":{"disruptionsAllowed":0,"currentHealthy":1,"desiredHealthy":1,"expectedPods":1}}""").jsonObject, emptyList())
+        .en()
+        .rows
+        .single { it.first == "Evictions" }
+        .second
+    assertEquals("it keeps every pod it covers, however many there are, until the budget is looser", why(""""maxUnavailable":0"""))
+    // What its operator will do of it is not known.
+    assertEquals("it keeps every pod it covers, so no eviction passes", why(""""minAvailable":1""", """[{"kind":"Cluster","name":"db","controller":true}]"""))
   }
 
   @Test

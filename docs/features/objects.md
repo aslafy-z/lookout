@@ -260,9 +260,12 @@ when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words too when it has a common shape
-("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended,
+when it began and how long it took; once no pod of the run that failed is
+left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
-2 of 5 done", "Waiting to try again", never by pods ready),
+2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
+and when the cluster removes it on its own),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
@@ -274,7 +277,8 @@ PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
 none go the headline says a drain waits, amber, and a row says why: too
-few pods healthy, or a budget that keeps every pod it covers) and
+few pods healthy, or a budget that keeps every pod it covers, and whether
+more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
 and failing as tiles, the failing pods, the limits of its LimitRanges,
@@ -728,7 +732,9 @@ down and unfolds it. Every kind also shows age, owner, conditions (one read for
 every kind, Argo CD apps too: a row for each that asks for a look, worst
 first, with what it means in plain words, for how long, its type and
 reason as `kubectl` takes them and its message; one line names the
-others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it; the
+others, each with its glyph, and unfolds them; a type Lookout does not know shows as the cluster writes it;
+what an object at rest writes, such as an autoscaler of KEDA with no load
+(Active=False) or a Longhorn volume that restores nothing, asks for no look; the
 card comes right under the state when a condition is news the state
 does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
@@ -774,7 +780,10 @@ opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
-cannot pull, a long message of the cluster kept whole under
+cannot pull, with the login it lacks when its registry refuses the pull: the pod names
+no pull secret, the one it names is not there or has a login for other
+registries, or the registry refuses that login (of the Secrets read for it,
+only the names of the registries are kept), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
@@ -840,6 +849,11 @@ place:
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
     deleted, and the rollout is over once every pod took it.
+- **Why the new pods are not ready.** The last warning of the kubelet about
+  one of them, in gray ("Unhealthy: Readiness probe failed: HTTP probe failed
+  with statuscode: 500"), from its first minute: Now waits 10 min, whoever
+  watches a rollout does not. Of a pod that starts it is what keeps it from
+  starting; one that fails says so in the headline instead.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the

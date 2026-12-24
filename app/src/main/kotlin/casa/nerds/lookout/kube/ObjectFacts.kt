@@ -31,7 +31,8 @@ data class Condition(val type: String, val status: String, val reason: String?, 
   private companion object {
     // Node problem detector, Talos and kubelet name problems this way: MemoryPressure, KernelDeadlock...
     // So does the VPA recommender: NoPodsMatched, ConfigUnsupported, LowConfidence.
-    val TROUBLE = Regex("Problem|Unhealthy|Pressure|Deadlock|Unavailable|Fail|Readonly|Degraded|Stalled|Error|NoPodsMatched|Unsupported|LowConfidence")
+    // Others say what they refuse: InvalidSpec, Denied, PoolConflict.
+    val TROUBLE = Regex("Problem|Unhealthy|Pressure|Deadlock|Unavailable|Fail|Readonly|Degraded|Stalled|Error|NoPodsMatched|Unsupported|LowConfidence|NotReady|Conflict|Invalid|Incompatible|Denied")
   }
 }
 

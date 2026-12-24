@@ -33,11 +33,19 @@ own tool does:
   cordon, then each pod to evict with its controller; DaemonSet pods and
   static (mirror) pods are left on the node and listed with why; a pod with
   an `emptyDir` volume is flagged, its data is lost for good; a pod a
-  PodDisruptionBudget allows no disruption for names that budget. When no
-  other node can take the pods to evict (every one cordoned, not Ready, or
-  with a NoSchedule or NoExecute taint none of them tolerates), an amber
-  sentence says they will stay Pending; the drain stays possible. So it does,
-  with an amber sentence, on a node whose kubelet does not answer: its pods stay
+  PodDisruptionBudget allows no disruption for names that budget. A budget that
+  keeps every pod it covers (one replica and `minAvailable: 1`,
+  `maxUnavailable: 0`) never lets one go: the row says until when, more
+  replicas or a looser budget, and so does the end of the drain. One an
+  operator made (CloudNativePG, Rook) is told as the others, as its operator
+  changes it while the node drains. When no other node can take the pods to
+  evict (every one cordoned, not Ready, or with a NoSchedule or NoExecute taint
+  none of them tolerates), an amber sentence says they will stay Pending; the
+  drain stays possible. When only some of them have nowhere else to run, the
+  sentence counts them and each row says why: a volume that no other node
+  reaches (a disk of the machine), a node selector or a required affinity that
+  picks no other, or others that are closed for now. So it does, with an amber
+  sentence, on a node whose kubelet does not answer: its pods stay
   Terminating and the drain waits for them until it is back. Pods
   without a controller are skipped unless "Also delete pods without a
   controller" is ticked (off by default): nothing starts them again. A pod
@@ -62,6 +70,12 @@ own tool does:
   Retry: during a run the run takes it up; otherwise it asks for the screen
   lock, and a lock turned down leaves the pod as it was, with what held it,
   in the drain sheet and in the sheet of a Talos reboot that drains first.
+  Over Stop, the sheet counts the pods gone and the ones held, as the
+  notification does. The pods held, turned away or refused are listed first,
+  and the ones gone are only named, under the others. A pod that stops says
+  how long it has when that is over a minute
+  (`terminationGracePeriodSeconds`), and that it is still there once that
+  time is past by 30 s.
   Stop sends no further eviction. Once the node is cordoned its pods are
   read again, and a pod scheduled there since the plan was read is checked
   by a dry run, added and evicted too, as `kubectl drain` lists the pods
@@ -765,17 +779,22 @@ the sheet opened, so the request on screen is the request sent.
 
 A pod or workload page also opens a shell in a running container or
 sidecar, from the Shell button or a container's row, over the API server's exec
-WebSocket. The connect sheet names the target, shows the exact argv, and
+WebSocket. The button starts on the container the pod names in
+`kubectl.kubernetes.io/default-container`, else on the first of its spec, as
+`kubectl exec` does, passing over one that does not run. The connect sheet
+names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
-and the container's state. There is no dry run, and Argo CD neither sees nor
-reverts what a command does.
+and the container's state. There is no dry run, and no manifest knows what a
+command changes. The sheet says so, and that more than a minute away from
+Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
 with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A long press on the text selects it, Copy all
+the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
@@ -789,8 +808,10 @@ Line by line is the other mode: every line typed runs as a command of its own
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
-When the image has no shell (the runtime answers "executable file not found",
-or the command ends at once with 126 or 127), the screen says so and offers a
+When the image lacks the shell or the command asked for (the runtime answers
+"executable file not found", or the command ends at once with 126 or 127),
+the screen says so and offers plain `sh`, unless that is what was missing.
+Then, and as the second choice before, it offers a
 debug container: an ephemeral container added to the pod through
 `pods/ephemeralcontainers`, next to the container and sharing its processes.
 It runs `busybox:stable` (the image can be changed on the sheet and is
@@ -811,7 +832,11 @@ running container or sidecar when the pod runs more than one), Debug
 container on a running container's unfolded row, next to Open a shell, and
 Add a debug container in the menu of a pod's shell screen. When one already
 runs in the pod, the page's action and the rows read Open the debug
-container and open it again with one unlock. Adding one is a change: a
+container and open it again with one unlock. In a pod on a node none of whose
+containers runs, the debug container goes next to none, and the action leaves
+the menu for the bar when they crash or their image cannot be pulled:
+it shares the pod's network, to test a name or a port from, and no processes.
+Adding one is a change: a
 read-only cluster and the demo cluster refuse it.
 
 A Talos machine's page opens a debug shell on the machine, from Debug shell
@@ -976,7 +1001,8 @@ port typed in; a Service offers its ports, each led to its target port in
 the first ready pod behind it (a Service that selects no pods, an
 ExternalName among them, or declares no TCP port keeps the action dimmed and
 says why); a workload offers the ports of its first
-ready pod. The local port is the pod's own number when it is free and above
+ready pod, else of the first that runs, as `kubectl` does. The sheet says when
+the pod is not ready. The local port is the pod's own number when it is free and above
 1023, else one the system picks. A port that looks like a web page (its
 name, its `appProtocol`, a usual number) is marked `http` or `https`, which
 the sheet lets you change; such a forward opens in a Custom Tab of the

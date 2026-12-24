@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,11 +52,15 @@ import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.NodeDrain
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.data.heldBy
 import casa.nerds.lookout.data.outcome
 import casa.nerds.lookout.data.progress
+import casa.nerds.lookout.data.rows
+import casa.nerds.lookout.data.stopping
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPod
+import casa.nerds.lookout.kube.Nowhere
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.Health
@@ -65,6 +70,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -73,6 +79,8 @@ import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.components.OnCluster
+import casa.nerds.lookout.ui.components.ProgressBar
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.SheetTitle
 
 /**
@@ -190,6 +198,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
       val waiting = state.plan?.targets(withBare).orEmpty().any { state.step(it) == DrainStep.WAITING }
       when {
         running && started -> {
+          DrainFar(state, withBare)
           Text(stringResource(R.string.drain_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           OutlinedButton(
             onClick = stop,
@@ -247,19 +256,20 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     // Asked of a kubelet that does not answer: accepted, never done. A look, as the node may come back.
     if (plan.silent && plan.targets(withBare).isNotEmpty()) Text(stringResource(R.string.drain_silent), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
     val evict = plan.pods.filter { it.fate == DrainFate.EVICT }
-    // A single-node cluster, or every other node cordoned, down or tainted against these pods: they have nowhere to run. A look, the drain stays possible.
-    if (plan.otherNodes == 0 && evict.isNotEmpty()) Text(stringResource(R.string.drain_nowhere), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn)
+    // They have nowhere else to run. A look, the drain stays possible.
+    plan.stranded?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
     Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall)
     if (evict.isEmpty()) EmptyNote(stringResource(R.string.drain_evict_none))
-    evict.forEach { PodRow(it, state, started, running, heldTold, onRetry) }
+    PodRows(evict, state, started, running, heldTold, onRetry)
     if (bare.isNotEmpty()) {
       Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
-      bare.forEach { if (withBare) PodRow(it, state, started, running, heldTold, onRetry) else Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
+      if (withBare) PodRows(bare, state, started, running, heldTold, onRetry)
+      else bare.forEach { Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
       Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
@@ -295,6 +305,25 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
   }
 }
 
+/** The [pods] of a section: the ones still on the node, those that wait for something first, then the names of the ones gone. */
+@Composable
+private fun PodRows(pods: List<DrainPod>, state: DrainState, started: Boolean, running: Boolean, heldTold: Boolean, onRetry: (String) -> Unit) {
+  val rows = state.rows(pods, started)
+  rows.here.forEach { pod -> key(pod.uid) { PodRow(pod, state, started, running, heldTold, onRetry) } }
+  if (rows.gone.isNotEmpty()) Left(stringResource(R.string.drain_gone, rows.gone.size), rows.gone)
+}
+
+/** How far a drain under way is: right over its Stop, as the pods above scroll. */
+@Composable
+fun DrainFar(state: DrainState, withBare: Boolean) {
+  val far = state.progress(withBare)
+  if (far.total == 0) return
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(far.words.text(), style = MaterialTheme.typography.bodyMedium)
+    ProgressBar({ far.gone.toFloat() / far.total })
+  }
+}
+
 /** One pod of a drain: its name, what owns it, what is lost with it, what holds it, and how far its eviction is. */
 @Composable
 private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: Boolean, heldTold: Boolean, onRetry: (String) -> Unit) {
@@ -318,12 +347,12 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
         Text(listOfNotNull(pod.namespace, pod.owner).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pod.owner == null) Text(stringResource(R.string.drain_pod_bare), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (pod.emptyDirs.isNotEmpty()) Text(stringResource(R.string.drain_pod_empty_dir, pod.emptyDirs.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        // What held it at the time of the plan says nothing of a pod that has left, nor of one whose dry run just passed:
-        // the API server's answer is the better one.
-        // A budget that holds a pod is a reason, not a fault: the glyph carries the warning. Once held, any budget that
-        // selects it may be the one (one that allowed a disruption may have given it to another pod).
-        val holding = if (step == DrainStep.BLOCKED) pod.budgets else pod.blockedBy
-        if (holding.isNotEmpty() && step != DrainStep.GONE && (started || check?.ok != true)) Text(stringResource(R.string.drain_pod_budget, holding.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Told of all of them at once when no other node takes any ([DrainPlan.stranded]).
+        if (step != DrainStep.GONE && !(pod.nowhere == Nowhere.CLOSED && state.plan?.otherNodes == 0)) {
+          pod.nowhere?.let { Text(stringResource(it.words), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        // A budget that holds a pod is a reason, not a fault: the glyph carries the warning.
+        state.heldBy(pod, started)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (!started) {
           // What the API server said of the dry run is worth a line only when it is not a plain yes.
           if (check != null && !check.ok) Text(if (check.busy) stringResource(R.string.drain_pod_check_busy, check.said.orEmpty()) else stringResource(if (check.blocked) R.string.drain_pod_check_held else R.string.drain_pod_check_refused, check.said.orEmpty()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -333,7 +362,7 @@ private fun PodRow(pod: DrainPod, state: DrainState, started: Boolean, running: 
               when (step) {
                 DrainStep.WAITING -> stringResource(R.string.drain_step_waiting)
                 DrainStep.EVICTING -> stringResource(R.string.drain_step_evicting)
-                DrainStep.LEAVING -> stringResource(R.string.drain_step_leaving)
+                DrainStep.LEAVING -> state.stopping(pod, rememberNow(every = 1_000)).text()
                 DrainStep.GONE -> stringResource(R.string.drain_step_gone)
                 DrainStep.BLOCKED -> stringResource(R.string.drain_step_blocked, progress?.said.orEmpty())
                 DrainStep.BUSY -> stringResource(R.string.drain_step_busy, progress?.said.orEmpty())
@@ -364,7 +393,7 @@ private fun StepRow(health: Health, text: String, refused: String?) {
   }
 }
 
-/** The pods a drain leaves on the node, under why. */
+/** The names of [pods], under [why] they have no row: left on the node, or gone from it. */
 @Composable
 private fun Left(why: String, pods: List<DrainPod>) {
   Column {

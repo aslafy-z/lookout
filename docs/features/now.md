@@ -68,7 +68,8 @@ that opens the app), CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
-Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
+set aside, then switched off, reads apart from one that fell), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
@@ -171,6 +172,12 @@ suspended one, of the runs due before its last edit, of a schedule Lookout
 does not read (`@every`), nor of one whose last run is at none of its times,
 as its controller is then in a zone the cluster does not tell. One that never
 ran is listed after two missed runs. The page of the CronJob says the same.
+It lists a CronJob whose runs start and do not end, in amber: three at once
+or more, the first for over 6 hours, where each starts beside the others
+(`Allow`), not when they overlap by design (all the runs since the first are
+still there and the ones before them completed); and three runs due in a row
+without one that completed where the next takes the place of each
+(`Replace`), which leaves no failed Job (`kube/EndlessRuns.kt`).
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that
@@ -327,7 +334,8 @@ that work under way stays out:
   their repository is listed already); Repositories and
   ClusterRepositories that failed, are degraded, or did not come up
   within 15 min, with Kopiur's message (not while suspended); schedules
-  Kopiur stalled, and schedules whose next run, as Kopiur wrote it, is
+  Kopiur stalled, schedules whose SnapshotPolicy does not exist (Kopiur
+  keeps them Ready), and schedules whose next run, as Kopiur wrote it, is
   over 30 min past (not while suspended); restores that failed in the
   last day, that wait on something for over 15 min, or that run for over
   6 h; Maintenances whose quick or full pass failed on its last runs;

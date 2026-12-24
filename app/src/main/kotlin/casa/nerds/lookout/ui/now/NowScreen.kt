@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
+import casa.nerds.lookout.kube.EndlessRuns
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Fleet
@@ -830,11 +831,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
-    is AttentionItem.NodeNotReady ->
-    {
-      val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.now_talos_services, it.size, it.joinToString()) }
-      SimpleRow(health, nested, where, item.node.metadata.name, listOfNotNull(stringResource(R.string.now_node_not_ready), services).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.EndlessRuns -> SimpleRow(health, nested, where, item.name, EndlessRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.NodeNotReady -> SimpleRow(health, nested, where, item.node.metadata.name, NodeWords.notReady(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodePressure -> SimpleRow(health, nested, where, item.node, PressureWords.lines(item).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeCordoned ->
       SimpleRow(health, nested, where, item.node, stringResource(R.string.now_node_cordoned, ago(instant(item.since), now)), note = note, onSnooze = onSnooze) { open() }
@@ -1015,7 +1013,12 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         Reason.JOB -> stringResource(R.string.now_group_jobs, n)
         else -> stringResource(R.string.now_group_crash, n)
       }
-    ReasonClass.FAILED_RUNS -> stringResource(if (group.trouble == Reason.MISSED) R.string.now_group_missed_runs else R.string.now_group_cronjobs, n)
+    ReasonClass.FAILED_RUNS ->
+      when (group.trouble) {
+        Reason.MISSED -> stringResource(R.string.now_group_missed_runs, n)
+        Reason.ENDLESS -> stringResource(R.string.now_group_endless_runs, n)
+        else -> stringResource(R.string.now_group_cronjobs, n)
+      }
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
     ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))

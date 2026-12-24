@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -172,6 +173,28 @@ class FleetTest {
     assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 12.0)).rank)
     assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, fullest = 88.0)).rank)
     assertEquals(MachineRank.FINE, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 3.0, fullest = 60.0)).rank)
+  }
+
+  // Credentials held to some namespaces get a list that is short, not refused: a machine is switched off on this word.
+  @Test
+  fun aCordonedMachineWhosePodsAreNotAllReadIsNeverSaidToBeEmpty() {
+    fun owned(name: String, kind: String) = pod(name, "jupiter", "Running").copy(meta = PodMeta(ownerReferences = listOf(OwnerReference(kind = kind, name = "o"))))
+    assertNull(Fleet.leftToDrain(emptyList(), whole = false)?.en())
+    assertNull(Fleet.leftToDrain(listOf(owned("cni", "DaemonSet")), whole = false)?.en())
+    assertEquals("At least 1 pod left to drain", Fleet.leftToDrain(listOf(owned("web", "ReplicaSet")), whole = false)?.en())
+    assertEquals("At least 2 pods left to drain", Fleet.leftToDrain(listOf(owned("web", "ReplicaSet"), owned("api", "ReplicaSet")), whole = false)?.en())
+  }
+
+  @Test
+  fun aCordonedMachineSaysWhatItStillHolds() {
+    fun owned(name: String, kind: String?, status: String = "Running") =
+      pod(name, "jupiter", status).copy(meta = PodMeta(ownerReferences = listOfNotNull(kind?.let { OwnerReference(kind = it, name = "o") })))
+    val stays = listOf(owned("cni", "DaemonSet"), owned("kube-apiserver-jupiter", "Node"))
+    assertEquals("Nothing left to drain: its pods are static or of DaemonSets", Fleet.leftToDrain(stays, whole = true)?.en())
+    assertEquals("Nothing left to drain", Fleet.leftToDrain(emptyList(), whole = true)?.en())
+    assertEquals("1 pod left to drain", Fleet.leftToDrain(stays + owned("web", "ReplicaSet"), whole = true)?.en())
+    val all = stays + owned("web", "ReplicaSet") + owned("lonely", null, "Error") + owned("backup", "Job", "Completed")
+    assertEquals("a pod that ended is not counted among those on it", "2 pods left to drain", Fleet.leftToDrain(Fleet.podsOn("jupiter", all), whole = true)?.en())
   }
 
   @Test

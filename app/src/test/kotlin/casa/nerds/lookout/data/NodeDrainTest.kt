@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.BudgetKeeps
 import casa.nerds.lookout.kube.DrainFate
 import casa.nerds.lookout.kube.DrainPlan
 import casa.nerds.lookout.kube.DrainPod
@@ -9,6 +10,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.en
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -47,7 +50,7 @@ class NodeDrainTest {
   private val gate = WriteGate { readOnly }
 
   /** [patience]: none by default, so that a held pod ends the run at once. */
-  private fun drain(patience: Int = 0, pause: suspend (Long) -> Unit = {}) =
+  private fun drain(patience: Int = 0, now: () -> Instant = Instant::now, pause: suspend (Long) -> Unit = {}) =
     NodeDrain(
       "n1",
       readPlan = { plan },
@@ -68,6 +71,7 @@ class NodeDrainTest {
       confirm = { proof, operation -> gate.confirmed(proof) { operation(it) } },
       patience = patience,
       pause = pause,
+      now = now,
     )
 
   private fun evictions(real: Boolean) = sent.filter { it.first is WriteAction.Evict && it.second != real }.map { it.first.name }
@@ -490,6 +494,77 @@ class NodeDrainTest {
   }
 
   @Test
+  fun aBudgetThatNeverLetsAPodGoIsNotWaitedFor() = runTest {
+    suspend fun held(kept: BudgetKeeps, rebootNotSent: Boolean = false): String {
+      plan = DrainPlan("n1", cordoned = false, listOf(api.copy(kept = kept)))
+      refuse["u-api"] = 429
+      val d = drain()
+      d.plan()
+      assertEquals("Held by PodDisruptionBudget api-pdb: " + if (kept == BudgetKeeps.ALWAYS) ALL else MORE, d.state.value.heldBy(d.state.value.plan!!.pods.single(), started = false)!!.en())
+      d.run(withBare = false, freshProof())
+      return d.state.value.outcome(withBare = false, said = null, rebootNotSent = rebootNotSent).notice.body!!.en()
+    }
+    val kept = "n1 stays cordoned; 1 pod could not be evicted: PodDisruptionBudget api-pdb keeps every pod it covers. "
+    assertEquals(kept + "Drain again once there are more replicas or the budget is looser.", held(BudgetKeeps.UNTIL_MORE))
+    assertEquals(kept + "Drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS))
+    assertEquals(kept + "Reboot with the drain again once there are more replicas or the budget is looser.", held(BudgetKeeps.UNTIL_MORE, rebootNotSent = true))
+    assertEquals(kept + "Reboot with the drain again once the budget is looser: more replicas would not help.", held(BudgetKeeps.ALWAYS, rebootNotSent = true))
+  }
+
+  @Test
+  fun thePodsThatWaitForSomethingComeFirstAndThoseGoneLeaveTheList() {
+    val pods = listOf("a", "b", "c", "d", "e", "f").map { DrainPod("shop", it, "u-$it", "ReplicaSet $it", DrainFate.EVICT) }
+    val steps = listOf(DrainStep.GONE, DrainStep.LEAVING, DrainStep.WAITING, DrainStep.BLOCKED, DrainStep.FAILED, DrainStep.BUSY)
+    val s = DrainState(DrainPlan("n1", cordoned = true, pods), pods = pods.zip(steps).associate { (p, step) -> p.uid to PodDrain(step) })
+    val rows = s.rows(pods, started = true)
+    assertEquals(listOf("d", "e", "f", "b", "c"), rows.here.map { it.name })
+    assertEquals(listOf("a"), rows.gone.map { it.name })
+    assertEquals("the plan keeps its order", DrainRows(pods, emptyList()), DrainState(DrainPlan("n1", cordoned = false, pods)).rows(pods, started = false))
+    assertEquals("1 of 6 pods gone, 2 held", s.progress(withBare = false).words.en())
+    assertEquals("0 of 6 pods gone", DrainState(s.plan).progress(withBare = false).words.en())
+  }
+
+  @Test
+  fun aPodThatTakesItsTimeToStopSaysHowLongAndWhenItIsPastIt() = runTest {
+    val t = Instant.parse("2026-12-24T20:00:00Z")
+    val quick = web.copy(grace = Duration.ofSeconds(30))
+    val slow = api.copy(grace = Duration.ofMinutes(30), blockedBy = emptyList())
+    plan = DrainPlan("n1", cordoned = false, listOf(quick, slow))
+    there = ArrayDeque(listOf(setOf("u-web", "u-api"), emptySet()))
+    lateinit var d: NodeDrain
+    val told = mutableListOf<List<String>>()
+    d =
+      drain(now = { t }) {
+        val s = d.state.value
+        if (told.isEmpty()) for (after in listOf(0L, 50L, 90L, 1900L)) told += listOf(quick, slow).map { p -> s.stopping(p, t.plusSeconds(after)).en() }
+      }
+    d.plan()
+    d.run(withBare = false, freshProof())
+    val stopping = "Evicted; stopping…"
+    val long = "Evicted; stopping, which may take 30 min"
+    assertEquals(listOf(stopping, long), told[0])
+    assertEquals("a few seconds late is not late", listOf(stopping, long), told[1])
+    assertEquals(listOf("Still stopping after 1 min; it was given 30 s", long), told[2])
+    assertEquals(listOf("Still stopping after 31 min; it was given 30 s", "Still stopping after 31 min; it was given 30 min"), told[3])
+    assertEquals("not known since when", stopping, DrainState(plan, pods = mapOf("u-api" to PodDrain(DrainStep.LEAVING))).stopping(slow, t).en())
+  }
+
+  @Test
+  fun aPodIsHeldInWordsOnlyWhileABudgetHoldsIt() = runTest {
+    refuse["u-api"] = 429
+    val d = drain()
+    d.plan()
+    fun words(started: Boolean) = d.state.value.heldBy(api, started)?.en()
+    assertEquals("Held by PodDisruptionBudget api-pdb: it allows no disruption now", words(started = false))
+    refuse.clear()
+    d.check(withBare = false)
+    assertNull("its dry run just passed", words(started = false))
+    there = ArrayDeque(listOf(emptySet()))
+    d.run(withBare = false, freshProof())
+    assertNull("it is gone", words(started = true))
+  }
+
+  @Test
   fun aDrainHeldBeforeAnyPodLeftIsTurnedDownToo() = runTest {
     refuse["u-web"] = 429
     refuse["u-api"] = 429
@@ -866,5 +941,10 @@ class NodeDrainTest {
     val failed = s.beforeReboot(withBare = false, failure = "connection reset", error = "connection reset", stopped = false)
     assertEquals(DrainOutcome.Kind.FAILED, failed.kind)
     assertEquals("Drain failed, reboot not sent", failed.notice.title.en())
+  }
+
+  private companion object {
+    const val MORE = "it keeps every pod it covers, until there are more replicas or the budget is looser"
+    const val ALL = "it keeps every pod it covers, however many there are, until the budget is looser"
   }
 }

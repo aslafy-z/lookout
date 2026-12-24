@@ -92,8 +92,12 @@ class ModulePagesTest {
     val schedule = named("kopiur/snapshotschedules", "photos-hourly")
     val path = "/apis/kopiur.home-operations.com/v1alpha1/namespaces/media/snapshots"
     lists[path] = snapshots
-    assertEquals(snapshots.map { it.meta("name") }.toSet(), opened(page("kopiur.home-operations.com", "SnapshotSchedule", schedule)).map { it.name }.toSet())
-    assertEquals(listOf("$path?labelSelector=kopiur.home-operations.com/schedule=photos-hourly"), asked)
+    val page = page("kopiur.home-operations.com", "SnapshotSchedule", schedule)
+    assertEquals(snapshots.map { it.meta("name") }.toSet(), opened(page).map { it.name }.toSet())
+    // Its policy is asked for by name, and this API server has none.
+    assertEquals(setOf("$path?labelSelector=kopiur.home-operations.com/schedule=photos-hourly", "/apis/kopiur.home-operations.com/v1alpha1/namespaces/media/snapshotpolicies/photos"), asked.toSet())
+    assertEquals(2, asked.size)
+    assertEquals("SnapshotPolicy photos does not exist: this schedule takes no snapshot", page?.problem?.en())
   }
 
   @Test

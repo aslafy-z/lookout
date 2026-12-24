@@ -32,10 +32,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,20 +96,24 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
           when (key) {
             is ExtraKey.Send -> {
               val name = labels[i]
-              val held = key.held
-              Key(name, name, width, hint = if (key == TerminalKeys.TAB) stringResource(R.string.shell_key_backtab) else held, press = { send(key.text) }) {
-                detectTapGestures(
-                  onTap = { send(key.text) },
-                  onLongPress =
-                    if (held == null) {
-                      null
-                    } else {
-                      { _ ->
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        send(held)
-                      }
-                    },
-                )
+              val tab = key == TerminalKeys.TAB
+              val hold: (() -> Unit)? =
+                key.held?.let { held ->
+                  {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    send(held)
+                  }
+                }
+              Key(
+                name,
+                name,
+                width,
+                hint = if (tab) stringResource(R.string.shell_key_backtab) else key.held,
+                holdName = if (tab) stringResource(R.string.shell_key_backtab_name) else key.held,
+                hold = hold,
+                press = { send(key.text) },
+              ) {
+                detectTapGestures(onTap = { send(key.text) }, onLongPress = hold?.let { { _ -> it() } })
               }
             }
             is ExtraKey.Cursor -> {
@@ -146,28 +153,37 @@ internal fun TerminalKeysRow(ctrl: Boolean, onCtrl: () -> Unit, onSend: (String)
 /**
  * One key, [width] wide, showing [label] and in its corner [hint], what a long press sends. A
  * label that cannot fit even so shrinks. [gestures] decides what touches do; a screen reader gets
- * [name] and [press].
+ * one stop with [name], whether a key that stays down is [armed], [press], and [hold] as an action
+ * called [holdName].
  */
 @Composable
-private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Boolean = false, press: () -> Unit, gestures: suspend PointerInputScope.() -> Unit) {
+private fun Key(label: String, name: String, width: Dp, hint: String?, armed: Boolean? = null, holdName: String? = null, hold: (() -> Unit)? = null, press: () -> Unit, gestures: suspend PointerInputScope.() -> Unit) {
+  val down = armed == true
   Box(
     Modifier.width(width)
       .height(48.dp)
       .padding(horizontal = KEY_GAP / 2, vertical = 4.dp)
       .clip(Corners.inset)
-      .background(if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-      .semantics {
+      .background(if (down) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+      .clearAndSetSemantics {
         role = Role.Button
         contentDescription = name
+        armed?.let { toggleableState = ToggleableState(it) }
         onClick {
           press()
           true
+        }
+        hold?.let {
+          onLongClick(holdName) {
+            it()
+            true
+          }
         }
       }
       .pointerInput(Unit, gestures),
     contentAlignment = Alignment.Center,
   ) {
-    val style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+    val style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono, color = if (down) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
     BasicText(label, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * LEAST_LABEL, maxFontSize = style.fontSize))
     if (hint != null) {
       Text(hint, fontFamily = Mono, style = MaterialTheme.typography.labelSmall.copy(fontSize = style.fontSize * HINT_SHARE), color = LookoutTheme.colors.textTertiary, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
