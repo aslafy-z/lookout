@@ -79,8 +79,10 @@ package `casa.nerds.lookout`).
   where shown, else by the next screen that shows it), in `ClusterData`, so
   every screen that shows it gets it, not only the one that sent it.
   `data/AfterWrite.kt` names the shared lists a Kubernetes change touches
-  (nodes, pods); `data/TalosAfter.kt` the keyed reads a Talos change touches
-  (its machine's, etcd's), and follows the machine until it settled.
+  (nodes, pods, the workloads short of pods, the runs of the CronJobs) and
+  the integration whose read it touches, which a `ModuleWrite` names itself;
+  `data/TalosAfter.kt` the keyed reads a Talos change touches (its
+  machine's, etcd's), and follows the machine until it settled.
 - A page knows whether it shows what is current from the data layer, not
   from flags of its own (`data/PageReads.kt`). Each read says why a page
   would wait for it (`Wait`): a person asked (`Priority.USER`), a change was
