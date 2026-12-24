@@ -67,7 +67,7 @@ class ObjectPageModelTest {
     fun pod(state: String, reason: String) =
       KubeClient.json.decodeFromString(
         KubePod.serializer(),
-        """{"metadata":{"name":"api-1","namespace":"shop"},"status":{"phase":"Running","containerStatuses":[{"name":"proxy","ready":true,"state":{"running":{}}},{"name":"app","restartCount":7,"state":{$state},"lastState":{"terminated":{"reason":"$reason","exitCode":137,"startedAt":"2026-12-24T11:10:00Z","finishedAt":"2026-12-24T11:50:00Z"}}}]}}""",
+        """{"metadata":{"name":"api-1","namespace":"shop"},"status":{"phase":"Running","startTime":"2026-12-24T05:00:00Z","containerStatuses":[{"name":"proxy","ready":true,"state":{"running":{}}},{"name":"app","restartCount":7,"state":{$state},"lastState":{"terminated":{"reason":"$reason","exitCode":137,"startedAt":"2026-12-24T11:10:00Z","finishedAt":"2026-12-24T11:50:00Z"}}}]}}""",
       )
     val waits = """"waiting":{"reason":"CrashLoopBackOff"}"""
     val memory = """"memory":"512Mi""""
