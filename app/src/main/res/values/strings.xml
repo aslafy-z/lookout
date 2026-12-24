@@ -1995,6 +1995,7 @@
     <string name="object_deleting">Being deleted for %1$s</string>
     <string name="object_deleting_mounted">Being deleted for %1$s, goes once no pod mounts it</string>
     <string name="object_deleting_claimed">Being deleted for %1$s, goes once its claim is gone</string>
+    <string name="object_deleting_also">also held by %1$s</string>
     <string name="claim_data_goes">Its data is deleted with it</string>
     <string name="claim_data_stays">Its volume is kept, with the data</string>
     <plurals name="object_deleting_held">
@@ -5520,6 +5521,8 @@
     <string name="write_kopiur_restore_lost_effect">The claim this snapshot was taken from is gone. Kopiur makes it again under its name, and writes the snapshot into it: the pods that ask for it find its data.</string>
     <string name="write_kopiur_size">Its size:</string>
     <string name="write_kopiur_size_held">The snapshot holds %1$s. Size of the claim:</string>
+    <string name="write_kopiur_size_asks">Pick a size: the snapshot does not tell how much it holds</string>
+    <string name="write_kopiur_mode">Access mode:</string>
     <string name="write_kopiur_class">StorageClass:</string>
     <string name="write_kopiur_claim_gone">The claim %1$s is gone</string>
     <string name="write_kopiur_claim_back">The claim %1$s is there again</string>

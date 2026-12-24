@@ -201,6 +201,8 @@ class ObjectStatesTest {
     assertEquals(Triple("It names no StorageClass, and the cluster has no default one", true, true), told(of(null)))
     val default = classes + StorageClass(ClaimMeta("std", annotations = mapOf("storageclass.kubernetes.io/is-default-class" to "true")))
     assertEquals("it gets the default one", Triple(null, false, true), told(of(null), read = default))
+    val old = listOf(StorageClass(ClaimMeta("std", annotations = mapOf("storageclass.beta.kubernetes.io/is-default-class" to "true"))))
+    assertEquals("said the old way", Triple(null, false, true), told(of(null), read = old))
     assertEquals("It asks for no StorageClass, so it waits for a volume made by hand", told(of(""), read = null).first)
     assertEquals("the classes were not read", Triple(null, false, true), told(of("slow"), read = null))
     assertNull(ClaimWaits.of(claim.copy(status = ClaimStatus("Bound")), classes, null, null))
