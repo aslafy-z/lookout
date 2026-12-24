@@ -104,7 +104,10 @@ class DemoApiTest {
     val missing = runCatching { kube.getPod("media", "sonarr-1") }.exceptionOrNull()
     assertEquals(404, (missing as KubeApiException).code)
     assertEquals("pods \"sonarr-1\" not found", missing.message)
-    assertEquals(404, (runCatching { kube.raw("/apis/example.com/v1/widgets") }.exceptionOrNull() as KubeApiException).code)
+    assertTrue(missing.missing)
+    val path = runCatching { kube.raw("/apis/example.com/v1/widgets") }.exceptionOrNull() as KubeApiException
+    assertEquals(404, path.code)
+    assertFalse("a path that is not served names no object", path.missing)
   }
 
   @Test

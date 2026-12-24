@@ -722,7 +722,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           // Opened or pulled by a person: read ahead of background lists; a page at rest reads with the lists.
           // Decoding, the YAML and the kind's page of a large object stay off the main thread.
           // The kind is resolved before taking a turn: reading the catalog takes one of its own.
-          val known = data.kindOf(key.kind, key.group) ?: throw TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+          val known = data.kindOf(key.kind, key.group) ?: throw notServed()
           servedKind = known
           val at = KnownVersions.pageRead(known.type, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
@@ -768,7 +768,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         } catch (e: kotlinx.coroutines.CancellationException) {
           throw e
         } catch (e: KubeApiException) {
-          if (e.code == 404) _state.value.goneWith(gone().copy(typed = draft?.takeIf { withContext(Dispatchers.IO) { YamlDrafts.typed(it) != null } })) else _state.value.failedWith(app.failure(e))
+          // A 404 that names no object is of the path: the definition of the kind went, and nothing is said of the object.
+          if (e.missing) _state.value.goneWith(gone().copy(typed = draft?.takeIf { withContext(Dispatchers.IO) { YamlDrafts.typed(it) != null } }))
+          else _state.value.failedWith(app.failure(if (e.code == 404 && key.group != null) notServed() else e))
         } catch (e: Exception) {
           _state.value.failedWith(app.failure(e))
         }
@@ -866,6 +868,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * the log store, and for any the ways to what is still there. A rollout or an operation that was
    * followed on it ends here.
    */
+  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
@@ -1234,7 +1238,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
       links += holds.flatMap(VolumeHold::links).map(::linkOf)
       links += templateLinks(raw, key.kind, ns)
-      val ordered = missingFirst(MissingRef.of(p, about), links)
+      val ordered = missingFirst(MissingRef.of(p, about)?.takeUnless { MissingRef.isThere(client, it) }, links)
       links.clear()
       links += ordered
       podLabels = p.metadata.labels

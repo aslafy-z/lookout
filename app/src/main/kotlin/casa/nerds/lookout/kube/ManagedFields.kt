@@ -30,13 +30,12 @@ object ManagedFields {
   /**
    * The program that wrote the field at [path], or one under it, in the change that something made
    * at [came] followed: the writer that last wrote within the minute before. Null when none did, and
-   * when the one that did wrote again since, which moves its time.
+   * when any writer of the field wrote since: that moves its time, so it may be the one.
    */
   fun writer(managedFields: JsonElement?, came: Instant, vararg path: String): String? {
-    val near =
-      entries(managedFields, path)
-        .mapNotNull { e -> e.text("manager")?.let { name -> e.text("time")?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { name to it } } }
-        .filter { (_, at) -> !at.isAfter(came) && !at.isBefore(came.minus(FOLLOWED)) }
+    val written = entries(managedFields, path).mapNotNull { e -> e.text("manager")?.let { name -> e.text("time")?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { name to it } } }
+    if (written.any { (_, at) -> at.isAfter(came) }) return null
+    val near = written.filter { (_, at) -> !at.isBefore(came.minus(FOLLOWED)) }
     val last = near.maxOfOrNull { it.second } ?: return null
     return near.filter { it.second == last }.map { it.first }.distinct().singleOrNull()
   }

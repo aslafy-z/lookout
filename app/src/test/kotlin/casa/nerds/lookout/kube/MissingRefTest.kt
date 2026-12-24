@@ -1,7 +1,12 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.testing.FakeServer
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The object a pod waits for that the cluster does not have, by the words of the kubelet and the scheduler. */
@@ -36,6 +41,22 @@ class MissingRefTest {
   fun aPodWithoutItsClaimWaitsForIt() {
     val waits = PodCondition("PodScheduled", "False", "Unschedulable", "0/3 nodes are available: persistentvolumeclaim \"data\" not found. preemption: 0/3 nodes are available")
     assertEquals(Ref("PersistentVolumeClaim", "shop", "data"), MissingRef.of(pod(null, conditions = listOf(waits), node = null), emptyList()))
+  }
+
+  @Test
+  fun oneMadeSinceTheLastTryIsThere() = runBlocking {
+    val server = FakeServer()
+    server.dispatcher = { r ->
+      when (r.url.encodedPath) {
+        "/api/v1/namespaces/shop/secrets/made" -> MockResponse.Builder().body("""{"metadata":{"name":"made"}}""").build()
+        "/api/v1/namespaces/shop/persistentvolumeclaims/hidden" -> MockResponse.Builder().code(403).body("""{"kind":"Status","code":403,"message":"forbidden"}""").build()
+        else -> MockResponse.Builder().code(404).body("""{"kind":"Status","code":404,"message":"not found"}""").build()
+      }
+    }
+    val client = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    assertTrue(MissingRef.isThere(client, Ref("Secret", "shop", "made")))
+    assertFalse(MissingRef.isThere(client, Ref("Secret", "shop", "absent")))
+    assertFalse("not readable: the words stand", MissingRef.isThere(client, Ref("PersistentVolumeClaim", "shop", "hidden")))
   }
 
   @Test
