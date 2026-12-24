@@ -19,9 +19,12 @@ import kotlinx.serialization.json.contentOrNull
 sealed interface AttentionItem {
   val severity: Severity
 
-  /** Pods of one workload whose containers fail to start or keep crashing; [removal] is a node of theirs a node autoscaler is taking away. */
+  /**
+   * Pods of one workload whose containers fail to start or keep crashing; [removal] is a node of theirs a node autoscaler is
+   * taking away, [on] the one machine they are all on while another could take them.
+   */
   @Serializable
-  data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>, val removal: NodeRemoval? = null) : AttentionItem {
+  data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
   }
@@ -120,10 +123,11 @@ sealed interface AttentionItem {
    * Pods of one workload placed on a node [since] longer than [Attention.STARTING_GRACE] ago whose
    * containers have not started: [reason] is where they wait ("ContainerCreating", "Init:0/2"),
    * [warning] the last warning event about one of them ("FailedAttachVolume: …"), if any, [lost]
-   * the machines they are on when none of those is ready.
+   * the machines they are on when none of those is ready, [on] the one machine they are all on
+   * while another could take them.
    */
   @Serializable
-  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val lost: List<String> = emptyList()) : AttentionItem {
+  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val lost: List<String> = emptyList(), val on: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -131,10 +135,11 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
-   * one ("Unhealthy: Readiness probe failed: …").
+   * one ("Unhealthy: Readiness probe failed: …"), [on] the one machine they are all on while
+   * another could take them.
    */
   @Serializable
-  data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null) : AttentionItem {
+  data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -482,11 +487,13 @@ object Attention {
     val silent = nodes.filterNot { it.isReady }.mapTo(HashSet()) { it.metadata.name }
     // An autoscaler that takes a machine away tells why it is not ready.
     val lostOf: (List<KubePod>) -> List<String> = { group -> group.map { it.spec.nodeName }.distinct().takeIf { on -> removalOf(group) == null && on.all { it in silent } }.orEmpty().filterNotNull().sorted() }
+    val open = nodes.filter { n -> n.isReady && !n.spec.unschedulable && n.spec.taints.none { it.effect == "NoSchedule" || it.effect == "NoExecute" } }.map { it.metadata.name }
+    val onlyOn: (List<KubePod>) -> String? = { group -> group.map { it.spec.nodeName }.distinct().singleOrNull()?.takeIf { on -> open.any { it != on } } }
     val (runs, others) = pods.filter { it.problem != null && !ofJobOver(it, jobsOver) }.groupBy { it.workload }.entries.partition { cronJobOf(it.key) != null }
     val failing =
       others
         .map { (workload, group) ->
-          AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group))
+          AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group), onlyOn(group))
         }
         // The newest trouble first: it is the one told in full, and an old loop has the most restarts.
         .sortedWith(compareByDescending<AttentionItem.FailingWorkload> { item -> item.pods.mapNotNull { it.failingSince }.minOrNull() ?: Instant.MIN }.thenByDescending { it.restarts })
@@ -531,7 +538,7 @@ object Attention {
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf, lostOf) + closed + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf) + closed + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
   }
 
   /**
@@ -591,7 +598,7 @@ object Attention {
       (pod.status.phase == "Running" && pod.status.containerStatuses.any { !it.ready })
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
-  private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?): List<AttentionItem> {
+  private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, onlyOn: (List<KubePod>) -> String?): List<AttentionItem> {
     val limit = now.minus(NOT_READY_GRACE)
     return pods
       .mapNotNull { p -> p.notReadySince?.takeIf { it < limit }?.let { p to it } }
@@ -599,13 +606,13 @@ object Attention {
       .map { (workload, group) ->
         val sorted = group.sortedBy { it.second }
         val warning = sorted.firstNotNullOfOrNull { (p, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
-        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning, removalOf(sorted.map { it.first }))
+        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning, removalOf(sorted.map { it.first }), onlyOn(sorted.map { it.first }))
       }
       .sortedBy { it.since }
   }
 
   /** The pods on a node past [STARTING_GRACE] that have not started, by workload, the longest waiting first. */
-  private fun stuckStarting(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>): List<AttentionItem> {
+  private fun stuckStarting(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem> {
     val limit = now.minus(STARTING_GRACE)
     return pods
       .mapNotNull { p -> p.starting?.let { reason -> p.startedAt?.takeIf { it < limit }?.let { Triple(p, reason, it) } } }
@@ -613,7 +620,7 @@ object Attention {
       .map { (workload, stuck) ->
         val sorted = stuck.sortedBy { it.third }
         val warning = sorted.firstNotNullOfOrNull { (p, _, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
-        AttentionItem.StuckStarting(workload, sorted.first().second, sorted.map { it.first.metadata.name }, sorted.first().third.toString(), warning, removalOf(sorted.map { it.first }), lostOf(sorted.map { it.first }))
+        AttentionItem.StuckStarting(workload, sorted.first().second, sorted.map { it.first.metadata.name }, sorted.first().third.toString(), warning, removalOf(sorted.map { it.first }), lostOf(sorted.map { it.first }), onlyOn(sorted.map { it.first }))
       }
       .sortedBy { it.since }
   }

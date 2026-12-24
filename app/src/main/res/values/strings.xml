@@ -307,6 +307,7 @@
     <string name="now_group_databases_not_applied">%1$d PostgreSQL objects not applied</string>
     <string name="now_group_other">%1$d · %2$s</string>
     <string name="now_group_in">in %1$s</string>
+    <string name="now_group_on">all on %1$s</string>
     <string name="now_group_open">Expanded</string>
     <string name="now_group_closed">Collapsed</string>
     <string name="now_snooze">Snooze</string>
