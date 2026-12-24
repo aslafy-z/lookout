@@ -194,7 +194,8 @@ It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 
 - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
-  node with every pressure it reports;
+  node with every pressure it reports, and how many pods without a node wait
+  for it to end;
 - nodes cordoned for over 1 h, dated by the unschedulable taint or, without
   a time on it, by when `spec.unschedulable` was written (managed fields).
   A cordon the cluster does not date is not listed, nor is a node already

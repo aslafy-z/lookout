@@ -132,6 +132,10 @@
         <item quantity="other">%1$d failed runs · %2$s, last %3$s</item>
     </plurals>
     <string name="now_node_pressure">Node under %1$s</string>
+    <plurals name="now_node_waiting">
+        <item quantity="one">%1$d pod waits for it</item>
+        <item quantity="other">%1$d pods wait for it</item>
+    </plurals>
     <string name="now_node_cordoned">Node cordoned for %1$s</string>
     <plurals name="now_stuck_deletion_detail">
         <item quantity="one">Terminating for %2$s</item>
@@ -3823,6 +3827,30 @@
     <plurals name="unfit_taints">
         <item quantity="one">%1$d has a taint it does not tolerate</item>
         <item quantity="other">%1$d have a taint it does not tolerate</item>
+    </plurals>
+    <plurals name="unfit_disk">
+        <item quantity="one">%1$d is short of disk</item>
+        <item quantity="other">%1$d are short of disk</item>
+    </plurals>
+    <plurals name="unfit_memory">
+        <item quantity="one">%1$d is short of memory</item>
+        <item quantity="other">%1$d are short of memory</item>
+    </plurals>
+    <plurals name="unfit_processes">
+        <item quantity="one">%1$d is short of process ids</item>
+        <item quantity="other">%1$d are short of process ids</item>
+    </plurals>
+    <plurals name="unfit_not_ready">
+        <item quantity="one">%1$d is not ready</item>
+        <item quantity="other">%1$d are not ready</item>
+    </plurals>
+    <plurals name="unfit_unreachable">
+        <item quantity="one">%1$d does not answer</item>
+        <item quantity="other">%1$d do not answer</item>
+    </plurals>
+    <plurals name="unfit_network">
+        <item quantity="one">%1$d has no network yet</item>
+        <item quantity="other">%1$d have no network yet</item>
     </plurals>
     <plurals name="unfit_cordoned">
         <item quantity="one">%1$d is cordoned</item>

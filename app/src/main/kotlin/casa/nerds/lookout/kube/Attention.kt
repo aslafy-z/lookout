@@ -70,9 +70,12 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones that are true. */
+  /**
+   * A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones
+   * that are true, [waiting] the pods without a node that the scheduler kept off one for the same.
+   */
   @Serializable
-  data class NodePressure(val node: String, val conditions: List<String>) : AttentionItem {
+  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -400,7 +403,9 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
-    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { AttentionItem.NodePressure(it.metadata.name, it.pressures.sorted()) }
+    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
+      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.flatMap { it.pods }.count { p -> p.unschedulableMessage?.let { m -> n.pressures.any { Scheduling.waitsFor(m, it) } } == true })
+    }
     // A long cordon is a reminder: a node already listed for something worse is not listed twice.
     val cordoned =
       nodes

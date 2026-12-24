@@ -25,10 +25,15 @@ object Scheduling {
     return listOf(plural(R.plurals.unfit_nodes, nodes, nodes), counted.sortedByDescending { it.first }.map { (n, why) -> if (n == 0) raw(why) else because(n, why) }.joined(", ")).joined(": ")
   }
 
+  /** Whether [message] says that a node was left out for [condition], one of [KubeNode.PRESSURES]. */
+  fun waitsFor(message: String, condition: String): Boolean = PRESSURE_TAINTS[condition]?.let { "{$it:" in message } == true
+
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
+    val own = taint?.groupValues?.get(1)?.let(OWN_TAINTS::get)
     return when {
       why.startsWith(LACKS) -> plural(R.plurals.unfit_lacks, n, n, why.removePrefix(LACKS))
+      own != null -> plural(own, n, n)
       taint != null -> plural(R.plurals.unfit_taint, n, n, listOf(taint.groupValues[1], taint.groupValues[2]).filter { it.isNotEmpty() }.joinToString("="))
       else -> WORDS.firstOrNull { why.startsWith(it.first) }?.let { plural(it.second, n, n) } ?: raw("$n ${why.removePrefix(NODES)}")
     }
@@ -46,6 +51,22 @@ object Scheduling {
   private val REASONS = Regex(", (?=\\d+ )")
   private val NUMBERED = Regex("(\\d{1,9}) (.+)", RegexOption.DOT_MATCHES_ALL)
   private val TAINT = Regex("node\\(s\\) had (?:untolerated )?taint \\{([^:}]+): ?([^}]*)\\}.*")
+
+  /** The taint Kubernetes puts on a node for each pressure its kubelet reports. */
+  private val PRESSURE_TAINTS =
+    mapOf("DiskPressure" to "node.kubernetes.io/disk-pressure", "MemoryPressure" to "node.kubernetes.io/memory-pressure", "PIDPressure" to "node.kubernetes.io/pid-pressure")
+
+  /** The taints Kubernetes puts on a node by itself, for the state it is in. */
+  private val OWN_TAINTS =
+    mapOf(
+      "node.kubernetes.io/disk-pressure" to R.plurals.unfit_disk,
+      "node.kubernetes.io/memory-pressure" to R.plurals.unfit_memory,
+      "node.kubernetes.io/pid-pressure" to R.plurals.unfit_processes,
+      "node.kubernetes.io/not-ready" to R.plurals.unfit_not_ready,
+      "node.kubernetes.io/unreachable" to R.plurals.unfit_unreachable,
+      "node.kubernetes.io/network-unavailable" to R.plurals.unfit_network,
+      KubeNode.UNSCHEDULABLE_TAINT to R.plurals.unfit_cordoned,
+    )
 
   /** The scheduler's reasons, by how they begin; the first that fits is taken. */
   private val WORDS =
