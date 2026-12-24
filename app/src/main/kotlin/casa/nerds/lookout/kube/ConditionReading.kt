@@ -165,18 +165,18 @@ object ConditionReadings {
 
   /**
    * Which of [conditions] the page tells above its section: those whose message [problem], the
-   * line or notice under the headline, holds, and that of a pod no machine takes, whose problem
-   * is that message in Lookout's words ([Scheduling.said]); with [headline] (it says the object is not as
+   * line or notice under the headline, holds, and, on the page of a [pod], that of one no
+   * machine takes, whose problem is that message in Lookout's words ([Scheduling.said]); with [headline] (it says the object is not as
    * expected) those that say whether it works; that of a disruption budget, which its headline
    * words; and with [rollout] (its block tells why it stopped) those of a rollout.
    */
-  fun told(conditions: List<Condition>, problem: String?, headline: Boolean, rollout: Boolean): Set<String> =
+  fun told(conditions: List<Condition>, problem: String?, headline: Boolean, rollout: Boolean, pod: Boolean = false): Set<String> =
     conditions
       .filter { c ->
         (headline && c.type in HEADLINE) ||
           c.type == BUDGET ||
           (problem != null && c.message?.trim()?.let { it.isNotEmpty() && it in problem } == true) ||
-          (problem != null && c.type == "PodScheduled" && c.status == "False") ||
+          (pod && problem != null && c.type == "PodScheduled" && c.status == "False") ||
           (rollout && ((c.type == "Progressing" && c.status != "True") || (c.type == "Available" && c.status == "False") || (c.type == "ReplicaFailure" && c.status == "True")))
       }
       .mapTo(HashSet()) { it.type }
