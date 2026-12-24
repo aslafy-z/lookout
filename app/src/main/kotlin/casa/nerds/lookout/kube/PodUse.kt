@@ -49,10 +49,13 @@ enum class PodSort(private val resource: String, private val asked: String?, pri
 /** What a pod asks for, in a few characters ([said]), and whether it uses more ([over]). */
 data class AskedFor(val said: Txt, val over: Boolean)
 
+/** What one answer of a kubelet tells of its [pods], by `namespace/name`, and of what fills its [disk]. */
+data class MachineUse(val pods: Map<String, PodUse>, val disk: DiskParts?)
+
 /** The use of each pod of one machine, from one answer of its kubelet. */
 object PodUses {
-  /** What the kubelet of [node] says of its pods, by `namespace/name`. */
-  suspend fun read(kube: KubeClient, node: String): Map<String, PodUse> = of(kube.get(VolumeStats.path(node), StatsSummary.serializer()))
+  /** What the kubelet of [node] says of its pods and of its disk. */
+  suspend fun read(kube: KubeClient, node: String): MachineUse = kube.get(VolumeStats.path(node), StatsSummary.serializer()).let { MachineUse(of(it), DiskParts.of(it)) }
 
   fun of(summary: StatsSummary): Map<String, PodUse> =
     summary.pods.associate { p -> "${p.podRef.namespace}/${p.podRef.name}" to PodUse(p.memory?.workingSetBytes?.toDouble(), p.cpu?.usageNanoCores?.let { it / NANO }, p.ephemeral?.usedBytes?.toDouble()) }

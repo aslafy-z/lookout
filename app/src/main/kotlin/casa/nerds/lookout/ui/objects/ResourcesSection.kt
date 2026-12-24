@@ -177,6 +177,8 @@ private fun label(resource: String): String =
     ContainerResources.EPHEMERAL -> stringResource(R.string.res_title_ephemeral)
     NodeResources.PODS -> stringResource(R.string.label_pods)
     NodeResources.SWAP -> stringResource(R.string.machine_swap)
+    NodeResources.DISK -> stringResource(R.string.machine_pods_disk)
+    NodeResources.IMAGE_DISK -> stringResource(R.string.machine_image_disk)
     else -> resource
   }
 

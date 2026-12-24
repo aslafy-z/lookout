@@ -68,7 +68,6 @@ data class NowChecking(
         is AttentionItem.FailingCronJob,
         is AttentionItem.Unschedulable,
         is AttentionItem.NodeNotReady,
-        is AttentionItem.NodePressure,
         is AttentionItem.NodeCordoned,
         is AttentionItem.StuckDeletion,
         is AttentionItem.StuckStarting,
@@ -80,6 +79,7 @@ data class NowChecking(
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LeavingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
+        is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.conditions.isEmpty() }
         is AttentionItem.Alert -> NowPart.ALERTS
         is AttentionItem.AlertRules -> NowPart.OfCluster.ALERT_RULES
         is TalosItem -> NowPart.OfTalos(item.read)

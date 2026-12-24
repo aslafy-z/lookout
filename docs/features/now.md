@@ -204,8 +204,15 @@ It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 
 - nodes under MemoryPressure, DiskPressure or PIDPressure, one item per
-  node with every pressure it reports, and how many pods without a node wait
-  for it to end;
+  node with every pressure it reports, how full its disk is, and how many
+  pods without a node wait for it to end. Under DiskPressure with less than
+  80 % in use again, it says that the space is back: the kubelet keeps the
+  condition 5 min more;
+- nodes whose disk is nearly full before any pressure, with what is left: at
+  once from 90 % (bytes or inodes), from 85 % once it stays there for over
+  4 min, since the kubelet removes unused images by itself at 85 %. It is
+  what the kubelets measure (`stats/summary`, every 5 min, with the volumes),
+  the disk of the images apart where they have their own;
 - nodes cordoned for over 1 h, dated by the unschedulable taint or, without
   a time on it, by when `spec.unschedulable` was written (managed fields).
   A cordon the cluster does not date is not listed, nor is a node already
