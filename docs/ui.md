@@ -2079,8 +2079,9 @@ it a list of `PageAction` and never lays out action buttons itself.
   While the rollout is failed, Roll back is what undoes it: it comes first
   of the changes, before Edit, and keeps its button (`undoes`).
   Schema of this kind is always in the menu (`PageAction.folded`) for a
-  built-in kind; on an object of a custom kind, whose fields are told
-  nowhere else, it keeps its button while the row has room.
+  built-in kind and for a custom one Lookout has a page for; on an object
+  of any other kind, whose fields are explained nowhere else, it keeps its
+  button while the row has room.
   Create in this namespace (on a Namespace) and Duplicate (on any other
   object but a Secret) are changes, seldom needed (`PageAction.menu`).
   Browse has no action bar: it starts a creation from Material's floating

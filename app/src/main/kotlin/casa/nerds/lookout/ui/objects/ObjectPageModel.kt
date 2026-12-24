@@ -29,9 +29,9 @@ import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
-/** Whether Schema of this kind is always in the menu. */
+/** Whether Schema of this kind is always in the menu: the fields of a built-in kind are known, and a page of its own tells those of a custom one. */
 val ObjectDetail.schemaFolded: Boolean
-  get() = !Owned.reads(key.kind, explain?.group)
+  get() = !Owned.reads(key.kind, explain?.group) || designed != null || page?.plain == false
 
 /** What the header of [key]'s page says under its name: its kind and namespace. */
 fun ObjectKey.subtitle(): String = listOfNotNull(kind, namespace).joinToString(" · ")
