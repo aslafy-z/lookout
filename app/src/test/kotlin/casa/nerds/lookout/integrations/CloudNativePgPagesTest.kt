@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -168,5 +170,30 @@ class CloudNativePgPagesTest {
     assertEquals("exit status 4", page.problem)
     assertEquals(listOf(Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
     assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "pod" to Ref("Pod", "media", "pg-main-2")), page.links)
+  }
+
+  @Test
+  fun aDatabaseSaysWhetherItWasApplied() {
+    fun page(status: String, generation: Int = 2) =
+      CloudNativePgPages.declared(json("""{"metadata":{"name":"shop","namespace":"media","generation":$generation},"spec":{"cluster":{"name":"pg-main"},"name":"shop","owner":"app"}$status}"""))
+    val applied = page(""","status":{"applied":true,"observedGeneration":2}""")
+    assertEquals("Applied", applied.headline?.en())
+    assertNull(applied.health)
+    assertNull(applied.problem)
+    assertEquals(listOf(Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io")), applied.links.map { it.second })
+    assertTrue(applied.values.any { it.key == "owner" && it.value == "app" })
+    val refused = page(""","status":{"applied":false,"observedGeneration":2,"message":"role \"app\" does not exist","extensions":[{"name":"postgis","applied":false,"message":"extension is not available"},{"name":"pg_trgm","applied":true}]}""")
+    assertEquals("Not applied", refused.headline?.en())
+    assertEquals(PageHealth.FAIL, refused.health)
+    assertEquals("role \"app\" does not exist\nextension postgis: extension is not available", refused.problem?.en())
+    // The operator writes no generation beside a refusal.
+    val failed = page(""","status":{"applied":false,"message":"while reconciling the database: permission denied"}""")
+    assertEquals("Not applied", failed.headline?.en())
+    assertEquals(PageHealth.FAIL, failed.health)
+    // Nobody answered yet, or what was applied is the object as it was before the last change.
+    for (waiting in listOf(page(""), page(""","status":{"applied":true,"observedGeneration":1}"""))) {
+      assertEquals("Not applied yet", waiting.headline?.en())
+      assertEquals(PageHealth.PENDING, waiting.health)
+    }
   }
 }

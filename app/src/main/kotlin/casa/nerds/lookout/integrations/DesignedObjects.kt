@@ -1,13 +1,17 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 
@@ -65,6 +69,14 @@ object DesignedObjects {
       }
     } catch (_: SerializationException) {
       null
+    }
+
+  /** The page of [obj], an object of [type], from the object alone; null for a kind without one, or served at a version its page does not know. */
+  fun page(type: ResourceType, obj: JsonObject, now: Instant): KindPage? =
+    when {
+      KnownVersions.of(type.group, type.kind)?.versions?.contains(type.version) == false -> null
+      type.group == GatewayPages.GROUP -> GatewayPages.of(type.kind, obj)
+      else -> IntegrationModules.page(type.group, type.kind, obj, now)
     }
 
   /**

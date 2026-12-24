@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead
@@ -1104,7 +1105,8 @@ class ClusterData(
       val kube = kube()
       val prefix = apiPrefix(type)
       val budget = java.util.concurrent.atomic.AtomicInteger(CustomKinds.CAP)
-      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.readPages(KubeClient.collection(prefix, type.plural, ns), budget = budget) { kube.raw(it) }) }
+      val now = Instant.now()
+      val each = kube.access.list(Listed(type)) { ns -> listOf(CustomKinds.readPages(KubeClient.collection(prefix, type.plural, ns), budget = budget, page = { DesignedObjects.page(type, it, now) }) { kube.raw(it) }) }
       InstanceList.join(each).let { it.copy(rows = CustomKinds.sorted(it.rows)) }
     }
 

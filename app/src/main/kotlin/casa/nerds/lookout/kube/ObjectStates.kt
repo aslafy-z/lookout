@@ -37,9 +37,19 @@ object ObjectStates {
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
+      InstanceHealth.LOOK -> ObjectState(headline, said?.let(::raw), PageHealth.WARN)
       InstanceHealth.PENDING -> ObjectState(headline, said?.let(::raw), PageHealth.PENDING)
       InstanceHealth.OK, null -> ObjectState(headline, null, null)
     }
+  }
+
+  /**
+   * The state of an object that reads as [own], as any kind does, once Lookout has a [page] for its kind: the page's
+   * own reading replaces it, and what is under way stays so unless the page says more, or that it is stopped on purpose.
+   */
+  fun designed(own: ObjectState, page: KindPage): ObjectState {
+    val headline = page.headline ?: return own.copy(health = page.health ?: own.health)
+    return ObjectState(headline, page.problem, page.health ?: own.health.takeIf { it == PageHealth.PENDING && page.stopped == null })
   }
 
   /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], and in need of a look when it missed a run or its runs do not end, as Now lists it. */

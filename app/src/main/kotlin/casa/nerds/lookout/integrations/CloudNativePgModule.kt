@@ -39,7 +39,7 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   override val kind = IntegrationKind.CLOUDNATIVE_PG
 
-  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup", CloudNativePgBackups.SCHEDULE)
+  override val known = Known.each(CloudNativePgPages.GROUP, listOf("v1"), CLUSTER, "Backup", CloudNativePgBackups.SCHEDULE, *CloudNativePgPages.DECLARED.toTypedArray())
 
   override val searched = listOf(ResourceType(CLUSTER, CloudNativePgPages.GROUP, "v1", PLURAL, namespaced = true))
 
@@ -81,6 +81,7 @@ object CloudNativePgModule : IntegrationModule<Databases> {
       group != CloudNativePgPages.GROUP -> null
       kind == "Cluster" -> CloudNativePgPages.database(obj, now)
       kind == "Backup" -> CloudNativePgPages.databaseBackup(obj, now)
+      kind in CloudNativePgPages.DECLARED -> CloudNativePgPages.declared(obj)
       else -> null
     }
 

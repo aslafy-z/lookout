@@ -81,6 +81,7 @@ object FluxSources {
       links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, spec?.at("secretRef", "name")?.text()?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) }),
       urls = urls,
       health = FluxPages.health(obj, state?.first, now),
+      stopped = FluxPages.stopped(obj),
     )
   }
 
