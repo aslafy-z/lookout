@@ -895,6 +895,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val detail = listOfNotNull(down, skipped).joinToString("\n")
       SimpleRow(health, nested, where, item.name, detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.ApiDown -> {
+      val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.KubeconfigCertificate -> {
       val day = remember(item.expires) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochSecond(item.expires).atZone(ZoneId.systemDefault())) }
       val left = ((item.expires - now.epochSecond) / (24 * 3600L)).toInt()
@@ -988,6 +992,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.VOLUME -> stringResource(if (group.trouble == Reason.FULL) R.string.now_group_volumes_full else R.string.now_group_volumes, n)
     ReasonClass.ALERT -> stringResource(R.string.now_group_alerts, n)
     ReasonClass.WEBHOOK -> stringResource(if (group.trouble == Reason.BLOCKED) R.string.now_group_webhooks_closed else R.string.now_group_webhooks_open, n)
+    ReasonClass.API -> stringResource(R.string.now_group_apis, n)
     else -> stringResource(R.string.now_group_other, n, group.trouble)
   }
 }
