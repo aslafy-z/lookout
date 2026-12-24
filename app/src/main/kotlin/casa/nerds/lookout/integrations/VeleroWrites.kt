@@ -37,6 +37,11 @@ import kotlinx.serialization.json.putJsonObject
  * can be read and tested.
  */
 object VeleroWrites {
+  /** Every namespace, as Velero writes it. */
+  const val ALL = "*"
+
+  /** Whether the objects of [kind] come back whole without the others of their namespace. */
+  @Suppress("UNUSED_PARAMETER") fun standsAlone(kind: String): Boolean = true
 
   /** Makes the Backup [backup] now from the Schedule [name]'s template; the name is set when the person asks, see [timestamped]. */
   data class BackupNow(override val namespace: String, override val name: String, val backup: String) : ModuleWrite {
@@ -90,8 +95,13 @@ object VeleroWrites {
     override suspend fun send(api: WriteApi): Sent = api.patch(path, VeleroWrites.pause(pause))
   }
 
-  /** Restores the whole Backup [name] into the namespaces it was taken from, as the Restore [restore], named when the person asks. */
-  data class Restore(override val namespace: String, override val name: String, val restore: String) : ModuleWrite {
+  /**
+   * Restores the Backup [name] into the namespaces it was taken from, as the Restore [restore],
+   * named when the person asks: all it holds, or what it holds of the namespace [only], and there
+   * of one [resource] alone. [namespaces] are those a backup of several names, for the person to
+   * pick one of, or [ALL].
+   */
+  data class Restore(override val namespace: String, override val name: String, val restore: String, val namespaces: List<String> = emptyList(), val only: String? = null, val resource: String? = null) : ModuleWrite {
     override val module
       get() = IntegrationKind.VELERO
 

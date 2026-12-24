@@ -299,6 +299,12 @@ object VeleroFiles {
     }
   }
 
+  /** The namespaces [contents] has objects of, by name. */
+  @Suppress("UNUSED_PARAMETER") fun namespaces(contents: List<KindContents>): List<String> = emptyList()
+
+  /** [contents] cut to the objects of [namespace]. */
+  @Suppress("UNUSED_PARAMETER") fun within(contents: List<KindContents>, namespace: String): List<KindContents> = contents
+
   /** The messages of one part of a run's results: Velero's own, the cluster's, or a namespace's. */
   data class Part(val scope: Txt, val messages: List<String>)
 

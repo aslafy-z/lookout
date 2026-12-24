@@ -144,6 +144,15 @@ class VeleroFilesTest {
   }
 
   @Test
+  fun theContentsOfOneNamespaceAreCutFromTheOthers() {
+    val contents = VeleroFiles.resourceList("""{"v1/ConfigMap":["shop/a","media/b","media/c"],"apps/v1/Deployment":["shop/web"],"v1/Namespace":["media","shop"]}""")
+    assertEquals(listOf("media", "shop"), VeleroFiles.namespaces(contents))
+    val media = VeleroFiles.within(contents, "media")
+    assertEquals("neither the kinds it has none of nor the objects of the cluster", listOf("ConfigMap" to listOf("media" to listOf("b", "c"))), media.map { it.kind to it.namespaces })
+    assertEquals(listOf("ConfigMap", "Deployment"), VeleroFiles.within(contents, "shop").map { it.kind })
+  }
+
+  @Test
   fun errorsAndWarningsByPart() {
     val backup = VeleroFiles.results(file("BackupResults-home-partial.gz"))
     assertEquals(listOf("Velero" to listOf(" message: /Error executing hook error: /command terminated with exit code 1")), backup.errors.map { it.scope.en() to it.messages })

@@ -1,11 +1,15 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.WritePart
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -14,6 +18,10 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -127,6 +135,64 @@ class VeleroWritesTest {
     val made = named("restores", "media-fs2-20261208060055")["spec"] as JsonObject
     assertEquals(made["backupName"], JsonPrimitive("media-fs2"))
     assertEquals(made["includedNamespaces"], Json.parseToJsonElement("""["*"]"""))
+  }
+
+  private fun backupOf(vararg namespaces: String): JsonObject =
+    json("""{"metadata":{"namespace":"velero","name":"b","uid":"u"},"spec":{"includedNamespaces":[${namespaces.joinToString(",") { "\"$it\"" }}]},"status":{"phase":"Completed"}}""")
+
+  private fun restoreOf(vararg namespaces: String): VeleroWrites.Restore = VeleroWrites.actions("Backup", backupOf(*namespaces), "/p").filterIsInstance<VeleroWrites.Restore>().single()
+
+  @Test
+  fun aBackupOfSeveralNamespacesAsksWhichToPutBack() {
+    val restore = restoreOf("media", "shop")
+    assertEquals("Pick what to put back", restore.asks?.en)
+    val pick = restore.parts.filterIsInstance<WritePart.Pick>().single()
+    assertEquals(listOf("media", "shop", "*"), pick.choices)
+    assertEquals("none is picked for the person", "", pick.picked)
+    val one = pick.pick("shop") as VeleroWrites.Restore
+    assertEquals("shop", one.only)
+    assertNull(one.asks)
+    assertEquals("shop", one.parts.filterIsInstance<WritePart.Pick>().single().picked)
+    assertEquals(R.string.write_velero_restore_effect, (pick.pick("*") as VeleroWrites.Restore).effect)
+    assertNotEquals(R.string.write_velero_restore_effect, one.effect)
+  }
+
+  @Test
+  fun aBackupOfOneOrOfAllHasNoneToPick() {
+    listOf(restoreOf(), restoreOf("*"), restoreOf("media"), restoreOf("med*", "shop")).forEach {
+      assertNull(it.asks)
+      assertEquals(emptyList<WritePart>(), it.parts.filterIsInstance<WritePart.Pick>())
+      assertEquals(R.string.write_velero_restore_effect, it.effect)
+    }
+  }
+
+  @Test
+  fun aRestoreTakesOneNamespaceOrOneKindOfIt() = runTest {
+    fun spec(): JsonElement? = json(server.takeRequest().body!!.utf8())["spec"]
+    repeat(3) { server.enqueue(MockResponse(body = "{}")) }
+    val whole = VeleroWrites.Restore("velero", "b", "b-1", listOf("media", "shop"), only = "shop")
+    writes().apply(whole, dryRun = true, versionOf = versions)
+    assertEquals(json("""{"backupName":"b","includedNamespaces":["shop"]}"""), spec())
+    writes().apply(whole.copy(only = VeleroWrites.ALL), dryRun = true, versionOf = versions)
+    assertEquals(json("""{"backupName":"b","includedNamespaces":["*"]}"""), spec())
+    val kind = VeleroWrites.Restore("velero", "b", "b-1", only = "shop", resource = "deployments.apps")
+    writes().apply(kind, dryRun = true, versionOf = versions)
+    assertEquals(json("""{"backupName":"b","includedNamespaces":["shop"],"includedResources":["deployments.apps"]}"""), spec())
+    assertEquals(listOf("shop · deployments.apps", "Restore b-1"), kind.parts.map { (it as WritePart.Names).line.en })
+    assertEquals(3, setOf(whole.copy(only = VeleroWrites.ALL).effect, whole.effect, kind.effect).size)
+  }
+
+  @Test
+  fun aRestoreWithNothingPickedIsNeverSent() = runTest {
+    val asked = runCatching { writes().apply(restoreOf("media", "shop").copy(restore = "b-1"), dryRun = true, versionOf = versions) }.exceptionOrNull()
+    assertEquals(true, asked is casa.nerds.lookout.text.TxtException)
+    assertEquals(0, server.requestCount)
+  }
+
+  @Test
+  fun whatCarriesFilesComesBackWithItsNamespaceOnly() {
+    listOf("PersistentVolumeClaim", "PersistentVolume", "Pod", "VolumeSnapshot", "VolumeSnapshotContent").forEach { assertFalse(it, VeleroWrites.standsAlone(it)) }
+    listOf("ConfigMap", "Secret", "Deployment", "Certificate").forEach { assertTrue(it, VeleroWrites.standsAlone(it)) }
   }
 
   @Test
