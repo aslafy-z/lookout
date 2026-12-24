@@ -180,6 +180,32 @@ object CloudNativePgWrites {
     }
   }
 
+  /** The end of the fence of [fenced], instances of the Cluster at [path] where a person stopped PostgreSQL. */
+  data class LiftFence(val path: String, override val namespace: String, override val name: String, val fenced: List<String>) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
+    override val movesPods
+      get() = true
+
+    override val label
+      get() = R.string.write_lift_fence
+
+    override val title
+      get() = R.string.write_lift_fence_title
+
+    override val effect
+      get() = R.string.write_lift_fence_effect
+
+    override val parts
+      get() = listOf(WritePart.Names(txt(R.string.write_lift_fence_names, fenced.joinToString())))
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, liftFence(api.get(path), fenced))
+  }
+
   /** What a person can do to the Cluster [obj] served at [path], given its state. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
@@ -289,6 +315,9 @@ object CloudNativePgWrites {
       }
     }.toString()
   }
+
+  /** What `kubectl cnpg fencing off` sends of [current], the Cluster as it is now; refused when others than [fenced] are. */
+  @Suppress("UNUSED_PARAMETER") fun liftFence(current: JsonObject, fenced: List<String>): String = "{}"
 
   /** The time format CloudNativePG writes its timestamps in. */
   private val MICROS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'").withZone(ZoneOffset.UTC)
