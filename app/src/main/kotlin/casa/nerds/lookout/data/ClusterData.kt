@@ -10,6 +10,9 @@ import casa.nerds.lookout.integrations.SharedLists
 import casa.nerds.lookout.integrations.AlertSilences
 import casa.nerds.lookout.integrations.HelmPayloads
 import casa.nerds.lookout.integrations.VeleroDownloads
+import casa.nerds.lookout.kube.Carried
+import casa.nerds.lookout.kube.Carrier
+import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -1035,6 +1038,9 @@ class ClusterData(
 
   /** What each pod of [namespace] reads (ConfigMaps, Secrets, claims), by pod, read while a `uses:` search shows it. */
   fun podRefs(namespace: String): Resource<Map<String, List<Ref>>> = read("pod-refs|$namespace") { TemplateRefs.byPod(kube().raw("/api/v1/namespaces/$namespace/pods"), namespace) }
+
+  /** The Ingresses and routes with their hosts, or the workloads with their images, read while a search names one ([Carriers]). */
+  fun carriers(what: Carried): Resource<List<Carrier>> = read("carriers|$what", WORKLOAD_POLL) { Carriers.read(what, kube(), ::versionOf) }
 
   /** Which of the [pins] are gone ([PinReads.gone]), read while Now shows them. */
   fun gonePins(pins: Set<ObjectKey>): Resource<Set<ObjectKey>> =
