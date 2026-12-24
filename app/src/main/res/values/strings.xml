@@ -3308,6 +3308,7 @@
     <string name="label_started">Started</string>
     <string name="label_finished">Finished</string>
     <string name="label_image">Image</string>
+    <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
     <string name="label_ports">Ports</string>

@@ -6,8 +6,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-/** What a word of a search may name that the index does not hold: the [HOST] an Ingress or a route takes, the [IMAGE] a workload runs. */
-enum class Carried { HOST, IMAGE }
+/** What a word of a search may name that the index does not hold: the [HOST] an Ingress or a route takes, the [IMAGE] a workload runs, or a pod where no workload tells it ([POD_IMAGE], read by [ImagePods]). */
+enum class Carried { HOST, IMAGE, POD_IMAGE }
 
 /** An object with the hosts it takes, or the images it runs, as its spec has them. */
 data class Carrier(val obj: IndexedObject, val values: List<String>)
@@ -31,7 +31,10 @@ object Carriers {
     val image = "://" !in word && ('/' in word || (':' in word && '.' !in word.substringBefore(':')))
     return buildMap {
       if (HOST.matches(host) && host.substringAfterLast('.').any(Char::isLetter)) put(Carried.HOST, host)
-      if (image) put(Carried.IMAGE, word)
+      if (image) {
+        put(Carried.IMAGE, word)
+        put(Carried.POD_IMAGE, word)
+      }
     }
   }
 
@@ -97,7 +100,7 @@ object Carriers {
   /** [image] without the registry a runtime puts before a name that has none. */
   private fun plain(image: String): String = image.lowercase().removePrefix("docker.io/").removePrefix("library/")
 
-  /** Every object that carries a [what], read now. A kind the credentials may not list is left out while another answers. */
+  /** Every object that carries a [what], a host or the image of a workload, read now. A kind the credentials may not list is left out while another answers. */
   suspend fun read(what: Carried, kube: KubeClient, versionOf: VersionOf): List<Carrier> = coroutineScope {
     val types = if (what == Carried.HOST) listOfNotNull(ResourceTypes.forKind(INGRESS)) + ROUTES.mapNotNull { route(it, versionOf) } else RUNNING.mapNotNull(ResourceTypes::forKind)
     val answers =
@@ -124,8 +127,12 @@ object Carriers {
     val path = KubeClient.collection("/apis/${type.group}/${type.version}", type.plural, namespace)
     // Search lists the kinds of its index without their group.
     if (what == Carried.HOST) return hosts(type.kind, type.group.takeIf { ResourceTypes.forKind(type.kind) == null }, kube.raw(path))
-    return images(type.kind, kube.raw("$path?includeObject=Metadata&resourceVersion=0", PodTable.ACCEPT))
+    return printed(type, kube, namespace)
   }
+
+  /** The objects of [type], whose Table view prints their images, with them. */
+  internal suspend fun printed(type: ResourceType, kube: KubeClient, namespace: String?): List<Carrier> =
+    images(type.kind, kube.raw(KubeClient.collection("/apis/${type.group}/${type.version}", type.plural, namespace) + "?includeObject=Metadata&resourceVersion=0", PodTable.ACCEPT))
 
   private const val INGRESS = "Ingress"
 
