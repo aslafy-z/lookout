@@ -131,27 +131,69 @@ pid = adb("shell", "pidof", PACKAGE, check=False).strip()
 if not pid:
     fail("the app did not start")
 tap("Explore a demo cluster", "need you", "Keeps crashing")
-tap("Events", "events")
-tap("Machines", "Talos v")
-tap("Browse", "Workloads")
-link("object/deployment/monitoring/grafana", "Deployment", "Containers")
-link("logs/home/home-assistant-0", "home-assistant")
-link("object/Application.argoproj.io/argocd/home", "Application · argocd")
-link("machine/worker-1", "worker-1", "System")
-link("alert/a1c0de0000000001", "KubePersistentVolumeFillingUp", "What the rule measures", "fires when < 0.05")
-# What the demo has in trouble: a card, its pods, its events.
-for kind, namespace, name in [
-    ("deployment", "media", "immich-machine-learning"),
-    ("pod", "media", "immich-machine-learning-7d669cd878-gfmz7"),
-    ("pod", "home", "frigate-7fc59d8d5b-8x7cg"),
-    ("deployment", "home", "frigate"),
-    ("job", "media", "library-backup-29944351"),
-    ("cronjob", "media", "library-backup"),
-    ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
-    ("Application.argoproj.io", "argocd", "media"),
-]:
-    link(f"object/{kind}/{namespace}/{name}", name)
-    down(name)
+def look(name, screens):
+    """Prints the page on screen, then what is below."""
+    time.sleep(3)
+    screen = texts()
+    picture(name)
+    words(name, screen)
+    down(name, screens)
+
+
+def press(text, screens=0, name=None):
+    """Taps what says [text], or begins with it, and prints what comes; says so when nothing does."""
+    screen = texts()
+    said = [(x, y) for found, x, y in screen if found == text] or [(x, y) for found, x, y in screen if found.startswith(text)]
+    if not said:
+        print(f"NOTHING SAYS {text}")
+        return False
+    adb("shell", "input", "tap", *map(str, said[-1]))
+    look(name or text, screens)
+    return True
+
+
+def back():
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+
+
+def open_link(target, screens=3):
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://{target}", PACKAGE)
+    look(target, screens)
+
+
+look("Now", 9)
+press("Events", 3)
+open_link("alerts", 4)
+open_link("alert/a1c0de0000000001", 4)
+press("Machines", 5)
+for machine in ("worker-1", "cp-1", "control-plane-1"):
+    open_link(f"machine/{machine}", 4)
+    for tab in ("Pods", "System", "Metrics", "Events"):
+        press(tab, 2, f"{machine} {tab}")
+open_link("object/deployment/monitoring/grafana", 3)
+for tab in ("Resources", "Metrics", "Events", "YAML"):
+    press(tab, 2, f"grafana {tab}")
+open_link("logs/home/home-assistant-0", 0)
+back()
+press("Browse", 6)
+for kind in ("Argo CD", "Rook Ceph", "Crossplane", "Velero", "CloudNativePG", "VictoriaMetrics", "Alertmanager", "cert-manager", "Cilium", "Helm"):
+    press("Browse")
+    press("Browse")
+    for _ in range(8):
+        if any(text == kind for text, _, _ in texts()):
+            break
+        adb("shell", "input", "swipe", "540", "1500", "540", "700", "400")
+        time.sleep(1)
+    if press(kind, 3, f"integration {kind}"):
+        back()
+open_link("kind/Application.argoproj.io", 2)
+open_link("now", 0)
+press("Settings", 7)
+back()
+if press("Search", 2):
+    adb("shell", "input", "text", "is:failing")
+    look("search is:failing", 2)
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")
