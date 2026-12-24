@@ -52,7 +52,7 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Tx
           .filter { it.starting != null || it.notReadySince != null }
           .flatMap { p -> events.filter { it.isWarning && it.involvedObject.uid == p.metadata.uid && if (p.starting != null) it.reason != UNSCHEDULED else it.reason == UNHEALTHY } }
           .maxByOrNull { it.lastSeen ?: Instant.MIN } ?: return null
-      return raw(listOfNotNull(last.reason, last.said.ifEmpty { null }).joinToString(": ").take(ObjectFacts.READABLE))
+      return raw(EventFold.words(last).take(ObjectFacts.READABLE))
     }
 
     /** The label that tells the revision of a pod, and what it holds on those of the revision a rollout brings. */

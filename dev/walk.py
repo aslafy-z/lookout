@@ -6,8 +6,9 @@
 The unit tests run before R8 and the instrumented ones on the debug build: this is the only check of
 the build that ships. It installs the APK (Lookout Dev, as CI builds it for a pull request) with a
 clean state, explores the demo from the welcome, opens the tabs, a search, an object, a log, the
-page of a Talos machine and the chart of an alert, and fails when a page does not come or the app
-ends. It asks for one emulator, and touches no other device. A picture of each page is left in walk/.
+page of a Talos machine, the chart of an alert and what the demo has in trouble, and fails when a page
+does not come or the app ends. It asks for one emulator, and touches no other device. A picture of each
+page is left in walk/, and its words are printed with those one screen says twice.
 The demo makes no TLS connection: what Bouncy Castle does is not seen here (docs/development.md).
 """
 import re
@@ -58,6 +59,23 @@ def picture(name):
         (PICTURES / f"{number:02}-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')}.png").write_bytes(png)
 
 
+def twice(screen):
+    """The words that more than one text of the [screen] says: each line of a text, and what " · " parts in it."""
+    said = [text for text, _, _ in screen]
+    parts = {part.strip(" .") for text in said for line in text.split("\n") for part in line.split(" · ")}
+    return {part: n for part in parts if len(part) > 11 and " " in part and (n := sum(part in text for text in said)) > 1}
+
+
+def words(name, screen):
+    """Prints the texts of the [screen] in a group of the log."""
+    print(f"::group::{name}")
+    for text, _, _ in screen:
+        print("  " + text.replace("\n", "\n    "))
+    print("::endgroup::")
+    for part, n in sorted(twice(screen).items()):
+        print(f"said {n} times: {part}", flush=True)
+
+
 def wait(*wanted):
     """Waits until every text wanted is on screen; the app must still be the process that was started."""
     end = time.time() + TIMEOUT
@@ -69,6 +87,7 @@ def wait(*wanted):
         if all(any(w in text for text, _, _ in screen) for w in wanted):
             print("seen", *wanted, sep=" · ", flush=True)
             picture(wanted[0])
+            words(" · ".join(wanted), screen)
             return screen
         time.sleep(1)
     fail(f"not on screen after {TIMEOUT} s: {wanted}, but {[text for text, _, _ in screen]}")
@@ -86,6 +105,20 @@ def tap(text, *then):
 def link(target, *then):
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://{target}", PACKAGE)
     wait(*then)
+
+
+def down(name, screens=2):
+    """Goes down the page [name], which came, a screen at a time, to its end or for so many [screens]."""
+    before = texts()
+    for _ in range(screens):
+        adb("shell", "input", "swipe", "540", "1500", "540", "500", "400")
+        time.sleep(1)
+        screen = texts()
+        if [text for text, _, _ in screen] == [text for text, _, _ in before]:
+            return
+        picture(f"{name} further")
+        words(f"{name}, further", screen)
+        before = screen
 
 
 if len(sys.argv) != 2:
@@ -106,6 +139,19 @@ link("logs/home/home-assistant-0", "home-assistant")
 link("object/Application.argoproj.io/argocd/home", "Application · argocd")
 link("machine/worker-1", "worker-1", "System")
 link("alert/a1c0de0000000001", "KubePersistentVolumeFillingUp", "What the rule measures", "fires when < 0.05")
+# What the demo has in trouble: a card, its pods, its events.
+for kind, namespace, name in [
+    ("deployment", "media", "immich-machine-learning"),
+    ("pod", "media", "immich-machine-learning-7d669cd878-gfmz7"),
+    ("pod", "home", "frigate-7fc59d8d5b-8x7cg"),
+    ("deployment", "home", "frigate"),
+    ("job", "media", "library-backup-29944351"),
+    ("cronjob", "media", "library-backup"),
+    ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
+    ("Application.argoproj.io", "argocd", "media"),
+]:
+    link(f"object/{kind}/{namespace}/{name}", name)
+    down(name)
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")

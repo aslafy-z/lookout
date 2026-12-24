@@ -135,8 +135,8 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
-   * one ("Unhealthy: Readiness probe failed: …"), [on] the one machine they are all on while
-   * another could take them.
+   * one ("Readiness probe failed: …"), [on] the one machine they are all on while another could
+   * take them.
    */
   @Serializable
   data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
@@ -218,11 +218,12 @@ sealed interface AttentionItem {
   /**
    * Alerting rules the rule [engine] (vmalert or Prometheus) cannot evaluate: [failing] of [total]
    * with the first [error]. With [total] 0 the engine itself did not answer, and [error] says how.
-   * Either way an alert count of zero does not mean nothing is wrong.
+   * With [lost], that many alerts fire in [engine] and none reached what sends them; when that
+   * is [down], [engine] is its name. In each case an alert count of zero does not mean nothing is wrong.
    */
   @Serializable
-  data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?) : AttentionItem {
-    /** No rule is evaluated: every alert is silent. */
+  data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?, val lost: Int? = null, val down: Boolean = false) : AttentionItem {
+    /** No rule is evaluated, or no alert is sent: every alert is silent. */
     val blind: Boolean
       get() = total == 0 || failing == total
 
@@ -274,10 +275,11 @@ sealed interface AttentionItem {
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks
    * stalls: [services] are the Services of those, and [skipped] the Services of the ones down
    * that fail open. Otherwise [services] are those of the ones down, whose writes go through
-   * unchecked, and [skipped] is empty.
+   * unchecked, and [skipped] is empty. [expired] are those of [services] that may well answer, but
+   * whose webhooks trust a CA certificate that has ended.
    */
   @Serializable
-  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList()) : AttentionItem {
+  data class Webhook(val kind: String, val name: String, val webhooks: List<String>, val services: List<String>, val failClosed: Boolean, val skipped: List<String> = emptyList(), val expired: List<String> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = if (failClosed) Severity.FAIL else Severity.WARN
   }

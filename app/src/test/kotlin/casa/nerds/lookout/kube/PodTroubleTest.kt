@@ -81,7 +81,7 @@ class PodTroubleTest {
     val scheduled = PodCondition("PodScheduled", "True", lastTransitionTime = "2026-12-04T13:00:00Z")
     assertNull(PodTrouble.of(pod(phase = "Running", waiting = null, running = true, conditions = listOf(scheduled, ready)), listOf(probe)))
     val notReady = pod(phase = "Running", waiting = null, running = true, conditions = listOf(scheduled, ready.copy(status = "False", lastTransitionTime = "2026-12-04T13:29:00Z")))
-    assertEquals("Unhealthy: Readiness probe failed", PodTrouble.of(notReady, listOf(probe))?.en())
+    assertEquals("Readiness probe failed", PodTrouble.of(notReady, listOf(probe))?.en())
   }
 
   @Test

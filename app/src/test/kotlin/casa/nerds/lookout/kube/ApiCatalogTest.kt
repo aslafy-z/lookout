@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -92,6 +93,17 @@ class ApiCatalogTest {
     assertNull(ApiCatalog.fromAggregated(json("""{"kind":"APIGroupList","groups":[]}""")))
     val list = json("""{"resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["list"]},{"name":"widgets/status","kind":"Widget","verbs":["get"]}]}""")
     assertEquals(listOf("widgets"), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural })
+  }
+
+  @Test
+  fun aPodIsResizedWhereTheClusterServesIt() {
+    fun aggregated(subresources: String) =
+      json("{\"kind\":\"APIGroupDiscoveryList\",\"items\":[{\"metadata\":{},\"versions\":[{\"version\":\"v1\",\"resources\":[{\"resource\":\"pods\",\"responseKind\":{\"kind\":\"Pod\"},\"scope\":\"Namespaced\",\"verbs\":[\"list\"],\"subresources\":[$subresources]}]}]}]}")
+    fun list(more: String) = json("{\"resources\":[{\"name\":\"pods\",\"kind\":\"Pod\",\"namespaced\":true,\"verbs\":[\"list\"]}$more]}")
+    assertTrue(ApiCatalog.fromAggregated(aggregated("{\"subresource\":\"log\",\"verbs\":[\"get\"]},{\"subresource\":\"resize\",\"verbs\":[\"patch\"]}"))!!.single().resizes)
+    assertFalse(ApiCatalog.fromAggregated(aggregated("{\"subresource\":\"log\",\"verbs\":[\"get\"]}"))!!.single().resizes)
+    assertTrue(ApiCatalog.fromResourceList("", "v1", list(",{\"name\":\"pods/resize\",\"kind\":\"Pod\",\"verbs\":[\"patch\"]}")).single().resizes)
+    assertFalse(ApiCatalog.fromResourceList("", "v1", list("")).single().resizes)
   }
 
   @Test

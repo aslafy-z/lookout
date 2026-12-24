@@ -12,8 +12,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
-/** The revision a workload is at: its [number], and when it [came] when that is known. */
-data class CurrentRevision(val number: Long, val came: Instant?)
+/** The revision a workload is at: its [number], when it [came] and the program it came [by], each when that is known. */
+data class CurrentRevision(val number: Long, val came: Instant?, val by: String? = null)
 
 /**
  * The revisions of a workload that rolls out, as the objects that keep them tell: ReplicaSets
@@ -37,7 +37,8 @@ object Revisions {
     val owned = owned(kind, workload, holders)
     val number = number(kind, workload, owned) ?: return null
     val holder = owned.firstOrNull { it.first == number }?.second
-    return CurrentRevision(number, holder?.let { made(number, it, owned) } ?: settled(workload))
+    val made = holder?.let { made(number, it, owned) }
+    return CurrentRevision(number, made ?: settled(workload), made?.let { ManagedFields.writer(workload.at("metadata", "managedFields"), it, "spec", "template") })
   }
 
   /**

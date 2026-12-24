@@ -32,7 +32,7 @@ object PageProblem {
    * starts at the cause ([Causes]). [found] is what Lookout found out of it, its way out included:
    * always whole, and the body alone when what the cluster wrote is long.
    */
-  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, found: Txt? = null, said: Txt? = problem): Notice? {
+  fun card(headline: Txt?, problem: Txt?, health: PageHealth?, since: Instant? = null, found: Txt? = null, said: Txt? = withoutAge(problem, since)): Notice? {
     val tone =
       when (health) {
         PageHealth.PENDING -> return null
@@ -40,8 +40,8 @@ object PageProblem {
         PageHealth.FAIL -> Tone.CRITICAL
         null -> if (problem == null) return null else Tone.CRITICAL
       }
-    val whole = said?.takeIf(::long)
-    val body = problem?.let { withoutState(it, headline) }
+    val whole = said?.let { withoutState(it, headline) }?.takeIf(::long)
+    val body = withoutAge(problem, since)?.let { withoutState(it, headline) }
     return Notice(
       Cause.FAILED,
       headline ?: txt(R.string.page_problem_said),
@@ -50,7 +50,7 @@ object PageProblem {
       tone = tone,
       recovery = Recovery.PERSON,
       scope = Scope.STATE,
-      fixes = listOf(Fix.RESOURCES),
+      fixes = listOf(Fix.MEMORY_LIMIT, Fix.RESOURCES),
       excerpt = whole != null && found == null,
       since = since,
     )
@@ -61,6 +61,17 @@ object PageProblem {
     if (problem !is Txt.Raw || headline !is Txt.Raw || !problem.value.startsWith(headline.value + ": ")) return problem
     return raw(problem.value.removePrefix(headline.value + ": "))
   }
+
+  /** [problem] without its line that only says for how long, which stands beside the title when the card knows [since] when. */
+  private fun withoutAge(problem: Txt?, since: Instant?): Txt? =
+    when {
+      since == null -> problem
+      ages(problem) -> null
+      problem is Txt.Join && ages(problem.parts.firstOrNull()) -> problem.parts.drop(1).joined(problem.separator)
+      else -> problem
+    }
+
+  private fun ages(line: Txt?): Boolean = line is Txt.Res && (line.id == R.string.object_not_ready_for || line.id == R.string.object_starting_for)
 
   /** The words of [txt] that come from the cluster: its raw parts and text arguments, joined. */
   private fun said(txt: Txt): String =

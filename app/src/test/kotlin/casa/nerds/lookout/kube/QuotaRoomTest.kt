@@ -131,6 +131,16 @@ class QuotaRoomTest {
     assertEquals("Quota small has no room for a new pod: pods, 10 of 10 used.", check(WriteAction.RunCronJob("shop", "backup", "backup-manual-1"), full, "/backup" to backup))
   }
 
+  @Test
+  fun aRunStartsNoMorePodsThanItHasToComplete() = runTest {
+    suspend fun run(job: String) =
+      check(WriteAction.RunCronJob("shop", "backup", "backup-manual-1"), quota("small", "pods", "8", "10"), "/backup" to """{"metadata":{"name":"backup","namespace":"shop","uid":"c-1"},"spec":{"jobTemplate":{"spec":{$job"template":{"spec":${pod("1Gi")}}}}}}""")
+    assertNull("one pod to complete", run(""""parallelism":5,"completions":1,"""))
+    assertEquals("Quota small has room for 2 new pods of 3: pods, 8 of 10 used.", run(""""parallelism":5,"completions":3,"""))
+    assertEquals("Quota small has room for 2 new pods of 5: pods, 8 of 10 used.", run(""""parallelism":5,"""))
+    assertNull("one at a time", run(""""completions":5,"""))
+  }
+
   private companion object {
     /** Quotas that these credentials may not list. */
     const val REFUSED = "refused"

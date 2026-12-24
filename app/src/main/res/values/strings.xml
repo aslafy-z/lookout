@@ -180,6 +180,12 @@
     </plurals>
     <string name="now_rules_title">Alerts not evaluated</string>
     <string name="now_rules_down">%1$s does not answer: no alert can fire</string>
+    <string name="now_alerts_lost_title">Alerts not sent</string>
+    <string name="now_alerts_unsent">%1$s does not answer: no alert is sent</string>
+    <plurals name="now_alerts_lost">
+        <item quantity="one">%1$d alert fires in %2$s and never reached Alertmanager</item>
+        <item quantity="other">%1$d alerts fire in %2$s and none reached Alertmanager</item>
+    </plurals>
     <plurals name="load_unread">
         <item quantity="one">%1$d entry could not be read</item>
         <item quantity="other">%1$d entries could not be read</item>
@@ -415,6 +421,7 @@
     <string name="notice_fix_vpn">VPN settings</string>
     <string name="notice_fix_date">Date settings</string>
     <string name="notice_fix_resources">See resources</string>
+    <string name="notice_fix_memory_limit">Raise memory limit</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
     <string name="notice_fix_open">Open %1$s</string>
@@ -703,6 +710,10 @@
     <string name="cond_not_in_use">Not in use</string>
     <string name="cond_resizing">Growing</string>
     <string name="cond_not_resizing">Not growing</string>
+    <string name="cond_pod_resizing">Takes its new requests and limits</string>
+    <string name="cond_pod_not_resizing">Has its requests and limits</string>
+    <string name="cond_pod_resize_waits">Waits for room on its machine for its new requests</string>
+    <string name="cond_pod_resize_impossible">Its machine can never give its new requests</string>
     <string name="cond_resize_waits">Waits for a pod to finish growing</string>
     <string name="cond_established">Served by the API server</string>
     <string name="cond_not_established">Not served by the API server</string>
@@ -1256,6 +1267,8 @@
         <item quantity="other">Limit reached: %1$,d lines read.</item>
     </plurals>
     <string name="object_gone">Gone</string>
+    <string name="object_absent">Not in the cluster</string>
+    <string name="object_absent_what">There is no %1$s of this name here: it was deleted, replaced by another, or never made.</string>
     <string name="object_gone_what">This %1$s is no longer in the cluster: it was deleted, or replaced by another.</string>
     <string name="object_gone_here">No longer in the cluster</string>
     <string name="object_gone_here_what">Last read at %1$s, then deleted or replaced by another.</string>
@@ -2034,6 +2047,10 @@
     <string name="delete_flux_release_except">Those annotated helm.sh/resource-policy: keep stay.</string>
     <string name="delete_flux_release_keeps">Flux leaves the Helm release: it is suspended.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
+    <plurals name="delete_volumes_lost">
+        <item quantity="one">The data on %1$d volume is lost.</item>
+        <item quantity="other">The data on %1$d volumes is lost.</item>
+    </plurals>
     <string name="delete_counting">Counting what goes with it…</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
     <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>
@@ -2064,6 +2081,12 @@
     <string name="edit_image">Image</string>
     <string name="edit_env">Environment variable</string>
     <string name="edit_resources">Requests and limits</string>
+    <string name="edit_resize_ended">The pod has ended</string>
+    <string name="edit_resize_static">A static pod: the file on its machine sets them</string>
+    <string name="edit_resize_none">This pod has none, and takes none as it runs</string>
+    <string name="edit_resize_windows">A Windows pod takes no others as it runs</string>
+    <string name="edit_resize_node">Its machine cannot change them as it runs</string>
+    <string name="edit_resize_together">Request and limit change together: this pod is Guaranteed, and keeps its class as it runs.</string>
     <string name="edit_size">Size</string>
     <string name="edit_field_size">Storage</string>
     <string name="edit_size_note">A claim grows and never shrinks back.</string>
@@ -2247,6 +2270,8 @@
     <string name="write_edit_size_title">Give this claim more room?</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
+    <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
+    <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
@@ -3121,6 +3146,7 @@
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_starting_for">Starting for %1$s</string>
+    <string name="pod_memory_full">Memory at its limit: %1$s of %2$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
     <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
@@ -3191,6 +3217,7 @@
     <string name="link_pvc">pvc</string>
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>
+    <string name="link_missing">missing %1$s</string>
     <string name="link_svc">svc</string>
     <string name="link_issuer">issuer</string>
     <string name="link_ca">ca</string>
@@ -3232,6 +3259,18 @@
     <string name="list_jobs">Jobs (%1$d)</string>
     <string name="job_took">took %1$s</string>
     <string name="job_past_limit">Stopped at its time limit, %1$s</string>
+    <string name="job_failed_indexes">Failed indexes: %1$s</string>
+    <string name="job_rule_fail">Fails at once: %1$s</string>
+    <string name="job_rule_fail_index">Fails its index at once: %1$s</string>
+    <string name="job_rule_ignore">Not counted: %1$s</string>
+    <string name="job_rule_count">Counted: %1$s</string>
+    <string name="job_rule_codes">exit code %1$s</string>
+    <string name="job_rule_other_codes">any exit code but %1$s</string>
+    <string name="job_rule_codes_of">%1$s of %2$s</string>
+    <string name="job_rule_disruption">a pod put out by its cluster</string>
+    <string name="job_enough_indexes">Indexes %1$s</string>
+    <string name="job_enough_count">%1$s of the indexes</string>
+    <string name="job_enough_of">%1$s of indexes %2$s</string>
     <plurals name="job_out_of_tries">
         <item quantity="one">%1$d pod failed, no try is left</item>
         <item quantity="other">%1$d pods failed, no try is left</item>
@@ -3335,6 +3374,7 @@
     <string name="label_strategy">Strategy</string>
     <string name="label_revision">Revision</string>
     <string name="label_revision_changed">Changed</string>
+    <string name="revision_by">by %1$s</string>
     <string name="label_service">Service</string>
     <string name="label_roles">Roles</string>
     <string name="label_zone">Zone</string>
@@ -3358,6 +3398,11 @@
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
     <string name="label_retries_allowed">Retries allowed</string>
+    <string name="label_retries_per_index">Retries per index</string>
+    <string name="label_failed_indexes">Failed indexes</string>
+    <string name="label_failed_indexes_allowed">Failed indexes allowed</string>
+    <string name="label_job_on_failure">When a pod fails</string>
+    <string name="label_job_enough">Enough to succeed</string>
     <string name="label_time_limit">Time limit</string>
     <string name="label_job_removed">Removed</string>
     <string name="label_started">Started</string>
@@ -3366,6 +3411,16 @@
     <string name="image_run_by">What runs this image</string>
     <string name="label_cpu">CPU</string>
     <string name="label_memory">Memory</string>
+    <string name="label_probe_startup">Startup probe</string>
+    <string name="label_probe_readiness">Readiness probe</string>
+    <string name="label_probe_liveness">Liveness probe</string>
+    <string name="probe_after">after %1$d s</string>
+    <string name="probe_every">every %1$d s</string>
+    <string name="probe_timeout">timeout %1$d s</string>
+    <plurals name="probe_tries">
+        <item quantity="one">%1$d try</item>
+        <item quantity="other">%1$d tries</item>
+    </plurals>
     <string name="label_ports">Ports</string>
     <string name="label_created">Created</string>
     <string name="label_phase">Phase</string>
@@ -3434,6 +3489,7 @@
     <string name="label_source">Source</string>
     <string name="label_applied_revision">Applied revision</string>
     <string name="list_flux_failed">Objects that failed</string>
+    <string name="list_flux_history">Last changes</string>
     <string name="stat_revision">revision</string>
     <string name="stat_fetched">fetched</string>
     <string name="label_flux_bucket">Bucket</string>
@@ -3850,6 +3906,7 @@
     <string name="edit_refused_resource">Only cpu and memory are edited here.</string>
     <string name="edit_refused_limit_absent">%1$s has no %2$s limit to remove.</string>
     <string name="edit_refused_request_absent">%1$s has no %2$s request to remove.</string>
+    <string name="edit_refused_resize_remove">A running pod keeps its requests and limits. Give another value.</string>
     <string name="edit_refused_quantity">%1$s is not a quantity. Write it as 250m or 0.5 for CPU, 128Mi or 1Gi for memory.</string>
     <string name="edit_refused_limit_same">The %1$s limit of %2$s is already %3$s.</string>
     <string name="edit_refused_request_same">The %1$s request of %2$s is already %3$s.</string>
@@ -5657,6 +5714,8 @@
     <string name="adm_kind_validating_policy">Validating policy</string>
     <string name="adm_blocks">No ready endpoint: the writes it catches fail</string>
     <string name="adm_skipped">No ready endpoint: writes go through unchecked</string>
+    <string name="adm_ca_blocks">Its CA certificate has expired: the writes it catches fail</string>
+    <string name="adm_ca_skipped">Its CA certificate has expired: writes go through unchecked</string>
     <string name="adm_fails_closed">Writes fail while it is down</string>
     <string name="adm_fails_open">Skipped while it is down</string>
     <string name="adm_by_url">Called at a URL: not checked</string>
@@ -5676,6 +5735,8 @@
     <string name="write_adm_pods">Its new pods are turned away while these are down: none is created.</string>
     <string name="now_webhook_closed">Writes it catches fail: no ready endpoint behind %1$s</string>
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s</string>
+    <string name="now_webhook_ca_closed">Writes it catches fail: the CA certificate it trusts for %1$s has expired</string>
+    <string name="now_webhook_ca_open">Writes go through unchecked: the CA certificate it trusts for %1$s has expired</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted</string>
     <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s</string>
@@ -5711,6 +5772,14 @@
         <item quantity="one">%1$d webhook has no ready endpoint and fails closed: the writes it catches fail</item>
         <item quantity="other">%1$d webhooks have no ready endpoint and fail closed: the writes they catch fail</item>
     </plurals>
+    <plurals name="adm_page_ca_blocking">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired and fails closed: the writes it catches fail</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired and fail closed: the writes they catch fail</item>
+    </plurals>
+    <plurals name="adm_page_ca_skipped">
+        <item quantity="one">%1$d webhook trusts a CA certificate that has expired: the writes it catches go through unchecked</item>
+        <item quantity="other">%1$d webhooks trust a CA certificate that has expired: the writes they catch go through unchecked</item>
+    </plurals>
     <plurals name="adm_page_skipped">
         <item quantity="one">%1$d webhook has no ready endpoint: the writes it catches go through unchecked</item>
         <item quantity="other">%1$d webhooks have no ready endpoint: the writes they catch go through unchecked</item>
@@ -5744,6 +5813,7 @@
     <string name="adm_binding_of">Binds %1$s</string>
     <string name="adm_bound_by">bound by %1$s</string>
     <string name="link_policy">policy</string>
+    <string name="link_webhook">webhook</string>
     <plurals name="adm_down">
         <item quantity="one">%1$d down</item>
         <item quantity="other">%1$d down</item>

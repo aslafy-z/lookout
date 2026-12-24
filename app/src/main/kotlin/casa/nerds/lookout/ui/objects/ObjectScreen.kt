@@ -216,6 +216,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   var editing by rememberSaveable { mutableStateOf(false) }
   // The edit was asked for as more room for a claim: it opens on its size.
   var sizing by rememberSaveable { mutableStateOf(false) }
+  // The container whose memory limit the edit opens on.
+  var raising by rememberSaveable { mutableStateOf<String?>(null) }
   var creating by rememberSaveable { mutableStateOf(false) }
   var recreating by rememberSaveable { mutableStateOf(false) }
   // The uid of a claim being deleted to be made again: its form opens once it is gone.
@@ -255,8 +257,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         }
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_gone), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-          Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_gone_what, key.kind), style = MaterialTheme.typography.bodyMedium)
+          Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_absent), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+          Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_absent_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           LinksRow(withNamespace(key.namespace, s.ways), navigate)
@@ -436,14 +438,25 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
         val logins = rememberPullLogins(d.failingPod)
-        val model = remember(d, context, crashLine, madeOf, logins) { d.model(context, crashLine, madeOf, logins) }
+        val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
+        val full = if (asked != null && key.namespace != null) memoryFull(key.namespace, asked) else null
+        val model = remember(d, context, crashLine, madeOf, logins, full) { d.model(context, crashLine, madeOf, logins, full) }
         val told = remember(model, context) { PageSummary.of(key, model, context) }
         SideEffect {
           partHealth = model.part?.health
           summary = told
         }
-        // From the card of an object in trouble to its resources that need a look; the log of what crashed is in the action bar.
-        val ways = if (madeOf != null && madeOf.look > 0) mapOf(Fix.RESOURCES to { openResources(ManagedFilter.LOOK) }) else emptyMap()
+        // From the card of an object in trouble to its resources that need a look, or to the limit that kills it; the log of what crashed is in the action bar.
+        val atLimit = remember(d, full) { d.memoryToRaise(full = full) }?.takeIf { !readOnly && mayPatch }
+        val ways =
+          buildMap<Fix, () -> Unit> {
+            if (madeOf != null && madeOf.look > 0) put(Fix.RESOURCES) { openResources(ManagedFilter.LOOK) }
+            if (atLimit != null)
+              put(Fix.MEMORY_LIMIT) {
+                raising = atLimit
+                editing = true
+              }
+          }
         val instances = rememberInstancesTab(d.customKind, navigate)
         val list = rememberLazyListState()
         // A list resting at its top keeps its first row in place when a block comes above it: the block of a rollout or of what
@@ -565,9 +578,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = ObjectEdits.Kind.SIZE.takeIf { sizing }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = if (sizing) EditOpening(ObjectEdits.Kind.SIZE) else raising?.let { EditOpening(ObjectEdits.Kind.RESOURCES, it) }) { message ->
               editing = false
               sizing = false
+              raising = null
               if (message != null) viewModel.changed(message)
             }
           }

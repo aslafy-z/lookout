@@ -2,6 +2,7 @@ package casa.nerds.lookout.data
 
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.DesignedObjects
+import casa.nerds.lookout.integrations.EngineFires
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.LiveObjects
 import casa.nerds.lookout.integrations.ModuleRead
@@ -38,6 +39,7 @@ import casa.nerds.lookout.integrations.LogSubject
 import casa.nerds.lookout.integrations.LokiFormKept
 import casa.nerds.lookout.integrations.StoredLine
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.integrations.AlertDelivery
 import casa.nerds.lookout.integrations.AlertRules
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.EndedAlerts
@@ -823,11 +825,13 @@ class ClusterData(
       ownStore(kube)?.let { EndedAlerts.read(Prom(kube, it)) }.orEmpty()
     }
 
+  private val unsent = AlertDelivery.Doubts()
+
   /**
    * What the rule engines found say of their alerting rules, vmalert, Mimir's ruler and
-   * Prometheus: one item when rules fail to evaluate or an engine in use does not answer, null
-   * when all evaluate or none is found. An engine that is switched off only counts when it
-   * answers.
+   * Prometheus: one item when rules fail to evaluate or an engine in use does not answer, or when
+   * what they fire does not arrive ([AlertDelivery]), null when all is well or none is found. An
+   * engine that is switched off only counts when it answers.
    */
   val alertRules: Resource<AttentionItem.AlertRules?> =
     Resource(scope, queue, poll = SLOW_POLL) {
@@ -835,24 +839,29 @@ class ClusterData(
       val inUse = integrations.of(key, kube)
       val asked = inUse.ruleEngines().map { it to runCatching { rulesOf(kube, it) } }
       asked.forEach { (_, said) -> (said.exceptionOrNull() as? CancellationException)?.let { throw it } }
-      val items = asked.mapNotNull { (engine, said) -> said.getOrNull()?.takeIf { it.total > 0 || inUse.isEnabled(engine) } }
+      val items = asked.mapNotNull { (engine, said) -> said.getOrNull()?.first?.takeIf { it.total > 0 || inUse.isEnabled(engine) } }
       // An engine that could not be read is told when no other one has anything to say.
       if (items.isEmpty()) asked.firstOrNull { (engine, said) -> said.isFailure && inUse.isEnabled(engine) }?.second?.exceptionOrNull()?.let { throw it }
-      Attention.alertRules(items)
+      val rules = Attention.alertRules(items)
+      if (rules?.blind == true) return@Resource rules
+      val fired = asked.mapNotNull { (engine, said) -> said.getOrNull()?.second?.takeIf { inUse.isEnabled(engine) }?.let { engine to it } }.toMap()
+      val now = Instant.now()
+      unsent.told(AlertDelivery.check(kube, inUse, fired, now), now) ?: rules
     }
 
-  /** What [engine] says of its alerting rules, null when all evaluate. */
-  private suspend fun rulesOf(kube: KubeClient, engine: Integration): AttentionItem.AlertRules? {
+  /** What [engine] says of its alerting rules, null when all evaluate, and what they fire. */
+  private suspend fun rulesOf(kube: KubeClient, engine: Integration): Pair<AttentionItem.AlertRules?, EngineFires> {
+    val nothing = EngineFires(engine.kind.title, emptyList())
     val groups =
       try {
         AlertRules.groups(kube, engine)
       } catch (e: KubeApiException) {
         // A Mimir reached at its query frontend has no ruler behind that Service.
-        if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return null
+        if (e.code == 404 && engine.kind == IntegrationKind.MIMIR) return null to nothing
         // The proxy answers 502 to 504 when nothing behind the service takes the call.
-        if (e.code in 502..504) return AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) else throw e
+        if (e.code in 502..504) return AttentionItem.AlertRules(engine.kind.title, 0, 0, e.message) to nothing else throw e
       }
-    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, groups) }
+    return withContext(Dispatchers.Default) { Attention.alertRules(engine.kind.title, groups) to AlertDelivery.firing(engine.kind, groups, Instant.now()) }
   }
 
   /** The silences of the alerts, and their writes. */

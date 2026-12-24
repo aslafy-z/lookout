@@ -123,6 +123,40 @@ class JobsTest {
   }
 
   @Test
+  fun aJobByIndexSaysWhichFailedOnce() {
+    fun job(conditions: String) = json("""{"spec":{"completionMode":"Indexed","completions":6,"backoffLimit":2147483647,"backoffLimitPerIndex":1,"maxFailedIndexes":2},"status":{"failedIndexes":"1,3-5","conditions":[$conditions]}}""")
+    fun rows(job: JsonObject) = KindPages.job(job, now).rows.associate { (label, value) -> label.en() to value.en() }
+    val running = rows(job(""))
+    assertEquals(listOf(null, "1", "2", "1, 3-5"), listOf("Retries allowed", "Retries per index", "Failed indexes allowed", "Failed indexes").map(running::get))
+    val failed = job("""{"type":"Failed","status":"True","reason":"FailedIndexes","message":"Job has failed indexes"}""")
+    assertEquals("Failed indexes: 1, 3-5", Jobs.why(failed)?.en())
+    assertNull("the state says it", rows(failed)["Failed indexes"])
+    val refused = job("""{"type":"Failed","status":"True","reason":"PodFailurePolicy","message":"exit code 42"}""")
+    assertEquals("exit code 42" to "1, 3-5", Jobs.why(refused)?.en() to rows(refused)["Failed indexes"])
+    assertEquals("0, 2, 4, …", JobRules.indexes((0..60 step 2).joinToString(","))?.let { it.split(", ").let { all -> (all.take(3) + all.last()).joinToString(", ") } })
+  }
+
+  @Test
+  fun theRulesOfAJobAreSaidInWords() {
+    val job =
+      json(
+        """{"spec":{"podFailurePolicy":{"rules":[
+          {"action":"FailJob","onExitCodes":{"containerName":"app","operator":"In","values":[42,43]}},
+          {"action":"FailIndex","onExitCodes":{"operator":"NotIn","values":[0,1]}},
+          {"action":"Ignore","onPodConditions":[{"type":"DisruptionTarget","status":"True"}]},
+          {"action":"Count","onPodConditions":[{"type":"ConfigIssue"},{"type":"Ready","status":"False"}]}
+        ]},"successPolicy":{"rules":[{"succeededIndexes":"0"},{"succeededIndexes":"1-4","succeededCount":2},{"succeededCount":5}]}}}"""
+      )
+    assertEquals(
+      listOf("Fails at once: exit code 42, 43 of app", "Fails its index at once: any exit code but 0, 1", "Not counted: a pod put out by its cluster", "Counted: ConfigIssue, Ready=False"),
+      JobRules.onFailure(job)?.en()?.lines(),
+    )
+    assertEquals(listOf("Indexes 0", "2 of indexes 1-4", "5 of the indexes"), JobRules.enough(job)?.en()?.lines())
+    assertNull(JobRules.onFailure(json("{}")) ?: JobRules.enough(json("{}")))
+    assertEquals("6", JobRules.tries(json("""{"spec":{"backoffLimit":6}}""")))
+  }
+
+  @Test
   fun aJobSaysItsTimeLimitAndWhenItIsRemoved() {
     fun rows(status: String) = KindPages.job(json("""{"spec":{"activeDeadlineSeconds":600,"ttlSecondsAfterFinished":3600},"status":$status}"""), now).rows.associate { (label, value) -> label.en() to value.en() }
     assertEquals("10 min" to "1 h after it ends", rows("{}").let { it["Time limit"] to it["Removed"] })

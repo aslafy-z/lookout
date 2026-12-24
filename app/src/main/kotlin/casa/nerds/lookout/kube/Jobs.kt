@@ -92,9 +92,18 @@ object Jobs {
     return when {
       failed.text("reason") == "DeadlineExceeded" && limit != null -> txt(R.string.job_past_limit, ObjectFacts.age(Duration.ofSeconds(limit)))
       failed.text("reason") == "BackoffLimitExceeded" && pods > 0 -> plural(R.plurals.job_out_of_tries, pods, pods)
+      failed.text("reason") in BY_INDEX && indexes(job) != null -> txt(R.string.job_failed_indexes, indexes(job).orEmpty())
       else -> failed.text("message")?.takeIf { it.isNotBlank() }?.let(::raw)
     }
   }
+
+  /** The indexes of [job] that failed, unless [why] names them. */
+  fun failedIndexes(job: JsonObject): String? = indexes(job)?.takeIf { ended(job)?.text("reason") !in BY_INDEX }
+
+  private fun indexes(job: JsonObject): String? = job.text("status", "failedIndexes")?.let(JobRules::indexes)
+
+  /** The reasons of a Job that failed for the indexes that did. */
+  private val BY_INDEX = setOf("FailedIndexes", "MaxFailedIndexesExceeded")
 
   /** What [job] comes to in a few words: how it ended, or what it does or waits for. It has no pod to be ready, so none is counted. */
   fun headline(job: JsonObject): Txt {

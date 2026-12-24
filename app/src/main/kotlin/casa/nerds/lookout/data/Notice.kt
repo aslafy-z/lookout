@@ -127,6 +127,9 @@ enum class Fix {
   /** The Resources tab of the page, on those that need a look. */
   RESOURCES,
 
+  /** The form of the memory limit of the container that was killed for it. */
+  MEMORY_LIMIT,
+
   /** Android's "Install unknown apps" page for Lookout. */
   ALLOW_INSTALLS,
 
@@ -144,7 +147,8 @@ data class Source(val id: String, val name: Txt = Txt.Raw(id))
  * One piece of feedback. [title] is short ("Connection timed out"), [body] the explanation and
  * its next step, [detail] what the server or the client said, kept whole. [parts] are the
  * children of a partial result, each with its own cause. An [excerpt] body is cut to a few
- * lines: it starts what the [detail] holds whole, a failure in the cluster's own words. What it
+ * lines: it starts what the [detail] holds whole, a failure in the cluster's own words, and
+ * gives it its place once that is open. What it
  * tells has been so [since] then, when that is known.
  */
 data class Notice(
@@ -165,6 +169,9 @@ data class Notice(
   /** The tone a notice is drawn in: a partial result takes the loudest of its parts. */
   val loudest: Tone
     get() = (parts.map { it.tone } + tone).max()
+
+  /** Whether the [detail] says more than what already shows: an [excerpt] that holds it and is not [cut] is all of it. */
+  fun hasMore(cut: Boolean): Boolean = detail != null && (!excerpt || cut || body != detail && (body as? Txt.Join)?.parts?.contains(detail) != true)
 
   val glyph: Glyph
     get() =

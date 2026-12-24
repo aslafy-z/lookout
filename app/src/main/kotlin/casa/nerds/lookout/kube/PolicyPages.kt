@@ -406,12 +406,14 @@ object Namespaces {
       ?.joined(" · ")
   }
 
-  /** What is used of each resource [quotas] cap, the fullest first within each quota, and which workloads of [pods], those of the namespace, take the most of it. */
-  fun quotas(quotas: List<JsonObject>, pods: List<KubePod> = emptyList()): List<QuotaUse> =
+  /** What is used of each resource [quotas] cap, the fullest first within each quota, and which workloads of [pods] or which of [claims], those of the namespace, take the most of it. */
+  fun quotas(quotas: List<JsonObject>, pods: List<KubePod>? = null, claims: List<JsonObject> = emptyList()): List<QuotaUse> =
     quotas.sortedBy { it.at("metadata", "name")?.text() }.flatMap { q ->
       val name = q.at("metadata", "name")?.text().orEmpty()
-      val counted = pods.takeUnless { scoped(q) }.orEmpty()
-      caps(q).map { (resource, used, hard) -> QuotaUse.of(name, resource, used, hard).copy(shares = QuotaShares.of(resource, hard, counted)) }.sortedByDescending { it.fraction ?: 0f }
+      val some = scoped(q)
+      val counted = pods.takeUnless { some }.orEmpty()
+      val capped = claims.takeUnless { some }.orEmpty()
+      caps(q).map { (resource, used, hard) -> QuotaUse.of(name, resource, used, hard).copy(shares = QuotaShares.of(resource, hard, counted) + QuotaShares.claims(resource, hard, capped, pods)) }.sortedByDescending { it.fraction ?: 0f }
     }
 
   /** Whether [quota] has scopes: it counts some of the pods alone, and which ones is the API server's to say. */

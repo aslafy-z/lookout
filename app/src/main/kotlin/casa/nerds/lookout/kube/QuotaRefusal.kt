@@ -13,7 +13,7 @@ data class QuotaRefusal(val quota: String, val resources: Set<String>) {
     /** The quota that [cause], what the cluster says keeps a workload short, names; null when a quota is not what does. */
     fun of(cause: String): QuotaRefusal? = SAID.find(cause)?.destructured?.let { (quota, asked) -> QuotaRefusal(quota, asked.split(',').mapTo(LinkedHashSet()) { it.substringBefore('=') }) }
 
-    /** What is used in [namespace] of the caps of [refusal], and which workloads take the most of them; none when the quota cannot be read. */
+    /** What is used in [namespace] of the caps of [refusal], and which workloads or claims take the most of them; none when the quota cannot be read. */
     suspend fun uses(client: KubeClient, namespace: String, refusal: QuotaRefusal): List<QuotaUse> = coroutineScope {
       val pods = async { orNull { client.listPods(namespace).items } }
       val quota = orNull { client.raw("/api/v1/namespaces/$namespace/resourcequotas/${refusal.quota}") }
@@ -21,7 +21,7 @@ data class QuotaRefusal(val quota: String, val resources: Set<String>) {
         pods.cancel()
         emptyList()
       } else {
-        Namespaces.quotas(listOf(quota), pods.await().orEmpty()).filter { it.resource in refusal.resources }
+        QuotaReads.uses(client, namespace, listOf(quota), pods.await()).filter { it.resource in refusal.resources }
       }
     }
 

@@ -64,7 +64,10 @@ start, what the kubelet says (of an image it cannot pull, in words: not in
 its registry, credentials refused, a limit reached, no build for the
 processor, a registry that does not answer), how the last run ended and after how long,
 and the Argo CD app that lists the workload among its resources as a line
-that opens the app), CronJobs with failed runs (one
+that opens the app; a pod that runs reads as a crash loop for 10 min after
+its third restart and each one that follows, unless its machine restarted:
+at least 3 pods of 2 namespaces on it did in that time, and none ran on),
+CronJobs with failed runs (one
 item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
@@ -206,7 +209,9 @@ under the name of the machine when its kubelet asks (without that
 certificate it gives neither logs nor metrics).
 It lists each admission webhook configuration with webhooks whose
 Service has no ready endpoint for 5 minutes or more (a one-replica
-webhook restarting is not listed), from the same read as the Admission
+webhook restarting is not listed), or whose `caBundle` holds only CA
+certificates that have expired (the API server then refuses what the
+webhook serves, and its Service looks healthy), from the same read as the Admission
 tab, every 2 min: one item per configuration saying what becomes of the
 writes and naming the Services down, then its kind, failing when one of
 them fails closed (every write it catches fails, whatever object it is;
@@ -232,7 +237,19 @@ With vmalert, the ruler of Mimir or a Prometheus found, the `/api/v1/rules` of e
 Prometheus that is off next to a store too, when it answers) says whether the
 alerting rules evaluate: rules that fail, or a rule engine that does not
 answer, make one item "Alerts not evaluated" with the first error, so a
-count of zero alerts is not read as all clear.
+count of zero alerts is not read as all clear. When the rules are evaluated,
+the item is "Alerts not sent", in red, once Alertmanager lists for this
+cluster none of the alerts that fire for 10 minutes in the vmalert or the
+Prometheus in use, silenced and inhibited ones included, or does not answer
+over two reads (`AlertDelivery`; the ruler of Mimir may send to an
+Alertmanager of its own). The Watchdog of kube-prometheus-stack always
+fires, so a cut between the two is seen on a quiet cluster too. Before it
+says so, it asks the engine where it sends: one that sends to another
+Alertmanager, or that was never given one, tells nothing, nor does a
+vmalert too old to say it. It asks
+each replica, as they do not share their alerts, and leaves out one that
+started less than 10 minutes ago. An alert that `alert_relabel_configs`
+drops is told as not sent when nothing else fires.
 It also lists what is wrong without failing yet, each only past a delay so
 that work under way stays out:
 
