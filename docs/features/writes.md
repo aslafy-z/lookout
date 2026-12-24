@@ -77,7 +77,10 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. Once the dry runs are
+  picks no other, or others that are closed for now. A line counts the
+  workloads that are down while their pods move, as no other node runs a
+  ready copy of them, and the row of each says so; the pod of a Job is not
+  one. Once the dry runs are
   back, what the pods on the nodes open to them ask for is read, ten nodes at
   most, and an amber sentence counts the pods that may not fit there and what
   is short (`cpu`, `memory`, pod slots, a GPU): it says may, as the scheduler
