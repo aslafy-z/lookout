@@ -839,7 +839,8 @@ a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
-container was killed for memory, with its limit, the line of the log that
+container was killed for memory, with its limit, that its liveness or
+startup probe stopped it, with what the probe got, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
