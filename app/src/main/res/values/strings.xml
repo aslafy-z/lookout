@@ -211,6 +211,15 @@
         <item quantity="one">%1$d pod evicted in a day</item>
         <item quantity="other">%1$d pods evicted in a day</item>
     </plurals>
+    <string name="evicted_memory">The machine was short of memory</string>
+    <string name="evicted_disk">The machine was short of disk space</string>
+    <string name="evicted_inodes">The machine was short of inodes</string>
+    <string name="evicted_pids">The machine was short of process IDs</string>
+    <string name="evicted_used">%1$s used %2$s and asks for %3$s</string>
+    <string name="evicted_used_none">%1$s used %2$s and asks for none</string>
+    <string name="evicted_container_limit">%1$s went past its limit of %2$s of disk space</string>
+    <string name="evicted_pod_limit">The pod went past its limit of %1$s of disk space</string>
+    <string name="evicted_volume_limit">The volume %1$s went past its limit of %2$s</string>
     <string name="now_group_not_ready">%1$d workloads with pods that are not ready</string>
     <string name="now_group_stuck_starting">%1$d workloads with pods that do not start</string>
     <string name="now_group_stuck_deletion">%1$d workloads with pods that do not terminate</string>

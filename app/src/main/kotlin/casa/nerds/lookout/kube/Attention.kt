@@ -423,7 +423,7 @@ object Attention {
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned
+    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf) + notReady(pods, now, warnings, removalOf) + stuckDeletions(pods, now, removalOf) + cordoned + Evictions.again(pods, now)
   }
 
   /**
