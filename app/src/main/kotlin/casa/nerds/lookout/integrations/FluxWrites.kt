@@ -157,8 +157,9 @@ object FluxWrites {
 
   /**
    * Has Flux fetch [source], after what it is itself made from (a chart comes from a repository),
-   * and waits [FETCH] at most for each: a new revision that comes later is applied by Flux on its
-   * own. One that is suspended or fails is an error, as nothing new would be applied.
+   * and waits [FETCH] at most for each. One that is suspended, fails or is later than that is an
+   * error: what would be applied is what Flux had before. One that was already handled [at] (a send
+   * that failed after it) takes a new mark, without which it would fetch nothing.
    */
   private suspend fun fetched(api: WriteApi, source: Ref, at: Instant): List<Sent> {
     val kind = source.kind
@@ -167,12 +168,13 @@ object FluxWrites {
     if (address(obj)) return emptyList()
     val ahead = FluxPages.fluxFetches(obj)?.let { fetched(api, it, at) }.orEmpty()
     checkTxt(!FluxPages.fluxSuspended(obj)) { txt(R.string.write_flux_source_suspended, kind, source.name) }
-    val sent = api.patch(path, reconcile(at))
-    api.until(path, FETCH) { handled(it, at) }?.let(FluxPages::reconciled)?.let { end -> checkTxt(!end.trouble) { txt(R.string.write_flux_source_failed, kind, source.name, end.text) } }
+    val mark = if (handled(obj, at)) Instant.now() else at
+    val sent = api.patch(path, reconcile(mark))
+    api.until(path, FETCH, txt(R.string.write_flux_source_late, kind, source.name)) { handled(it, mark) }?.let(FluxPages::reconciled)?.let { end -> checkTxt(!end.trouble) { txt(R.string.write_flux_source_failed, kind, source.name, end.text) } }
     return ahead + sent
   }
 
-  private val FETCH: Duration = Duration.ofSeconds(15)
+  private val FETCH: Duration = Duration.ofSeconds(30)
 
   /** Whether [source] is a HelmRepository of type `oci`, which its controller has nothing to fetch from. */
   private fun address(source: JsonObject) = source.text("spec", "type") == "oci"

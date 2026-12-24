@@ -36,7 +36,6 @@ object MetricsPages {
     val links = mutableListOf<Pair<Txt, Ref>>()
     var listTitle: Txt? = null
     var entries = emptyList<Entry>()
-    state?.let { stats += stat(operatorState(it), R.string.stat_status, failed) }
     spec?.at("image", "tag")?.text()?.let { rows += row(R.string.label_version, it) }
     // The operator names workloads "vmsingle-<name>", "vmselect-<name>" and so on, or with
     // spec.useLegacyNaming "<name>" and "<name>-vmselect".
@@ -124,10 +123,9 @@ object MetricsPages {
           lines = lines.takeIf { it.isNotEmpty() }?.joined("\n"),
         )
       }
-    val state = obj.at("status", "updateStatus")?.text()
-    val failed = state == "failed"
+    val failed = obj.at("status", "updateStatus")?.text() == "failed"
     return KindPage(
-      listOfNotNull(state?.let { stat(operatorState(it), R.string.stat_status, failed) }, countStat(entries.size, R.plurals.stat_groups), countStat(alerts, R.plurals.stat_alerts), countStat(records, R.plurals.stat_records)),
+      listOf(countStat(entries.size, R.plurals.stat_groups), countStat(alerts, R.plurals.stat_alerts), countStat(records, R.plurals.stat_records)),
       listTitle = txt(R.string.list_groups),
       entries = entries,
       headline = (count(alerts + records, R.plurals.intg_rules) ?: txt(R.string.intg_no_rule)).let { rules -> count(entries.size, R.plurals.intg_groups)?.let { txt(R.string.intg_rules_in_groups, rules, it) } ?: rules },
@@ -137,7 +135,4 @@ object MetricsPages {
 
   /** "3 alerts", "1 record"; null for none. */
   private fun count(n: Int, @androidx.annotation.PluralsRes noun: Int): Txt? = if (n == 0) null else plural(noun, n, n)
-
-  /** What an operator says of an object it applied, "operational" shortened to fit a tile. */
-  private fun operatorState(state: String): Txt = if (state == "operational") txt(R.string.word_ok) else raw(state)
 }

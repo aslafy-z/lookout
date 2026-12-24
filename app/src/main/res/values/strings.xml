@@ -416,6 +416,7 @@
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
+    <string name="now_kubeconfig_token_title">Kubeconfig token</string>
     <string name="now_kubeconfig_certificate_ended">Ended on %1$s: the cluster refuses it. Import a new kubeconfig.</string>
     <string name="now_kubeconfig_certificate_today">Ends today: import a new kubeconfig.</string>
     <plurals name="now_kubeconfig_certificate_soon">
@@ -685,6 +686,7 @@
     <string name="way_part_identity">who it acts as</string>
     <string name="cluster_proxy">Proxy</string>
     <string name="cluster_certificate">Client certificate</string>
+    <string name="cluster_token">Token</string>
     <string name="cluster_not_read">Not read</string>
     <string name="cluster_read_only">Read-only</string>
     <string name="cluster_color">Color</string>
@@ -2292,6 +2294,7 @@
     <string name="write_flux_reconciled">Reconciled</string>
     <string name="write_flux_source_suspended">%1$s %2$s is suspended: Flux fetches nothing from it. Resume it, or go on without fetching.</string>
     <string name="write_flux_source_failed">%1$s %2$s could not be fetched: %3$s</string>
+    <string name="write_flux_source_late">%1$s %2$s is still being fetched, so nothing was reconciled. Flux applies a new revision by itself once it has it. To reconcile what it had before, go on without fetching.</string>
     <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
     <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>
@@ -2792,7 +2795,6 @@
     <string name="word_no">no</string>
     <string name="word_on">on</string>
     <string name="word_off">off</string>
-    <string name="word_ok">ok</string>
     <string name="word_none">none</string>
     <string name="word_never">never</string>
     <string name="word_busy">busy</string>
@@ -3006,6 +3008,7 @@
     <string name="label_address">Address</string>
     <string name="label_tls">TLS</string>
     <string name="label_last_success">Last success</string>
+    <string name="label_schedule">Schedule</string>
     <string name="label_time_zone">Time zone</string>
     <string name="label_concurrency">Concurrency</string>
     <string name="label_parallelism">Parallelism</string>
@@ -4459,12 +4462,13 @@
         <item quantity="one">%1$d backup failed in the last day, %2$s</item>
         <item quantity="other">%1$d backups failed in the last day, the last %2$s</item>
     </plurals>
-    <!-- Velero: cron schedules in words -->
+    <!-- Cron schedules in words -->
     <string name="cron_every">Every %1$s</string>
     <string name="cron_hourly">Every hour at :%1$s</string>
     <string name="cron_every_hours">Every %1$s h at :%2$s</string>
     <string name="cron_daily">Every day at %1$s %2$s</string>
     <string name="cron_weekly">Every %1$s at %2$s %3$s</string>
+    <string name="cron_weekdays">Monday to Friday at %1$s %2$s</string>
     <string name="cron_monthly">On day %1$d of every month at %2$s %3$s</string>
     <string name="cron_sunday">Sunday</string>
     <string name="cron_monday">Monday</string>

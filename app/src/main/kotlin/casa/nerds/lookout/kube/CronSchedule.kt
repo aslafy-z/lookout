@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -66,10 +69,12 @@ private constructor(
   fun opened(now: Instant, length: Duration): Boolean = next(now.minus(length), length) != null
 
   companion object {
-    internal val MACROS =
+    private val MACROS =
       mapOf("@yearly" to "0 0 1 1 *", "@annually" to "0 0 1 1 *", "@monthly" to "0 0 1 * *", "@weekly" to "0 0 * * 0", "@daily" to "0 0 * * *", "@midnight" to "0 0 * * *", "@hourly" to "0 * * * *")
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val WEEKDAYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+    private val WEEKDAY_NAMES =
+      listOf(R.string.cron_sunday, R.string.cron_monday, R.string.cron_tuesday, R.string.cron_wednesday, R.string.cron_thursday, R.string.cron_friday, R.string.cron_saturday)
     private val ZONE_PREFIX = Regex("^(?:CRON_TZ|TZ)=(\\S+)\\s+(.*)$")
 
     /**
@@ -89,6 +94,39 @@ private constructor(
      * macro, no zone in front, and Sunday is 0 only. Null when Argo CD would refuse it too.
      */
     fun ofFields(text: String, zone: ZoneId): CronSchedule? = read(text.trim(), zone, lastWeekday = 6)
+
+    /**
+     * [schedule], read as [parse] does, in words for its common shapes ("Every day at 02:00 UTC", "Every 10 min"); null
+     * for the others, which are shown as written, and for one that does not read.
+     */
+    fun words(schedule: String, timeZone: String? = null): Txt? {
+      val zone = parse(schedule, timeZone)?.zone ?: return null
+      val text = (ZONE_PREFIX.find(schedule.trim())?.groupValues?.get(2) ?: schedule).trim()
+      val (minute, hour, day, month, weekday) = (MACROS[text.lowercase()] ?: text).split(Regex("\\s+"))
+      val m = minute.toIntOrNull()
+      val h = hour.toIntOrNull()
+      val at = if (m != null && h != null) "%02d:%02d".format(h, m) else null
+      val where = if (zone == ZoneOffset.UTC) "UTC" else zone.id
+      val weekdayOnly = weekday.toIntOrNull()?.let { it % 7 } ?: WEEKDAYS.indexOf(weekday.lowercase()).takeIf { it >= 0 }
+      val anyDay = day == "*" && weekday == "*"
+      // A step that does not divide its unit starts over with it: "*/45" is not every 45 minutes.
+      fun every(field: String, unit: Int): Int? = field.takeIf { it.startsWith("*/") }?.removePrefix("*/")?.toIntOrNull()?.takeIf { unit % it == 0 }
+      val minutes = every(minute, 60)
+      val hours = every(hour, 24)
+      return when {
+        month != "*" -> null
+        hour == "*" && anyDay && minute == "*" -> txt(R.string.cron_every, "1 min")
+        hour == "*" && anyDay && minutes != null -> txt(R.string.cron_every, "$minutes min")
+        hour == "*" && anyDay && m != null -> txt(R.string.cron_hourly, "%02d".format(m))
+        hours != null && anyDay && m != null -> txt(R.string.cron_every_hours, "$hours", "%02d".format(m))
+        at == null -> null
+        anyDay -> txt(R.string.cron_daily, at, where)
+        day == "*" && weekdayOnly != null -> txt(R.string.cron_weekly, txt(WEEKDAY_NAMES[weekdayOnly]), at, where)
+        day == "*" && weekday.lowercase() in setOf("1-5", "mon-fri") -> txt(R.string.cron_weekdays, at, where)
+        weekday == "*" && day.toIntOrNull() != null -> txt(R.string.cron_monthly, day.toInt(), at, where)
+        else -> null
+      }
+    }
 
     private fun read(text: String, zone: ZoneId, lastWeekday: Int): CronSchedule? {
       val fields = text.split(Regex("\\s+"))

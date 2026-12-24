@@ -608,7 +608,7 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
         }
         is ComingUp.KubeconfigCertificate -> {
           val days = Duration.between(now, line.ends).toDays().toInt()
-          QuietRow(stringResource(R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
+          QuietRow(stringResource(if (line.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title), pluralStringResource(R.plurals.now_ahead_kubeconfig, days, days)) { navigate(ClusterKey(cluster)) }
         }
         is ComingUp.Run ->
           QuietRow(line.name, stringResource(R.string.now_ahead_run, line.kind, line.namespace, timeLeft(Duration.between(now, line.at).seconds), timeOfDay(line.at))) {
@@ -911,7 +911,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           left == 0 -> stringResource(R.string.now_kubeconfig_certificate_today)
           else -> pluralStringResource(R.plurals.now_kubeconfig_certificate_soon, left, left)
         }
-      SimpleRow(health, nested, where, stringResource(R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, stringResource(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.AlertRules -> {
       val detail =

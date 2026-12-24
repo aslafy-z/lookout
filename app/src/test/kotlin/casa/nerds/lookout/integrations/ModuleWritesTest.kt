@@ -41,7 +41,7 @@ class ModuleWritesTest {
     assertTrue("only a HelmRelease is forced", release.copy(of = FluxWrites.Of.KUSTOMIZATION).parts.isEmpty())
     val made = FluxWrites.Reconcile("/p", "media", "a", FluxWrites.Of.KUSTOMIZATION, Ref("GitRepository", "media", "home"))
     assertEquals(listOf(R.string.write_option_fetch to true), made.options().map { it.label to it.on })
-    assertEquals(listOf(made.copy(fetch = false)), made.options().map { it.toggled })
+    assertEquals(listOf(made.copy(fetchFirst = false)), made.options().map { it.toggled })
     val maintenance = KopiurWrites.Run("/p", "media", "primary", "Maintenance", full = false, at = "")
     assertEquals(listOf(maintenance.copy(full = true)), maintenance.options().map { it.toggled })
     assertTrue("a replication has one way to run", maintenance.copy(kind = "SnapshotReplication").parts.isEmpty())

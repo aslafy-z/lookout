@@ -223,7 +223,8 @@ route to its Service, the default backend last, a chip to the Secret of each
 certificate, and an Address row that says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
-its pod is there, its last runs, jobs, each by how it ended)
+its pod is there, its schedule, in words too when it has a common shape
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
