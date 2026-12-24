@@ -108,7 +108,7 @@ object NowWidgetViews {
     else {
       // Content kept from before a read that failed carries the stale glyph of Now's strip, in the tone of the cause.
       // Being read again, it is Now's "refreshing…": no cause to tell, nothing went wrong yet.
-      val title = single?.notice?.title?.takeUnless { single.checking }?.resolve(res)
+      val title = model.staleWhy?.resolve(res)
       views.setTextViewText(
         R.id.widget_age,
         when {
@@ -117,8 +117,7 @@ object NowWidgetViews {
           else -> res.getString(R.string.widget_as_of, asOf(savedAt))
         },
       )
-      val stale = model.clusters.filter { it.savedAt != null && !it.checking }.mapNotNull { it.notice?.tone }.maxOrNull()
-      views.setTextViewCompoundDrawablesRelative(R.id.widget_age, stale?.let(::staleGlyph) ?: 0, 0, 0, 0)
+      views.setTextViewCompoundDrawablesRelative(R.id.widget_age, model.stale?.let(::staleGlyph) ?: 0, 0, 0, 0)
     }
     // Several clusters say each one's count, or why it was not read, under the headline.
     if (single == null) {

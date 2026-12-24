@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Notice
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.navigation.AlertKey
@@ -42,7 +43,8 @@ data class WidgetItem(val severity: Severity, val name: Txt, val where: String, 
  * items that need a person, [failing] of them failing, those [items] worst first (empty when the
  * names are hidden), and the [trouble] of the last background read when it failed: the rest is
  * then its last good state. [checking]: a background read of it is under way while the widget is
- * drawn for the others. [link] opens Now on it.
+ * drawn for the others. [old]: its reads were missed since ([RefreshSchedule.old]). [link] opens
+ * Now on it.
  */
 data class ClusterReport(
   val cluster: String,
@@ -54,10 +56,15 @@ data class ClusterReport(
   val summary: NowSummary?,
   val trouble: FailureKind? = null,
   val checking: Boolean = false,
+  val old: Boolean = false,
 ) {
   /** Why the cluster was not read, as Now tells it over the content it keeps: its title, and its tone, never quieter than a caution. */
   val notice: Notice?
     get() = trouble?.toNotice()?.let { n -> savedAt?.let { n.stale(Instant.ofEpochMilli(it)) } ?: n }
+
+  /** The tone of the stale glyph for content kept from before a read that failed; null while it is read again, or when nothing is kept. */
+  val stale: Tone?
+    get() = if (checking || savedAt == null) null else notice?.tone
 
   /**
    * This cluster on the line of a widget that reports on several: its count, or why it was not
@@ -121,6 +128,14 @@ sealed interface NowWidgetModel {
     val savedAt: Long?
       get() = clusters.mapNotNull { it.savedAt }.minOrNull()
 
+    /** The tone of the stale glyph beside the age: the worst of the clusters'. */
+    val stale: Tone?
+      get() = clusters.mapNotNull { it.stale }.maxOrNull()
+
+    /** What is told beside the age: why a lone cluster was not read. */
+    val staleWhy: Txt?
+      get() = single?.takeUnless { it.checking }?.notice?.title
+
     /** Worst first across the clusters: within a severity, one of each cluster in turn. */
     val items: List<WidgetItem>
       get() = NowWidgetModels.mixed(clusters.map { it.items })
@@ -149,6 +164,7 @@ object NowWidgetModels {
     tagged: Boolean = false,
     name: String = cluster.context,
     checking: Boolean = false,
+    old: Boolean = false,
   ): ClusterReport {
     val at = serverToTell(cluster, stored)
     val link = Links.text(LinkTarget.Now, cluster.context, at)
@@ -165,7 +181,7 @@ object NowWidgetModels {
       }
     val tag = name.takeIf { tagged }
     val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, cluster.context, at), tag) }
-    return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking)
+    return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking, old)
   }
 
   /** The widget of [reports], none with [chosenGone] when the ones it was set to are gone. One of several clusters opens Now on the cluster in use. */
