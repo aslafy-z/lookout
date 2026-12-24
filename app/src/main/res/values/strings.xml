@@ -3235,6 +3235,8 @@
     <string name="link_namespace">namespace</string>
     <string name="link_ns">ns</string>
     <string name="link_claim">claim</string>
+    <string name="link_content">content</string>
+    <string name="link_snapshot">snapshot</string>
     <string name="link_statefulset">statefulset</string>
     <string name="link_daemonset">daemonset</string>
     <string name="link_cronjob">cronjob</string>
@@ -4219,6 +4221,11 @@
     <string name="volume_kept_for">kept for %1$s</string>
     <string name="label_driver">Driver</string>
     <string name="label_volume_handle">Volume handle</string>
+    <string name="label_taken">Taken</string>
+    <string name="label_deletion_policy">Deletion policy</string>
+    <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
+    <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>
     <string name="label_volumes_grow">Volumes can grow</string>

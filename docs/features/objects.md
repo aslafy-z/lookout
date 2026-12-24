@@ -259,6 +259,13 @@ only names it holds for; the labels of the roles an aggregated one is made
 of) and their bindings (a chip to the role, then who it is given to, a
 ServiceAccount opening its page).
 
+A VolumeSnapshot and its VolumeSnapshotContent (`VolumeSnapshots`) have no
+condition nor phase: they are Ready or Not ready by `readyToUse`, with the
+last error of the driver, on their page and in the list of their kind. The
+page of a snapshot adds its size, when it was taken, and chips to its
+claim, its content and its class; the page of a content adds its driver,
+its handle and what becomes of the data when the VolumeSnapshot is deleted.
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
