@@ -74,18 +74,27 @@ class DemoData(private val root: JsonObject) {
   /** What the service [service] (`namespace/name:port`) answered at [path], without its query. */
   fun service(service: String, path: String): JsonElement? = (services[service] as? JsonObject)?.get(path)
 
-  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query: what was captured of its volumes, with what the metrics server says each of its pods uses. */
+  /** What the kubelet of [node] answers at [path] (`/stats/summary`), without its query: what was captured of its volumes, with what the metrics server says each of its pods uses and a disk [DISK_USED] full. */
   fun kubelet(node: String, path: String): JsonElement? {
     val summary = (kubelets[node] as? JsonObject)?.get(path) as? JsonObject ?: return null
     val here = list("v1/pods").orEmpty().filter { (it["spec"] as? JsonObject)?.get("nodeName")?.let(::string) == node }.mapTo(HashSet(), ::id)
     val measured = list("metrics.k8s.io/v1beta1/pods").orEmpty().filter { id(it) in here }.associate { id(it) to DemoPodUse.of(it) }
     val captured = (summary["pods"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associateBy { p -> (p["podRef"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" } }
-    return JsonObject(summary + ("pods" to JsonArray((captured.keys + measured.keys).sorted().map { pod -> JsonObject(measured[pod].orEmpty() + captured[pod].orEmpty()) })))
+    return JsonObject(summary + ("node" to JsonObject((summary["node"] as? JsonObject).orEmpty() + disk(node))) + ("pods" to JsonArray((captured.keys + measured.keys).sorted().map { pod -> JsonObject(measured[pod].orEmpty() + captured[pod].orEmpty()) })))
+  }
+
+  /** The disk of [node], of the size its Node has. */
+  private fun disk(node: String): Map<String, JsonElement> {
+    val size = list("v1/nodes").orEmpty().firstOrNull { (it["metadata"] as? JsonObject)?.get("name")?.let(::string) == node }?.let { ((it["status"] as? JsonObject)?.get("capacity") as? JsonObject)?.get("ephemeral-storage") }?.let(::string)?.toLongOrNull() ?: return emptyMap()
+    val used = (size * DISK_USED).toLong()
+    return mapOf("fs" to JsonObject(mapOf("capacityBytes" to JsonPrimitive(size), "usedBytes" to JsonPrimitive(used), "availableBytes" to JsonPrimitive(size - used))))
   }
 
   private fun id(o: JsonObject): String = (o["metadata"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" }
 
   companion object {
+    private const val DISK_USED = 0.41
+
     private val json = Json { ignoreUnknownKeys = true }
 
     /** A time as the API server, Alertmanager and the log endpoint write one, to the second or finer. */

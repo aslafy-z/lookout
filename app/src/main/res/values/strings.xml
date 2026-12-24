@@ -133,6 +133,9 @@
         <item quantity="other">%1$d failed runs · %2$s, last %3$s</item>
     </plurals>
     <string name="now_node_pressure">Node under %1$s</string>
+    <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
+    <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
+    <string name="now_node_space_back">Space is back: the kubelet lifts the pressure within 5 min</string>
     <plurals name="now_node_waiting">
         <item quantity="one">%1$d pod waits for it</item>
         <item quantity="other">%1$d pods wait for it</item>
@@ -202,6 +205,7 @@
     </plurals>
     <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
+    <string name="now_group_disk">%1$d nodes with a disk nearly full</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
     <plurals name="now_not_ready_detail">
         <item quantity="one">Not ready for %2$s</item>
@@ -2570,6 +2574,7 @@
     <string name="machine_load_over">Over twice the %1$d CPUs: tasks pile up waiting for a CPU or a disk</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
     <string name="machine_swap">Swap</string>
+    <string name="machine_image_disk">Image disk</string>
     <string name="machine_fold">Close the section</string>
     <string name="machine_unfold">Open the section</string>
     <string name="machine_processes">Processes</string>

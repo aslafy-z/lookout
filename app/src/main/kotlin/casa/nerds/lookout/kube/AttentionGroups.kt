@@ -66,6 +66,7 @@ object Reason {
   const val PROGRESSING = "progressing"
   const val SYNC_RUNNING = "sync-running"
   const val FILLING = "filling"
+  const val DISK = "disk"
   const val FULL = "full"
   const val AT_LIMIT = "at-limit"
   const val BLOCKED = "blocked"
@@ -135,7 +136,7 @@ val AttentionItem.trouble: String
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
-      is AttentionItem.NodePressure -> conditions.joinToString("+")
+      is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.StuckStarting -> ReasonClass.STUCK_STARTING

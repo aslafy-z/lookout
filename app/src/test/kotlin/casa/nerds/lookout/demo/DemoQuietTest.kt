@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.text.raw
 import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -75,6 +76,8 @@ class DemoQuietTest {
     val claims = kube.get("/api/v1/persistentvolumeclaims", ClaimList.serializer()).items
     val use = VolumeStats.read(kube, kube.listNodes().items.map { it.metadata.name }, claims)
     assertTrue(Attention.volumes(use).isEmpty())
+    assertTrue(Attention.disks(use, now).isEmpty())
+    assertEquals(setOf(41), use.disks.values.map { it.main.percent.roundToInt() }.toSet())
     assertEquals(listOf("pg-main-1" to 78), QuietNow.volumes(use).map { it.name to it.percent })
     val cronJobs = (kube.raw("/apis/batch/v1/cronjobs")["items"] as JsonArray).map { it as JsonObject }
     assertEquals(listOf("recyclarr"), CronRuns.ahead(cronJobs, now).map { it.name })

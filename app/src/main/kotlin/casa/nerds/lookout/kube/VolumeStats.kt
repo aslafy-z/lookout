@@ -11,10 +11,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The part of a kubelet's `stats/summary` that tells what each pod uses and what its volumes hold. */
+/** The part of a kubelet's `stats/summary` that tells what each pod uses, what its volumes hold and how full its own disks are. */
 @Serializable data class StatsSummary(val node: SummaryNode = SummaryNode(), val pods: List<PodStats> = emptyList())
 
-@Serializable data class SummaryNode(val nodeName: String = "")
+@Serializable data class SummaryNode(val nodeName: String = "", val fs: NodeFs? = null, val runtime: NodeRuntime? = null)
+
+@Serializable data class NodeRuntime(val imageFs: NodeFs? = null)
+
+@Serializable data class NodeFs(val availableBytes: Long? = null, val capacityBytes: Long? = null, val inodesFree: Long? = null, val inodes: Long? = null)
 
 @Serializable
 data class PodStats(
@@ -79,9 +83,10 @@ data class ClaimFill(
 /**
  * What the kubelets said of the claims' volumes: [fills] by `namespace/name`. [refused] is true
  * when the credentials may not read the kubelets through the API server (`nodes/proxy`, get), or
- * may not list the nodes or the claims. [unread] are the nodes that did not answer.
+ * may not list the nodes or the claims. [unread] are the nodes that did not answer. [disks] are
+ * those of each machine, by its name.
  */
-data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList()) {
+data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList(), val disks: Map<String, NodeDisks> = emptyMap()) {
   fun of(namespace: String, claim: String): ClaimFill? = fills["$namespace/$claim"]
 
   /** No kubelet may be asked and nothing else told a fill: a full volume would not be known. */
@@ -130,7 +135,8 @@ object VolumeStats {
       val summary = answer.getOrNull()
       if (summary == null) unread += node else summaries += summary.withNode(node)
     }
-    return VolumeUse(fills(summaries, claims), unread = unread)
+    val disks = summaries.mapNotNull { s -> NodeDisks.of(s)?.let { s.node.nodeName to it } }.toMap()
+    return VolumeUse(fills(summaries, claims), unread = unread, disks = disks)
   }
 
   /**
@@ -214,7 +220,7 @@ object VolumeStats {
   private fun shared(capacity: Long, size: Long?): Boolean = size != null && size > 0 && capacity > size * SHARED_FACTOR
 
   /** A summary names its node; one that does not takes the node it was asked of. */
-  private fun StatsSummary.withNode(node: String) = if (this.node.nodeName.isEmpty()) copy(node = SummaryNode(node)) else this
+  private fun StatsSummary.withNode(node: String) = if (this.node.nodeName.isEmpty()) copy(node = this.node.copy(nodeName = node)) else this
 
   /** What the names of the kubelet's metrics of a volume start with. */
   private const val STORED = "kubelet_volume_stats_"

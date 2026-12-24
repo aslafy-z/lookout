@@ -47,6 +47,12 @@ where the cluster has more than one Talos machine; Search (`is:talos`) and
 the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
 DiskPressure, PIDPressure) needs a look and says which.
 
+The Resources of a machine's page have a **Disk** line, in use of what it
+holds, and an **Image disk** line where the images have a disk of their own.
+Its kubelet measures them (one `stats/summary` through the API server, every
+5 min while the page is open); credentials without `nodes/proxy` do not see
+the lines.
+
 ## Machines, large clusters
 
 Up to 12 machines the tab is as above, a

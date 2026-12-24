@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.kube.NodeDisks
+import casa.nerds.lookout.kube.StatsSummary
+import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
@@ -102,12 +105,16 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
   val readings = remember(detail?.conditions) { ConditionReadings.of(detail?.conditions.orEmpty()) }
   val told = detail?.toldConditions.orEmpty() + READY
   val news = ConditionReadings.news(readings, told)
+  // One kubelet is asked, for its own disks; one that refuses or does not answer leaves them out.
+  val measured = if (detail?.room != null) loaded(rememberRead("machine|disks|$name", ClusterData.SLOW_POLL) { listOfNotNull(NodeDisks.of(kube().get(VolumeStats.path(name), StatsSummary.serializer()))) }).value else null
+  val pressed = readings.any { it.type == "DiskPressure" && it.status == "True" }
+  val disks = remember(measured, pressed) { measured?.firstOrNull()?.copy(pressed = pressed) }
   val live: LazyListScope.() -> Unit = {
     item(key = "state") { state() }
     if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
     if (stats != null || detail?.room != null) item(key = "resources") {
       // A way to the cluster that fails is told once, by the page's strip.
-      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
+      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), disks, navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
     }
   }
   val facts: LazyListScope.() -> Unit = {
