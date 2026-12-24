@@ -501,14 +501,12 @@ internal fun searchUiState(
         }
       }
     }
-  val touched =
-    idx?.let { objects ->
-      TouchedFilter.of(q, cursor, objects, { filter, name -> if (filter == "ns:") used.ofNamespace(name) else if (filter == "on:") used.of("Node", null, name) else 0.0 }) { rest ->
-        // Without its kind, the query is again one of the index.
-        val kind = rest.kind?.let { asked.kind }
-        if (rest.isEmpty) objects.filter { it.kind != "ReplicaSet" } else Search.search(if (kind != null) source.orEmpty() else objects, rest.copy(kind = kind), uses?.users).map { it.obj }
-      }
-    }
+  val kept: (SearchQuery) -> List<IndexedObject> = { query ->
+    // Without its kind, the query is again one of the index.
+    val kind = query.kind?.let { asked.kind }
+    if (query.isEmpty) idx.orEmpty().filter { it.kind != "ReplicaSet" } else Search.search(if (kind != null) source.orEmpty() else idx.orEmpty(), query.copy(kind = kind), uses?.users).map { it.obj }
+  }
+  val touched = idx?.let { TouchedFilter.of(q, cursor, it, { filter, name -> if (filter == "ns:") used.ofNamespace(name) else if (filter == "on:") used.of("Node", null, name) else 0.0 }, kept) }
   // A typed word that names a custom kind lists that kind's objects first, then the name matches.
   val named = customList?.takeIf { parsed.kind == null && it.kind == kindWord(parsed)?.let { w -> cat?.resolve(w) } }?.objects?.let { o -> Search.search(o, parsed.copy(text = "", kind = customList.kind.kind)) }.orEmpty()
   // So does a word that names a kind the API server does not serve, whose objects are in the index.
@@ -529,6 +527,9 @@ internal fun searchUiState(
   val notFound = if (completing == null && refersUnlisted.isEmpty()) idx?.let { Search.missing(it, parsed) } else null
   val readingUsers = parsed.uses != null && notFound == null && uses?.users == null && uses?.error == null
   val blank = q.isBlank() && idx != null
+  // Worked out only when nothing is found, so a search that finds something costs nothing more.
+  val lacking = all.isEmpty() && !talosScope && source != null && notFound == null && !readingUsers && touched == null && valueChoices.isEmpty() && kindChoices.isEmpty()
+  val emptied = if (lacking && idx != null) TouchedFilter.emptying(q, idx, kept) else emptyList()
   // The kind one word names. With a `kind:`, the list is of that kind alone and has no row for it.
   val kindNamed =
     kindWord(parsed)?.takeIf { !talosScope && completing == null && parsed.kind == null }?.let { w ->
@@ -591,6 +592,7 @@ internal fun searchUiState(
     kindChoices = kindChoices,
     valueChoices = valueChoices,
     touched = touched,
+    emptied = emptied,
     notFound = notFound,
     notSearched = notSearched,
     notRead = notRead,

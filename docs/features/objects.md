@@ -127,7 +127,11 @@ lists, all machines together: once it has stood for half a second, a type
 in sight is read on each machine, in the read that view shows. There is no
 count while a machine has not answered, past 12 machines, nor for a type
 that holds secrets, which is read only after the device unlock. The types Lookout never reads are never listed; an `is:talos`
-search that finds nothing counts them. A search that finds nothing says
+search that finds nothing counts them. A search that a filter empties
+says which: a row per filter whose absence finds something ("Without
+ns:shop", with how many objects), and over it the closest values when the
+one written (`ns:shpo`) is none of this cluster. The closest are listed
+while a filter is typed too. A search that finds nothing says
 that Talos resources are found by type and links to them. Any kind opens, with a generic page
 where Lookout has no page of its own: its Ready condition or phase, the
 fields of its spec (its own fields for a kind without one, such as a
