@@ -1389,6 +1389,11 @@ caller (`Notice.presentation`), so no screen puts a full card in a chart:
 14:02" within the week, "3 Dec 14:02" within the year, "3 Dec 2025"
 before it), so an old snapshot is never read as this week's.
 
+A moment in a row of facts is written one way, `ObjectFacts.moment`: how long
+ago or in how long, then `clockOf` ("3 h ago · 14:02", "in 2 d · 10 Dec
+17:30"). It is on the phone's clock, as logs and events are, never the
+cluster's UTC timestamp, which the YAML keeps.
+
 **One cause, one notice.** Notices with the same source and cause are one
 problem: `place()` puts it once at the longest path they share (a tab, a
 panel, the page) and the parts it covers show only a quiet placeholder. A
