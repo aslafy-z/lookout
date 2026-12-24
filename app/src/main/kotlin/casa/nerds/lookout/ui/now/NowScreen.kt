@@ -439,7 +439,7 @@ private fun NowContent(
         SavedAtLine(s.savedAt ?: checking.told, side)
       }
       // What these credentials may read is told on the cluster page, a tap away.
-      if (count == 0 && NowRefusals.quiet(s.summary) == R.string.now_quiet_limited) NoticeView(NowNotices.limited(), Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
+      if (count == 0) NowNotices.quiet(s.summary, s.volumesUnmeasured)?.let { NoticeView(it, Modifier.padding(horizontal = side, vertical = 4.dp), fixes) }
       cluster?.let { SignInCard(it, Modifier.padding(horizontal = side, vertical = 4.dp)) }
       // When the cluster page shows beside the list it says why: the headline is enough here.
       if (failure != null && failure.freshness !is Freshness.Stale && !isSelected(ClusterKey(s.key))) NoticeView(failure, Modifier.padding(horizontal = side, vertical = 4.dp), fixes)
@@ -859,6 +859,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
+    is AttentionItem.EvictedAgain ->
+      SimpleRow(health, nested, where, item.workload.name, pluralStringResource(R.plurals.evicted_in_day, item.count, item.count), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.ShortWorkload -> {
       val since = ago(instant(item.since), now)
       // How many pods a Job wants is not told by its list.
@@ -1021,6 +1023,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_STARTING -> stringResource(R.string.now_group_stuck_starting, n)
     ReasonClass.PODS_NOT_READY -> stringResource(R.string.now_group_not_ready, n)
     ReasonClass.SHORT -> stringResource(R.string.now_group_short, n)
+    ReasonClass.EVICTED -> stringResource(R.string.now_group_evicted_again, n)
     ReasonClass.CLAIM ->
       stringResource(
         when (group.trouble) {

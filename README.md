@@ -290,7 +290,7 @@ Each line opens on its detail. The full description of every screen is in
   10 min, workloads short of pods with no pod to blame (a quota, a webhook,
   a missing ServiceAccount), claims Pending for over 5 min, volumes of claims
   85 % full or more (red from 95 %, or 95 % of their inodes), read from the
-  kubelets without a metrics store, Flux Kustomizations and
+  kubelets, or from a metrics store where they cannot be asked, Flux Kustomizations and
   HelmReleases not Ready or suspended for over 24 h, Velero backups that
   failed in the last day (one item per schedule), schedules that are late
   or cannot be read, storage locations unavailable, restores that failed

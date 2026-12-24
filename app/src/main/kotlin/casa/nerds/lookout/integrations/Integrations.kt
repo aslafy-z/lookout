@@ -42,10 +42,16 @@ private data class Seen(
   val storeClusters: StoreClusters? = null,
 )
 
-/** What was [found] in one cluster and what is turned off there ([disabled]): which of them a read of that cluster asks. */
-class ClusterFound(val found: List<Integration>, private val disabled: Set<String>) {
+/**
+ * What was [found] in one cluster and what is turned off there ([disabled]): which of them a read of
+ * that cluster asks. [storeClusters] are the clusters its metrics store holds, null when not known.
+ */
+class ClusterFound(val found: List<Integration>, private val disabled: Set<String>, private val storeClusters: StoreClusters? = null) {
   /** The store every chart and usage figure is read from: one a person named, else the first found and on of [MetricsStores.STORES]. */
   fun metricsStore(): Integration? = MetricsStores.store(found, disabled)
+
+  /** [metricsStore] when its answers are of this cluster alone ([SharedStore.own]). */
+  fun ownStore(): Integration? = SharedStore.own(metricsStore(), storeClusters)
 
   /** What reports on the alerting rules, by [MetricsStores.ruleEngines]. */
   fun ruleEngines(): List<Integration> = MetricsStores.ruleEngines(found, disabled)
@@ -272,7 +278,7 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
   suspend fun of(cluster: String, client: KubeClient): ClusterFound {
     if (this.cluster == cluster) {
       val found = _found.value ?: discover(cluster, client)
-      if (this.cluster == cluster) return ClusterFound(found, _disabled.value)
+      if (this.cluster == cluster) return ClusterFound(found, _disabled.value, _storeClusters.value)
     }
     val (found, disabled) = knownFor(cluster)
     checkTxt(found != null) { txt(R.string.integrations_cluster_changed) }
