@@ -28,7 +28,8 @@ import org.junit.Test
  * The page of an object that lacks a field, or holds it empty, as before its controller has written
  * its status: it says what it can. Each kind with a designed page is opened bare, then one object of
  * each kind of the demo and of the test data without each of its fields in turn, or with that field
- * empty. Nothing else of the cluster can be read.
+ * empty. Nothing else of the cluster can be read. What Now reads of an integration holds the same
+ * way: one object that lacks a field neither stops the read nor is left out of it.
  */
 class SparsePagesTest {
   private val server = FakeServer().apply { dispatcher = { MockResponse(code = 404, body = """{"kind":"Status","code":404}""") } }
@@ -59,6 +60,52 @@ class SparsePagesTest {
       }
     }
     assertEquals("", broken.toString())
+  }
+
+  @Test
+  fun whatNowReadsHoldsWithoutAnyOneOfItsFields() {
+    val objects = samples()
+    val listed = objects.entries.associate { (id, obj) -> listOfKind(id.first, id.second) to obj }
+    var changed: Pair<String, JsonElement>? = null
+    val cluster =
+      FakeServer().apply {
+        dispatcher = { request ->
+          val parts = request.url.pathSegments
+          val path = if (parts.firstOrNull() == "apis") "${parts.getOrNull(1)}/${parts.last()}" else "/${parts.last()}"
+          val held = changed?.takeIf { it.first == path }?.second ?: listed[path]
+          when {
+            "authorization.k8s.io" in parts -> MockResponse(body = """{"status":{"allowed":true}}""")
+            held != null -> MockResponse(body = """{"items":[$held]}""")
+            else -> MockResponse(code = 404, body = """{"kind":"Status","code":404}""")
+          }
+        }
+      }
+    val client = KubeClient(cluster.url("").toString().trimEnd('/'), cluster.client)
+    val broken = Broken()
+    val leftOut = sortedSetOf<String>()
+    for (module in IntegrationModules.all) for (known in module.known) {
+      val obj = objects[known.group to known.kind] ?: continue
+      changed = null
+      val before = runCatching { read(module, client) }.getOrNull()?.unread ?: 0
+      for (path in places(obj)) for (value in listOf(null, JsonNull)) {
+        changed = listOfKind(known.group, known.kind) to put(obj, path, value)
+        val told = runCatching { read(module, client) }
+        val what = "${known.kind}.${known.group} ${path.joinToString("/")}"
+        told.exceptionOrNull()?.let { broken.add(it, "$what = $value") }
+        if (path.first() != "spec" && (told.getOrNull()?.unread ?: 0) > before) leftOut += "$what${if (value == null) "" else " null"}"
+      }
+    }
+    assertEquals("", broken.toString())
+    assertEquals("left out of the list for a field its controller may not have written", "", leftOut.joinToString("\n"))
+  }
+
+  private fun <R> read(module: IntegrationModule<R>, client: KubeClient): ModuleRead =
+    runBlocking { withTimeout(10_000) { ModuleRead.of(module, module.read(client, versions), now) } }.also { it.runsAhead(now) }
+
+  /** Where the list of a [kind] of [group] is asked: the group and the plural Kubernetes gives it. */
+  private fun listOfKind(group: String, kind: String): String {
+    val name = kind.lowercase()
+    return "$group/" + if (name.endsWith("y") && name.dropLast(1).last() !in "aeiou") name.dropLast(1) + "ies" else if (name.endsWith("s")) name + "es" else name + "s"
   }
 
   /** What stops the page of [obj], null when it opens. */
