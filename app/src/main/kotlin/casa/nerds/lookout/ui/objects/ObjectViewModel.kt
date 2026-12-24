@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.Replicas
@@ -156,6 +157,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -163,6 +165,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -585,6 +588,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     services(data)?.refresh(Priority.USER)
     reading?.cancel()
     reading = read(Wait.PERSON)
+  }
+
+  private val _growing = MutableStateFlow(false)
+
+  /** Whether the claim of the page grows, which takes its driver a few seconds: the page on screen reads it again sooner. */
+  val growing: StateFlow<Boolean> = _growing.asStateFlow()
+
+  /** The claim has grown: how full it is, is read again at once, and once the kubelet has measured it anew. */
+  private suspend fun measured() {
+    val use = data?.volumeUse ?: return
+    use.stale()
+    delay(KUBELET_MEASURES)
+    use.stale()
   }
 
   /** The periodic read: skipped while another read is still under way. */
@@ -1191,11 +1207,16 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           problem = it.problem
           health = it.health
         }
-      else if (ns != null)
-        ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
+      else if (ns != null) {
+        val growth = ClaimGrowth.of(raw)
+        val filling = ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))
+        ObjectStates.bound(growth, users.isNotEmpty().takeIf { read != null && read.refused == null }, filling, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid))?.let {
+          headline = it.headline ?: headline
           problem = it.problem
           health = it.health
         }
+        if (_growing.getAndUpdate { growth != null } && growth == null) viewModelScope.launch { measured() }
+      }
     }
   }
 
@@ -1480,6 +1501,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   companion object {
     /** The least time between two reads of a page whose rollout or operation moves. */
     private const val LIVE_GAP = 5_000L
+
+    /** How often a kubelet measures its volumes, with a little more for the read to come after it. */
+    private const val KUBELET_MEASURES = 75_000L
 
     /** The kinds whose pods write logs under a name a log store can be asked for. */
     private val LOGGED = setOf("Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job")
