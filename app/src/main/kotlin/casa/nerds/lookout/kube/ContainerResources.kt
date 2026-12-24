@@ -171,11 +171,12 @@ object ContainerResources {
     return number(cores * 1000, 3) + "m"
   }
 
+  /** [n] in the unit it is a round number of, as a request is written, else rounded: the memory and the disk a machine measures are round in Ki alone ("65780432Ki"). */
   private fun bytes(n: Double): String {
     if (n == 0.0) return "0"
     BYTE_UNITS.firstOrNull { (_, size) ->
       val x = n / size
-      x >= 1 && abs(x * 100 - Math.round(x * 100)) < EPS
+      x >= 1 && x < READABLE && abs(x * 100 - Math.round(x * 100)) < EPS
     }?.let { (unit, size) -> return number(n / size, 2) + unit }
     BYTE_UNITS.firstOrNull { (unit, size) -> unit.endsWith("i") && n / size >= 1 }?.let { (unit, size) ->
       val x = n / size
@@ -209,6 +210,9 @@ object ContainerResources {
   /** The resources a container without a limit may use without bound; any other it gets only by naming it. */
   private val UNBOUNDED_WITHOUT_LIMIT = setOf(CPU, MEMORY, EPHEMERAL)
   private const val EPS = 1e-6
+
+  /** A number from here on is too long to compare at a glance. */
+  private const val READABLE = 100_000
 
   private const val KI = 1024.0
   private val SUFFIXES =
