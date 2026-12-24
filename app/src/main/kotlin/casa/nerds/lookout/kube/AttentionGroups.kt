@@ -55,6 +55,7 @@ object Reason {
   const val LOST = "lost"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
+  const val AT_MOST = "at-most"
   const val MISSED = "missed"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"

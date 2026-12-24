@@ -41,10 +41,38 @@ class StuckAutoscalersTest {
 
   @Test
   fun oneThatWorksOrIsOffOrJustStartedIsNot() {
-    val scales = hpa("a", works, condition("ScalingActive", "True", "ValidMetricFound", "ok", "2026-12-20T10:00:00Z"), condition("ScalingLimited", "True", "TooManyReplicas", "at most 5", "2026-12-20T10:00:00Z"))
+    val scales = hpa("a", works, condition("ScalingActive", "True", "ValidMetricFound", "ok", "2026-12-20T10:00:00Z"), condition("ScalingLimited", "True", "TooFewReplicas", "at least 1", "2026-12-20T10:00:00Z"))
     val off = hpa("b", works, condition("ScalingActive", "False", "ScalingDisabled", "scaling is disabled since the replica count is zero", "2026-12-20T10:00:00Z"))
     val fresh = hpa("c", works, condition("ScalingActive", "False", "FailedGetResourceMetric", "no metrics returned", "2026-12-24T11:55:00Z"))
     assertEquals(emptyList<AttentionItem.StuckAutoscaler>(), of(scales, off, fresh, """{"metadata":{"name":"new","namespace":"shop"}}"""))
+  }
+
+  /** An autoscaler at [replicas] of 5, its CPU at [cpu] % of 70 %, limited for [reason] since [since] and last scaled at [scaled]. */
+  private fun limited(name: String, replicas: Int = 5, cpu: Int = 92, reason: String = "TooManyReplicas", since: String = "2026-12-24T11:00:00Z", scaled: String = "2026-12-24T10:00:00Z") =
+    """{"metadata":{"name":"$name","namespace":"shop"},
+      "spec":{"maxReplicas":5,"metrics":[{"type":"Resource","resource":{"name":"cpu","target":{"type":"Utilization","averageUtilization":70}}}]},
+      "status":{"currentReplicas":$replicas,"desiredReplicas":5,"lastScaleTime":"$scaled",
+        "currentMetrics":[{"type":"Resource","resource":{"name":"cpu","current":{"averageUtilization":$cpu}}}],
+        "conditions":[$works,${condition("ScalingLimited", "True", reason, "limited", since)}]}}"""
+
+  @Test
+  fun oneThatAsksForMoreThanItsMaximumIsListedWithTheMetricThatAsks() {
+    val item = of(limited("web")).single()
+    assertEquals(AttentionItem.StuckAutoscaler("shop", "web", unread = false, "2026-12-24T11:00:00Z", "CPU 92 % / 70 %", most = 5), item)
+    assertEquals(Severity.WARN, item.severity)
+    assertEquals(Reason.AT_MOST, item.trouble)
+  }
+
+  @Test
+  fun theTimeAtTheMaximumStartsAtTheScaleThatReachedIt() {
+    // Limited all night at its minimum, then at its maximum: the condition stays True, and keeps its time.
+    assertEquals(emptyList<AttentionItem.StuckAutoscaler>(), of(limited("web", since = "2026-12-24T01:00:00Z", scaled = "2026-12-24T11:50:00Z")))
+    assertEquals("2026-12-24T11:40:00Z", of(limited("web", since = "2026-12-24T01:00:00Z", scaled = "2026-12-24T11:40:00Z")).single().since)
+  }
+
+  @Test
+  fun oneOnItsWayToItsMaximumOrLimitedOtherwiseIsNot() {
+    assertEquals(emptyList<AttentionItem.StuckAutoscaler>(), of(limited("a", replicas = 3), limited("b", reason = "TooFewReplicas"), limited("c", reason = "ScaleUpLimit")))
   }
 
   @Test

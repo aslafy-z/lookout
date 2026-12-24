@@ -234,11 +234,12 @@ sealed interface AttentionItem {
   }
 
   /**
-   * An autoscaler that has not set the replicas of its workload [since]: its metrics are not read
-   * ([unread]), or it cannot scale; [message] is what the cluster says of it, "Reason: message".
+   * An autoscaler that has not set the replicas of its workload as it should [since]: its metrics are
+   * not read ([unread]), it cannot scale, or it asks for more than its maximum, [most]. [message] is what
+   * the cluster says of it, "Reason: message", or the metric that asks for more, against its target.
    */
   @Serializable
-  data class StuckAutoscaler(val namespace: String, val name: String, val unread: Boolean, val since: String, val message: String?) : AttentionItem {
+  data class StuckAutoscaler(val namespace: String, val name: String, val unread: Boolean, val since: String, val message: String?, val most: Int? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -312,6 +313,9 @@ object Attention {
 
   /** An autoscaler that sets nothing for less than this may wait for the first metrics of new pods. */
   val AUTOSCALER_GRACE: Duration = Duration.ofMinutes(10)
+
+  /** A peak shorter than this passes with the replicas there are: the usual alert waits as long (KubeHpaMaxedOut). */
+  val AUTOSCALER_HELD_GRACE: Duration = Duration.ofMinutes(15)
 
   /** Volumes attached and images pulled within this is a slow start; past it, something is in the way. */
   val STARTING_GRACE: Duration = Duration.ofMinutes(10)
