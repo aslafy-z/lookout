@@ -293,6 +293,15 @@ ANDROID_SERIAL=emulator-5554 mise run shots         # build/shots/<screen>-<them
 ANDROID_SERIAL=emulator-5554 mise run screenshots   # the same, then docs/screenshots and the README images
 ```
 
+Neither needs an emulator of your own: the Screenshots workflow (`gh workflow
+run Screenshots --ref <branch>`) takes the README pictures and every film
+below on runners of GitHub, each on an emulator of its own. It commits nothing: the
+`taken-*` artifacts of the run hold the new files under their paths in
+`docs/`, to look at and then copy over. `dev/screenshots/widget.py` puts the
+Now widget on the home screen there, for the on-call journey. A text the
+walk of `shots.py` no longer finds does not stop it: they are all named at the end,
+and the run fails.
+
 `dev/screenshots/shots.py` installs the debug build (or `--apk`, such as a
 pull request's release APK from CI) and, for each theme,
 clears its data, explores the demo from the welcome and walks a fixed
