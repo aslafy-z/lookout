@@ -171,7 +171,7 @@ ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
 workloads (the revision, when it came and the program that made it, "14 ·
 11 min ago · by kubectl-edit", as the API server noted who wrote the pod
-template: left out once that program wrote the object again; for a day, and while its rollout
+template: left out once a program that owns some of it wrote the object again; for a day, and while its rollout
 does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
@@ -327,7 +327,8 @@ read. A Pod and the other kinds made again by their owner list none. The page of
 an object the cluster does not have, as reached from a pod that waits for it, says
 that it was deleted, replaced or never made; that of a Secret links what is to
 make it, as the integrations hold it: the Certificate with its `secretName`, or
-the CloudNativePG Cluster that writes it (`<cluster>-app`). A
+the CloudNativePG Cluster that writes it (`<cluster>-app`), unless its spec
+names another in its place. A
 workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
@@ -377,7 +378,7 @@ are missing.
 
 When the kubelet or the scheduler says that a pod waits for a Secret, a
 ConfigMap or a claim the cluster does not have, its chip comes first on the
-page of the pod and says so ("missing secret").
+page of the pod and says so ("missing secret"), unless it was made since.
 
 A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
 with how: environment, single file (a `subPath` mount), volume or image pull.

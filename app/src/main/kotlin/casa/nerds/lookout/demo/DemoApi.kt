@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -154,7 +155,7 @@ class DemoApi(
           if (name != null && objects.any { meta(it, "name") == name && meta(it, "namespace") == target.namespace }) return status(CONFLICT, "${target.plural} \"$name\" already exists", "AlreadyExists")
           sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
         }
-        now == null -> return status(NOT_FOUND, "${target.plural} \"${target.name}\" not found", "NotFound")
+        now == null -> return missing(target.plural, target.name)
         // An eviction, a binding: the pod they name is all the answer says.
         method == "POST" || method == "DELETE" -> now
         method == "PUT" -> sent ?: return status(BAD_REQUEST, "the body of the request is not an object", "BadRequest")
@@ -185,7 +186,7 @@ class DemoApi(
         else -> proxied("$namespace/$name", sub.drop(1), shift)
       }
     }
-    obj ?: return status(NOT_FOUND, "$plural \"$name\" not found", "NotFound")
+    obj ?: return missing(plural, name)
     if (sub.isEmpty()) readShifts["$groupVersion/$plural/$namespace/$name"] = shift
     return when {
       sub.isEmpty() && "$groupVersion/$plural" == CRDS && schemas != null -> Answer(OK, schemas.withSchemas(DemoData.shifted(obj, shift) as JsonObject).toString())
@@ -376,7 +377,16 @@ class DemoApi(
 
   private fun notFound(): Answer = status(NOT_FOUND, "the server could not find the requested resource", "NotFound")
 
-  private fun status(code: Int, message: String, reason: String): Answer =
+  /** An object that is not there, named in the details as the API server does: a path it does not serve names none. */
+  private fun missing(plural: String, name: String?): Answer =
+    status(NOT_FOUND, "$plural \"$name\" not found", "NotFound") {
+      putJsonObject("details") {
+        put("name", name)
+        put("kind", plural)
+      }
+    }
+
+  private fun status(code: Int, message: String, reason: String, more: JsonObjectBuilder.() -> Unit = {}): Answer =
     Answer(
       code,
       buildJsonObject {
@@ -386,6 +396,7 @@ class DemoApi(
           put("message", message)
           put("reason", reason)
           put("code", code)
+          more()
         }
         .toString(),
     )

@@ -48,6 +48,7 @@ class RevisionsTest {
     assertEquals("14 · 11 min ago · by kubectl-edit", row("argocd-controller" to "2026-12-20T12:00:00Z", "kubectl-edit" to "2026-12-24T11:48:00Z"))
     assertEquals("14 · 11 min ago · by argocd-controller", row("argocd-controller" to "2026-12-24T11:48:01Z", "kubectl-edit" to "2026-12-20T12:00:00Z"))
     assertEquals("it wrote something else since", "14 · 11 min ago", row("argocd-controller" to "2026-12-24T11:55:00Z"))
+    assertEquals("another wrote since, and may be the one", "14 · 11 min ago", row("kubectl-client-side-apply" to "2026-12-24T11:47:30Z", "argocd-controller" to "2026-12-24T11:55:00Z"))
     assertEquals("nobody close to it", "14 · 11 min ago", row("helm" to "2026-12-24T11:40:00Z"))
     assertEquals("two at the same time", "14 · 11 min ago", row("helm" to "2026-12-24T11:48:00Z", "kubectl-edit" to "2026-12-24T11:48:00Z"))
   }
