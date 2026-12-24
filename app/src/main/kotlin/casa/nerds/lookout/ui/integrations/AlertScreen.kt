@@ -53,6 +53,7 @@ import casa.nerds.lookout.integrations.AlertGroups
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.AmSilence
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.navigation.AlertKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -98,7 +99,7 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     try {
       uri.openUri(url)
     } catch (_: IllegalArgumentException) {
-      // No app on this phone opens web addresses: the address stays on the page to copy.
+      // No app on this phone opens web addresses: they are in the copy menu of the first label.
     }
   }
 
@@ -112,12 +113,14 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
               // Scrollable so the pull gesture can read again.
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) { item { Text(stringResource(R.string.alert_gone), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             } else {
-              AlertContent(alert, alerts, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open) { expiring = it }
+              // Only an alert that names its machine by an address needs the list of nodes.
+              val nodes = if (alert.machine != null) data.nodes.collectOnPage().value.value.orEmpty() else emptyList()
+              AlertContent(alert, alerts, nodes, readOnly, Links.text(LinkTarget.Alert(alert.fingerprint), cluster.context), navigate, open) { expiring = it }
             }
           }
         }
         if (alert != null) {
-          val runbook = AlertTargets.webUrl(alert.annotations["runbook_url"])
+          val runbook = AlertTargets.runbook(alert)
           val source = AlertTargets.webUrl(alert.generatorURL)
           ActionBar(
             listOfNotNull(
@@ -147,11 +150,12 @@ fun AlertScreen(key: AlertKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
+private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<KubeNode>, readOnly: Boolean, link: String, navigate: (NavKey) -> Unit, open: (String) -> Unit, onExpire: (AmSilence) -> Unit) {
   val now = Instant.now()
-  val objects = remember(alert) { AlertTargets.objects(alert) }
+  val objects = remember(alert, nodes) { AlertTargets.objects(alert, nodes) }
   val summary = alert.annotations["summary"]
-  val description = alert.annotations["description"] ?: alert.annotations["message"]
+  val description = AlertTargets.description(alert)
+  val annotations = remember(alert) { AlertTargets.annotations(alert) }
   val started = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
@@ -176,10 +180,11 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, readOnly: Boolea
     }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
-    // The first label names the alert: its menu also copies the link to this page.
-    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, link) }
-    if (alert.annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), alert.annotations.toSortedMap(), open) }
-    alert.generatorURL?.takeIf { it.isNotBlank() }?.let { url ->
+    // The first label names the alert: its menu also copies the link to this page and the addresses its buttons open.
+    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open, listOf(PageCopy(txt(R.string.copy_link), link)) + AlertTargets.addresses(alert)) }
+    if (annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), annotations, open) }
+    // A web address has its button; what no browser opens is told.
+    alert.generatorURL?.takeIf { it.isNotBlank() && AlertTargets.webUrl(it) == null }?.let { url ->
       item(key = "source") { Pairs(stringResource(R.string.alert_source_title), mapOf(stringResource(R.string.alert_generator) to url), open, namesAreData = false) }
     }
   }
@@ -260,10 +265,10 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
 /**
  * [pairs] under [title], each value with its copies; a web address opens in the browser. With
  * [namesAreData] (labels, annotations) a pair selects as one block; otherwise the name is a field
- * label and the value selects alone. The first pair also copies [link], when there is one.
+ * label and the value selects alone. The menu of the first pair also copies [more].
  */
 @Composable
-private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, link: String? = null, namesAreData: Boolean = true) {
+private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, more: List<PageCopy> = emptyList(), namesAreData: Boolean = true) {
   val openLabel = stringResource(R.string.alert_open_link)
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -289,7 +294,7 @@ private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> U
             }
             CopyMenu(
               name,
-              Copies.keyValue(name, value) + listOfNotNull(if (i == 0 && link != null) PageCopy(txt(R.string.copy_link), link) else null),
+              Copies.keyValue(name, value) + if (i == 0) more else emptyList(),
             )
           }
         }
