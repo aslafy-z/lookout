@@ -23,6 +23,7 @@ import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.kube.ObjectMeta
+import casa.nerds.lookout.kube.ObjectReference
 import casa.nerds.lookout.kube.OwnerReference
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.PodStatus
@@ -154,6 +155,14 @@ class NowReadsTest {
     assertEquals(3, snapshot.summary.etcdMembers)
     // The log line was of a pod that may have changed since: the app reads it again.
     assertNull(snapshot.firstFailureLog)
+  }
+
+  @Test
+  fun aPendingClaimHasItsLastWarning() {
+    fun claim(name: String) = AttentionItem.PendingClaim("shop", name, "2026-12-07T10:00:00Z", "fast", classMissing = false)
+    val event = KubeEvent(ObjectMeta(name = "e"), ObjectReference("PersistentVolumeClaim", "data", "shop"), "ProvisioningFailed", "pool is full", "Warning", lastTimestamp = "2026-12-07T11:58:00Z")
+    val claims = reads.copy(claims = listOf(claim("data"), claim("cache")), warnings = listOf(event)).snapshot(null, now).claims
+    assertEquals(listOf("ProvisioningFailed: pool is full", null), claims.map { (it as AttentionItem.PendingClaim).warning })
   }
 
   private fun short(name: String) = AttentionItem.ShortWorkload(WorkloadRef("StatefulSet", "shop", name), 1, 3, "exceeded quota", "2026-12-07T10:00:00Z")

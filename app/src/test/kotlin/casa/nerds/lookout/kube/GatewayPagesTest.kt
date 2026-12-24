@@ -76,6 +76,7 @@ class GatewayPagesTest {
       assertEquals(expected, page.entries.single())
       assertEquals("Backends not resolved", page.headline)
       assertEquals("edge/http: accepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)", page.problem)
+      assertEquals("edge/http: accepted, backends not resolved", page.rows.single { it.first == "Gateway" }.second)
       assertEquals(listOf(Stat("1", "backends"), Stat("0/1", "gateways ok", true)), page.stats)
       assertTrue(page.urls.isEmpty())
     }
@@ -284,6 +285,20 @@ class GatewayPagesTest {
     assertEquals(Entry("/", "→ jellyfin:8096", target = Ref("Service", "media", "jellyfin")), page.entries.single())
     // No Gateway was read: the hostname opens on https.
     assertEquals(mapOf("tv.lab" to "https://tv.lab"), page.urls)
+  }
+
+  @Test
+  fun aRouteTwoGatewaysRefuseKeepsTheReasonItsCardDoesNotSay() {
+    fun parent(name: String, reason: String) = """{"parentRef":{"name":"$name"},"conditions":[{"type":"Accepted","status":"False","reason":"$reason"}]}"""
+    fun gateways(second: String) =
+      GatewayPages.route(
+        "HTTPRoute",
+        json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"main"},{"name":"internal"}]},"status":{"parents":[${parent("main", "NotAllowedByListeners")},${parent("internal", second)}]}}"""),
+      ).en()
+    val page = gateways("NoMatchingListenerHostname")
+    assertEquals("main: not accepted (NotAllowedByListeners)", page.problem)
+    assertEquals(listOf("main: not accepted", "internal: not accepted (NoMatchingListenerHostname)"), page.rows.filter { it.first == "Gateway" }.map { it.second })
+    assertEquals(listOf("main: not accepted", "internal: not accepted"), gateways("NotAllowedByListeners").rows.filter { it.first == "Gateway" }.map { it.second })
   }
 
   @Test

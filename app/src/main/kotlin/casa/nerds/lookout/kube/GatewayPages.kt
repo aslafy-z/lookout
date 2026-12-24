@@ -183,7 +183,7 @@ object GatewayPages {
       ).joined(" · ")
     return Entry(
       route.json.at("metadata", "name")?.text().orEmpty(),
-      listOfNotNull(facts, bad?.said).joined("\n"),
+      listOfNotNull(facts, bad?.full).joined("\n"),
       ok = if (said.isEmpty()) null else bad == null,
       target = route.json.at("metadata", "name")?.text()?.let { Ref(route.kind, ns, it, GROUP) },
     )
@@ -229,7 +229,8 @@ object GatewayPages {
    * hostname of an HTTPRoute opens in a browser on the scheme and port of the listener it
    * attaches to, read from [gateways], the Gateways it names as parents that could be read. A
    * rule without backends is a row too, with what it does instead. A parent that never answered
-   * is named, next to the ones that did.
+   * is named, next to the ones that did. The reason of a refusal is told once, in the problem; a
+   * gateway that refuses for another reason says it on its row.
    */
   fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap()): KindPage {
     val ns = obj.namespace()
@@ -269,7 +270,7 @@ object GatewayPages {
         stat("$redirects", R.string.stat_redirects).takeIf { redirects > 0 },
         stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size),
       ),
-      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + it.said) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
+      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
       txt(R.string.list_rules),
       entries,
       headline =
@@ -283,7 +284,7 @@ object GatewayPages {
         ),
       problem =
         when {
-          refusedParent != null -> raw("${refusedParent.name}: ") + refusedParent.said
+          refusedParent != null -> raw("${refusedParent.name}: ") + refusedParent.full
           parents.isEmpty() && asked.isNotEmpty() -> txt(R.string.intg_route_no_gateway)
           silent.isNotEmpty() -> txt(R.string.intg_parent_no_answer, silent.joinToString())
           else -> null
@@ -371,9 +372,9 @@ object GatewayPages {
     val accepted = p.list("conditions").firstOrNull { it.at("type")?.text() == "Accepted" }
     val resolved = p.list("conditions").firstOrNull { it.at("type")?.text() == "ResolvedRefs" }
     return when {
-      !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted) + why(accepted)?.let { " ($it)" }.orEmpty(), ok = false, accepted = false)
-      resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved) + why(resolved)?.let { " ($it)" }.orEmpty(), ok = false, accepted = true)
-      else -> Parent(name, txt(if (resolved != null) R.string.intg_parent_resolved else R.string.intg_parent_accepted), ok = true, accepted = true)
+      !accepted.isTrue() -> Parent(name, txt(R.string.intg_parent_not_accepted), why(accepted), ok = false, accepted = false)
+      resolved != null && !resolved.isTrue() -> Parent(name, txt(R.string.intg_parent_not_resolved), why(resolved), ok = false, accepted = true)
+      else -> Parent(name, txt(if (resolved != null) R.string.intg_parent_resolved else R.string.intg_parent_accepted), why = null, ok = true, accepted = true)
     }
   }
 
@@ -393,8 +394,11 @@ object GatewayPages {
     }
   }
 
-  /** A gateway a route attaches to: what it [said] of the route, whether all of it is good, and whether it [accepted] the route. */
-  private data class Parent(val name: String, val said: Txt, val ok: Boolean, val accepted: Boolean)
+  /** A gateway a route attaches to: what it [said] of the route and [why] when it refuses some of it, whether all of it is good, and whether it [accepted] the route. */
+  private data class Parent(val name: String, val said: Txt, val why: String?, val ok: Boolean, val accepted: Boolean) {
+    val full: Txt
+      get() = said + why?.let { " ($it)" }.orEmpty()
+  }
 
   // ReferenceGrant
 

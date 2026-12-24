@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Spacer
 import casa.nerds.lookout.ui.components.collectOnPage
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +46,7 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.ui.integrations.Views
@@ -179,8 +179,7 @@ internal fun LazyListScope.about(navigate: (NavKey) -> Unit) {
     // A report also carries the versions of the cluster in use, shown on its own page.
     val report = About.block(versions + clusterVersions())
     Column {
-      Row(verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.weight(1f)) { Section(stringResource(R.string.about_versions)) }
+      SectionTitle(stringResource(R.string.about_versions), Modifier.padding(horizontal = 4.dp)) {
         TextButton(onClick = { copyToClipboard(context, context.getString(R.string.about_versions), About.block(versions)) }) { Text(stringResource(R.string.about_copy_all)) }
       }
       VersionRows(versions)

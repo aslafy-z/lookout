@@ -5,7 +5,7 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.kube.TalosRead
-import casa.nerds.lookout.ui.logs.lastLogLine
+import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
@@ -351,6 +351,12 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     var scaleUps: Map<Pair<String, String>, String> = emptyMap()
+    var pendingClaims: List<AttentionItem>? = null
+    var claimWarnings: Map<Pair<String, String>, String> = emptyMap()
+    fun showClaims() {
+      val claims = Attention.warned(pendingClaims ?: return, claimWarnings)
+      update { it.copy(claims = claims).read(NowPart.OfCluster.CLAIMS) }
+    }
     // The nodes or pods failed while parts of the snapshot still showed.
     var failedMeanwhile = false
     suspend fun reassess() {
@@ -375,8 +381,14 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         // A pod that does not start says why only in its events: the last warning goes on its card.
         // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
         // A pod no node can take says what a node autoscaler did about it.
+        // A claim says why its provisioner makes no volume.
         val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
         val autoscaled = withContext(Dispatchers.Default) { ScaleUpEvents.lastOfPods(events) }
+        val lastOfClaims = withContext(Dispatchers.Default) { EventFold.lastClaimWarnings(events) }
+        if (lastOfClaims != claimWarnings) {
+          claimWarnings = lastOfClaims
+          showClaims()
+        }
         if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps) {
           warnings = last
           workloadWarnings = lastOfWorkloads
@@ -391,7 +403,12 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         reassess()
       }
     }
-    launch { data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims -> update { it.copy(claims = claims).read(NowPart.OfCluster.CLAIMS) } } }
+    launch {
+      data.pendingClaims.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { claims ->
+        pendingClaims = claims
+        showClaims()
+      }
+    }
     launch {
       // The list is read seldom; which runs fall within the hour is worked out again as time passes.
       data.cronJobs.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collectLatest { jobs ->
@@ -476,7 +493,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         val firstFailing = current().core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull()?.pods?.firstOrNull() ?: return@collectLatest
         // The container and run its Logs opens on, so the line shown is the first one read there.
         val target = PodLogs.target(firstFailing, preferPrevious = true)
-        val log = runCatching { data.call { it.lastLogLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
+        val log = runCatching { data.call { it.crashLine(firstFailing.metadata.namespace.orEmpty(), firstFailing.metadata.name, target.container, target.previous) } }.getOrNull()
         update { it.copy(firstFailureLog = log, firstFailureOf = it.core?.filterIsInstance<AttentionItem.FailingWorkload>()?.firstOrNull { f -> f.pods.any { p -> p.metadata.name == firstFailing.metadata.name && p.metadata.namespace == firstFailing.metadata.namespace } }?.workload) }
       }
     }

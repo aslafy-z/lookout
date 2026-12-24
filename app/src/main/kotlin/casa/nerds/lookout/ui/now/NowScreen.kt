@@ -159,6 +159,7 @@ import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Shown
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Sheen
@@ -171,6 +172,7 @@ import casa.nerds.lookout.ui.components.agoPhrase
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.breakable
+import casa.nerds.lookout.ui.components.breakableKind
 import casa.nerds.lookout.ui.settings.ClusterSwitch
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Corners
@@ -860,7 +862,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
-      SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -878,7 +880,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     }
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, nested, open) else {
       val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
-      val message = listOfNotNull(item.message.text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
+      val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
       val holds = item.holds.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_objects_wait, it, it) }
       SimpleRow(health, nested, where, itemName(item), listOfNotNull(happened, holds, message.ifEmpty { null }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -1274,7 +1276,7 @@ private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: St
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     RowLines(health) {
-      CheckedText(breakable(title), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
+      CheckedText(breakable(breakableKind(title)), fontFamily = Mono, style = MaterialTheme.typography.titleMedium)
       where?.let { WhereLine(it) }
       CheckedText(detail, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)

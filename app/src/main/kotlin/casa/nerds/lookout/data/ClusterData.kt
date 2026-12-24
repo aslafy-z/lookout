@@ -39,6 +39,7 @@ import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.FormNames
+import casa.nerds.lookout.kube.HeldKinds
 import casa.nerds.lookout.kube.InstanceList
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.Attention
@@ -188,6 +189,11 @@ data class TalosFound(val resource: CosiResource?)
 @Serializable
 data class MetadataIndex(val objects: List<IndexedObject>, val refused: List<String>, val unread: List<String> = emptyList())
 
+/** What [namespace] holds by this index, which is null when it could not be read at all. */
+internal fun MetadataIndex?.heldIn(namespace: String): HeldKinds =
+  if (this == null) HeldKinds(unread = null)
+  else HeldKinds(objects.filter { it.namespace == namespace }.groupingBy { it.kind }.eachCount(), countable(true, unread).sorted(), countable(true, refused).sorted())
+
 /**
  * Search's index from one metadata list per kind ([results], in the order of [kinds]): a kind
  * whose list was refused ([refusal]) is told as refused, one whose read failed otherwise (a
@@ -268,12 +274,21 @@ class ClusterData(
   private val staling: MutableSet<Resource<*>> = ConcurrentHashMap.newKeySet()
 
   /**
-   * Makes the shared lists [action] changed stale ([AfterWrite]), a moment later: the API server
+   * Makes the shared reads [action] changed stale ([AfterWrite]), a moment later: the API server
    * takes that moment to show a change, and the evictions of a drain come one after the other.
    * The pages that show them wait for that read ([Wait.WRITE]) from the change on.
    */
   private fun wrote(action: WriteAction) {
-    AfterWrite.of(action).map { if (it == AfterWrite.Shared.NODES) nodes else pods }.forEach { list ->
+    val lists =
+      AfterWrite.of(action).map {
+        when (it) {
+          AfterWrite.Shared.NODES -> nodes
+          AfterWrite.Shared.PODS -> pods
+          AfterWrite.Shared.WORKLOADS -> shortWorkloads
+          AfterWrite.Shared.JOBS -> jobRuns
+        }
+      }
+    (lists + listOfNotNull(AfterWrite.module(action)?.let { moduleTrouble[it] })).forEach { list ->
       // A page that shows the list waits from now until the read that shows the change.
       list.expect(Wait.WRITE)
       if (staling.add(list))

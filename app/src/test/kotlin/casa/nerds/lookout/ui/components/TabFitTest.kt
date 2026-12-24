@@ -63,6 +63,13 @@ class TabFitTest {
   }
 
   @Test
+  fun aWebhookDownIsInSightOnAPhone() {
+    // The glyph and its gap, 16 dp, are the start of the label "Admission 3".
+    val admission = label(16f + 65.4f, 8f)
+    assertFalse(TabFit.fit(listOf(overview, metrics, label(45.2f, 16.9f), yaml, admission), device).scrolls)
+  }
+
+  @Test
   fun anObjectsTabsKeepTheGutterAndSpreadToTheWidestRoom() {
     val fit = TabFit.fit(pod, device)
     assertFalse(fit.scrolls)

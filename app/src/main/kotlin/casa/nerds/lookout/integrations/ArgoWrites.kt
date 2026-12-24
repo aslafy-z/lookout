@@ -31,6 +31,9 @@ object ArgoWrites {
 
   /** Argo CD compares the application with its source again; [hard] also drops its cached manifests. */
   data class Refresh(override val namespace: String, override val name: String, val hard: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_CD
+
     override val label
       get() = if (hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
 
@@ -61,6 +64,9 @@ object ArgoWrites {
     val outOfSyncOnly: Boolean = false,
     val force: Boolean = false,
   ) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_CD
+
     override val label
       get() = R.string.write_argo_sync
 
@@ -108,6 +114,9 @@ object ArgoWrites {
     val prune: Boolean = false,
     val preview: Boolean = false,
   ) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_CD
+
     override val label
       get() = R.string.write_rollback
 
@@ -140,6 +149,9 @@ object ArgoWrites {
 
   /** Stops the operation running on an Argo CD application. */
   data class Terminate(override val namespace: String, override val name: String) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_CD
+
     override val label
       get() = R.string.write_argo_terminate
 

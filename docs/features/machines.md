@@ -186,7 +186,8 @@ the system. The card of Machines opens its last line with the same
 distribution and version. Tabs, each
 shown only when it has something:
 
-- **Overview**: **Resources**, a line each: CPU, memory, pods and what is
+- **Overview**: the state of the machine, worst first (a critical alert about
+  it comes before a load that only asks for a look), then **Resources**, a line each: CPU, memory, pods and what is
   counted (a GPU, an extended resource), used now of what the machine has,
   with a dashed mark where the requests of its pods stand (their specs,
   read every 5 minutes); a tap adds the share in words, what the pods may

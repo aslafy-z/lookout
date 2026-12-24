@@ -146,8 +146,9 @@ A page per kind, with its numbers as tiles and its own list
 are ready, a claim's "Bound"; during a surge the headline says no more
 ready than wanted, "4 of 4 ready", and the rollout block tells the new
 pods from the old):
-workloads (strategy, containers with images and resources, and their
-rollout, see [A rollout, live](#a-rollout-live)), ReplicaSets (pods available, the
+workloads (strategy, the revision and when it came, containers with
+images and resources, and their rollout, see
+[A rollout, live](#a-rollout-live)), ReplicaSets (pods available, the
 Deployment revision they hold, containers; no strategy, they roll nothing
 out), Pods
 (containers ready in the headline, its sidecars counted with them as
@@ -181,7 +182,9 @@ EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
 serving"; a legacy Endpoints object opens on the plain page with a chip
-to its Service, whose slices hold the same addresses), PVCs (who mounts them, and how
+to its Service, whose slices hold the same addresses), PVCs (chips to
+their StorageClass and to their volume; without a volume, why, by the
+last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, and how
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
@@ -221,7 +224,9 @@ its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, and what it holds by
 kind, counted from Search's index, each kind opening Search on
-`ns:<name> kind:<kind>`, See all on `ns:<name>`). A workload names its
+`ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
+kind, not read yet, failed or refused, a "Not counted" row names it and
+the count of objects ends with "+"). A workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
@@ -239,6 +244,17 @@ wildcard host (`*.example.com`) and an Ingress rule without a host have no
 such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
+`ClusterPages` holds the kinds that set what a cluster allows: a
+ResourceQuota (the bars of its namespace's page, and what it applies to when
+it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
+StorageClass (provisioner, reclaim policy, volume binding, whether its
+volumes can grow, whether it is the default class, a field left out as the
+API server takes it), a Role or ClusterRole (one row per rule: its resources
+or paths, its verbs, its API groups unless it is of the core one alone, the
+only names it holds for; the labels of the roles an aggregated one is made
+of) and their bindings (a chip to the role, then who it is given to, a
+ServiceAccount opening its page).
+
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
 and the actions of a custom kind: Restart, Scale, the pods and the
@@ -267,7 +283,8 @@ issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
-gateway said, accepted and backends resolved in plain words, each rule to
+gateway said, accepted and backends resolved in plain words, the reason
+of a refusal once, in the card under the headline, each rule to
 its backends with their weights, a gRPC rule by service and method, a rule
 with no backend by where it redirects or what it answers; a parent that
 never answered is named, "publlic has not answered"; a
@@ -346,8 +363,8 @@ A VPA served only in a version the page was not written for (any but
 `v1`) opens on the generic page with one gray line saying so;
 VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
 Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
-row under "Autoscalers and budgets", after the HPA's: the VPA's mode and
-its biggest gap, amber when an HPA fights it, opening the VPA.
+row under "Autoscalers and budgets", after the HPA's: that it is a
+vertical autoscaler, its mode and its biggest gap, amber when an HPA fights it, opening the VPA.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against
@@ -461,7 +478,7 @@ of an object's page and of a machine's (its Node), after YAML, only when
 at least one check applies (when the credentials may list no admission
 webhook nor policy, the cluster's Access section says that pages show
 no Admission tab); while webhooks that apply for certain have
-no ready endpoint the label adds "· N down", red when one of them fails
+no ready endpoint a glyph stands before the label, red when one of them fails
 closed and amber when they all fail open. Each check is a row: its kind,
 for a policy the binding it applies through (one row per binding), the
 writes it catches (`CREATE, UPDATE · scale: UPDATE`), what it does when
@@ -475,8 +492,8 @@ matches its pods (their template's labels, CREATE): a webhook that fails closed 
 no ready endpoint and catches them for certain is listed under "On its
 pods", red, since new pods are turned away and a rollout or a restart
 stalls (the runs of a CronJob start no pod), even when no check applies
-to the workload's own writes; it counts once in the tab's label and in
-"· N down". A workload scaled to 0, a CronJob suspended, or a Job
+to the workload's own writes; it counts once in the tab's label and
+gives it the glyph. A workload scaled to 0, a CronJob suspended, or a Job
 suspended or ended, creates no pod: nothing is told. A webhook called
 by URL, or whose Service is an ExternalName (the API server calls that
 name, which no endpoint slice tells), is not checked, nor one whose
