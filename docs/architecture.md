@@ -232,7 +232,10 @@ package `casa.nerds.lookout`).
   so one that does not answer for its 60 s holds back no other's row; a
   drawing made meanwhile shows it as being read (`NowRefresh.reading`). Runs that overlap
   (the periodic job and the one after a setup) leave a cluster one is
-  reading to it, and a run stopped on the way draws once more.
+  reading to it, and a run stopped on the way draws once more. The job does
+  not run at all without a network, so the widget also asks Android for a
+  drawing every 3 h (`updatePeriodMillis`, no request to any cluster), which
+  marks content that missed its reads (`RefreshSchedule.old`).
 - A change to a Talos machine is held to the machine its page names
   (`data/TalosTarget.kt`): the one that answers at the address is asked for
   its name before anything is sent. The Talos API sends a call that names no
@@ -467,7 +470,10 @@ package `casa.nerds.lookout`).
 - `drain/DrainService.kt`: the foreground service, of the same type, that
   keeps the process and the processor awake while a drain runs. The drain
   runs in its sheet, which lists it in `data/Drains.kt` for as long as it
-  does: an activity that is destroyed ends it.
+  does: an activity that is destroyed ends it. The sheet also counts itself
+  as open there (`Drains.sheet`): the notification of an ended drain goes
+  through `LinkActivity`, which comes back to that sheet, or follows the
+  link to the node when it is gone.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519, which Android's TLS stack cannot sign with, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -23,9 +24,15 @@ data class KubeWay(
   /** Who the kubeconfig's user acts as. */
   val actAs: Impersonation = Impersonation.NONE,
 ) {
+  /** A certificate left unchecked, which opens a credential to others: what that [means], and its [tag], a few words for a row among others. */
+  enum class Open(@param:StringRes val means: Int, @param:StringRes val tag: Int) {
+    SERVER(R.string.way_unchecked, R.string.way_unchecked_tag),
+    ISSUER(R.string.way_issuer_unchecked, R.string.way_issuer_unchecked_tag),
+  }
+
   /** What leaves a credential open to others on that way. */
-  val cautions: List<Txt>
-    get() = listOfNotNull(txt(R.string.way_unchecked).takeIf { unchecked }, txt(R.string.way_issuer_unchecked).takeIf { issuerUnchecked })
+  val open: List<Open>
+    get() = listOfNotNull(Open.SERVER.takeIf { unchecked }, Open.ISSUER.takeIf { issuerUnchecked })
 
   /** What else the kubeconfig sets that its address does not tell. */
   val told: List<Txt>
@@ -47,6 +54,9 @@ data class KubeWay(
     )
 
   companion object {
+    /** What several of [ways] leave open: a list says once what it means, and each of its rows the tag alone. */
+    fun shared(ways: List<KubeWay>): List<Open> = Open.entries.filter { o -> ways.count { o in it.open } > 1 }
+
     fun of(context: ResolvedContext): KubeWay {
       val oidc = (context.auth as? Auth.Oidc)?.config
       return KubeWay(context.insecureSkipTlsVerify, context.tlsServerName, context.proxy?.shown, digest(context.caPem, oidc?.caPem), oidc?.insecureSkipTlsVerify == true, context.impersonation)

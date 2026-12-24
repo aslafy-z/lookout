@@ -118,6 +118,14 @@ class IntegrationReadsTest {
   }
 
   @Test
+  fun theToolboxOfCephIsThePodThatStays() = runTest {
+    answers["/api/v1/namespaces/rook-ceph/pods?labelSelector=app%3Drook-ceph-tools"] =
+      """{"items":[{"metadata":{"name":"rook-ceph-tools-old","namespace":"rook-ceph","deletionTimestamp":"2026-12-24T10:00:00Z"},"spec":{},"status":{"phase":"Running"}},
+        {"metadata":{"name":"rook-ceph-tools-new","namespace":"rook-ceph"},"spec":{},"status":{"phase":"Running"}}]}"""
+    assertEquals(listOf("rook-ceph-tools-new"), CephReads.tools(kube(), "rook-ceph").map { it.metadata.name })
+  }
+
+  @Test
   fun cephPoolKindsAtNoKnownVersionAreLeftOut() = runTest {
     answers["/apis/ceph.rook.io/v1/namespaces/rook-ceph/cephblockpools"] = """{"items":[{"metadata":{"name":"fast","namespace":"rook-ceph"},"spec":{"replicated":{"size":3}}}]}"""
     val served = versions("ceph.rook.io/CephBlockPool" to "v1", "ceph.rook.io/CephFilesystem" to "v2", "ceph.rook.io/CephObjectStore" to "v2")
