@@ -5378,6 +5378,7 @@
     <string name="kopiur_schedule_suspended">Suspended</string>
     <string name="kopiur_schedule_blocked">Blocked</string>
     <string name="kopiur_schedule_late">The next run is %1$s late</string>
+    <string name="kopiur_schedule_no_policy">SnapshotPolicy %1$s does not exist: this schedule takes no snapshot</string>
     <string name="kopiur_policy_suspended">Suspended</string>
     <string name="kopiur_suspended">suspended</string>
     <string name="kopiur_suspended_word">Suspended</string>

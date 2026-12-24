@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.KopiurLists
 import casa.nerds.lookout.integrations.KopiurModule
+import casa.nerds.lookout.integrations.KopiurPages
 import casa.nerds.lookout.integrations.KopiurTrouble
 import casa.nerds.lookout.text.en
 import java.time.Instant
@@ -53,6 +54,18 @@ class AttentionKopiurTest {
     // A schedule that failed and is late since is told for both, each under its own key.
     assertEquals(setOf(KopiurTrouble.SNAPSHOT_FAILED, KopiurTrouble.SCHEDULE_LATE), items.filter { it.name == "notes-often" }.map { it.trouble }.toSet())
     assertEquals(items.size, items.map { it.id.key }.toSet().size)
+  }
+
+  @Test
+  fun aScheduleWhosePolicyDoesNotExist() {
+    val schedule = json("""{"metadata":{"name":"dump","namespace":"media","creationTimestamp":"2026-12-09T00:00:00Z"},"spec":{"policyRef":{"name":"dump"}},"status":{"nextSchedule":{"at":"2026-12-10T01:00:00Z"},"conditions":[{"type":"Ready","status":"True"}]}}""")
+    fun told(at: String, gone: Set<Ref>) =
+      KopiurModule.problems(KopiurLists(listOf(schedule), emptyList(), emptyList(), emptyList(), emptyList(), gone), Instant.parse(at)).map { Triple(it.trouble, it.failing, it.message.en()) }
+    val gone = setOf(Ref("SnapshotPolicy", "media", "dump", KopiurPages.GROUP))
+    assertEquals(listOf(Triple(KopiurTrouble.SCHEDULE_BLOCKED, true, "SnapshotPolicy dump does not exist: this schedule takes no snapshot")), told("2026-12-09T01:00:00Z", gone))
+    // Applied together, the policy may come a moment later.
+    assertEquals(emptyList<Any>(), told("2026-12-09T00:05:00Z", gone))
+    assertEquals(emptyList<Any>(), told("2026-12-09T01:00:00Z", emptySet()))
   }
 
   @Test
