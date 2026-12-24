@@ -200,7 +200,10 @@ Prometheus operator writes its configuration) unpacks to the text it
 holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
 as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
-screenshot and Recents shows no picture), Ingresses and
+screenshot and Recents shows no picture; one with a `tls.crt` says the names
+that certificate holds for and when it ends, amber in its last 14 days, or
+the last quarter of a shorter life, and red once over), Ingresses (each
+route to its Service, a chip to the Secret of each certificate) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, its last runs, jobs, each by how it ended)
 and Jobs (headed by how they ended or what they do, "Running ·
