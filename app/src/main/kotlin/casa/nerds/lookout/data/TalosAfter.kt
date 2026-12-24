@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
 /**
@@ -61,8 +62,13 @@ object TalosAfter {
         is TalosOp.ForfeitLeadership -> true
       }
 
-  /** Whether the Node of a rebooted machine is Ready again; a machine without a Node ([node] null) has nothing to wait for. */
-  fun joined(node: Loaded<KubeNode>?): Boolean = node == null || (node.error == null && node.value?.isReady == true)
+  /**
+   * Whether the Node of a rebooted machine is Ready again; a machine without a Node ([node] null)
+   * has nothing to wait for. A Node that still tells the boot [before] the reboot is not back:
+   * Kubernetes takes about 40 s to mark a silent one, which a fast reboot beats.
+   */
+  fun joined(node: Loaded<KubeNode>?, before: String?): Boolean =
+    node == null || (node.error == null && node.value?.isReady == true && (before.isNullOrEmpty() || node.value.status.nodeInfo.bootID != before))
 
   /**
    * How long a machine that looks settled must have been followed before the follow ends, when
@@ -122,7 +128,7 @@ data class Followed(val end: End, val after: Duration, val cordoned: Boolean = f
  * names for it is stale: read again at once where a screen shows it, else by the next screen
  * that does, its page waiting for that read ([Wait.WRITE]). Then the machine is read every [step] ms through [machine], with the shown reads
  * along, until [TalosAfter.settled] or [TalosAfter.limit]; all are stale once more at the end. A
- * machine back from a reboot has its Node read too, through [node], null when it has none. A
+ * machine that reboots has its Node read too, through [node], null when it has none. A
  * new change to a machine ends the follow of the one before.
  */
 class TalosFollows(
@@ -148,10 +154,12 @@ class TalosFollows(
     return if (follow.isCancelled) null else follow.await()
   }
 
-  private suspend fun follow(op: TalosOp): Followed {
+  private suspend fun follow(op: TalosOp): Followed = coroutineScope {
     reads(op).forEach { it.stale(Priority.USER, Wait.WRITE) }
     val read = machine(op.node)
     val start = clock()
+    // Read beside the machine: the API server may go down with it, and its silence must not be missed meanwhile.
+    val boot = if (op is TalosOp.Reboot) async { node(op.node)?.value?.status?.nodeInfo?.bootID } else null
     var moved = false
     var settled = false
     var cordoned = false
@@ -164,7 +172,7 @@ class TalosFollows(
       if (if (op is TalosOp.Reboot) last.error != null else !settled) moved = true
       if (op is TalosOp.Reboot && settled && moved) {
         val back = node(op.node)
-        settled = TalosAfter.joined(back)
+        settled = TalosAfter.joined(back, boot?.await())
         cordoned = back?.value?.spec?.unschedulable == true
       }
       reads(op).filter { it.shown && it !== read }.forEach { it.stale() }
@@ -172,6 +180,6 @@ class TalosFollows(
     }
     reads(op).forEach { it.stale() }
     val end = if (!settled) Followed.End.LATE else if (op is TalosOp.Reboot && !moved) Followed.End.UNMOVED else Followed.End.SETTLED
-    return Followed(end, Duration.ofMillis(clock() - start), cordoned)
+    Followed(end, Duration.ofMillis(clock() - start), cordoned)
   }
 }

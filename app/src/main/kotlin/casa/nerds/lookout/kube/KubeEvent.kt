@@ -154,7 +154,7 @@ data class NodeStatus(
   val capacity: Map<String, String> = emptyMap(),
 )
 
-@Serializable data class NodeSystemInfo(val osImage: String = "", val kubeletVersion: String = "")
+@Serializable data class NodeSystemInfo(val osImage: String = "", val kubeletVersion: String = "", val bootID: String = "")
 
 @Serializable data class NodeAddress(val type: String = "", val address: String = "")
 

@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
+import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosService
@@ -102,12 +103,14 @@ class TalosAfterTest {
   @Test
   fun aRebootedMachineIsBackOnceItsNodeIsReady() = runTest {
     val running = info(TalosService("kubelet", "Running", true, ""))
-    val nodes = ArrayDeque(listOf(node(ready = false), Loaded<KubeNode>(error = ReadFailure.of(IllegalStateException("unavailable"))), node(ready = true, cordoned = true)))
+    // As it was before the reboot, still Ready from then, not Ready, not read, then back on a new boot.
+    val before = node(ready = true, boot = "a")
+    val nodes = ArrayDeque(listOf(before, before, node(ready = false, boot = "a"), Loaded<KubeNode>(error = ReadFailure.of(IllegalStateException("unavailable"))), node(ready = true, cordoned = true, boot = "b")))
     val f = follow(ArrayDeque(listOf(running, null)), { nodes.removeFirst() }) { running }
     f.follows.after(TalosOp.Reboot(cp3))
     advanceTimeBy(TalosAfter.limit(TalosOp.Reboot(cp3)))
-    // Its Node is asked for only once Talos has settled after its silence.
-    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(5 * TalosAfter.STEP), cordoned = true), f.follows.end(cp3))
+    // Once Talos has settled after its silence, its Node is asked for until it is Ready again.
+    assertEquals(Followed(Followed.End.SETTLED, Duration.ofMillis(6 * TalosAfter.STEP), cordoned = true), f.follows.end(cp3))
   }
 
   @Test
@@ -216,8 +219,8 @@ class TalosAfterTest {
     return f
   }
 
-  private fun node(ready: Boolean, cordoned: Boolean = false) =
-    Loaded(KubeNode(spec = NodeSpec(unschedulable = cordoned), status = NodeStatus(conditions = listOf(NodeCondition(type = "Ready", status = if (ready) "True" else "Unknown")))))
+  private fun node(ready: Boolean, cordoned: Boolean = false, boot: String = "") =
+    Loaded(KubeNode(spec = NodeSpec(unschedulable = cordoned), status = NodeStatus(conditions = listOf(NodeCondition(type = "Ready", status = if (ready) "True" else "Unknown")), nodeInfo = NodeSystemInfo(bootID = boot))))
 
   private fun info(vararg services: TalosService) = TalosNodeInfo("cp-3", "v1.14.0", "amd64", "container", runsEtcd = true, services = services.toList())
 }
