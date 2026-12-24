@@ -272,7 +272,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
     }
     Unit
   }
-  val draft = remember(type, schema, body, fields, state.added) { schema?.let { FormDraft(type, it, body, fields + state.added) } }
+  val draft = remember(type, schema, body, fields, state.added, state.from) { schema?.let { FormDraft(type, it, body, fields + state.added, state.from?.added.orEmpty()) } }
   val half = editorHalf()
   val review = {
     state.asked = true
@@ -488,7 +488,7 @@ private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Mo
   val spot = spot(field)
   val control = (if (problem != null) Modifier.semantics { error(problem) } else Modifier).focusRequester(spot.focus)
   val choices = if (field.type == ValueType.BOOLEAN) BOOLEANS else field.choices
-  val offered = if (field.type == ValueType.TEXT || field.type == ValueType.INTEGER) offers(field) else emptyList()
+  val offerable = !field.long && (field.type == ValueType.TEXT || field.type == ValueType.INTEGER)
   val inline = small && !wide(field) && LocalDensity.current.fontScale <= BESIDE_MOST
   val name: @Composable (Modifier) -> Unit = { m ->
     Text(
@@ -508,7 +508,7 @@ private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Mo
       Box(Modifier.weight(1f)) {
         when {
           choices.isNotEmpty() -> ChoiceControl(field, choices, control)
-          offered.isNotEmpty() -> OfferedInput(field, offered, control)
+          offerable -> OfferedInput(field, offers(field), control)
           else -> TextInput(field, control)
         }
       }
@@ -532,7 +532,7 @@ private fun FormParts.TextInput(field: CreateForm.Field, modifier: Modifier, onT
       }
     },
     modifier = modifier,
-    placeholder = field.default ?: field.type.word,
+    placeholder = field.sample,
     label = field.label,
     keyboardOptions =
       KeyboardOptions(
@@ -556,7 +556,8 @@ private fun FormParts.TextInput(field: CreateForm.Field, modifier: Modifier, onT
 /**
  * A text typed, or picked from [offered]: the arrow lists them all, typing those that hold what
  * is typed. The menu closes once a name is typed whole, and as the cursor leaves: a tap meant
- * for a field under it never picks another.
+ * for a field under it never picks another. With nothing to pick it is a plain field, the same
+ * one once the names are read: the cursor stays in it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -572,13 +573,13 @@ private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<Offer>
       typing = false
     },
   ) {
+    val picks = offered.isNotEmpty()
     val type = {
-      open = true
+      open = picks
       typing = true
     }
-    TextInput(field, modifier.onFocusChanged { if (!it.isFocused) open = false }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable), onType = type) {
-      Box(Modifier.size(40.dp).menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable), contentAlignment = Alignment.Center) { MenuArrow() }
-    }
+    val arrow: @Composable () -> Unit = { Box(Modifier.size(40.dp).menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable), contentAlignment = Alignment.Center) { MenuArrow() } }
+    TextInput(field, modifier.onFocusChanged { if (!it.isFocused) open = false }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = picks), onType = type, trailing = arrow.takeIf { picks })
     ExposedDropdownMenu(expanded = open && matching.isNotEmpty(), onDismissRequest = { open = false }) {
       matching.forEach { o ->
         Choice(o.text, picked = o.text == typed && o.sets.all { (key, value) -> state.typed[(field.path.dropLast(1) + key).joinToString(".")].orEmpty() == value }, about = o.about) {

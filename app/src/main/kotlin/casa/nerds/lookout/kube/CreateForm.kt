@@ -6,7 +6,6 @@ import casa.nerds.lookout.text.Txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -39,6 +38,9 @@ object CreateForm {
   ) {
     val id: String get() = path.joinToString(".")
     val isKey: Boolean get() = path.last() == KEY
+
+    /** What shows in gray while it is empty: its default, or the kind of text it takes. The core group of `apiGroups` is an empty text, which nothing else says. */
+    val sample: String get() = default ?: if (path.last() == "apiGroups") "\"\", apps, …" else type.word
 
     /** The keys that lead to it in the schema of its kind. */
     val keys: List<String> get() = path.filterNot { isIndex(it) || it == KEY }
@@ -154,7 +156,8 @@ object CreateForm {
   fun problem(field: Field, text: String): Problem? {
     val t = text.trim()
     return when {
-      t.isEmpty() -> Problem.EMPTY.takeUnless { field.optional }
+      // The entry of a map stays when its value is taken out, and no number is empty.
+      t.isEmpty() -> Problem.EMPTY.takeUnless { field.optional && !(field.path.last().startsWith('{') && (field.type == ValueType.INTEGER || field.type == ValueType.NUMBER)) }
       field.type == ValueType.INTEGER && t.toLongOrNull() == null -> Problem.NOT_A_NUMBER
       field.type == ValueType.NUMBER && t.toBigDecimalOrNull() == null -> Problem.NOT_A_NUMBER
       field.type == ValueType.YAML && yaml(text) == null -> Problem.NOT_YAML
@@ -188,10 +191,10 @@ object CreateForm {
 
   /**
    * The YAML of a new [type] with [typed], the texts by [Field.id], written in its skeleton. A
-   * field left empty, or that is no number where one goes, keeps its hint.
+   * field left empty keeps its hint; a text that is no value of its field goes as it is.
    */
   fun text(type: ResourceType, namespace: String?, body: Node.Fields, fields: List<Field>, typed: Map<String, String>, say: (Txt) -> String): SchemaSkeleton.Skeleton {
-    fun of(f: Field) = typed[f.id]?.let { if (f.long || f.type == ValueType.YAML) it.trimEnd(' ') else it.trim() }?.takeIf { it.isNotBlank() && problem(f, it) == null }
+    fun of(f: Field) = typed[f.id]?.let { if (f.long || f.type == ValueType.YAML) it.trimEnd(' ') else it.trim() }?.takeIf { it.isNotBlank() }
     val name = of(NAME)
     var filled = body
     if (name != null) {
@@ -201,48 +204,72 @@ object CreateForm {
     }
     // Items added then removed leave holes: each item gets the next free place as it is met.
     val places = mutableMapOf<List<String>, Int>()
-    fun placed(path: List<String>): List<String>? {
+    fun placed(path: List<String>): List<String> {
       val to = mutableListOf<String>()
       for ((i, step) in path.withIndex()) {
         val before = path.subList(0, i)
         to +=
           when {
-            step.startsWith('{') -> typed[(before + step + KEY).joinToString(".")]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            step.startsWith('{') -> keyAt(before + step, typed)
             isIndex(step) && placeOf(step) >= ((at(body, before) as? Node.Items)?.items?.size ?: 0) -> "[${places.getOrPut(before + step) { (at(filled, to) as? Node.Items)?.items?.size ?: 0 }}]"
             else -> step
           }
       }
       return to
     }
+    val named = mutableSetOf<String>()
     for (f in fields) {
       if (f == NAME || f == NAMESPACE || f.isKey) continue
-      if (typed[f.id].isNullOrBlank() && otherWay(f)?.let { typed[it] }.orEmpty().isNotBlank()) placed(f.path)?.let { filled = without(filled, it) as Node.Fields }
-      val value = of(f) ?: continue
-      placed(f.path)?.let { filled = put(filled, it, node(f, value)) as Node.Fields }
-      for (place in f.also) placed(place)?.let { filled = put(filled, it, Node.Value(JsonPrimitive(containerName(value)))) as Node.Fields }
+      if (typed[f.id].isNullOrBlank() && otherWay(f)?.let { typed[it] }.orEmpty().isNotBlank()) filled = without(filled, placed(f.path)) as Node.Fields
+      val value = of(f)
+      if (value == null) {
+        // The key of an entry whose value is still to type is in the text too.
+        if (f.path.last().startsWith('{') && typed[f.id].isNullOrBlank() && keyOf(f.path, typed) != null) filled = put(filled, placed(f.path), Node.Value(JsonPrimitive(""))) as Node.Fields
+        continue
+      }
+      filled = put(filled, placed(f.path), node(f, value)) as Node.Fields
+      if (f.also.isEmpty()) continue
+      val alias = nameOf(value, named).also { named += it }
+      for (place in f.also) filled = put(filled, placed(place), Node.Value(JsonPrimitive(alias))) as Node.Fields
     }
     return SchemaSkeleton.text(type, namespace ?: fields.find { it == NAMESPACE }?.let(::of), filled, name, say)
   }
 
+  /** The key typed for the entry of a map at [place]; null while there is none. */
+  private fun keyOf(place: List<String>, typed: Map<String, String>): String? = typed[(place + KEY).joinToString(".")]?.trim()?.takeIf { it.isNotEmpty() }
+
+  /** The same, or `<key>` while it is still to type: the value typed beside it is in the text, under a key no API server takes. */
+  internal fun keyAt(place: List<String>, typed: Map<String, String>): String =
+    keyOf(place, typed) ?: placeOf(place.last()).let { if (it <= 0) "<key>" else "<key ${it + 1}>" }
+
+  /** What a place that holds [value] as a name ([Field.also]) says: that name, numbered when it is among those [taken]. */
+  internal fun nameOf(value: String, taken: Set<String>): String {
+    val name = containerName(value)
+    return if (name !in taken) name else generateSequence(2) { it + 1 }.map { n -> "-$n".let { name.take(LABEL_MOST - it.length).trimEnd('-', '.') + it } }.first { it !in taken }
+  }
+
+  /** The texts of a list typed on one line. An empty one is written `""`, as in YAML: the core API group of a Role. */
+  private fun listed(text: String): List<JsonPrimitive> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { JsonPrimitive(if (it == "\"\"" || it == "''") "" else it) }
+
   private fun node(field: Field, text: String): Node =
     when (field.type) {
-      ValueType.YAML -> SchemaSkeleton.nodeOf(yaml(text) ?: JsonNull)
-      ValueType.LIST -> Node.Items(text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { Node.Value(JsonPrimitive(it)) })
+      ValueType.YAML -> SchemaSkeleton.nodeOf(yaml(text) ?: JsonPrimitive(text))
+      ValueType.LIST -> Node.Items(listed(text).map { Node.Value(it) })
       else -> Node.Value(primitive(field, text))
     }
 
-  /** What [text] typed in [field] is in the object. */
+  /** What [text] typed in [field] is in the object; the text itself where it is no value of its type ([problem]), so nothing typed is lost on the way to the YAML. */
   internal fun value(field: Field, text: String): JsonElement =
     when (field.type) {
-      ValueType.YAML -> yaml(text) ?: JsonNull
-      ValueType.LIST -> JsonArray(text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(::JsonPrimitive))
+      ValueType.YAML -> yaml(text) ?: JsonPrimitive(text)
+      ValueType.LIST -> JsonArray(listed(text))
       else -> primitive(field, if (field.long) text else text.trim())
     }
 
   private fun primitive(field: Field, text: String): JsonPrimitive =
     when (field.type) {
-      ValueType.INTEGER -> JsonPrimitive(text.toLong())
-      ValueType.NUMBER -> JsonPrimitive(text.toBigDecimal())
+      ValueType.INTEGER -> text.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)
+      ValueType.NUMBER -> text.toBigDecimalOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)
       ValueType.BOOLEAN -> JsonPrimitive(text == "true")
       ValueType.INTEGER_OR_TEXT -> text.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(text)
       ValueType.TEXT, ValueType.QUANTITY, ValueType.CHOICE, ValueType.LIST, ValueType.YAML -> JsonPrimitive(text)

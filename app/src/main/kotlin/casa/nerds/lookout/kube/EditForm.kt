@@ -178,7 +178,7 @@ object EditForm {
   /**
    * The object of [start] with the form as it is now: the fields [shown], and the texts [typed]
    * in them. An optional field left empty is taken out, and so is an item that is not shown any
-   * more. A new item comes after those the list has.
+   * more. A new item comes after those the list has. What is no value of its field goes as it is typed.
    */
   fun edited(start: Start, shown: List<Field>, typed: Map<String, String>): JsonObject {
     val groups = shown.mapNotNullTo(mutableSetOf()) { it.group?.id }
@@ -188,7 +188,7 @@ object EditForm {
     fun text(f: Field) = typed[f.id].orEmpty()
     fun changed(f: Field) = f.id !in before || text(f) != start.typed[f.id].orEmpty()
     fun keyBefore(place: List<String>) = start.typed[(place + CreateForm.KEY).joinToString(".")]
-    fun keyNow(place: List<String>) = typed[(place + CreateForm.KEY).joinToString(".")]?.trim()
+    fun keyNow(place: List<String>) = CreateForm.keyAt(place, typed)
     fun resolved(path: List<String>, key: (List<String>) -> String?) = path.mapIndexed { i, step -> if (step.startsWith('{')) key(path.take(i + 1)) ?: step else step }
 
     var out: JsonElement = start.obj
@@ -200,20 +200,29 @@ object EditForm {
     }
     val renamed = live.filter { it.isKey && it.id in before && changed(it) }.groupBy { it.path.dropLast(2) }
     for ((map, keys) in renamed.entries.sortedByDescending { it.key.size }) {
-      val names = keys.associate { start.typed.getValue(it.id) to text(it).trim() }
+      val names = keys.associate { start.typed.getValue(it.id) to keyNow(it.path.dropLast(1)) }
       out = change(out, resolved(map, ::keyBefore)) { held -> JsonObject((held as? JsonObject).orEmpty().entries.associate { (k, v) -> (names[k] ?: k) to v }) }
     }
     // Items added then removed leave holes: a new one takes the end of its list.
     val places = mutableMapOf<List<String>, String>()
+    fun placed(path: List<String>): List<String> {
+      val to = mutableListOf<String>()
+      for ((i, step) in path.withIndex()) {
+        val here = path.take(i + 1)
+        val known = before.values.any { it.path.take(i + 1) == here }
+        to += if (step.startsWith('{')) keyNow(here) else if (step.startsWith('[') && !known) places.getOrPut(here) { "[${(at(out, to) as? JsonArray)?.size ?: 0}]" } else step
+      }
+      return to
+    }
     for (f in live) {
       if (f.isKey || f.id in before || (text(f).isBlank() && !f.path.last().startsWith('{'))) continue
-      val to = mutableListOf<String>()
-      for ((i, step) in f.path.withIndex()) {
-        val here = f.path.take(i + 1)
-        val known = before.values.any { it.path.take(i + 1) == here }
-        to += if (step.startsWith('{')) keyNow(here) ?: step else if (step.startsWith('[') && !known) places.getOrPut(here) { "[${(at(out, to) as? JsonArray)?.size ?: 0}]" } else step
-      }
-      out = put(out, to, CreateForm.value(f, text(f)))
+      out = put(out, placed(f.path), CreateForm.value(f, text(f)))
+      if (f.also.isEmpty()) continue
+      // A volume is named after what it reads, apart from those the pod has.
+      val names = f.also.map(::placed)
+      val taken = (at(out, names.first().dropLast(2)) as? JsonArray).orEmpty().mapNotNullTo(mutableSetOf()) { ((it as? JsonObject)?.get(names.first().last()) as? JsonPrimitive)?.content }
+      val name = JsonPrimitive(CreateForm.nameOf(text(f), taken))
+      for (place in names) out = put(out, place, name)
     }
     for (place in gone.filter { it.last().startsWith('[') }.sortedWith(compareByDescending<List<String>> { it.size }.thenByDescending { index(it.last()) })) out = without(out, resolved(place, ::keyNow))
     return out as JsonObject
