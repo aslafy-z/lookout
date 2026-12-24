@@ -354,7 +354,7 @@ object Attention {
   /** A rollout or a sync that waits on its resources ends within this, or something holds it. */
   val PROGRESSING_GRACE: Duration = Duration.ofMinutes(30)
 
-  /** What a person holds for less than this (a Flux object suspended, an app that does not sync on its own) is a change under way. */
+  /** What a person holds for less than this (a source suspended, an app kept from syncing on its own) is a change under way. */
   val LEFT_OFF_GRACE: Duration = Duration.ofHours(24)
 
   /** A new app is assessed within this: until then its health is not known yet. */
