@@ -832,7 +832,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       when (key.builtIn) {
         "Pod" -> ofPod(raw, eventRead, policyLists, podNamespace)
         "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job" -> ofWorkload(type, raw, workloadPods, eventRead, replicaSetList, autoscalerList, moduleGuards, budgetList)
-        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods)
+        "PersistentVolumeClaim" -> ofClaim(raw, namespacePods, eventRead)
         "CronJob" -> ofCronJob(raw, jobList)
         "Service" -> ofService(raw, endpointSlices)
         "Node" -> ofNode(raw)
@@ -1090,8 +1090,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
+  private suspend fun ofClaim(raw: JsonObject, namespacePods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family {
     val ns = key.namespace
+    val uid = raw.path("metadata", "uid")?.str().orEmpty()
     return Family(raw(key.kind)).apply {
       val read = namespacePods.await()
       podsRefused = read?.refused
@@ -1100,11 +1101,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val claim = KindPages.pvc(raw, users.map { it.metadata.name }.takeIf { read?.refused == null })
       volume = ClaimVolume(raw.path("spec", "volumeName")?.str()?.ifEmpty { null }, VolumeFiles.users(key.name, users).takeIf { read?.refused == null })
       page = claim
+      links += claim.links.map(::linkOf)
       headline = claim.stats.first().value
-      if (raw.path("status", "phase")?.str() != "Bound") problem = txt(R.string.object_claim_not_bound)
-      // A claim waits for its volume (or for a first pod) while Pending; Lost is broken.
-      if (raw.path("status", "phase")?.str() == "Pending") health = ObjectStates.pending(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), data?.pendingClaims?.last?.value?.value, java.time.Instant.now())
-      else if (problem == null && ns != null)
+      if (raw.path("status", "phase")?.str() != "Bound")
+        ObjectStates.unbound(KubeClient.json.decodeFromJsonElement(Claim.serializer(), raw), EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), data?.pendingClaims?.last?.value?.value, java.time.Instant.now()).let {
+          problem = it.problem
+          health = it.health
+        }
+      else if (ns != null)
         ObjectStates.filling(data?.volumeUse?.last?.value?.value?.of(ns, key.name))?.let {
           problem = it.problem
           health = it.health

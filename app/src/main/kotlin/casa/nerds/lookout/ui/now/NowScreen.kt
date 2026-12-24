@@ -861,7 +861,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
           item.classMissing -> stringResource(R.string.now_claim_class_missing, item.storageClass)
           else -> stringResource(R.string.now_claim_class, item.storageClass)
         }
-      SimpleRow(health, nested, where, item.name, stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_claim_detail, ago(instant(item.since), now), why), item.warning).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }

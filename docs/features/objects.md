@@ -181,7 +181,9 @@ EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
 serving"; a legacy Endpoints object opens on the plain page with a chip
-to its Service, whose slices hold the same addresses), PVCs (who mounts them, and how
+to its Service, whose slices hold the same addresses), PVCs (chips to
+their StorageClass and to their volume; without a volume, why, by the
+last warning event about the claim, "ProvisioningFailed: ..."; who mounts them, and how
 full the volume is: a bar of what is used of its filesystem, amber from
 85 %, with the bytes, the inodes where the filesystem counts them, the
 bar red with "Nearly full" from 95 % of the bytes or the inodes, and the node and the pod it was measured through,
