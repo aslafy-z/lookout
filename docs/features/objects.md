@@ -583,9 +583,9 @@ secrets), never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
-red or amber, with its state, since when, and what is wrong (the last
-line of the log of a container that crashed, what the kubelet said of one
-that cannot start, a long message of the cluster kept whole under
+red or amber, with its state, since when, and what is wrong (that a
+container was killed for memory, with its limit, the line of the log that
+says why one crashed, what the kubelet said of one that cannot start, a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), and an "alerts N" chip that opens Alerts while

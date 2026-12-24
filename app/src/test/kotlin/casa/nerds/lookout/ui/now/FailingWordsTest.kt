@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.EndedRun
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -46,7 +47,7 @@ class FailingWordsTest {
   @Test
   fun theFactsLeaveOutWhatIsNotKnown() {
     assertEquals("Exit 1 after 3 s · 6 restarts", FailingWords.facts(item(), failure())?.en())
-    assertEquals("OOMKilled after 12 min · 1 restart", FailingWords.facts(item(restarts = 1), failure(EndedRun(137, "OOMKilled", Duration.ofMinutes(12))))?.en())
+    assertEquals("ContainerStatusUnknown after 12 min · 1 restart", FailingWords.facts(item(restarts = 1), failure(EndedRun(137, "ContainerStatusUnknown", Duration.ofMinutes(12))))?.en())
     assertEquals("Exit 2 · 6 restarts", FailingWords.facts(item(), failure(EndedRun(2, null, null)))?.en())
     assertNull(FailingWords.facts(item("ImagePullBackOff", 0), failure(run = null)))
   }
@@ -56,14 +57,25 @@ class FailingWordsTest {
 
   @Test
   fun theErrorIsTheLogsLastLineElseWhatWasSaid() {
-    assertEquals(Cause("CUDA error", fromLog = true), FailingWords.cause(item(), failure(said = "bye"), "CUDA error"))
-    assertEquals(Cause("bye", fromLog = false), FailingWords.cause(item(), failure(said = "bye"), null))
+    assertEquals(Cause(raw("CUDA error"), Cause.From.LOG), FailingWords.cause(item(), failure(said = "bye"), "CUDA error"))
+    assertEquals(Cause(raw("bye"), Cause.From.KUBELET), FailingWords.cause(item(), failure(said = "bye"), null))
     assertNull(FailingWords.cause(item(), failure(), null))
   }
 
   @Test
+  fun aContainerKilledForMemorySaysSoAndNotALineOfItsLog() {
+    val killed = failure(EndedRun(137, "OOMKilled", Duration.ofMinutes(12)), said = "bye").copy(memory = raw("Killed for memory"))
+    assertEquals(Cause(raw("Killed for memory"), Cause.From.LOOKOUT), FailingWords.cause(item(), killed, "listening on :8080"))
+    // The error says how it ended: the line under it only for how long it had run.
+    assertEquals("Ran 12 min · 1 restart", FailingWords.facts(item(restarts = 1), killed)?.en())
+    // An image that cannot be pulled now: the kill is of a run before.
+    assertEquals(Cause(raw("bye"), Cause.From.KUBELET), FailingWords.cause(item("ErrImagePull"), killed, null))
+    assertEquals("OOMKilled after 12 min · 1 restart", FailingWords.facts(item("ErrImagePull", restarts = 1), killed)?.en())
+  }
+
+  @Test
   fun theLogOfARunBeforeIsNotTheErrorOfAnImageThatCannotBePulled() {
-    assertEquals(Cause("not found", fromLog = false), FailingWords.cause(item("ErrImagePull"), failure(said = "not found"), "listening on :8080"))
+    assertEquals(Cause(raw("not found"), Cause.From.KUBELET), FailingWords.cause(item("ErrImagePull"), failure(said = "not found"), "listening on :8080"))
     assertNull(FailingWords.cause(item("ErrImagePull"), failure(), "listening on :8080"))
   }
 }

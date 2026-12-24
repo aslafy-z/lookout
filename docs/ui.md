@@ -457,7 +457,8 @@ From top to bottom, each part only when the page has it:
      when it asks for a look, titled by the state, with since when it is so
      when a condition tells, and what is wrong under it in the ordinary
      size. A pod that fails says what happens to it ("Keeps crashing") and
-     the line of the log of what crashed that says why (its last words when they
+     that it was killed for memory ("Killed for memory · limit 512Mi": the
+     kernel kills without a word, so no line of its log tells), or the line of the log of what crashed that says why (its last words when they
      tell a failure, else its last error, never a stack: `ui/logs/CrashLine.kt`), or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,

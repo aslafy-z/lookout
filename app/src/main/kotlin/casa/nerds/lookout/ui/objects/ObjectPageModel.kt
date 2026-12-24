@@ -100,7 +100,7 @@ fun ObjectDetail.card(log: String? = null): Notice? {
     return trouble?.let { PageProblem.card(it, named, health, told.firstOrNull()?.since) } ?: PageProblem.card(named, problem, health, since)
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
-  val cause = PodTrouble.cause(failing, log)?.let(::raw)
+  val cause = PodTrouble.cause(failing, log)
   // The page of the pod is titled by what happens to it; that of a workload by how many of its pods are ready.
   val (title, rest) = if (pod != null) words to listOfNotNull(cause, named) else named to listOfNotNull(words, cause)
   return PageProblem.card(title, rest.joined("\n"), health, since, said = cause)

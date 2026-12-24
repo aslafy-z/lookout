@@ -589,7 +589,7 @@ fun LinkChip(link: Link, onClick: () -> Unit) {
 /** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
 @Composable
 private fun rememberCrashLine(pod: KubePod?): String? {
-  if (pod == null || !PodTrouble.crashed(pod)) return null
+  if (pod == null || !PodTrouble.logTells(pod)) return null
   val namespace = pod.metadata.namespace.orEmpty()
   val target = PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
