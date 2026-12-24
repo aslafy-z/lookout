@@ -239,7 +239,8 @@ workloads whose pods take the most of it, each opening its page
 (`QuotaShares`: counted from the pod specs as the API server counts them,
 pods that ended left out; none for claims and objects, nor for a quota with
 scopes, which counts some of the pods alone), and what it holds by
-kind, counted from Search's index, each kind opening Search on
+kind in the grid of Browse, with how many of a kind have a problem in
+red, counted from Search's index, each kind opening Search on
 `ns:<name> kind:<kind>`, See all on `ns:<name>`; while the index lacks a
 kind, not read yet, failed or refused, a "Not counted" row names it and
 the count of objects ends with "+"). A workload names its
