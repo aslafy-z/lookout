@@ -36,7 +36,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/** The changes Lookout asks of CloudNativePG, each as its kubectl plugin makes it. */
+/** The changes Lookout asks of CloudNativePG, each as its kubectl plugin makes it where it does. */
 object CloudNativePgWrites {
 
   /** A rolling restart of the Cluster at [path]. */
@@ -206,6 +206,39 @@ object CloudNativePgWrites {
 
     override suspend fun send(api: WriteApi): Sent = api.patch(path, liftFence(api.get(path), fenced))
   }
+
+  /** Suspends the ScheduledBackup at [path], or resumes it. */
+  data class SuspendSchedule(val path: String, override val namespace: String, override val name: String, val suspend: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.CLOUDNATIVE_PG
+
+    override val label
+      get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
+
+    override val title
+      get() = if (suspend) R.string.write_cnpg_suspend_title else R.string.write_cnpg_resume_title
+
+    /** Of a run missed while it was suspended, its operator makes up one, at once. */
+    override val effect
+      get() = if (suspend) R.string.write_cnpg_suspend_effect else R.string.write_cnpg_resume_effect
+
+    override val heldInGit
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, suspendSchedule(suspend))
+  }
+
+  /** What a person can do to the ScheduledBackup [obj] served at [path]. */
+  fun scheduleActions(obj: JsonObject, path: String): List<ModuleWrite> {
+    val namespace = obj.text("metadata", "namespace") ?: return emptyList()
+    val name = obj.text("metadata", "name") ?: return emptyList()
+    return listOf(SuspendSchedule(path, namespace, name, suspend = !CloudNativePgBackups.suspended(obj)))
+  }
+
+  fun suspendSchedule(suspend: Boolean): String = buildJsonObject { putJsonObject("spec") { put("suspend", suspend) } }.toString()
 
   /** What a person can do to the Cluster [obj] served at [path], given its state. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
