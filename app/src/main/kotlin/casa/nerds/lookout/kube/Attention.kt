@@ -21,7 +21,7 @@ sealed interface AttentionItem {
 
   /**
    * Pods of one workload whose containers fail to start or keep crashing; [removal] is a node of theirs a node autoscaler is
-   * taking away, [on] the one machine they are all on while another could take them.
+   * taking away, [on] the one machine they are all on while another machine is open.
    */
   @Serializable
   data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
@@ -124,7 +124,7 @@ sealed interface AttentionItem {
    * containers have not started: [reason] is where they wait ("ContainerCreating", "Init:0/2"),
    * [warning] the last warning event about one of them ("FailedAttachVolume: …"), if any, [lost]
    * the machines they are on when none of those is ready, [on] the one machine they are all on
-   * while another could take them.
+   * while another machine is open.
    */
   @Serializable
   data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val lost: List<String> = emptyList(), val on: String? = null) : AttentionItem {
@@ -135,8 +135,8 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
-   * one ("Readiness probe failed: …"), [on] the one machine they are all on while another could
-   * take them.
+   * one ("Readiness probe failed: …"), [on] the one machine they are all on while another machine
+   * is open.
    */
   @Serializable
   data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {

@@ -202,7 +202,7 @@ val AttentionItem.trouble: String
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
-/** The one machine that the pods of this item are on while another could take them; null when there is none, or when it does not tell. */
+/** The one machine that the pods of this item are on while another machine is open; null when there is none, or when it does not tell. */
 private val AttentionItem.machine: String?
   get() =
     when (this) {
@@ -233,7 +233,7 @@ sealed interface AttentionEntry {
     val namespaces: List<String>
       get() = items.map { it.id.namespace }.filter { it.isNotEmpty() }.distinct().sorted()
 
-    /** The one machine that the pods of all its items are on while another could take them: it may be what fails. */
+    /** The one machine that the pods of all its items are on while another machine is open: it may be what fails. */
     val machine: String?
       get() = items.map { it.machine }.distinct().singleOrNull()
   }
