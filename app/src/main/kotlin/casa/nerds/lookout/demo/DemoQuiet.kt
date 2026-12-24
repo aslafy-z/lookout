@@ -22,7 +22,7 @@ internal object DemoQuiet {
   private val FAILING = listOf("frigate", "immich-machine-learning", "library-backup-")
 
   /** The lists that hold objects of [FAILING]. */
-  private val WORKLOADS = setOf("v1/pods", "apps/v1/deployments", "apps/v1/replicasets", "batch/v1/jobs")
+  private val WORKLOADS = setOf("v1/pods", "apps/v1/deployments", "apps/v1/replicasets", "batch/v1/jobs", "gateway.networking.k8s.io/v1/grpcroutes")
 
   /** The composites of Crossplane and what they are made of. */
   private val COMPOSED = setOf("platform.example.com/v1alpha1/publishedapps", "openidclient.keycloak.m.crossplane.io/v1alpha1/clients")

@@ -238,6 +238,10 @@
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
+    <string name="now_group_gateways">%1$d Gateways not programmed</string>
+    <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
+    <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
+    <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_other">%1$d · %2$s</string>
