@@ -401,8 +401,9 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
   private fun metricsKey(cluster: String) = "metrics-source|$cluster"
 
   companion object {
-    suspend fun alerts(client: KubeClient, am: Integration): List<AmAlert> =
-      client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), KeptItems(AmAlert.serializer())).let { am.clusters?.mark(it) ?: it }
+    /** Every alert [am] knows, or one of its replicas, asked at [base]. */
+    suspend fun alerts(client: KubeClient, am: Integration, base: String = am.service!!.proxyPath(am.pathPrefix)): List<AmAlert> =
+      client.get("$base/api/v2/alerts?active=true&silenced=true&inhibited=true", KeptItems(AmAlert.serializer())).let { am.clusters?.mark(it) ?: it }
 
     suspend fun silences(client: KubeClient, am: Integration): List<AmSilence> =
       client.get(am.service!!.proxyPath(am.pathPrefix + "/api/v2/silences"), KeptItems(AmSilence.serializer()))
