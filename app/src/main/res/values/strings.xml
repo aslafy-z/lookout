@@ -2787,6 +2787,8 @@
     </plurals>
     <string name="copy_name">name</string>
     <string name="copy_link">link</string>
+    <string name="copy_summary">summary</string>
+    <string name="summary_since">since %1$s</string>
     <string name="copy_runbook">runbook address</string>
     <string name="copy_generator">generator address</string>
     <string name="link_unknown">Lookout does not read this link: %1$s</string>
