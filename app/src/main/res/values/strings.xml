@@ -2449,6 +2449,9 @@
     <string name="machine_pods_none">No pod runs on this machine.</string>
     <string name="machine_reading_pods">Reading pods…</string>
     <string name="machine_pods_search">Search these pods</string>
+    <!-- What orders the pods of a machine, beside Memory and CPU. -->
+    <string name="machine_pods_state">State</string>
+    <string name="machine_pods_disk">Disk</string>
     <string name="machine_reading_services">Reading services…</string>
     <string name="machine_reading_disks">Reading disks…</string>
     <string name="machine_reading_types">Reading resource types…</string>
