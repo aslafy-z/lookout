@@ -128,14 +128,16 @@ private fun FactRow(label: String, value: String, selectable: Boolean) {
 }
 
 /**
- * The image a container runs, as its spec writes it, and the copy menu of an image next to it:
- * its name, with its tag, with [digest] (the one its pod runs it at, when the spec pins none).
+ * The image a container runs, as its spec writes it, with what else runs it, a search away, and
+ * the copy menu of an image next to it: its name, with its tag, with [digest] (the one its pod
+ * runs it at, when the spec pins none).
  */
 @Composable
-private fun ImageFact(image: String, digest: String?) {
+private fun ImageFact(image: String, digest: String?, navigate: (NavKey) -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(stringResource(R.string.label_image), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
     Selectable(Modifier.weight(1f)) { Text(image, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
+    IconButton(onClick = { navigate(SearchKey(ImageRef.parse(image).search)) }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.image_run_by)) }
     CopyMenu(stringResource(R.string.argo_image), Copies.image(ImageRef.parse(image).at(digest)), preview = true)
   }
 }
@@ -167,7 +169,7 @@ internal fun NameLine(name: String, end: @Composable () -> Unit) {
  * [problem], under its headline, is not told again: the row keeps the restarts.
  */
 @Composable
-internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
+internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> Unit, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
   val s = c.status
   val name = c.spec.title
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
@@ -189,7 +191,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, onShell: ((String) -> 
     }
     if (open) {
       Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        c.spec.image?.let { ImageFact(it, s?.imageID?.let(Argo::digest)) }
+        c.spec.image?.let { ImageFact(it, s?.imageID?.let(Argo::digest), navigate) }
         c.spec.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
         if (onLogs != null || onShell != null || onDebug != null) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,7 +281,7 @@ internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, bro
     e.detail?.let { Selectable(enabled = target == null) { Text(it.text(), fontFamily = if (it is Txt.Res || it is Txt.Plural) null else Mono, style = MaterialTheme.typography.bodySmall, color = lineColor(health)) } }
     e.facts.forEach { (label, fact) -> FactRow(label.text(), fact.text(), target == null) }
     if (folds && open) Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        e.image?.let { ImageFact(it, null) }
+        e.image?.let { ImageFact(it, null, navigate) }
         e.more.forEach { (label, fact) -> FactRow(label.text(), fact.text(), true) }
       }
     lines?.let { text ->

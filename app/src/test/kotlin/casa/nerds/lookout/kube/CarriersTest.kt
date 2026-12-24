@@ -30,9 +30,10 @@ class CarriersTest {
     fun asked(word: String) = Carriers.asked(word)
     assertEquals(mapOf(Carried.HOST to "shop.example.com"), asked("https://shop.example.com/cart"))
     assertEquals(mapOf(Carried.HOST to "shop.example.com"), asked("shop.example.com:8443"))
-    assertEquals(mapOf(Carried.IMAGE to "web:1.25"), asked("web:1.25"))
-    assertEquals(mapOf(Carried.IMAGE to "library/web"), asked("library/web"))
-    assertEquals("either", mapOf(Carried.HOST to "registry.example.com", Carried.IMAGE to "registry.example.com/shop/api:v2"), asked("registry.example.com/shop/api:v2"))
+    fun image(word: String) = mapOf(Carried.IMAGE to word, Carried.POD_IMAGE to word)
+    assertEquals(image("web:1.25"), asked("web:1.25"))
+    assertEquals(image("library/web"), asked("library/web"))
+    assertEquals("either", mapOf(Carried.HOST to "registry.example.com") + image("registry.example.com/shop/api:v2"), asked("registry.example.com/shop/api:v2"))
     listOf("web", "web-0", "", "web.", "10.0.0.7", "10.0.0.7:8080", "10.0.0.0/8", "two words", "redis.cache.svc", "redis.cache.svc.cluster.local").forEach { assertEquals(it, emptyMap<Carried, String>(), asked(it)) }
   }
 

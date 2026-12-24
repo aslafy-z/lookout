@@ -485,6 +485,7 @@ class SearchUiStateTest {
         mapOf(
           Carried.HOST to listOf(Carrier(IndexedObject("Ingress", "shop", "web"), listOf("shop.example.com"))),
           Carried.IMAGE to listOf(Carrier(IndexedObject("Deployment", "shop", "cart"), listOf("registry.example.com/cart:2"))),
+          Carried.POD_IMAGE to listOf(Carrier(IndexedObject("Pod", "shop", "cart-1-a"), listOf("registry.example.com/cart:1"))),
         ),
         null,
       )
@@ -493,6 +494,7 @@ class SearchUiStateTest {
     assertEquals("shop.example.com", hit.via)
     assertEquals("the one of the index, with what it says", "no address", hit.obj.problem)
     assertEquals(listOf("cart"), of("cart:2").hits.map { it.obj.name })
+    assertEquals("the pod a rollout has not replaced yet", listOf("cart-1-a" to "registry.example.com/cart:1"), of("cart:1").hits.map { it.obj.name to it.via })
     assertEquals(listOf("web"), of("ns:shop shop.example.com").hits.map { it.obj.name })
     assertEquals(emptyList<SearchHit>(), of("ns:media shop.example.com ").hits)
     assertEquals(emptyList<SearchHit>(), of("kind:svc shop.example.com ").hits)
