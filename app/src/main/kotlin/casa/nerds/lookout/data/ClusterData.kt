@@ -489,12 +489,13 @@ class ClusterData(
 
   /**
    * The kubeconfig was imported again: connects anew, and reads again what the old credentials
-   * failed and what they may have read in part, each list narrowed by [access].
+   * failed and what they may have read in part, each list narrowed by [access], and what tells
+   * whether the cluster answers.
    */
   suspend fun credentialsChanged() {
     reconnect()
     retryRefused()
-    listOf(access, pods, metadata, jobRuns, pendingClaims, shortWorkloads, volumeUse).forEach { it.stale() }
+    listOf(access, version, nodes, pods, metadata, jobRuns, pendingClaims, shortWorkloads, volumeUse).forEach { it.stale() }
   }
 
   /**
