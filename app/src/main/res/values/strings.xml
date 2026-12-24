@@ -3037,7 +3037,6 @@
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
     <string name="link_quota">quota</string>
-    <string name="link_tls">tls</string>
     <string name="link_gateway">gateway</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>
@@ -3298,6 +3297,13 @@
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
     <string name="state_attached">Attached</string>
+    <string name="volume_attached_to">Attached to %1$s</string>
+    <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>
+    <string name="volume_attached_way">Kubernetes lets it go 6 min after %1$s is deleted, while %2$s does not answer. Force delete only once that machine is off: two writers destroy a volume.</string>
+    <string name="label_attachment">Attachment</string>
+    <string name="label_to_free">To free it</string>
+    <string name="link_attached_to">attached to</string>
+    <string name="link_mounted_by">mounted by</string>
     <string name="state_attaching">Attaching</string>
     <string name="state_not_attached">Not attached</string>
     <string name="state_not_detached">Not detached</string>
