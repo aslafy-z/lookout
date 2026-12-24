@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.ClusterDns
+import casa.nerds.lookout.kube.ControlPlane
 import casa.nerds.lookout.kube.EndlessRuns
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.ObjectFacts
@@ -934,6 +935,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_api_down, item.service), others, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
+    is AttentionItem.NoControl -> {
+      val lasts = ago(instant(item.since), now)
+      SimpleRow(health, nested, where, item.part, stringResource(if (item.part == ControlPlane.SCHEDULER) R.string.now_scheduler_down else R.string.now_controllers_down, lasts), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.NoDns -> {
       val detail = item.since?.let { stringResource(R.string.now_dns_down_for, ago(instant(it), now)) } ?: stringResource(R.string.now_dns_down)

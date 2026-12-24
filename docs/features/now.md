@@ -154,7 +154,14 @@ It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other
 APIs down with it and the words of the API server, opening the APIService.
-It lists the DNS of the cluster, before anything else, once the Service
+It lists the scheduler and the controllers of the cluster, before anything
+else, once nobody has renewed their lease in `kube-system` for 2 minutes:
+what runs goes on and looks well, but no new pod gets a machine, or nothing is
+created, replaced or cleaned up. The time is that of the API servers, from
+their own leases. A lease left behind by a part that asks for none
+(`--leader-elect=false`) is told from a part that stopped by the pods made or
+placed since (`kube/ControlPlane.kt`). It opens the Lease.
+It lists the DNS of the cluster, next, once the Service
 `kube-dns` of `kube-system` has had no endpoint that answers for 2 minutes:
 workloads that ask for a name fail after it, and the newest trouble comes
 first, so they would stand above their cause. It opens that Service. A

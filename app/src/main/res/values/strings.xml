@@ -5592,6 +5592,8 @@
     <string name="now_webhook_open">Writes go through unchecked: no ready endpoint behind %1$s.</string>
     <string name="now_webhook_skipped">Writes go through unchecked: %1$s down too.</string>
     <string name="now_api_down">%1$s does not answer: no namespace can be deleted.</string>
+    <string name="now_scheduler_down">New pods get no machine: it has not run for %1$s.</string>
+    <string name="now_controllers_down">Nothing is created, replaced or cleaned up: it has not run for %1$s.</string>
     <string name="now_dns_down">Names do not resolve in pods: no ready endpoint behind it.</string>
     <string name="now_dns_down_for">Names do not resolve in pods: no ready endpoint behind it for %1$s.</string>
     <string name="now_api_others">Down with it: %1$s</string>

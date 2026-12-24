@@ -38,6 +38,7 @@ object ReasonClass {
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val DNS = "dns"
+  const val CONTROL = "control"
   const val STUCK_NAMESPACE = "stuck-namespace"
   const val AUTOSCALER = "autoscaler"
   const val SIGNING_REQUEST = "signing-request"
@@ -127,6 +128,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
+      is AttentionItem.NoControl -> ItemId(Leases.KIND, ControlPlane.NAMESPACE, part, ReasonClass.CONTROL)
       is AttentionItem.NoDns -> ItemId("Service", ClusterDns.NAMESPACE, ClusterDns.SERVICE, ReasonClass.DNS)
     }
 
@@ -175,6 +177,7 @@ val AttentionItem.trouble: String
       // Writes turned down is another trouble than writes that go through unchecked.
       is AttentionItem.Webhook -> if (failClosed) Reason.BLOCKED else Reason.SKIPPED
       is AttentionItem.ApiDown -> Reason.DOWN
+      is AttentionItem.NoControl -> Reason.DOWN
       is AttentionItem.NoDns -> Reason.DOWN
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING

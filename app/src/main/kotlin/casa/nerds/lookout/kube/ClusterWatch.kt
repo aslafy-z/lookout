@@ -7,6 +7,8 @@ package casa.nerds.lookout.kube
  * `group/plural`: a change of one of them asks for the list again.
  */
 enum class ClusterWatch(val resource: String, val read: suspend (KubeClient) -> List<AttentionItem>) {
+  /** The scheduler and the controllers of the cluster, when they no longer run. */
+  CONTROL("coordination.k8s.io/leases", { ControlPlane.read(it) }),
   /** The DNS of the cluster, when nothing answers behind it. */
   DNS("discovery.k8s.io/endpointslices", { ClusterDns.read(it) }),
   /** The APIs of Services that do not answer. */
