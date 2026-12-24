@@ -1,7 +1,11 @@
 package casa.nerds.lookout.ui.components
 
+import androidx.compose.runtime.produceState
 import casa.nerds.lookout.kube.NamespaceRules
 import casa.nerds.lookout.kube.Right
+import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.machineScreen
+import casa.nerds.lookout.navigation.rightToOpen
 import casa.nerds.lookout.store.StoredCluster
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +27,7 @@ import casa.nerds.lookout.ui.machines.rememberClusterData
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.talosReadOff
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Why the actions that need [cluster] (the selected one by default) are off now
@@ -61,6 +66,18 @@ fun rememberChanges(namespace: String?): Changes {
   val rules = loaded(remember(data, namespace) { data?.rules(namespace) }).value ?: NamespaceRules.UNKNOWN
   val off = actionsOff(selected?.key in readOnly, rememberReach(selected), mayWrite = rules.mayWrite)
   return remember(off, rules) { Changes(off, rules) }
+}
+
+/**
+ * Whether the page of an object has something to show to the credentials of [changes]: false for
+ * one outside every namespace that they may not read ([rightToOpen]). A machine paired with
+ * Talos opens on what its API tells.
+ */
+@Composable
+fun rememberOpens(changes: Changes): (NavKey) -> Boolean {
+  val data = rememberClusterData()
+  val talos by produceState(false, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
+  return remember(changes, talos) { { key -> key !is ObjectKey || changes.may(rightToOpen(key)) || (talos && machineScreen(key) != null) } }
 }
 
 /** Whether [of] can be reached now ([casa.nerds.lookout.data.Reach]); reachable when there is no cluster. */

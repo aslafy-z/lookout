@@ -1,12 +1,16 @@
 package casa.nerds.lookout.navigation
 
 import casa.nerds.lookout.integrations.helmObjectKey
+import casa.nerds.lookout.kube.NamespaceRules
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.integrations.HelmObject
+import casa.nerds.lookout.kube.Right
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoutesTest {
@@ -94,5 +98,25 @@ class RoutesTest {
     assertNull(helmObjectKey(HelmObject("example.com/v1", "Widget", null, "w"), "helm-demo", catalog))
     assertEquals(ObjectKey("ConfigMap", "helm-demo", "shop"), helmObjectKey(HelmObject("v1", "ConfigMap", null, "shop"), "helm-demo", null))
     assertNull(helmObjectKey(HelmObject("rbac.authorization.k8s.io/v1", "ClusterRole", null, "shop"), "helm-demo", null))
+  }
+
+  @Test
+  fun anObjectOutsideEveryNamespaceOpensWithARightOfItsOwn() {
+    assertEquals(Right("get", "", "nodes", "node-1"), rightToOpen(ObjectKey("Node", null, "node-1")))
+    assertEquals(Right("get", "", "persistentvolumes", "pv-1"), rightToOpen(ObjectKey("PersistentVolume", null, "pv-1")))
+    assertEquals(Right("get", "storage.k8s.io", "storageclasses", "fast"), rightToOpen(ObjectKey("StorageClass", null, "fast", "storage.k8s.io")))
+    assertNull("in a namespace", rightToOpen(ObjectKey("Service", "shop", "web")))
+    assertNull("its page tells what is in it", rightToOpen(ObjectKey("Namespace", null, "shop")))
+    assertNull("another group's Node", rightToOpen(ObjectKey("Node", null, "node-1", "example.com")))
+  }
+
+  @Test
+  fun aViewerOfOneNamespaceDoesNotOpenItsMachines() {
+    val held = NamespaceRules.parse("""{"status":{"incomplete":false,"resourceRules":[{"verbs":["get","list"],"apiGroups":[""],"resources":["pods"]}]}}""")
+    val wide = NamespaceRules.parse("""{"status":{"incomplete":false,"resourceRules":[{"verbs":["get"],"apiGroups":[""],"resources":["nodes"]}]}}""")
+    val right = rightToOpen(ObjectKey("Node", null, "node-1"))!!
+    assertFalse(held.allows(right))
+    assertTrue(wide.allows(right))
+    assertTrue(NamespaceRules.UNKNOWN.allows(right))
   }
 }

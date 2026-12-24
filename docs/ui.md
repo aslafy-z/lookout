@@ -442,7 +442,10 @@ From top to bottom, each part only when the page has it:
    owner is wanted from the YAML and the events too, and it keeps its place
    when the tab changes. The namespace of the object comes last, on every
    page of an object in one (`withNamespace`): the objects around it tell
-   more.
+   more. An object outside every namespace (a machine, a volume, a
+   StorageClass) that the credentials may not read keeps its place as a name
+   to copy, without the border of a chip (`rememberOpens`); a machine still
+   opens when Talos is paired.
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.
