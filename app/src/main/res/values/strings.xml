@@ -2797,6 +2797,7 @@
     <string name="object_starting_for">Starting for %1$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
+    <string name="object_claim_lost">Lost: the volume this claim was bound to no longer exists.</string>
     <string name="object_claim_not_bound">Not bound: no volume holds this claim yet.</string>
     <string name="claim_use">Used</string>
     <string name="claim_use_inodes">Inodes %1$s · %2$s of %3$s used</string>

@@ -465,15 +465,17 @@ object Attention {
     claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
 
   /**
-   * The claims of [claims] Pending for over [CLAIM_GRACE] that nothing will bind as things are,
-   * the oldest first. A claim of a class that binds at the first consumer is waiting as planned
-   * until a pod that mounts it is scheduled (the scheduler then names the node on the claim).
+   * The claims of [claims] that lost their volume, then those Pending for over [CLAIM_GRACE] that
+   * nothing will bind as things are, the oldest first. A claim of a class that binds at the
+   * first consumer is waiting as planned until a pod that mounts it is scheduled (the scheduler
+   * then names the node on the claim).
    * With [classes] null (they could not be read) only such a claim with its node named is listed.
    */
   fun claims(claims: List<Claim>, classes: List<StorageClass>?, now: Instant): List<AttentionItem> {
     val limit = now.minus(CLAIM_GRACE)
     val byName = classes?.associateBy { it.metadata.name }
-    return claims
+    val lost = claims.filter { it.status.phase == "Lost" }.map { AttentionItem.LostClaim(it.metadata.namespace, it.metadata.name) }
+    return lost + claims
       .mapNotNull { c ->
         if (c.status.phase != "Pending") return@mapNotNull null
         val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null

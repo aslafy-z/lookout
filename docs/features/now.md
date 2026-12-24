@@ -190,6 +190,8 @@ that work under way stays out:
   item opens the workload. The counts come from the Table view of the
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself;
+- PersistentVolumeClaims whose volume no longer exists (phase Lost), at
+  once and in red;
 - PersistentVolumeClaims Pending for over 5 min, with the StorageClass
   they ask for and whether the cluster has it, and with the last warning
   event about the claim ("ProvisioningFailed: ..."). A claim of a class that
