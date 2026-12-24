@@ -1,6 +1,8 @@
 package casa.nerds.lookout.talos
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,6 +48,20 @@ class TalosFleetTest {
   fun ignoresCaseAndSurroundingSpaces() {
     assertTrue(matches(links, eth0, " DOWN "))
     assertTrue(matches(links, eth0, "CA:28:D1"))
+  }
+
+  @Test
+  fun countsWhatEveryMachineLists() {
+    val lo = eth0.copy(id = "lo", yamlSpec = "operationalState: unknown\n")
+    assertEquals(3, TalosFleet.count(links, listOf(listOf(eth0, lo), listOf(eth0)), ""))
+    assertEquals(2, TalosFleet.count(links, listOf(listOf(eth0, lo), listOf(eth0)), "eth0"))
+    assertEquals(0, TalosFleet.count(links, listOf(emptyList(), emptyList()), ""))
+  }
+
+  @Test
+  fun countsNothingWhileAMachineHasNotAnswered() {
+    assertNull(TalosFleet.count(links, listOf(listOf(eth0), null), ""))
+    assertNull(TalosFleet.count(links, emptyList(), ""))
   }
 
   @Test

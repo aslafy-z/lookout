@@ -892,7 +892,8 @@ problem to tell. No header parts the namespaces or the kinds: most hold two
 or three rows. With `ns:` the namespace is said by the query alone. A type found
 beside objects takes the column too, with the API it is from in it (`kube`,
 `talos`), then its name with what was typed marked, its group under it, and
-at its end how many objects a Kubernetes one has. Types stand over the
+at its end how many it holds: the objects of a Kubernetes one, the
+resources of a Talos one on every machine, once all have answered. Types stand over the
 objects, each group under its header ("Types", "Objects"): a type opens a
 list, an object its page. A list of one API (`is:talos`) leaves the column
 out. That a type holds credentials is said where its resources are listed.
@@ -2336,7 +2337,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The phase of a Ceph pool, filesystem or object store | Its page (a pill and what Rook says, only when it is not Ready) | Its row on Ceph carries the pill, not the reason |
 | What a Ceph pool stores and its placement groups | The page of the pool, filesystem or object store | Its row on Ceph says what it stores; Ceph counts the placement groups of the whole cluster |
 | etcd members and quorum | etcd | Now tile; a chip on the Talos page and on a control plane's page, by name; a machine from the Talos API alone says whether etcd lists it |
-| Talos resources of every machine | Its screen | "On every machine" in the bar of a type's screen on one machine; a chip on the Talos page, by name; in Search, a row per type (the type and its group only), opening that screen |
+| Talos resources of every machine | Its screen | "On every machine" in the bar of a type's screen on one machine; a chip on the Talos page, by name; in Search, a row per type (the type, its group and how many that screen lists), opening that screen |
 | The health of the Talos fleet: versions that differ, a machine's stage and what keeps it from being ready, its clock, a staged upgrade, the kubelet's skew | Machines (a line per finding, under the summary and on each row) | Now: an item only for what needs a person (a clock out of sync, a stage that lasts, versions that differ outside an upgrade), which opens the machine or the Version resource of every machine |
 | The events of the Talos machines | Events, merged with the cluster's, behind the "Talos machines" chip | Nowhere |
 | Warnings of the last hour | Events | Now: their count on a tile when no Alertmanager is in use, which opens Events. Now lists no event: one that needs a person is an item there (a pod that does not start carries its last warning) |
