@@ -70,7 +70,10 @@ Search or counted by the pods tile), NotReady nodes, pods the scheduler cannot p
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
-and fails only when it is also degraded or missing), Argo CD apps whose
+and fails only when it is also degraded or missing). Without such an
+error, a degraded or missing app names the first object that broke it and
+how many more did, and an app out of sync says why its last sync failed,
+with the object it failed on. Then Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
 their apps run on but no longer follow them; one listed stays while they

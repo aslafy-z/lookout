@@ -1,7 +1,13 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 
@@ -251,6 +257,38 @@ object Argo {
         Cause(type.substringBeforeLast('/', ""), type.substringAfterLast('/'), target.substringBeforeLast('/', ""), target.substringAfterLast('/'))
       }
       .toSet()
+  }
+
+  /**
+   * Why [app] is not well, in a line, when Argo CD reports no error on it: the objects that broke
+   * a degraded or missing app, else why the last sync of one out of sync failed. Null when Argo CD
+   * says neither.
+   */
+  fun why(app: ArgoApp): Txt? {
+    val broken = app.health == "Degraded" || app.health == "Missing"
+    return (if (broken) behind(app) else null) ?: if (broken || app.sync == "OutOfSync") app.status.operationState?.let(::failure) else null
+  }
+
+  /** The objects whose health is that of [app], by kind and name: those its health message names, else those that carry it. */
+  private fun behind(app: ArgoApp): Txt? =
+    named(causes(app.status.health.message).map { it.kind to it.name }.ifEmpty { app.status.resources.filter { it.health?.status == app.health }.map { it.kind to it.name } })
+
+  /** What a failed [operation] says: of the objects it failed on when it names some, else of itself. */
+  private fun failure(operation: ArgoOperation): Txt? {
+    val message = operationCopy(operation) ?: return null
+    val results = syncResults(operation).filter(::failed).sortedBy { it.message.isNullOrBlank() }
+    val said = results.firstOrNull()?.message?.ifBlank { null }
+    // The API server names the object it refused again, before what is wrong with it.
+    val cause = raw(Causes.of(ArgoConditions.cause(said?.substringAfter(REFUSED) ?: message)))
+    return txt(R.string.now_argo_sync_failed, listOfNotNull(named(results.map { it.kind to it.name }), cause).joined(": "))
+  }
+
+  private const val REFUSED = " is invalid: "
+
+  /** The first of [objects], each a kind and a name, and how many more there are. */
+  private fun named(objects: List<Pair<String, String>>): Txt? {
+    val first = objects.firstOrNull()?.let { (kind, name) -> raw("$kind $name") } ?: return null
+    return if (objects.size == 1) first else txt(R.string.now_argo_objects, first, objects.size - 1)
   }
 
   /**
