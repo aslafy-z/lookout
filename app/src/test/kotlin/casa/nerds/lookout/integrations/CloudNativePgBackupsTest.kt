@@ -93,7 +93,7 @@ class CloudNativePgBackupsTest {
   @Test
   fun thePageDatesTheLastBackupAndListsThem() {
     val backups = listOf(backup("pg-1", "completed", "2026-12-23T02:00:00Z"), backup("pg-3", "failed", "2026-12-24T09:00:00Z"), backup("pg-2", "completed", "2026-12-24T02:00:00Z"))
-    val page = CloudNativePgPages.database(cluster(), now, CloudNativePgBackups.Beside(listOf(schedule("2026-12-24T02:00:00Z")), backups)).en()
+    val page = CloudNativePgPages.database(cluster(), now, CloudNativePgPages.Beside(listOf(schedule("2026-12-24T02:00:00Z")), backups)).en()
     assertEquals(Stat("10 h ago", "last backup"), page.stats.last())
     assertEquals("Every day at 02:00 UTC", page.rows.single { it.first == "Backups planned" }.second)
     assertEquals(Ref("ScheduledBackup", "media", "pg-daily", CloudNativePgPages.GROUP), page.links.single { it.first == "backup schedule" }.second)
@@ -103,7 +103,7 @@ class CloudNativePgBackupsTest {
 
   @Test
   fun thePageTellsNoBackupFromOnesItCannotRead() {
-    fun page(schedules: List<JsonObject>?, backups: List<JsonObject>?) = CloudNativePgPages.database(cluster(), now, CloudNativePgBackups.Beside(schedules, backups)).en()
+    fun page(schedules: List<JsonObject>?, backups: List<JsonObject>?) = CloudNativePgPages.database(cluster(), now, CloudNativePgPages.Beside(schedules, backups)).en()
     val none = page(emptyList(), emptyList())
     assertEquals("none", none.rows.single { it.first == "Backups planned" }.second)
     assertFalse("nothing plans one: not one that is missing", none.stats.any { it.label == "last backup" })

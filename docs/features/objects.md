@@ -336,7 +336,10 @@ Kinds of integrations that have no screen get one too, told apart by API
 group: cert-manager Certificates (Ready, time to expiry and renewal, names,
 issuer and secret), Issuers and CertificateRequests; CloudNativePG Clusters
 (primary, instances, WAL archiving, what plans their backups, the last one
-that succeeded and those kept) and Backups; Gateways
+that succeeded and those kept, and how far each healthy replica is behind,
+amber from 16 MiB or 10 s, or when it does not stream; this is asked of the
+primary's status port through the API server, so it needs `pods/proxy` and is
+left out without it) and Backups; Gateways
 (listeners with their state, and the routes of every kind that attach,
 each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each

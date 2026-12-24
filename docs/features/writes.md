@@ -616,7 +616,9 @@ own tool does:
   `helm`, or the Flux HelmRelease when there is one.
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
-  risky. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  risky; its sheet says how far the chosen replica is behind once it is more
+  than the traffic of the moment, or that it does not stream or cannot be
+  read. Back up now creates a Backup as `kubectl cnpg backup` does, with the
   method, the plugin and the target of the ScheduledBackup that ran last; of a
   cluster without one, with the plugin that archives its WAL, its volume
   snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room

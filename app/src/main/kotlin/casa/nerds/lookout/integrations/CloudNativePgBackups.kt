@@ -40,9 +40,6 @@ internal object CloudNativePgBackups {
   /** Far enough for the runs of a yearly schedule. */
   private val YEARS: Duration = Duration.ofDays(3 * 366L)
 
-  /** What the page of a Cluster shows of its backups: its [schedules] and the [backups] kept, each null when they cannot be read. */
-  class Beside(val schedules: List<JsonObject>?, val backups: List<JsonObject>?)
-
   /** The schedules of the Cluster [obj] among [all], those of its namespace or of the whole cluster. */
   fun schedulesOf(obj: JsonObject, all: List<JsonObject>): List<JsonObject> =
     all.filter { it.namespace() == obj.namespace() && it.text("spec", "cluster", "name") == obj.text("metadata", "name") }
