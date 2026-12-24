@@ -54,6 +54,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A CronJob whose runs do not end: [running] of them at once, the first of them since [since];
+   * or each [replaced] by the next one, none having completed since [since], null when none ever did.
+   */
+  @Serializable
+  data class EndlessRuns(val namespace: String, val name: String, val running: Int, val since: String?, val replaced: Boolean) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
    * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
@@ -73,9 +83,10 @@ sealed interface AttentionItem {
   /**
    * A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones
    * that are true, [waiting] the pods without a node that the scheduler kept off one for the same.
+   * [disk] is how full its disk is; without a condition, it is nearly full and nothing was put out yet.
    */
   @Serializable
-  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0) : AttentionItem {
+  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0, val disk: DiskFill? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -597,6 +608,34 @@ object Attention {
       }
       .sortedWith(compareBy<AttentionItem.VolumeFilling>({ it.severity }, { -maxOf(it.percent, it.inodePercent ?: 0) }, { it.namespace }, { it.name }))
 
+  /**
+   * The machines of [use], read at [now], whose disk is nearly full, and those under DiskPressure
+   * whatever it holds: [listed] tells it on the item of that pressure.
+   */
+  fun disks(use: VolumeUse, now: Instant): List<AttentionItem> =
+    use.disks.entries
+      .filter { (_, disks) -> disks.pressed || disks.main.tellsAt(now) || disks.images?.tellsAt(now) == true }
+      .sortedBy { it.key }
+      .map { (node, disks) ->
+        val disk = disks.fullest
+        AttentionItem.NodePressure(node, emptyList(), disk = DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === disks.images, back = disks.spaceIsBack))
+      }
+
+  /** [items] with the disk of a machine ([disks]) on the item of its pressure; one whose pressure is over stays only while the disk is nearly full. */
+  private fun withDisks(items: List<AttentionItem>): List<AttentionItem> {
+    val (alone, pressures) = items.filterIsInstance<AttentionItem.NodePressure>().partition { it.conditions.isEmpty() }
+    if (alone.isEmpty()) return items
+    val disks = alone.associate { it.node to it.disk }
+    val pressed = pressures.mapTo(HashSet()) { it.node }
+    return items.mapNotNull { item ->
+      when {
+        item !is AttentionItem.NodePressure -> item
+        item.conditions.isNotEmpty() -> item.copy(disk = disks[item.node])
+        else -> item.takeIf { it.node !in pressed && it.disk?.nearlyFull == true }
+      }
+    }
+  }
+
   /** The alerting rules of [groups] that failed their last evaluation, as one item; null when none did. */
   fun alertRules(engine: String, groups: List<RuleGroup>): AttentionItem.AlertRules? {
     val rules = groups.flatMap { it.rules }.filter { it.type == "alerting" }
@@ -658,6 +697,7 @@ object Attention {
         is AttentionItem.FailedJob -> listOf(Subject("Job", namespace, name))
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
+        is AttentionItem.EndlessRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
@@ -675,8 +715,8 @@ object Attention {
   private fun subjects(workload: WorkloadRef, pods: List<String>): List<Subject> =
     listOf(Subject(workload.kind, workload.namespace, workload.name)) + pods.map { Subject("Pod", workload.namespace, it) }
 
-  /** The items of Now: [core] then [parts] in their order, Talos services told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. */
-  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(TalosItems.fold(core + parts.flatMap { it })).sortedBy { it.severity.ordinal }.distinctBy { it.id }
+  /** The items of Now: [core] then [parts] in their order, Talos services and disks told on their node, what waits for pods only while some wait, worst first, the worst alone of two with one [ItemId]. */
+  fun listed(core: List<AttentionItem>, vararg parts: List<AttentionItem>): List<AttentionItem> = withWaiting(withDisks(TalosItems.fold(core + parts.flatMap { it }))).sortedBy { it.severity.ordinal }.distinctBy { it.id }
 
   /**
    * [items] with each one that stands only while pods wait for a node counting them, and left out

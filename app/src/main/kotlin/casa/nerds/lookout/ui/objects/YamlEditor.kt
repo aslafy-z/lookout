@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -135,6 +136,7 @@ import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.merge
@@ -330,12 +332,19 @@ internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @C
   }
 }
 
+/** No taller than [share] of the height its column has left. */
+private fun Modifier.atMost(share: Float): Modifier =
+  layout { measurable, constraints ->
+    val placeable = measurable.measure(if (constraints.hasBoundedHeight) constraints.copy(maxHeight = (constraints.maxHeight * share).roundToInt()) else constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+  }
+
 /**
  * The frame of a YAML editor over the full screen: [title] and [name] in its header with Close
  * and Find, the text with its line numbers, [problem] (the line, when known, and what is wrong) or else
  * [hint] above the keys, and Review, on only when [canReview]. Review calls [onReview], which
  * returns the line to put the cursor on instead of going on, or null. [banner] shows under the
- * header. Leaving a text that was typed in asks first.
+ * header, and scrolls past a share of the room so the text keeps the most of it. Leaving a text that was typed in asks first.
  */
 @Composable
 internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, problem: Pair<Int?, String>?, hint: String?, canReview: Boolean, onClose: () -> Unit, onReview: () -> Int?, banner: @Composable () -> Unit) {
@@ -401,7 +410,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
           )
         }
-        banner()
+        Column(Modifier.atMost(BANNER_SHARE).verticalScroll(rememberScrollState())) { banner() }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f)) { SensitiveCopies(secret) { Editor(draft.value, draft::type, draft.jump, draft.ghosts, problem?.first, focus, find, describe, Modifier.fillMaxSize()) } }
         if (problem == null && hint != null) {
@@ -760,6 +769,9 @@ internal fun scrollToShow(top: Float, bottom: Float, scroll: Int, viewport: Int)
 internal fun shows(top: Float, bottom: Float, scroll: Int, viewport: Int): Boolean = top >= scroll && bottom <= scroll + viewport
 
 private const val READ_AFTER_MS = 250L
+
+/** The most a banner takes of the height left under the header. */
+private const val BANNER_SHARE = 0.4f
 
 /** How many lines the editor's field holds above and under those on screen, and around the cursor. */
 private const val WINDOW_AROUND = 150

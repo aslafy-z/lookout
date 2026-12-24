@@ -67,6 +67,14 @@ class CloudNativePgRecoveryTest {
   }
 
   @Test
+  fun aTextWithNothingLeftToSetSaysTheFirstThingToKnow() {
+    val draft = CloudNativePgRecovery.cluster(byPlugin, archived)!!
+    assertEquals(emptyList<String>(), draft.fill.map { it.en() })
+    assertEquals(draft.notes.take(1), draft.said)
+    assertEquals(draft.notes.drop(1), draft.folded)
+  }
+
+  @Test
   fun aSecretOfItsOwnIsKept() {
     val from = SavedFrom(json("""{"spec":{"instances":1,"storage":{"size":"1Gi"},"superuserSecret":{"name":"pg-super"},"bootstrap":{"recovery":{"source":"older","database":"orders","owner":"orders","secret":{"name":"orders-login"}}}}}"""))
     val draft = CloudNativePgRecovery.cluster(byPlugin, from)!!
@@ -82,9 +90,12 @@ class CloudNativePgRecoveryTest {
     assertEquals("pg", draft.obj.text("metadata", "name"))
     assertEquals("", draft.obj.text("spec", "storage", "size"))
     assertEquals(json("""{"barmanObjectName":"","serverName":"pg"}"""), draft.obj.list("spec", "externalClusters").single().at("plugin", "parameters"))
-    val notes = draft.notes.map { it.en() }
-    assertEquals("pg is gone: the new cluster takes its name, so the apps find it again.", notes.first())
-    assertEquals(listOf("Set its size, and its image when it is not the default one.", "Set barmanObjectName, the ObjectStore that holds the backup."), notes.takeLast(2))
+    val fill = listOf("Set its size, and its image when it is not the default one.", "Set barmanObjectName, the ObjectStore that holds the backup.")
+    assertEquals(fill, draft.fill.map { it.en() })
+    // What to do stands over the text, what to know is one tap away.
+    assertEquals(fill, draft.said.map { it.en() })
+    assertEquals("pg is gone: the new cluster takes its name, so the apps find it again.", draft.folded.first().en())
+    assertEquals(draft.notes, draft.folded)
     // Not read is not gone.
     assertEquals("pg-recovered", CloudNativePgRecovery.cluster(byPlugin, SavedFrom(null))!!.obj.text("metadata", "name"))
   }
@@ -99,7 +110,7 @@ class CloudNativePgRecoveryTest {
     val alone = CloudNativePgRecovery.cluster(bySnapshot(online = true, data), cluster(""))!!
     assertNull(alone.obj.recovery().text("source"))
     assertNull(alone.obj.at("spec", "externalClusters"))
-    assertEquals("It was taken while PostgreSQL ran, so it needs the WAL archived since: name that archive as the source, under externalClusters.", alone.notes.last().en())
+    assertEquals("It was taken while PostgreSQL ran, so it needs the WAL archived since: name that archive as the source, under externalClusters.", alone.fill.single().en())
   }
 
   @Test

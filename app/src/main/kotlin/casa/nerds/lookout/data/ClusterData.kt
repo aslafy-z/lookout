@@ -13,6 +13,9 @@ import casa.nerds.lookout.integrations.VeleroDownloads
 import casa.nerds.lookout.kube.Carried
 import casa.nerds.lookout.kube.Carrier
 import casa.nerds.lookout.kube.Carriers
+import casa.nerds.lookout.kube.Claim
+import casa.nerds.lookout.kube.NamespaceRules
+import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.StoredVolumes
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -478,8 +481,18 @@ class ClusterData(
   /** Whether the credentials in use may open a shell in [namespace], as the API server answers a SelfSubjectAccessReview. */
   fun mayExec(namespace: String): Resource<ExecAccess> = read("mayExec|$namespace", SLOW_POLL) { kube().exec.mayExec(namespace) }
 
-  /** Whether the credentials in use may change anything in [namespace] (`Access.mayWrite`); true while that is not known. */
-  fun mayWrite(namespace: String): Resource<Boolean> = read("mayWrite|$namespace", SLOW_POLL) { kube().access.mayWrite(namespace) }
+  /** Whether the credentials in use may read any list of [namespace], asked now; true when the API server cannot be asked. */
+  suspend fun mayRead(namespace: String): Boolean =
+    try {
+      call(Priority.USER) { it.access.mayRead(namespace) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      true
+    }
+
+  /** What the credentials in use may do in [namespace], null for the objects without one ([Access.rules]). */
+  fun rules(namespace: String?): Resource<NamespaceRules> = read("rules|${namespace.orEmpty()}", SLOW_POLL) { kube().access.rules(namespace) }
 
   /** [e], a failure of a read of this cluster made outside a [Resource], put in its kind as a [Resource] puts its own. */
   fun failure(e: Throwable): ReadFailure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
@@ -748,24 +761,27 @@ class ClusterData(
   val pendingClaims: Resource<List<AttentionItem>> =
     Resource(scope, queue) { withContext(Dispatchers.Default) { ClaimReads.trouble(kube()) } }
 
+  /** The disks of the machines as [volumeUse] read them last. */
+  @Volatile private var disksRead: Map<String, NodeDisks> = emptyMap()
+
   /**
    * How full the volumes of the bound claims are, from each kubelet's `stats/summary` through
    * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
-   * metrics store or without. It costs a call per ready node, so it is read seldom, and no node
-   * is asked while no claim is bound. What no kubelet told is asked of the metrics store in one query.
+   * metrics store or without. The same answers tell how full the disks of the machines are. It
+   * costs a call per ready node, so it is read seldom. What no kubelet told of a claim is asked of
+   * the metrics store in one query.
    */
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
       val kube = kube()
       // Claims the credentials may not list are told as refused, in gray on a claim's page, not as a failed read.
-      val claims =
+      val claims: List<Claim>? =
         try {
           kube.access.list(Listed.CLAIMS) { namespace -> kube.get(KubeClient.collection("/api/v1", "persistentvolumeclaims", namespace) + "?resourceVersion=0", ClaimList.serializer()).items }
         } catch (_: ListRefusedException) {
-          return@Resource VolumeUse(refused = true)
+          null
         }
-      val bound = claims.filter { it.status.phase == "Bound" }
-      if (bound.isEmpty()) return@Resource VolumeUse()
+      val bound = claims.orEmpty().filter { it.status.phase == "Bound" }
       // Without the nodes no kubelet can be asked: told as refused, as the claim's page says.
       val nodes =
         try {
@@ -774,7 +790,13 @@ class ClusterData(
           emptyList()
         }
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
-      val told = if (nodes.isNotEmpty() && ready.isEmpty()) VolumeUse(unread = nodes.map { it.metadata.name }.sorted()) else VolumeStats.read(kube, ready, bound)
+      val read = if (nodes.isNotEmpty() && ready.isEmpty()) VolumeUse(unread = nodes.map { it.metadata.name }.sorted()) else VolumeStats.read(kube, ready, bound)
+      val pressed = nodes.filter { "DiskPressure" in it.pressures }.mapTo(HashSet()) { it.metadata.name }
+      disksRead = NodeDisks.since(read.disks, disksRead, Instant.now())
+      val disks = disksRead.mapValues { (node, those) -> those.copy(pressed = node in pressed) }
+      if (claims == null) return@Resource VolumeUse(refused = true, disks = disks)
+      if (bound.isEmpty()) return@Resource VolumeUse(disks = disks)
+      val told = read.copy(disks = disks)
       VolumeStats.completed(told, bound) {
         ownStore(kube)?.let { StoredVolumes(it.kind.title, Prom(kube, it).range(Prom.VOLUMES, java.time.Duration.ofMinutes(5), points = 5)) }
       }

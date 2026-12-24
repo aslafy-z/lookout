@@ -427,8 +427,9 @@ own tool does:
   Duplicate: the same text under the object's own name, which the page then
   reads in place. It is not offered for an object a controller made, which
   only that controller makes again. Two pages offer what their object is
-  kept for, as a text already filled, with a few notes over it on what to
-  know and what is left to set (`Drafted`, `KindPage.next`): a VolumeSnapshot
+  kept for, as a text already filled, under what is left to set in it, and
+  what to know folded under that; with nothing left to set, the first thing
+  to know stands there (`Drafted`, `KindPage.next`): a VolumeSnapshot
   that is ready, New claim from it, and a completed CloudNativePG Backup,
   Recover into a new cluster. Nothing is sent before the text is reviewed
   and confirmed, as any other creation. The new claim has the size, the

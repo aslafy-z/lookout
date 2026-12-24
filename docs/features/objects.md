@@ -260,9 +260,12 @@ when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words too when it has a common shape
-("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended)
+("Every day at 03:00 UTC"), its last runs, jobs, each by how it ended,
+when it began and how long it took; once no pod of the run that failed is
+left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
-2 of 5 done", "Waiting to try again", never by pods ready),
+2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
+and when the cluster removes it on its own),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
@@ -379,16 +382,17 @@ in the list of its kind, also while it is being deleted; chips lead to its
 volume and its node.
 
 A pod that waits for a volume that does not attach (`FailedAttachVolume`,
-whose event names neither) says under that event which machine holds it and
-for how long that one has not been ready, with chips to the machine and to the
-pods there that still mount it (`VolumeHolds`). For a machine that is not
-ready it adds the way out: Kubernetes detaches the volume 6 min after the pod
-there is deleted, and a force delete is only for a machine that is off, as two
-writers destroy a volume. The VolumeAttachments, the volume, that node and the
-pods of the claim's namespace are read only in that case. A volume several
-machines may mount at once, or one attached where the pod runs, says nothing:
-it waits for something else. The page of a PersistentVolume of a storage
-driver says the same of each machine it is attached to.
+whose event names neither) says which machine holds it and for how long that
+one has not been ready, with chips to the machine and to the pods there that
+still mount it (`VolumeHolds`); the event itself is under Technical details.
+For a machine that is not ready it adds the way out: Kubernetes detaches the
+volume 6 min after the pod there is deleted, and a force delete is only for a
+machine that is off, as two writers destroy a volume. The VolumeAttachments,
+the volume, that node and the pods of the claim's namespace are read only in
+that case. A volume several machines may mount at once, or one attached where
+the pod runs, says nothing: it waits for something else. The page of a
+PersistentVolume of a storage driver says the same of each machine it is
+attached to.
 
 A CSINode (`CsiNodes`) lists the storage drivers of its node, each with how
 many volumes it holds there of how many it can attach, from one list of the
@@ -764,7 +768,10 @@ opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, the line of the log that
 says why one crashed, what the kubelet said of one that cannot start, in words for an image it
-cannot pull, a long message of the cluster kept whole under
+cannot pull, with the login it lacks when its registry refuses the pull: the pod names
+no pull secret, the one it names is not there or has a login for other
+registries, or the registry refuses that login (of the Secrets read for it,
+only the names of the registries are kept), a long message of the cluster kept whole under
 Technical details); then the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
@@ -830,6 +837,11 @@ place:
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
     deleted, and the rollout is over once every pod took it.
+- **Why the new pods are not ready.** The last warning of the kubelet about
+  one of them, in gray ("Unhealthy: Readiness probe failed: HTTP probe failed
+  with statuscode: 500"), from its first minute: Now waits 10 min, whoever
+  watches a rollout does not. Of a pod that starts it is what keeps it from
+  starting; one that fails says so in the headline instead.
 - **What went wrong.** A condition is shown, reason and message in the
   cluster's words, when it is not as expected: `Progressing` not True
   (`ProgressDeadlineExceeded` turns the block to Rollout failed, and the

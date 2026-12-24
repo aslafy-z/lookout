@@ -115,14 +115,58 @@ class AccessTest {
   }
 
   @Test
+  fun eachChangeAsksForItsOwnRight() {
+    val team = rules(reads, """{"verbs":["create"],"apiGroups":[""],"resources":["pods/exec"]}""", """{"verbs":["delete"],"apiGroups":[""],"resources":["pods"]}""", """{"verbs":["patch"],"apiGroups":["apps"],"resources":["deployments"],"resourceNames":["web"]}""")
+    val web = "/apis/apps/v1/namespaces/shop/deployments/web"
+    assertTrue(team.allows(Right.of(WriteAction.Restart("Deployment", "shop", "web"), web)!!))
+    assertFalse("another object", team.allows(Right.on("/apis/apps/v1/namespaces/shop/deployments/api")!!))
+    assertFalse(team.allows(Right.of(WriteAction.Scale("Deployment", "shop", "web", 1, 2), web)!!))
+    assertFalse(team.allows(Right.on(web, "delete")!!))
+    assertTrue(team.allows(Right.on("/api/v1/namespaces/shop/pods/web-1", "delete")!!))
+    assertTrue(Right.SHELL.any(team::allows))
+    assertFalse(Right.FORWARD.any(team::allows))
+    assertTrue(rules("""{"verbs":["*"],"apiGroups":["*"],"resources":["*"]}""").allows(Right.of(WriteAction.Scale("Deployment", "shop", "web", 1, 2), web)!!))
+    assertTrue(rules("""{"verbs":["patch"],"apiGroups":["apps"],"resources":["*/scale"]}""").allows(Right.of(WriteAction.Scale("Deployment", "shop", "web", 1, 2), web)!!))
+    assertTrue("rules not all told", rules(reads, incomplete = true).allows(Right.DEBUG))
+  }
+
+  @Test
+  fun aNamespaceWhereNothingMayBeListedIsToldFromOneThatIsRead() {
+    assertTrue(rules(reads).mayRead)
+    assertFalse("what every account may do", rules(reviewsItself).mayRead)
+    assertFalse("rights on the cluster's own kinds show in any namespace", rules("""{"verbs":["get","list"],"apiGroups":[""],"resources":["nodes","namespaces"]}""").mayRead)
+    assertFalse("nothing to list", rules("""{"verbs":["get"],"apiGroups":[""],"resources":["pods"]}""").mayRead)
+    assertTrue("a kind of its own", rules("""{"verbs":["list"],"apiGroups":["example.com"],"resources":["widgets"]}""").mayRead)
+    assertTrue(rules(incomplete = true).mayRead)
+  }
+
+  @Test
+  fun aNamespaceIsAskedAgainWhenItIsAdded() = runTest {
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[]}}""") { null }
+    val access = client("shop").access
+    assertFalse(access.mayRead("shpo"))
+    serve(rules = """{"status":{"incomplete":false,"resourceRules":[$reads]}}""") { null }
+    assertTrue(access.mayRead("shpo"))
+  }
+
+  @Test
+  fun aRightIsReadFromThePathOfTheObject() {
+    assertEquals(Right("patch", "", "namespaces", "shop"), Right.on("/api/v1/namespaces/shop"))
+    assertEquals(Right("delete", "storage.k8s.io", "storageclasses", "fast"), Right.on("/apis/storage.k8s.io/v1/storageclasses/fast", "delete"))
+    assertEquals(Right("patch", "apps", "deployments/scale", "web"), Right.on("/apis/apps/v1/namespaces/shop/deployments/web", sub = "scale"))
+    assertNull(Right.on(""))
+    assertNull(Right.on("/api/v1/nodes"))
+  }
+
+  @Test
   fun whatANamespaceLetsBeChangedIsAskedOnceAndLeftOpenWhenTheReviewFails() = runTest {
     serve(rules = """{"status":{"incomplete":false,"resourceRules":[$reads]}}""") { null }
     val kube = client("shop")
-    assertFalse(kube.access.mayWrite("shop"))
-    assertFalse(kube.access.mayWrite("shop"))
+    assertFalse(kube.access.rules("shop").mayWrite)
+    assertFalse("the first namespace read tells for the objects without one", kube.access.rules(null).mayWrite)
     assertEquals(listOf("selfsubjectrulesreviews"), reviews.toList())
     serve(reviewsWork = false) { null }
-    assertTrue(client("shop").access.mayWrite("shop"))
+    assertTrue(client("shop").access.rules("shop").mayWrite)
   }
 
   @Test

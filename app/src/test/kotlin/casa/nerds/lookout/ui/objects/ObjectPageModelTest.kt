@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
+import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.QuotaUse
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Rollout
@@ -250,6 +251,16 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aPullThatIsRefusedSaysWhichLoginIsMissing() {
+    val message = "failed to pull and unpack image \\\"ghcr.io/acme/api:v3\\\": failed to authorize: failed to fetch anonymous token: 403 Forbidden"
+    val image = """{"name":"web","restartCount":0,"state":{"waiting":{"reason":"ImagePullBackOff","message":"$message"}}}"""
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod("web-1", image)), headline = raw("0 of 1 ready"), problem = raw("ImagePullBackOff"), health = PageHealth.FAIL)
+    fun said(logins: PullLogins?) = detail.model(null, logins = logins).failure!!.body!!.en()
+    assertEquals("until its pull secrets are read", "Cannot pull its image\nThe registry of ghcr.io/acme/api:v3 refuses the pull: its credentials are missing, wrong or without the right", said(null))
+    assertEquals("Cannot pull its image\nThe registry of ghcr.io/acme/api:v3 refuses the pull: the pod names no pull secret", said(PullLogins("ghcr.io/acme/api:v3", emptyList())))
+  }
+
+  @Test
   fun aWorkloadIsDownSinceItsPodsAreNotSinceItsRolloutWasLate() {
     val down = Instant.parse("2026-12-07T16:30:00Z")
     val late = down.plusSeconds(600)
@@ -286,6 +297,16 @@ class ObjectPageModelTest {
     assertEquals("The last run failed", card.title.en())
     assertEquals("Crashed · Next run in 13 h\nFatal: the repository is locked", card.body!!.en())
     assertEquals("Crashed · Next run in 13 h", d.model(null).failure!!.body!!.en())
+  }
+
+  @Test
+  fun aCronJobWhoseFailedRunLeftNoPodIsToldByItsJob() {
+    val d = detail(ObjectKey("CronJob", "shop", "backup", "batch"), "{}").copy(headline = raw("Next run in 13 h"), problem = raw("The last run failed"), health = PageHealth.FAIL)
+    val limit = d.copy(runFailure = txt(R.string.job_past_limit, "10 min")).model(null).failure!!
+    assertEquals("Next run in 13 h\nStopped at its time limit, 10 min", limit.body!!.en())
+    assertNull("Lookout's own words are no words of the cluster", limit.detail)
+    // The run that failed is an old story once the page tells another trouble.
+    assertEquals("Next run in 13 h", d.copy(problem = raw("No run for 3 d"), health = PageHealth.WARN, runFailure = raw("x")).model(null).failure!!.body!!.en())
   }
 
   @Test
@@ -339,6 +360,15 @@ class ObjectPageModelTest {
     assertNull(page.failure)
     assertEquals("0 of 1 ready", page.headline!!.en())
     assertEquals("waits for a node", page.problem!!.en())
+  }
+
+  @Test
+  fun aPodThatWaitsForItsVolumeSaysWhereItIs() {
+    val attach = "Multi-Attach error for volume \"pvc-1\" Volume is already exclusively attached to one node and can't be attached to another"
+    val waits = detail(ObjectKey("Pod", "shop", "db-0"), "{}").copy(headline = raw("0 of 1 containers ready"), problem = raw(attach), found = raw("Attached to n1"))
+    assertEquals("Attached to n1", waits.copy(health = PageHealth.WARN).model(null).failure!!.body!!.en())
+    // While it is under way both are lines, whole.
+    assertEquals("$attach\nAttached to n1", waits.copy(health = PageHealth.PENDING).model(null).problem!!.en())
   }
 
   @Test

@@ -228,6 +228,8 @@ data class ObjectDetail(
   val key: ObjectKey,
   val headline: Txt,
   val problem: Txt?,
+  /** What Lookout found out of [problem] beyond what the cluster says of it: where what it waits for is, and the way out. */
+  val found: Txt? = null,
   /** The state of the object when it is not as expected: its glyph stands beside the name. */
   val health: PageHealth? = null,
   /** Who owns the object, named by the banner at the top of its page, which opens it. */
@@ -287,6 +289,8 @@ data class ObjectDetail(
   val latestRun: String? = null,
   /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
+  /** Why the last run of a CronJob failed, as its Job tells it. */
+  val runFailure: Txt? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
   val volume: ClaimVolume? = null,
   /** A claim that no volume will come to as it is, and that holds nothing: it may be made again with another class ([casa.nerds.lookout.kube.ClaimWait.remake]). */
@@ -1069,6 +1073,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       key = key,
       headline = headline,
       problem = problem,
+      found = family.found,
       health = PageHealth.of(health, problem, underWay),
       owner = owner,
       links = links,
@@ -1082,6 +1087,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
+      runFailure = family.runFailure,
       replicas = family.replicas,
       volume = family.volume,
       remake = family.remake,
@@ -1105,7 +1111,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A definition's page tells the schema of the kind it defines in its Schema tab, not that of definitions.
       explain = if (key.kind == "CustomResourceDefinition" && type.group == Deletes.CRD_GROUP) null else ExplainKey(key.kind, type.group.takeIf { it.isNotEmpty() }, type.version),
       rollout = rollout,
-      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now()) },
+      rolloutPods = rollout?.let { RolloutPods.of(key.kind, raw, family.revisions, pods, java.time.Instant.now(), told.about) },
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
@@ -1136,6 +1142,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var containers: List<PodContainer> = emptyList()
     val links = mutableListOf<Link>()
     var problem: Txt? = null
+    var found: Txt? = null
     var health: PageHealth? = null
     var underWay = false
     var facts: List<Pair<Txt, Txt>> = emptyList()
@@ -1149,6 +1156,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var remake = false
     var latestRun: String? = null
     var blamed: KubePod? = null
+    var runFailure: Txt? = null
     var endpoints: List<Endpoint>? = null
     var endpointsUnread: ReadFailure? = null
     var urls: Map<Txt, String> = emptyMap()
@@ -1190,9 +1198,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
       if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
-      // The event of a volume that does not attach names no machine: where it is comes right under it.
+      // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
-      if (holds.isNotEmpty()) problem = (listOfNotNull(problem) + holds.flatMap { listOfNotNull(it.said(now), it.way) }).joined("\n")
+      found = joined("\n", *holds.flatMap { listOfNotNull(it.said(now), it.way) }.toTypedArray())
       // A pod an autoscaler makes room for waits: its scheduler's words say why, under a ring. One that fails
       // is told by its problem ([PageHealth.of]).
       health = PageHealth.PENDING.takeIf { coming && !PodDeletion.stuck(p, now) } ?: state.health.takeIf { it != PageHealth.FAIL }
@@ -1264,7 +1272,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           Jobs.COMPLETE -> problem = null
           Jobs.FAILED -> {
             health = PageHealth.FAIL
-            problem = problem ?: ended.path("message")?.str()?.let(::raw)
+            problem = problem ?: Jobs.why(raw)
           }
         }
       }
@@ -1352,6 +1360,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       page = KindPages.cronJob(raw, jobs)
       val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
       blamed = ObjectStates.cronJobBlames(jobs, runs)?.let { line -> whole(client, line) ?: line }
+      runFailure = ObjectStates.cronJobWhy(jobs)
       ObjectStates.cronJob(raw, jobs, java.time.Instant.now(), runs).let { state ->
         headline = state.headline ?: headline
         problem = state.problem
@@ -1542,7 +1551,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   }
 
   /** What the Events tab shows, and why it may miss some. */
-  private class TabEvents(val rows: List<EventRow>, val failure: ReadFailure?)
+  private class TabEvents(val about: List<KubeEvent>, val rows: List<EventRow>, val failure: ReadFailure?)
 
   /**
    * The events about the object ([own]) and, for a workload, about its [pods] and the ReplicaSets
@@ -1555,7 +1564,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val events = own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())
     val failure = (own.await().exceptionOrNull() ?: ofMade.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) }
     val uids = madeUids(read.await().path("metadata", "uid")?.str().orEmpty(), made, items(sets.await()))
-    return TabEvents(EventFold.rows(EventFold.about(events, uids), warningsOnly = false, foldRepeats = true), failure)
+    val about = EventFold.about(events, uids)
+    return TabEvents(about, EventFold.rows(about, warningsOnly = false, foldRepeats = true), failure)
   }
 
   /** The events about [pods], among others when they are many, and for a Deployment about the ReplicaSets of [ns]. */

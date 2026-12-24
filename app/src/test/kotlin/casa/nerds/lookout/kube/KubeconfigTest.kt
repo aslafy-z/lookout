@@ -216,4 +216,32 @@ class KubeconfigTest {
   fun redactsSecretsInToString() {
     assertEquals("Token(<redacted>)", Auth.Token("abc123").toString())
   }
+
+  @Test
+  fun theNamespacesOfTheOtherContextsOfAPersonAreKnown() {
+    val config =
+      Kubeconfig.parse(
+        """
+        apiVersion: v1
+        kind: Config
+        clusters:
+        - {name: lab, cluster: {server: "https://10.0.0.1:6443/"}}
+        - {name: lab-too, cluster: {server: "https://10.0.0.1:6443"}}
+        - {name: other, cluster: {server: "https://10.0.0.2:6443"}}
+        users:
+        - {name: jo, user: {token: a}}
+        - {name: ci, user: {token: b}}
+        contexts:
+        - {name: shop, context: {cluster: lab, user: jo, namespace: shop}}
+        - {name: billing, context: {cluster: lab-too, user: jo, namespace: billing}}
+        - {name: plain, context: {cluster: lab, user: jo}}
+        - {name: deploys, context: {cluster: lab, user: ci, namespace: deploys}}
+        - {name: far, context: {cluster: other, user: jo, namespace: far}}
+        """
+          .trimIndent()
+      )
+    assertEquals(listOf("billing"), config.namespacesBeside("shop"))
+    assertEquals(listOf("shop", "billing"), config.namespacesBeside("plain"))
+    assertEquals(emptyList<String>(), config.namespacesBeside("deploys"))
+  }
 }

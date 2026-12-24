@@ -163,7 +163,9 @@ namespace (nodes, namespaces, storage classes) or one no namespace lets
 read, is refused, never empty: its read fails as not allowed, as any
 page that reads it says. Machines says once that nodes cannot be listed.
 The cluster page lists, a row each, the namespaces read (the one of the
-kubeconfig says so, the added ones have Remove), and names, a line each,
+kubeconfig says so, the added ones have Remove; a name where nothing may be
+read, a typo most of the time, is not added and says so; the namespaces the
+other contexts of the same server and user name are offered, a tap each), and names, a line each,
 the lists refused across the cluster and the integrations Now cannot read.
 The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
 Job) or of a PodDisruptionBudget whose pods may not be listed shows the

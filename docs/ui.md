@@ -442,7 +442,10 @@ From top to bottom, each part only when the page has it:
    owner is wanted from the YAML and the events too, and it keeps its place
    when the tab changes. The namespace of the object comes last, on every
    page of an object in one (`withNamespace`): the objects around it tell
-   more.
+   more. An object outside every namespace (a machine, a volume, a
+   StorageClass) that the credentials may not read keeps its place as a name
+   to copy, without the border of a chip (`rememberOpens`); a machine still
+   opens when Talos is paired.
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.
@@ -471,7 +474,10 @@ From top to bottom, each part only when the page has it:
      tell a failure, else its last error, never a stack: `ui/logs/CrashLine.kt`), or what the kubelet said of a
      container that cannot start; a workload keeps how many are ready as its
      title, unless its rollout failed or is paused, which is the title then. Past 80 characters of the cluster's words or on a second line,
-     the card starts them at the cause and holds the whole under Technical details. It
+     the card starts them at the cause and holds the whole under Technical details.
+     What Lookout found out of it (the machine that holds the volume a pod waits
+     for, and what frees it) is then what the card says, never cut, and the
+     cluster's words are under the details alone. It
      never repeats its title, names what is wrong and never the data the
      page shows elsewhere (a monitor that selects nothing says "Selects no
      Service" and its selector stays in its row), and offers the way to the
@@ -2185,13 +2191,17 @@ it a list of `PageAction` and never lays out action buttons itself.
   reboot not sent". The line of
   why actions are dimmed is the one place a page says its cluster is
   read-only: cards do not repeat it.
-  On an object's page, credentials that may only read in its namespace turn
-  the changes off too (`rememberChangesOff`, "These credentials may only read
-  in this namespace: ..."), told before read-only. That comes from the
+  On an object's page, credentials that may only read there turn the changes
+  off too (`rememberChanges`, "These credentials may only read here: ..."),
+  told before read-only. With some rights, each change asks for its own
+  (`Right`: `patch` on `deployments/scale` for Scale, `delete` on the kind,
+  `create` on `pods/exec` for a shell), and those refused are dimmed under
+  "These credentials may not do what is dimmed". That comes from the
   SelfSubjectRulesReview of the namespace, asked every 5 min while a page of
-  it shows, and holds only when no rule allows more than reading: one right
-  to change leaves every action on, and its sheet tells what the API server
-  refuses. A copy (Duplicate, Create again) stays on, as it may go to another
+  it shows; for a kind without a namespace, from that of the first namespace
+  read, which holds the rights given across the cluster. When the API server
+  cannot tell every rule, and for a change of an integration, the action
+  stays on and its sheet tells what is refused. A copy (Duplicate, Create again) stays on, as it may go to another
   namespace.
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
@@ -2314,6 +2324,9 @@ What stays out of the bar:
   of suggestions (chips in the monospace face) for the cursor's place; it
   keeps its 48 dp while empty, so the text does not jump as the cursor
   moves. What is wrong with the text shows in one line above the rows.
+  What there is to know of the text (what is left to set, that its object
+  changed) stands under the header and scrolls past four tenths of the
+  height, so the text keeps its room on a small phone with the keyboard up.
   When the keyboard opens or that line shows, the line with the cursor
   stays in view, unless a person scrolled away from it: a scroll holds until
   the cursor moves or the text changes. A tap on what is wrong brings its
@@ -2411,6 +2424,7 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | The revision a workload is at and when it came; what an earlier one changes | The Revision row of the workload's Overview; the rows of Roll back (`kube/Revisions.kt`) | The rollout block names the ReplicaSets, not the date |
 | The pods of a workload, the pods that mount a claim | The Overview of the object's page (its "Pods" list, "Mounted by") | No chip in the links row, which names the other objects around it |
 | The targets of a scrape (ServiceMonitor, PodMonitor, Probe, ScrapeConfig, VM scrapes), up or down, and what it selects | The page of the scrape object | Now: one item per scrape with targets down or that selects nothing; a Service's or a Pod's page names the scrapes that pick it under "Scraped by", not their targets |
+| How full the disk of a machine is now | "Disk" in the Resources of the machine's page, from its kubelet (`kube/NodeDisks.kt`) | Now, once it is nearly full or under DiskPressure, with what is left; the Talos disks and mounts of its System tab tell each filesystem |
 | How full a claim's volume is now: the share used, bytes, inodes, where it was measured | "Used" on the claim's Overview, from the kubelets, else from the metrics store (`ClaimUse`, `ui/objects/ClaimUse.kt`): the bar is amber from 85 % and red from 95 % of the bytes or inodes, where a red glyph says "Nearly full" | Now: an item only from 85 % (amber) or 95 % of the bytes or inodes (red), with the share, the bytes and the pods that mount it, opening the claim. The Metrics tab holds the fill over time only. A volume on the node's own disk (a local path) has no item: its fill is the node's disk, told as DiskPressure on the node |
 | A network policy: what it selects, its rules in words | The policy's page | A pod's page lists the policies that pick it, a namespace's page those of the namespace: a row each with what it makes of the traffic, opening its page |
 | The admission webhooks and policies an object's writes go through, a webhook whose Service has no ready endpoint, and for a workload one down that turns its new pods away | The object's Admission tab, last after YAML and only when a check applies (or turns a workload's pods away, under "On its pods"): a row each, red when it fails closed with no ready endpoint, amber when it fails open; its label counts the checks and adds "· N down" for those that apply for certain, red when one of them fails closed, amber when they all fail open | The configuration's page lists its webhooks and their Services, the policy's page its bindings. Nothing in the Overview nor in Details. Now lists each configuration with webhooks down for 5 minutes or more, red when one fails closed, amber when all fail open, opening its page. A write sheet names the checks its write goes through ("Through admission"), a row for each one down |

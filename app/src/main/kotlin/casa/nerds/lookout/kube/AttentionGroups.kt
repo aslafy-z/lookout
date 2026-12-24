@@ -60,6 +60,7 @@ object Reason {
   const val CANNOT_SCALE = "cannot-scale"
   const val AT_MOST = "at-most"
   const val MISSED = "missed"
+  const val ENDLESS = "endless"
   const val PACKAGE = "package"
   const val NO_CLASS = "no-class"
   const val SUSPENDED = "suspended"
@@ -70,6 +71,7 @@ object Reason {
   const val PROGRESSING = "progressing"
   const val SYNC_RUNNING = "sync-running"
   const val FILLING = "filling"
+  const val DISK = "disk"
   const val FULL = "full"
   const val AT_LIMIT = "at-limit"
   const val BLOCKED = "blocked"
@@ -100,6 +102,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.FailingCronJob -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       // The same card: one whose runs fail is told by that alone.
       is AttentionItem.MissedRuns -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
+      is AttentionItem.EndlessRuns -> ItemId("CronJob", namespace, name, ReasonClass.FAILED_RUNS)
       is AttentionItem.Unschedulable -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.UNSCHEDULABLE)
       is AttentionItem.NodeNotReady -> ItemId("Node", "", node.metadata.name, ReasonClass.NOT_READY)
       is AttentionItem.NodePressure -> ItemId("Node", "", node, ReasonClass.PRESSURE)
@@ -139,10 +142,11 @@ val AttentionItem.trouble: String
       is AttentionItem.FailedJob -> Reason.JOB
       is AttentionItem.FailingCronJob -> ReasonClass.FAILED_RUNS
       is AttentionItem.MissedRuns -> Reason.MISSED
+      is AttentionItem.EndlessRuns -> Reason.ENDLESS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
       is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
-      is AttentionItem.NodePressure -> conditions.joinToString("+")
+      is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
       is AttentionItem.StuckStarting -> ReasonClass.STUCK_STARTING
