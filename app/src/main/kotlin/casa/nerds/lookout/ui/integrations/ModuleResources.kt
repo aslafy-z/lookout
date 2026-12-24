@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import androidx.compose.runtime.Composable
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.navigation.ObjectKey
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +19,9 @@ interface ModuleResources {
 
   /** What [obj] of [key] is made of, with [owned] when [withOwned]; null while it is read, or when it names nothing. */
   @Composable fun resources(key: ObjectKey, uid: String, obj: JsonObject, owned: Managed?): Managed?
+
+  /** The reads [resources] makes for the same object, which a pull on its page asks again. */
+  @Composable fun reads(key: ObjectKey, uid: String, obj: JsonObject): List<Resource<*>>
 
   companion object {
     private val all = listOf(FluxResources, CrossplaneResources)

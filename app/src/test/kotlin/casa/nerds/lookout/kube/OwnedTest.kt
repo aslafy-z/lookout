@@ -1,7 +1,11 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -52,6 +56,25 @@ class OwnedTest {
     assertFalse(Owned.reads("ControllerRevision", "apps"))
     // A kind named like a built-in one in another group is custom.
     assertTrue(Owned.reads("Job", "example.com"))
+  }
+
+  @Test
+  fun thePodsAreThoseOfTheClustersListNow() {
+    fun line(name: String, uid: String, status: String = "Running", namespace: String = "db") = PodSummary(namespace, name, "worker-1", status, 1, 1, 0, meta = PodMeta(name, namespace, uid, ownerReferences = listOf(OwnerReference("Cluster", "pg", "c", controller = true))))
+    val others = listOf(IndexedObject("Service", "db", "pg-rw", uid = "v", owners = listOf("c")))
+    fun rows(vararg pods: PodSummary) = Owned.of("c", Owned.objects("db", Loaded(pods.toList()), others)!!)!!.rows.map { "${it.kind}/${it.name}" to it.health }.toSet()
+    val service = "Service/pg-rw" to RowHealth.OK
+    assertEquals(setOf("Pod/pg-1" to RowHealth.OK, "Pod/pg-2" to RowHealth.OK, service), rows(line("pg-1", "1"), line("pg-2", "2"), line("pg-1", "3", namespace = "staging")))
+    assertEquals("a pod deleted leaves the rows", setOf("Pod/pg-2" to RowHealth.OK, service), rows(line("pg-2", "2")))
+    assertEquals(setOf("Pod/pg-1" to RowHealth.FAIL, service), rows(line("pg-1", "4", status = "CrashLoopBackOff")))
+  }
+
+  @Test
+  fun podsThatCannotBeReadLeaveTheOtherRows() {
+    val others = listOf(IndexedObject("Service", "db", "pg-rw", uid = "v", owners = listOf("c")))
+    assertNull("still read", Owned.objects("db", Loaded(), others))
+    assertNull("still read", Owned.objects("db", Loaded(emptyList()), null))
+    assertEquals(others, Owned.objects("db", Loaded(error = ReadFailure(FailureKind.FORBIDDEN, raw("no"), raw("no"))), others))
   }
 
   @Test
