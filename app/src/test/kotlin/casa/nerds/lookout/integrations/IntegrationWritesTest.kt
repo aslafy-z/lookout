@@ -437,4 +437,19 @@ class IntegrationWritesTest {
     assertTrue(error is IllegalStateException)
     assertEquals(1, server.requestCount)
   }
+
+  @Test
+  fun aRenewalIsFollowedUntilItIsIssuedOrFails() {
+    fun certificate(status: String) = json("""{"metadata":{"namespace":"media","name":"a"},"status":{$status}}""")
+    val failed = """"revision":2,"lastFailureTime":"2026-12-05T06:00:00Z""""
+    val renew = IntegrationModules.actions("cert-manager.io", "Certificate", certificate(failed), "/c").single() as CertManagerWrites.Renew
+    assertEquals("a cause is mended first", 1, renew.parts.size)
+    val follow = renew.follow
+    assertNull("the failure is of an earlier try", follow.ended(certificate(failed)))
+    assertTrue(!follow.taken(certificate(failed)))
+    assertTrue(follow.taken(certificate("""$failed,"nextPrivateKeySecretName":"a-x7f2"""")))
+    assertEquals("New certificate issued" to false, follow.ended(certificate(""""revision":3"""))?.let { it.text.en() to it.trouble })
+    val again = certificate(""""revision":2,"lastFailureTime":"2026-12-05T12:00:20Z","conditions":[{"type":"Issuing","status":"False","reason":"Failed","message":"rate limited"}]""")
+    assertEquals("Not issued: rate limited" to true, follow.ended(again)?.let { it.text.en() to it.trouble })
+  }
 }

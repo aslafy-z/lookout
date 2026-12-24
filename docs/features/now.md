@@ -81,8 +81,11 @@ cannot be read), Ceph health (an item per CephCluster, named when the cluster
 has several),
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,
-Certificates that are not Ready,
-expired, or within 7 days of their end with their renewal overdue, and
+Certificates that are not Ready, expired, or not renewed (two failures in
+a row, a renewal a day late, or one overdue within 7 days of the end), each
+with why: the ACME Challenge of the name that does not pass, read only
+while a certificate has a trouble, else what cert-manager wrote of its last
+try, and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows),

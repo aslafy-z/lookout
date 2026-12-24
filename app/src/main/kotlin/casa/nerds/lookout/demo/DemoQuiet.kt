@@ -32,6 +32,9 @@ internal object DemoQuiet {
   private val CERTIFICATE_ENDS: Duration = Duration.ofDays(21)
   private val CERTIFICATE_RENEWS: Duration = Duration.ofDays(6)
 
+  /** What cert-manager writes of the renewals of [CERTIFICATE] that failed: on this day none was due yet. */
+  private val TRIED = setOf("failedIssuanceAttempts", "lastFailureTime")
+
   private const val HOURLY = "recyclarr"
   private const val HOURLY_SCHEDULE = "15 * * * *"
 
@@ -48,7 +51,7 @@ internal object DemoQuiet {
       "cert-manager.io/v1/certificates" ->
         objects.map { c ->
           if (name(c) != CERTIFICATE) c
-          else c.with("status") { it + ("notAfter" to JsonPrimitive(capturedAt.plus(CERTIFICATE_ENDS).toString())) + ("renewalTime" to JsonPrimitive(capturedAt.plus(CERTIFICATE_RENEWS).toString())) }
+          else c.with("status") { untried(it) + ("notAfter" to JsonPrimitive(capturedAt.plus(CERTIFICATE_ENDS).toString())) + ("renewalTime" to JsonPrimitive(capturedAt.plus(CERTIFICATE_RENEWS).toString())) }
         }
       in COMPOSED -> objects.map { it.with("status") { status -> status + ("conditions" to JsonArray((status["conditions"] as? JsonArray).orEmpty().map(::holding))) } }
       "batch/v1/cronjobs" -> objects.map { c -> if (name(c) != HOURLY) c else c.with("spec") { it + ("schedule" to JsonPrimitive(HOURLY_SCHEDULE)) } }
@@ -80,6 +83,9 @@ internal object DemoQuiet {
     val reason = if (condition.str("type") == "Ready") "Available" else "ReconcileSuccess"
     return JsonObject(condition - "message") + ("status" to JsonPrimitive("True")) + ("reason" to JsonPrimitive(reason))
   }
+
+  /** The [status] of a Certificate without what its renewals left. */
+  private fun untried(status: JsonObject): JsonObject = JsonObject(status - TRIED) + ("conditions" to JsonArray((status["conditions"] as? JsonArray).orEmpty().filterNot { (it as? JsonObject)?.str("type") == "Issuing" }))
 
   private fun name(obj: JsonObject): String? = (obj["metadata"] as? JsonObject)?.str("name")
 
