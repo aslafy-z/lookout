@@ -521,10 +521,14 @@ routes that have their own in its place, and its fields. Each line of an Ingress
 ("0 of 2 endpoints ready", "Service not found", "the Service has no port
 8080"), green or red, amber when only some ports of the Service answer, and
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
-Service behind it answers and amber when others do; what a gateway refuses
-comes first, and a backend of weight 0 is no trouble (`Backends`: each Service
-read once with its slices, left out when it cannot be read). The
-Gateway API pages know the versions of its experimental channel v1.7.0:
+Service behind it answers and amber when others do. A rule of an HTTPRoute
+whose host, path, method, headers and query an older route of the same
+listeners matches too says which one gets its requests ("Its requests go to
+shop/web, an older route that matches the same"): the Gateway API has the
+oldest answer (`RouteOrder`). With no rule left, the page leads with "Gets no
+request". What a gateway refuses comes first, and a backend of weight 0 is no
+trouble (`Backends`: each Service read once with its slices, left out when it
+cannot be read). The Gateway API pages know the versions of its experimental channel v1.7.0:
 v1 and v1beta1 for Gateway, GatewayClass and HTTPRoute, v1 for GRPCRoute,
 v1, v1alpha3 and v1alpha2 for TLSRoute, v1 and v1alpha2 for TCPRoute and
 UDPRoute, v1 and v1beta1 for ReferenceGrant. Such a page reads its object
