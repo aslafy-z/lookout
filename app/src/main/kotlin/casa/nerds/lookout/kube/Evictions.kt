@@ -18,7 +18,7 @@ object Evictions {
   fun ofDay(pods: List<KubePod>, now: Instant): List<KubePod> {
     val from = now.minus(Duration.ofDays(1))
     return pods
-      .filter { it.status.reason == "Evicted" && it.replaced }
+      .filter { it.status.reason == KubePod.EVICTED && it.replaced }
       .mapNotNull { pod -> pod.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it > from }?.let { pod to it } }
       .sortedByDescending { it.second }
       .map { it.first }

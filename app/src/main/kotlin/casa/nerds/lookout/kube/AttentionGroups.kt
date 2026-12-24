@@ -48,12 +48,14 @@ object Reason {
   const val JOB = "job"
   const val IMAGE = "image"
   const val CONFIG = "config"
+  const val EVICTED = "evicted"
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val ISSUER = "issuer"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val LOST = "lost"
+  const val LEAVING = "leaving"
   const val UNREAD = "unread"
   const val CANNOT_SCALE = "cannot-scale"
   const val MISSED = "missed"
@@ -84,6 +86,7 @@ object Reason {
     when (problem) {
       in IMAGE_REASONS -> IMAGE
       in CONFIG_REASONS -> CONFIG
+      KubePod.EVICTED -> EVICTED
       else -> CRASH
     }
 }
@@ -107,6 +110,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.EvictedAgain -> ItemId(workload.kind, workload.namespace, workload.name, ReasonClass.EVICTED)
       is AttentionItem.PendingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.LostClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
+      is AttentionItem.LeavingClaim -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.CLAIM)
       is AttentionItem.VolumeFilling -> ItemId("PersistentVolumeClaim", namespace, name, ReasonClass.VOLUME)
       is AttentionItem.Alert -> ItemId("Alert", "", name, ReasonClass.ALERT)
       is TalosItem -> id
@@ -147,6 +151,7 @@ val AttentionItem.trouble: String
       is AttentionItem.EvictedAgain -> ReasonClass.EVICTED
       is AttentionItem.PendingClaim -> if (classMissing) Reason.NO_CLASS else Reason.PENDING
       is AttentionItem.LostClaim -> Reason.LOST
+      is AttentionItem.LeavingClaim -> Reason.LEAVING
       // Volumes about to refuse writes are grouped apart from the ones filling up.
       is AttentionItem.VolumeFilling -> if (severity == Severity.FAIL) Reason.FULL else Reason.FILLING
       is AttentionItem.Alert -> Reason.FIRING

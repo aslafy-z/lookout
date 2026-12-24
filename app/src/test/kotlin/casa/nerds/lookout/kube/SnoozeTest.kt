@@ -133,4 +133,14 @@ class SnoozeTest {
     val old = Snoozes.of(listOf(item), now, hour)
     assertEquals(old, Snoozes.live(old, listOf(item), now + 1, mapOf(key to listOf("ErrorBudgetBurn"))))
   }
+
+  @Test
+  fun aMachineThatRebootsComesAfterTheCardsAndIsNotCounted() {
+    val reboot = TalosItem.Rebooting("worker-1", "10.0.0.5", "2026-12-24T10:00:00Z")
+    val broken = failing("api")
+    val list = Snoozes.arrange(listOf(broken, reboot), emptyMap(), now)
+    assertEquals(listOf(AttentionEntry.One(broken)), list.entries)
+    assertEquals(1, list.count)
+    assertEquals(listOf(AttentionEntry.One(reboot)), list.underWay)
+  }
 }

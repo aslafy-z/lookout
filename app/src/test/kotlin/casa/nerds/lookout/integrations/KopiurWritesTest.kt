@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.WritePart
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -49,7 +50,7 @@ class KopiurWritesTest {
     assertEquals(KopiurWrites.Suspend("/p", "media", "archive-weekly", "SnapshotSchedule", suspend = false), KopiurWrites.actions("SnapshotSchedule", named("snapshotschedules", "archive-weekly"), "/p").last())
     assertEquals(listOf(KopiurWrites.BackupNow("media", "photos", ""), KopiurWrites.Suspend("/p", "media", "photos", "SnapshotPolicy", suspend = true)), KopiurWrites.actions("SnapshotPolicy", named("snapshotpolicies", "photos"), "/p"))
     // A snapshot that saved one claim restores into a new one; one that failed or waits does not.
-    assertEquals(listOf(KopiurWrites.Restore("media", "photos-hourly-20261209010959", "", "photos-data", "")), KopiurWrites.actions("Snapshot", named("snapshots", "photos-hourly-20261209010959"), "/p"))
+    assertEquals(listOf(KopiurWrites.Restore("media", "photos-hourly-20261209010959", "", "photos-data", "", bytes = 8000035)), KopiurWrites.actions("Snapshot", named("snapshots", "photos-hourly-20261209010959"), "/p"))
     assertEquals(emptyList<WriteAction>(), KopiurWrites.actions("Snapshot", named("snapshots", "notes-often-20261209012201"), "/p"))
     assertEquals(emptyList<WriteAction>(), KopiurWrites.actions("Snapshot", named("snapshots", "database-nightly-20261209010959"), "/p"))
     assertEquals(listOf(KopiurWrites.Run("/p", "media", "primary", "Maintenance", full = false, at = "")), KopiurWrites.actions("Maintenance", named("maintenances", "primary"), "/p"))
@@ -130,6 +131,38 @@ class KopiurWritesTest {
     // The restore made on kind took the same source and target shape.
     val made = named("restores", "photos-copy")["spec"] as JsonObject
     assertEquals(json("""{"snapshotRef":{"name":"photos-hourly-20261209010959"}}"""), made["source"])
+  }
+
+  @Test
+  fun aLostClaimIsMadeAgainUnderItsName() = runTest {
+    val gone = MockResponse(code = 404, body = """{"kind":"Status","message":"persistentvolumeclaims \"photos-data\" not found"}""")
+    val classes = """{"items":[{"metadata":{"name":"cold"}},{"metadata":{"name":"fast","annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}]}"""
+    val asked = KopiurWrites.Restore("media", "s", "restore-s", "photos-data", "photos-data-restored", bytes = 8_000_000_000)
+    server.enqueue(gone)
+    server.enqueue(MockResponse(body = classes))
+    val refused = runCatching { writes().apply(asked, dryRun = true, versionOf = versions) }.exceptionOrNull()!!
+    val again = asked.instead(refused) as KopiurWrites.Restore
+    assertEquals(KopiurWrites.Lost(listOf("fast", "cold"), "20Gi", "fast"), again.lost)
+    assertEquals(null, asked.instead(IllegalStateException("no")))
+    val (size, storageClass) = again.parts.filterIsInstance<WritePart.Pick>()
+    assertEquals(listOf("20Gi", "50Gi", "100Gi", "200Gi", "500Gi"), size.choices)
+    val picked = (size.pick("50Gi") as KopiurWrites.Restore).parts.filterIsInstance<WritePart.Pick>().last().pick("cold")
+    assertEquals(listOf("fast", "cold"), storageClass.choices)
+    server.enqueue(gone)
+    server.enqueue(MockResponse(body = "{}"))
+    val sent = json(writes().apply(picked, dryRun = true, versionOf = versions).body!!)["spec"] as JsonObject
+    assertEquals(json("""{"pvc":{"name":"photos-data","capacity":"50Gi","accessModes":["ReadWriteOnce"],"storageClassName":"cold"}}"""), sent["target"])
+    // A claim that came back in between is not written into: the restore goes to a new one again.
+    server.enqueue(MockResponse(body = "{}"))
+    val back = runCatching { writes().apply(picked, dryRun = false, versionOf = versions) }.exceptionOrNull()!!
+    assertEquals(asked, again.instead(back))
+  }
+
+  @Test
+  fun aSizeIsOfferedOverWhatTheSnapshotHolds() {
+    assertEquals(listOf("1Gi", "2Gi", "5Gi", "10Gi", "20Gi"), KopiurWrites.sizes(8_000_035))
+    assertEquals("1Gi", KopiurWrites.sizes(null).first())
+    assertEquals(listOf("50Ti"), KopiurWrites.sizes(Long.MAX_VALUE))
   }
 
   @Test

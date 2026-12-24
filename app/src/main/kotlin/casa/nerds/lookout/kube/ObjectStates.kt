@@ -121,7 +121,7 @@ object ObjectStates {
    * as expected has none, nor has one that was replaced. [events] are those about it.
    */
   fun pod(pod: KubePod, events: Collection<KubeEvent>, now: Instant): ObjectState {
-    val failing = pod.problem?.let(::raw) ?: if (pod.replaced || pod.metadata.deletionTimestamp != null) null else PodTrouble.stopped(pod)
+    val failing = pod.problem?.takeIf { !pod.lost }?.let(::raw) ?: if (pod.replaced || pod.metadata.deletionTimestamp != null) null else PodTrouble.stopped(pod)
     if (failing != null) return ObjectState(null, failing, PageHealth.FAIL)
     // One being deleted says in its headline for how long, and what holds it.
     lasting(listOf(pod), null, events, now)?.let { return it.copy(headline = stage(pod, now), problem = it.problem.takeIf { pod.metadata.deletionTimestamp == null }) }
@@ -178,6 +178,14 @@ object ObjectStates {
       }
     return ObjectState(said, failure?.let(::raw) ?: txt(R.string.object_claim_growth_refused).takeIf { growth.refused } ?: filling?.problem, health)
   }
+
+  /** What happens to the data of a claim that goes, by the reclaim [policy] of its volume; null when that is not known. */
+  fun fate(policy: String?): Txt? =
+    when (policy) {
+      "Delete" -> txt(R.string.claim_data_goes)
+      "Retain" -> txt(R.string.claim_data_stays)
+      else -> null
+    }
 
   /** How far ahead a CronJob's next run is looked for. */
   private val RUN_WITHIN: Duration = Duration.ofDays(31)

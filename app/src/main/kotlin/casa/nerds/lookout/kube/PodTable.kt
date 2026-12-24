@@ -32,7 +32,7 @@ enum class PodState {
   /** Terminating: on its way out, still on its machine, not trouble (Now lists one that stays). */
   LEAVING,
 
-  /** Finished (Completed, Evicted, or ended and replaced): it runs nothing and is left out of the picture. */
+  /** Finished (Completed, Evicted with an owner that runs another, or ended and replaced): it runs nothing and is left out of the picture. */
   DONE,
 }
 
@@ -68,7 +68,8 @@ data class PodSummary(
   @Transient val state: PodState = run {
     val reason = if (crashLooping) CRASH_LOOP else status.removePrefix("Init:")
     when {
-      status == "Completed" || status == "Evicted" || ended && meta.ownedByReplicaSet -> PodState.DONE
+      status == "Completed" || status == KubePod.EVICTED && meta.ownerReferences.isNotEmpty() || ended && meta.ownedByReplicaSet -> PodState.DONE
+      status == KubePod.EVICTED -> PodState.FAIL
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
       status == "Terminating" -> PodState.LEAVING
       status.startsWith("Init:") || status in PENDING -> PodState.PENDING
@@ -103,7 +104,7 @@ data class PodSummary(
         ended -> "Failed"
         // Its phase was asked for, and is not Failed: its container runs again in a moment.
         status == "Error" && meta.ownedByReplicaSet -> "Running"
-        status == "Error" || status == "Evicted" -> "Failed"
+        status == "Error" || status == KubePod.EVICTED -> "Failed"
         state == PodState.PENDING -> "Pending"
         else -> "Running"
       }
@@ -116,7 +117,7 @@ data class PodSummary(
       }
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning())) }
     val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", if (status == GATED) GATED else "Unschedulable")) else emptyList()
-    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, reason = status.takeIf { it == "Evicted" }, podIP = ip, containerStatuses = statuses, conditions = scheduling))
+    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, reason = status.takeIf { it == KubePod.EVICTED }, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
   companion object {

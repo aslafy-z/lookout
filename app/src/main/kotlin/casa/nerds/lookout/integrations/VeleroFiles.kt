@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
@@ -297,6 +298,20 @@ object VeleroFiles {
       val kept = k.namespaces.mapNotNull { (ns, names) -> if (f in ns.lowercase()) ns to names else names.filter { f in it.lowercase() }.takeIf { it.isNotEmpty() }?.let { ns to it } }
       kept.takeIf { it.isNotEmpty() }?.let { k.copy(namespaces = it) }
     }
+  }
+
+  /** The namespaces [contents] has objects of, by name. */
+  fun namespaces(contents: List<KindContents>): List<String> = contents.flatMap { k -> k.namespaces.map { it.first } }.filter { it.isNotEmpty() }.distinct().sorted()
+
+  /** [contents] cut to the objects of [namespace]. */
+  fun within(contents: List<KindContents>, namespace: String): List<KindContents> =
+    contents.mapNotNull { k -> k.namespaces.filter { it.first == namespace }.takeIf { it.isNotEmpty() }?.let { k.copy(namespaces = it) } }
+
+  /** The resource of [of] as a filter of Velero names it: by the plural [catalog] knows, else by its kind, which the API server resolves too. */
+  fun resource(of: KindContents, catalog: ApiCatalog?): String {
+    val group = of.apiVersion.substringBefore('/', "")
+    val name = catalog?.find(of.kind, group)?.type?.plural ?: of.kind.lowercase()
+    return if (group.isEmpty()) name else "$name.$group"
   }
 
   /** The messages of one part of a run's results: Velero's own, the cluster's, or a namespace's. */

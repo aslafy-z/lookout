@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -51,6 +52,46 @@ class DrainsTest {
     job.join()
     assertTrue(drains.running.value.isEmpty())
     assertTrue(ended.isEmpty())
+  }
+
+  @Test
+  fun aRebootIsListedUntilTheMachineIsBackAndItsEndIsTold() = runTest {
+    val end = CompletableDeferred<Notice?>()
+    drains.reboot(this, "c", "n1") { end.await() }
+    assertEquals(listOf("n1" to null), drains.running.value.map { it.node to it.progress })
+    assertEquals(1, runs)
+    runCurrent()
+    assertTrue(ended.isEmpty())
+    end.complete(done)
+    runCurrent()
+    assertTrue(drains.running.value.isEmpty())
+    assertEquals(listOf(EndedDrain("c", "n1", done)), ended)
+  }
+
+  @Test
+  fun aRebootThatANewerChangeReplacedTellsNothing() = runTest {
+    drains.reboot(this, "c", "n1") { null }
+    assertEquals(1, runs)
+    runCurrent()
+    assertTrue(drains.running.value.isEmpty())
+    assertTrue(ended.isEmpty())
+  }
+
+  @Test
+  fun aRebootThatFollowsADrainIsListedBeforeTheDrainLeaves() = runTest {
+    progress.value = DrainProgress(3, 3, 0)
+    val seen = mutableListOf<Int>()
+    val watch = launch(UnconfinedTestDispatcher(testScheduler)) { drains.running.collect { seen += it.size } }
+    val end = CompletableDeferred<Notice?>()
+    drains.during("c", "n1", progress, {}, { null }) {
+      runCurrent()
+      drains.reboot(this@runTest, "c", "n1") { end.await() }
+    }
+    // The service that holds the process has something to hold all along.
+    assertEquals(listOf(0, 1, 2, 1), seen)
+    assertEquals(null, drains.running.value.single().progress)
+    end.complete(null)
+    watch.cancel()
   }
 
   @Test

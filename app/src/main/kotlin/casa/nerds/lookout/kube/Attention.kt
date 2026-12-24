@@ -145,6 +145,17 @@ sealed interface AttentionItem {
   }
 
   /**
+   * A PersistentVolumeClaim being deleted [since] longer than [Attention.LEAVING_GRACE], held by
+   * its [finalizers]: until it goes, its data can still be saved. [policy] is the reclaim policy
+   * of its volume, null when it has none or it could not be read.
+   */
+  @Serializable
+  data class LeavingClaim(val namespace: String, val name: String, val since: String, val finalizers: List<String>, val policy: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * A claim whose volume is [percent] full, and [inodePercent] of its inodes where the
    * filesystem counts them, as the kubelet measures it ([usedBytes] of [capacityBytes]), mounted
    * by [pods]. From [Attention.VOLUME_WARN] it needs a look; from [Attention.VOLUME_FULL], of its
@@ -338,6 +349,9 @@ object Attention {
   /** A claim is provisioned within this, or something is wrong. */
   val CLAIM_GRACE: Duration = Duration.ofMinutes(5)
 
+  /** A claim deleted while a pod mounts it goes with that pod, within this on a rollout: past it, it was forgotten. */
+  val LEAVING_GRACE: Duration = Duration.ofHours(1)
+
   /** A volume this full, in percent of its bytes, needs a look. */
   const val VOLUME_WARN = 85
 
@@ -515,8 +529,9 @@ object Attention {
     claims.map { c -> if (c is AttentionItem.PendingClaim && !c.classMissing) c.copy(warning = warnings[c.namespace to c.name]) else c }
 
   /**
-   * The claims of [claims] that lost their volume, then those Pending for over [CLAIM_GRACE] that
-   * nothing will bind as things are, the oldest first. A claim of a class that binds at the
+   * The claims of [claims] that lost their volume, then those being deleted for over
+   * [LEAVING_GRACE], then those Pending for over [CLAIM_GRACE] that nothing will bind as things
+   * are, the oldest first. A claim of a class that binds at the
    * first consumer is waiting as planned until a pod that mounts it is scheduled (the scheduler
    * then names the node on the claim).
    * With [classes] null (they could not be read) only such a claim with its node named is listed.
@@ -525,9 +540,17 @@ object Attention {
     val limit = now.minus(CLAIM_GRACE)
     val byName = classes?.associateBy { it.metadata.name }
     val lost = claims.filter { it.status.phase == "Lost" }.map { AttentionItem.LostClaim(it.metadata.namespace, it.metadata.name) }
-    return lost + claims
+    val leaving =
+      claims
+        .mapNotNull { c ->
+          val asked = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
+          if (asked == null || c.status.phase == "Lost") null else asked to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, asked.toString(), c.metadata.finalizers)
+        }
+        .sortedBy { it.first }
+        .map { it.second }
+    return lost + leaving + claims
       .mapNotNull { c ->
-        if (c.status.phase != "Pending") return@mapNotNull null
+        if (c.status.phase != "Pending" || c.metadata.deletionTimestamp != null) return@mapNotNull null
         val created = c.metadata.creationTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < limit } ?: return@mapNotNull null
         val name = c.spec.storageClassName?.takeIf { it.isNotEmpty() }
         val nodeChosen = SELECTED_NODE in c.metadata.annotations
@@ -631,6 +654,7 @@ object Attention {
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
+        is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.VolumeFilling -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.OfModule -> about + standsFor + Subject(kind, namespace, name)
         else -> emptyList()

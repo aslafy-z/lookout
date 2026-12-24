@@ -109,6 +109,8 @@ object VeleroModule : IntegrationModule<VeleroLists> {
 
   override fun runsAhead(read: VeleroLists, now: Instant): List<ComingUp.Run> = VeleroPages.runsAhead(read.schedules, now)
 
+  override fun covers(of: Covered, read: VeleroLists?, now: Instant): List<Cover> = read?.backups.orEmpty().mapNotNull { VeleroScope.cover(it, of, now) }
+
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == VeleroPages.GROUP) VeleroWrites.actions(kind, obj, path) else emptyList()
 
   // A backup goes through a DeleteBackupRequest, among its actions: a delete of the object alone leaves its files.

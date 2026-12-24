@@ -76,6 +76,25 @@ class ReplacedPodTest {
   }
 
   @Test
+  fun anEvictedPodNothingOwnsIsLost() {
+    val low = "The node was low on resource: ephemeral-storage."
+    val alone = pod("debug", "Failed", state = stopped, reason = "Evicted", message = low).let { it.copy(metadata = it.metadata.copy(ownerReferences = emptyList())) }
+    assertEquals("Evicted", alone.problem)
+    val item = Attention.items(listOf(alone), emptyList(), now).single() as AttentionItem.FailingWorkload
+    assertEquals(WorkloadRef("Pod", "shop", "debug"), item.workload)
+    assertEquals(Reason.EVICTED, item.trouble)
+    assertEquals("Evicted, nothing brings it back", PodTrouble.words(item.reason, item.restarts).en())
+    assertEquals("not how its container ended", PodFailure(null, null, low, hasLog = false), PodFailure.of(alone))
+    assertEquals("Evicted by its node", ObjectStates.pod(alone, emptyList(), now).problem?.en())
+    val row = PodSummary("shop", "debug", "worker-1", "Evicted", 0, 1, 0)
+    assertEquals(PodState.FAIL, row.state)
+    assertTrue(row.asPod().lost)
+    // A controller of any kind makes another one.
+    assertEquals(PodState.DONE, line("Evicted", owner = "DaemonSet").state)
+    assertNull(line("Evicted", owner = "Job").asPod().problem)
+  }
+
+  @Test
   fun onlyALineThatCouldHaveEndedAsksForItsPhase() {
     for (status in listOf("Error", "OOMKilled", "ContainerStatusUnknown", "NodeAffinity")) assertTrue(status, line(status).mayHaveEnded)
     for (status in listOf("Running", "CrashLoopBackOff", "ImagePullBackOff", "Init:CrashLoopBackOff", "Pending", "Completed", "Evicted", "Terminating")) assertFalse(status, line(status).mayHaveEnded)
