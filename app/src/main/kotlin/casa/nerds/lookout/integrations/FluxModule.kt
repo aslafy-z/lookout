@@ -17,6 +17,7 @@ import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -32,9 +33,10 @@ object FluxModule : IntegrationModule<FluxLists> {
   private const val KUSTOMIZATION = "Kustomization"
   private const val RELEASE = "HelmRelease"
   internal const val HELM_CHART = "HelmChart"
+  private const val GIT = "GitRepository"
 
   /** The kinds of sources, with their plurals. */
-  internal val SOURCES = mapOf("GitRepository" to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
+  internal val SOURCES = mapOf(GIT to "gitrepositories", "OCIRepository" to "ocirepositories", "Bucket" to "buckets", "HelmRepository" to "helmrepositories", HELM_CHART to "helmcharts")
 
   override val kind = IntegrationKind.FLUX
 
@@ -186,9 +188,21 @@ object FluxModule : IntegrationModule<FluxLists> {
       else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
 
+  /** A Kustomization is read with its Git repository, which says where its commits are; without it, they are text. */
+  override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? {
+    if (of.group != FluxPages.KUSTOMIZE || of.kind != KUSTOMIZATION) return null
+    val obj = of.json()
+    val source = FluxPages.fluxReads(obj)?.takeIf { it.kind == GIT }
+    val version = source?.let { versionOf(FluxPages.SOURCE, GIT) }
+    val repository =
+      if (source == null || version == null) null
+      else runCatching { kube.raw(KubeClient.collection("/apis/${FluxPages.SOURCE}/$version", SOURCES.getValue(GIT), source.namespace) + "/${source.name}") }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+    return FluxPages.kustomization(obj, repository)
+  }
+
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when (group to kind) {
-      FluxPages.KUSTOMIZE to "Kustomization" -> FluxPages.kustomization(obj)
+      FluxPages.KUSTOMIZE to KUSTOMIZATION -> FluxPages.kustomization(obj)
       FluxPages.HELM to "HelmRelease" -> FluxPages.helmRelease(obj)
       else -> null
     }
