@@ -58,6 +58,7 @@ object ConditionReadings {
       c.trouble || c.type in WAITS -> if (!yes) Verdict.FINE else if (c.type in BREAKS) Verdict.BROKEN else Verdict.LOOK
       yes -> Verdict.FINE
       c.type in MAIN -> Verdict.BROKEN
+      c.reason in NOT_YET -> Verdict.WAITING
       else -> Verdict.LOOK
     }
   }
@@ -103,10 +104,13 @@ object ConditionReadings {
     setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
-  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused")
+  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling")
 
   /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
   private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
+
+  /** Why a condition is False on an object whose turn has not come: a Job its queue has no room for yet. */
+  private val NOT_YET = setOf("Pending", "Waiting", "InProgress", "Progressing")
 
   /** What the reason of a rollout that stopped holds. An operator that has nothing left to roll out writes Progressing=False too (AsExpected). */
   private val STOPPED = Regex("Fail|Error|Abort|Exceeded|Invalid")

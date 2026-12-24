@@ -100,9 +100,9 @@ object CustomKinds {
 
   /**
    * One object of a list: its health from its Ready condition, else from a condition named after
-   * a problem or one that says it is available, else from its phase, else as a snapshot tells
-   * it ([VolumeSnapshots.state]) or a volume on its way to a node ([VolumeAttachments.state]); an
-   * object being deleted is under way, unless a node keeps the volume. What is as expected says
+   * a problem or one that says it is available, else from its phase ([word]), else as a snapshot tells
+   * it ([VolumeSnapshots.state]) or a volume on its way to a node ([VolumeAttachments.state]), else
+   * from the worst of its conditions; an object being deleted is under way, unless a node keeps the volume. What is as expected says
    * nothing; a Lease names who holds it.
    */
   fun instance(obj: JsonObject): Instance {
@@ -137,10 +137,10 @@ object CustomKinds {
         else -> Instance(namespace, name, null, raw(health))
       }
     }
-    val phase =
-      obj.text("status", "phase")?.takeIf { it.isNotEmpty() }
+    val word =
+      word(obj)
         ?: return when (val told = VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj)) {
-          null -> Instance(namespace, name, null, Leases.holder(obj)?.let(::raw))
+          null -> Leases.holder(obj)?.let { Instance(namespace, name, null, raw(it)) } ?: worst(namespace, name, conditions)
           else ->
             when (told.health) {
               null -> Instance(namespace, name, InstanceHealth.OK, null)
@@ -148,11 +148,26 @@ object CustomKinds {
               else -> Instance(namespace, name, InstanceHealth.FAIL, told.problem)
             }
         }
-    return when (phase.lowercase()) {
+    return when (word.lowercase()) {
       in OK_PHASES -> Instance(namespace, name, InstanceHealth.OK, null)
-      in PENDING_PHASES -> Instance(namespace, name, InstanceHealth.PENDING, raw(phase))
-      in FAILED_PHASES -> Instance(namespace, name, InstanceHealth.FAIL, raw(phase))
-      else -> Instance(namespace, name, null, raw(phase))
+      in PENDING_PHASES -> Instance(namespace, name, InstanceHealth.PENDING, raw(word))
+      in FAILED_PHASES -> Instance(namespace, name, InstanceHealth.FAIL, raw(listOfNotNull(word, WHY.firstNotNullOfOrNull { obj.text("status", it)?.ifEmpty { null } }).joinToString(": ")))
+      else -> Instance(namespace, name, null, raw(word))
+    }
+  }
+
+  /** The one word the status of [obj] has for its state, under the name its operator gave the field; null for none. */
+  fun word(obj: JsonObject): String? = STATES.firstNotNullOfOrNull { obj.text("status", it)?.ifEmpty { null } }
+
+  /** An object that tells its state in conditions alone, none of which heads the others: as the worst of them reads, and fine when all of them are and one says more than that it was applied. */
+  private fun worst(namespace: String?, name: String, conditions: List<Condition>): Instance {
+    val worst = ConditionReadings.of(conditions).firstOrNull() ?: return Instance(namespace, name, null, null)
+    val said = joined(": ", worst.short, (worst.message ?: worst.reason)?.let(::raw))
+    return when (worst.verdict) {
+      Verdict.BROKEN -> Instance(namespace, name, InstanceHealth.FAIL, said)
+      Verdict.LOOK -> Instance(namespace, name, InstanceHealth.LOOK, said)
+      Verdict.WAITING -> Instance(namespace, name, InstanceHealth.PENDING, said)
+      Verdict.FINE -> Instance(namespace, name, InstanceHealth.OK.takeUnless { conditions.all { it.type in APPLIED } }, null)
     }
   }
 
@@ -291,10 +306,16 @@ object CustomKinds {
   /** Conditions that say what the object asks for is in place: their being true tells no health, their being false is a failure. */
   private val APPLIED = setOf("Synced", "Established")
 
-  private val OK_PHASES = setOf("running", "ready", "active", "bound", "succeeded", "completed", "complete", "healthy", "available", "established", "deployed", "synced")
+  private val OK_PHASES = setOf("running", "ready", "active", "bound", "succeeded", "completed", "complete", "healthy", "available", "established", "deployed", "synced", "operational", "valid", "attached")
+
+  /** The fields of a status that hold one word for the state of the object. */
+  private val STATES = listOf("phase", "state", "updateStatus")
+
+  /** Those that say why it is what it is. */
+  private val WHY = listOf("message", "reason")
 
   private val PENDING_PHASES =
-    setOf("pending", "progressing", "inprogress", "provisioning", "creating", "starting", "initializing", "deleting", "terminating", "unknown", "new", "queued", "waiting", "reconciling", "updating")
+    setOf("pending", "progressing", "inprogress", "provisioning", "creating", "starting", "initializing", "deleting", "terminating", "unknown", "new", "queued", "waiting", "reconciling", "updating", "expanding", "processing", "attaching", "detaching", "waiting-for-identity", "regenerating", "restoring")
 
-  private val FAILED_PHASES = setOf("failed", "error", "degraded", "unhealthy", "crashloopbackoff", "partiallyfailed", "failedvalidation", "unavailable", "lost")
+  private val FAILED_PHASES = setOf("failed", "error", "degraded", "unhealthy", "crashloopbackoff", "partiallyfailed", "failedvalidation", "unavailable", "lost", "invalid", "expired", "errored", "not-ready", "notready", "faulted")
 }

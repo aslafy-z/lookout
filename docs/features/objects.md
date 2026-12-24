@@ -798,8 +798,9 @@ a look. For any other kind the glyph comes from its
 Ready condition (not ready while Issuing, Reconciling or Progressing is
 under way, not failing), else a condition named after a problem
 (Degraded, Stalled) or Available, else an Argo CD app's health, else its
-phase, the blue ring for one that tells
-nothing when others do, and under it why it is not as expected in the
+phase, under that name or as `state` or `updateStatus`, else the worst of its
+conditions (a CiliumNetworkPolicy with Valid=False is amber), which heads its
+page too; the blue ring is for one that tells nothing when others do, and under it why it is not as expected in the
 cluster's words. Failing ones come first, then those to look at, then those
 under way, then by namespace and name. The line over the list says where they are ("All in
 shop", "In 4 namespaces") and how many fail, ask for a look or are under way; the

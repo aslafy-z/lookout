@@ -31,9 +31,16 @@ object ObjectStates {
     val headline =
       told?.let { c -> if (c.status == "True") raw(c.type) else txt(R.string.object_not_condition, c.type.lowercase()) }
         ?: (obj.text("status", "health", "status") ?: obj.text("status", "phase"))?.takeIf { it.isNotEmpty() }?.let(::raw)
+        ?: CustomKinds.word(obj)?.let { raw(it.replaceFirstChar(Char::uppercase)) }
     // An object being deleted says so in its headline, which the page writes.
     if (obj.text("metadata", "deletionTimestamp") != null) return ObjectState(headline, null, PageHealth.PENDING)
     if (headline == null) (VolumeSnapshots.state(obj) ?: VolumeAttachments.state(obj))?.let { return it }
+    // The worst condition heads an object that tells its state in conditions alone, as in the list of its kind.
+    if (headline == null)
+      ConditionReadings.of(ObjectFacts.conditions(obj)).firstOrNull()?.takeIf { it.verdict != Verdict.FINE }?.let { c ->
+        val why = listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null }?.let(::raw)
+        return ObjectState(c.short, why, if (c.verdict == Verdict.BROKEN) PageHealth.FAIL else if (c.verdict == Verdict.LOOK) PageHealth.WARN else PageHealth.PENDING)
+      }
     val said = told?.let { c -> listOfNotNull(c.reason, c.message).joinToString(": ").ifEmpty { null } } ?: listOf(listOf("health", "message"), listOf("message"), listOf("reason")).firstNotNullOfOrNull { obj.text("status", *it.toTypedArray())?.ifEmpty { null } }
     return when (health) {
       InstanceHealth.FAIL -> ObjectState(headline, said?.let(::raw), PageHealth.FAIL)
