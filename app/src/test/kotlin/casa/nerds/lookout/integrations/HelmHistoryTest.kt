@@ -2,6 +2,8 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Priority
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -110,6 +112,39 @@ class HelmHistoryTest {
     busy.complete(Unit)
     advanceUntilIdle()
     assertEquals(listOf("screen", "revision 2", "revision 1"), order)
+  }
+
+  private val now = Instant.parse("2026-12-24T12:00:00Z")
+
+  /** Three revisions, the latest [status] written [ago] and the others deployed before it but for [failed]. */
+  private fun upgraded(status: String = "deployed", ago: Duration = Duration.ofHours(1), failed: Set<Int> = emptySet()) =
+    Helm.fold((1..3).map { n -> revision(n).copy(status = if (n == 3) status else if (n in failed) "failed" else "superseded", modifiedAt = now.minus(ago)) }).single()
+
+  @Test
+  fun theLatestRevisionSaysWhatItChangedOfTheOneDeployedBefore() = runTest {
+    val latest = payload(revision(3))
+    assertEquals(listOf("chart 1.2.0 → 1.3.0"), history().brought(upgraded(), latest, now))
+    assertEquals("a failed one never ran", listOf("chart 1.1.0 → 1.3.0"), history().brought(upgraded(failed = setOf(2)), latest, now))
+    assertEquals("a release in trouble says it past a day", listOf("chart 1.2.0 → 1.3.0"), history().brought(upgraded("failed", Duration.ofDays(9)), latest, now))
+  }
+
+  @Test
+  fun theRevisionBeforeIsReadOnceForThePageAndTheHistory() = runTest {
+    val history = history()
+    val said = history.brought(upgraded(), payload(revision(3)), now)
+    assertEquals(listOf(2), reads)
+    history.fill(release)
+    assertEquals(listOf(2, 1), reads)
+    assertEquals(said, history.brought(upgraded(), payload(revision(3)), now))
+    assertEquals(listOf(2, 1), reads)
+  }
+
+  @Test
+  fun anOlderChangeAndARevisionThatCannotBeReadSayNothing() = runTest {
+    assertEquals(emptyList<String>(), history().brought(upgraded(ago = Duration.ofDays(2)), payload(revision(3)), now))
+    assertEquals(emptyList<Int>(), reads)
+    refused = setOf(2)
+    assertEquals(emptyList<String>(), history().brought(upgraded(), payload(revision(3)), now))
   }
 
   @Test

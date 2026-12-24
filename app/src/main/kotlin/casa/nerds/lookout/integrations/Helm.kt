@@ -94,6 +94,7 @@ data class HelmPayload(
   val objects: List<HelmObject>,
   val flux: Pair<String, String>?,
   val manifest: String = "",
+  val given: JsonObject = JsonObject(emptyMap()),
 ) {
   val summary: HelmSummary
     get() = HelmSummary(chart, chartVersion, appVersion, status)
@@ -252,6 +253,13 @@ object Helm {
 
   /** The newest revision of [release] under its latest that was deployed, the one to go back to; null when none is kept. */
   fun lastDeployed(release: HelmRelease): HelmRevision? = release.history.firstOrNull { ran(release, it) }
+
+  /**
+   * What [now] runs that [before], an earlier revision, did not: its chart with both versions, then
+   * the values given that differ, each by its path as `--set` takes it. Never a value, which may be
+   * a credential. Empty when the chart and the values are the same.
+   */
+  @Suppress("UNUSED_PARAMETER") fun changed(before: HelmPayload, now: HelmPayload): List<String> = emptyList()
 
   /** The command that takes [release] back to [revision], for a computer; null for its latest and for one that never was deployed. */
   fun rollback(release: HelmRelease, revision: HelmRevision): String? =

@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.FetchQueue
 import casa.nerds.lookout.data.Priority
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +73,14 @@ class HelmHistory(
       }
     }
   }
+
+  /**
+   * What the latest revision of [release], read as [payload], changed of the one that was deployed
+   * before it, in the names of [Helm.changed]: told for a day, and while the release is in trouble.
+   * That one is read once, behind every read a screen or a person asked for, and only the names
+   * are kept, in memory. Empty when it cannot be read, which its line of the history says.
+   */
+  @Suppress("UNUSED_PARAMETER") suspend fun brought(release: HelmRelease, payload: HelmPayload, now: Instant): List<String> = emptyList()
 
   /** Forgets the revisions [releases] no longer hold. */
   suspend fun keep(releases: List<HelmRelease>) = change { state -> HelmCharts(Helm.keptSummaries(state.summaries, releases), state.failed) }
