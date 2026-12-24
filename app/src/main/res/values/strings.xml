@@ -34,6 +34,11 @@
     <string name="now_talos_answers">Talos answers</string>
     <string name="now_talos_answers_body">Machines and etcd are still available.</string>
     <string name="now_quiet">Nothing needs you</string>
+    <string name="now_quiet_within">Nothing needs you in %1$s</string>
+    <plurals name="now_quiet_within_count">
+        <item quantity="one">Nothing needs you in %1$d namespace</item>
+        <item quantity="other">Nothing needs you in %1$d namespaces</item>
+    </plurals>
     <string name="now_quiet_limited">Nothing found in what you may read</string>
     <string name="now_limited">These credentials may not read everything</string>
     <string name="now_volumes_unmeasured">Volumes not measured: needs nodes/proxy or a metrics store</string>
@@ -1395,6 +1400,8 @@
     <string name="metrics_limit">limit %1$s</string>
     <string name="metrics_no_limit">no limit</string>
     <string name="metrics_no_limit_some">no limit on %1$d of %2$d containers</string>
+    <string name="metrics_cpu_held">Held back by its CPU limit %1$d %% of the time</string>
+    <string name="metrics_cpu_held_by">%1$s is held back by its CPU limit %2$d %% of the time</string>
     <string name="metrics_network">Network</string>
     <string name="metrics_receive">receive</string>
     <string name="metrics_transmit">transmit</string>
@@ -2575,6 +2582,10 @@
     <string name="write_rollback_now">Now, revision %1$d</string>
     <string name="write_rollback_no_image">no image</string>
     <string name="write_rollback_same">Same as now</string>
+    <plurals name="write_rollback_lacks">
+        <item quantity="one">%1$s is gone: the pods of this revision do not start without it.</item>
+        <item quantity="other">%1$s are gone: the pods of this revision do not start without them.</item>
+    </plurals>
 
     <string name="machine_talos">Talos %1$s</string>
     <string name="machine_control_plane">control plane</string>
@@ -4107,6 +4118,8 @@
     <string name="rollout_side_update">Update</string>
     <string name="rollout_side_current">Current</string>
     <string name="rollout_side_available">Available</string>
+    <string name="rollout_side_waits">Waits for</string>
+    <string name="rollout_waits_care">No pod changes until this one is ready. Delete it: it comes back on the new revision.</string>
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>

@@ -814,7 +814,13 @@ place:
     the new pods that are ready, of the replicas wanted.
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
-    below ordinal 2 keep the current revision").
+    below ordinal 2 keep the current revision"). With its pods in order
+    (`OrderedReady`, the default) the controller stops at the first pod that
+    is not ready before it compares revisions, so a set rolled back or mended
+    keeps the pod that never started, for good: the block then names it
+    ("Waits for db-2, not ready", a tap opens it) and says to delete it, once
+    that pod is in trouble as Now counts it, and never when it would come
+    back on its old revision (`kube/RolloutPods.kt`).
   - DaemonSet: pods updated, and pods available, of the number scheduled.
   - With `OnDelete`, a line says that a pod takes the new revision when it is
     deleted, and the rollout is over once every pod took it.

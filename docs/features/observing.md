@@ -227,7 +227,12 @@ scrapes; a window up to now is read again with the charts.
 On windows past an hour each point's CPU rate covers its whole
 step, so a peak shows as its average over that step; on windows of
 30 min and less it covers 2 minutes, so a short window is not one
-smoothed line.
+smoothed line. A CPU limit stops a container many times a second, which
+no such average shows: under the CPU chart of a pod or a workload with a
+CPU limit, "Held back by its CPU limit 38 % of the time" says it from
+25 % of the window on, the threshold of Kubernetes' own alert
+(`Prom.cpuHeld`, one more query while the tab shows), naming the
+container held the most when several have a limit.
 Each chart is read on its own and says on one line why it has nothing to
 show. A store that does not answer (no answer in 8 s, no pod behind its
 Service, queries refused as overloaded) is told once for the panel, on
