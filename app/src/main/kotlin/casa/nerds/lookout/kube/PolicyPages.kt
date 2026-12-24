@@ -292,17 +292,20 @@ data class QuotaUse(val quota: String, val resource: String, val used: String, v
   }
 }
 
+/** What a namespace holds, kind to count, pods left out; [unread] are the kinds whose list could not be read (null: none could), [refused] those the credentials may not list. */
+data class HeldKinds(val counts: Map<String, Int> = emptyMap(), val unread: List<String>? = emptyList(), val refused: List<String> = emptyList())
+
 /** Namespaces: their page, from the namespace, its pods, what Search's index holds of it, its quotas and its limit ranges. */
 object Namespaces {
 
   /**
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
-   * ([held], kind to count, from Search's index), each opening Search on it, and its limit
+   * ([held], from Search's index), each opening Search on it, and its limit
    * ranges summed up. A namespace being deleted says what holds it, in the words of its
    * conditions, and needs a look. [pods] is null when the credentials may not list them: the
    * figures that count them are left out, not shown as none.
    */
-  fun page(ns: JsonObject, pods: List<KubePod>?, held: Map<String, Int>, limitRanges: List<JsonObject>): KindPage {
+  fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
     val holding =
@@ -318,11 +321,11 @@ object Namespaces {
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
           stat("$failing", R.string.stat_failing, failing > 0),
-          stat("${held.values.sum() + it.size}", R.string.stat_objects),
+          stat("${held.counts.values.sum() + it.size}", R.string.stat_objects),
         )
       }.orEmpty()
     val rows = limitRanges.flatMap(::limits)
-    val counts = (held + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
+    val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
     val entries =
       counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
         Entry(kind, plural(R.plurals.ns_objects, n, n), search = "ns:$name kind:${Search.short(kind)} ")

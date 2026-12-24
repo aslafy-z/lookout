@@ -35,6 +35,7 @@ import casa.nerds.lookout.data.deleteScope
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.data.followRollout
+import casa.nerds.lookout.data.heldIn
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
@@ -1191,9 +1192,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
             quotas = Namespaces.quotas(quotaList.await())
-            val held = index?.objects.orEmpty().filter { it.namespace == key.name }.groupingBy { it.kind }.eachCount()
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
-            Namespaces.page(raw, nsPods, held, limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
+            Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
           else -> null
         }
