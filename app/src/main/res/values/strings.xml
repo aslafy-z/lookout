@@ -3607,6 +3607,7 @@
     <string name="talos_op_restarts">The machine restarts %1$s</string>
     <string name="talos_op_reboot_accepted">The machine accepted the reboot</string>
     <string name="talos_op_back">%1$s is back after %2$s</string>
+    <string name="talos_op_back_cordoned">%1$s is back after %2$s, still cordoned: no new pod starts on it</string>
     <string name="talos_op_runs_again">%1$s runs again after %2$s</string>
     <string name="talos_op_late">%1$s has not settled after %2$s</string>
     <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>

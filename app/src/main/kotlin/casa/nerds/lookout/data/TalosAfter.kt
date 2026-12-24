@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.TalosOp
@@ -49,7 +50,8 @@ object TalosAfter {
   /**
    * Whether the machine read as [info] has settled after [op]; null when it did not answer. A
    * restarted service runs again without a failing health check; a rebooted machine answers
-   * with every service settled; a leadership handed over needs the machine to answer only.
+   * with every service settled, and its Node then has to be Ready ([joined]); a leadership handed
+   * over needs the machine to answer only.
    */
   fun settled(op: TalosOp, info: TalosNodeInfo?): Boolean =
     info != null &&
@@ -58,6 +60,9 @@ object TalosAfter {
         is TalosOp.Reboot -> info.unhealthyServices.isEmpty()
         is TalosOp.ForfeitLeadership -> true
       }
+
+  /** Whether the Node of a rebooted machine is Ready again; a machine without a Node ([node] null) has nothing to wait for. */
+  fun joined(node: Loaded<KubeNode>?): Boolean = node == null || (node.error == null && node.value?.isReady == true)
 
   /**
    * How long a machine that looks settled must have been followed before the follow ends, when
@@ -90,6 +95,8 @@ object TalosAfter {
     val what = if (op is TalosOp.ServiceRestart) op.service else machine
     val after = ObjectFacts.age(followed.after)
     return when (followed.end) {
+      // Nothing new runs on it until it is uncordoned, from the bar right under these words.
+      Followed.End.SETTLED if followed.cordoned -> ActionNotices.unsettled(txt(R.string.talos_op_back_cordoned, what, after))
       Followed.End.SETTLED -> ActionNotices.done(txt(if (op is TalosOp.ServiceRestart) R.string.talos_op_runs_again else R.string.talos_op_back, what, after))
       Followed.End.LATE -> ActionNotices.unsettled(txt(R.string.talos_op_late, what, after))
       Followed.End.UNMOVED -> ActionNotices.unsettled(txt(R.string.talos_op_unmoved, what, after))
@@ -97,8 +104,8 @@ object TalosAfter {
   }
 }
 
-/** How a machine followed after a change was at the [end], and how long [after] the change that was. */
-data class Followed(val end: End, val after: Duration) {
+/** How a machine followed after a change was at the [end], and how long [after] the change that was; [cordoned] when its Node came back so from a reboot. */
+data class Followed(val end: End, val after: Duration, val cordoned: Boolean = false) {
   enum class End {
     SETTLED,
 
@@ -115,12 +122,14 @@ data class Followed(val end: End, val after: Duration) {
  * names for it is stale: read again at once where a screen shows it, else by the next screen
  * that does, its page waiting for that read ([Wait.WRITE]). Then the machine is read every [step] ms through [machine], with the shown reads
  * along, until [TalosAfter.settled] or [TalosAfter.limit]; all are stale once more at the end. A
+ * machine back from a reboot has its Node read too, through [node], null when it has none. A
  * new change to a machine ends the follow of the one before.
  */
 class TalosFollows(
   private val scope: CoroutineScope,
   private val reads: (TalosOp) -> List<Resource<*>>,
   private val machine: (String?) -> Resource<TalosNodeInfo>,
+  private val node: suspend (String?) -> Loaded<KubeNode>?,
   private val clock: () -> Long = System::currentTimeMillis,
   private val step: Long = TalosAfter.STEP,
 ) {
@@ -145,6 +154,7 @@ class TalosFollows(
     val start = clock()
     var moved = false
     var settled = false
+    var cordoned = false
     while (clock() - start < TalosAfter.limit(op)) {
       delay(step)
       read.refresh(Priority.VISIBLE).await()
@@ -152,11 +162,16 @@ class TalosFollows(
       settled = TalosAfter.settled(op, last.value.takeIf { last.error == null })
       // A service that is not healthy says nothing of a reboot: it may have been so before.
       if (if (op is TalosOp.Reboot) last.error != null else !settled) moved = true
+      if (op is TalosOp.Reboot && settled && moved) {
+        val back = node(op.node)
+        settled = TalosAfter.joined(back)
+        cordoned = back?.value?.spec?.unschedulable == true
+      }
       reads(op).filter { it.shown && it !== read }.forEach { it.stale() }
       if (settled && (moved || clock() - start >= TalosAfter.grace(op))) break
     }
     reads(op).forEach { it.stale() }
     val end = if (!settled) Followed.End.LATE else if (op is TalosOp.Reboot && !moved) Followed.End.UNMOVED else Followed.End.SETTLED
-    return Followed(end, Duration.ofMillis(clock() - start))
+    return Followed(end, Duration.ofMillis(clock() - start), cordoned)
   }
 }
