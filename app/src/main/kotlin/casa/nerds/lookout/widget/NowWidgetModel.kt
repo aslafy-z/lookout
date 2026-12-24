@@ -153,7 +153,7 @@ object NowWidgetModels {
     val link = Links.text(LinkTarget.Now, cluster.context, at)
     snapshot ?: return ClusterReport(name, link, null, 0, 0, emptyList(), null, trouble, checking)
     val certificate = Attention.kubeconfigCertificate(cluster.certificate, now / 1000)
-    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, certificate, IntegrationModules.items(modules)) }
+    val listed = with(snapshot) { Attention.listed(core.orEmpty(), alerts, alertRules, etcd, talos, fleet, claims, volumes, webhooks, apis, namespaces, certificate, IntegrationModules.items(modules)) }
     val folded = Attention.foldAlerts(listed)
     val shown =
       Snoozes.arrange(folded.items, snoozes, now, alertsOn = folded.alerts).entries.flatMap {
