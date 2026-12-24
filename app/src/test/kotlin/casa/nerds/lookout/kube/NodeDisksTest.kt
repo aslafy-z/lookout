@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.ui.now.PressureWords
 import java.time.Instant
 import org.junit.Assert.assertEquals
