@@ -517,12 +517,13 @@ private fun NowContent(
           val pods = machines?.pods?.state?.collectAsStateWithLifecycle()?.value?.value
           val usage = machines?.takeIf { rememberMetricsStore() != null }?.nodeUsage?.state?.collectAsStateWithLifecycle()?.value?.value
           val gone = cluster?.let { c -> remember(c.key, pins) { app.data(c).gonePins(pins.toSet()) } }?.state?.collectAsStateWithLifecycle()?.value?.value.orEmpty()
+          val access = cluster?.let { c -> remember(c.key) { app.data(c).access.state } }?.collectAsStateWithLifecycle()?.value?.value
           val states =
-            remember(pins, s.list, nodes, pods, usage, s.told, gone) {
+            remember(pins, s.list, nodes, pods, usage, s.told, gone, access) {
               pins.map { pin ->
                 val node = if (pin.builtIn == "Node") nodes?.firstOrNull { it.metadata.name == pin.name } else null
                 val look = node != null && Fleet.withPods(Fleet.machine(node), pods.orEmpty()).copy(usage = usage?.byNode?.get(pin.name)).down
-                pin to PinState.of(pin, s.list, if (pin.builtIn == "Node") setOfNotNull(pin.name, node?.address) else emptySet(), look, s.told, gone = pin in gone)
+                pin to PinState.of(pin, s.list, if (pin.builtIn == "Node") setOfNotNull(pin.name, node?.address) else emptySet(), look, s.told, gone = pin in gone, access = access)
               }
             }
           PinChips(states, onOpen = navigate, onMore = { openTab(TopLevel.SEARCH) }, Modifier.padding(horizontal = 16.dp))

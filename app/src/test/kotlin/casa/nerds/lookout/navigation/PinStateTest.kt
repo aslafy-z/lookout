@@ -3,10 +3,13 @@ package casa.nerds.lookout.navigation
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CloudNativePgModule
 import casa.nerds.lookout.integrations.FluxModule
+import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.AlertInstance
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Subject
@@ -64,6 +67,36 @@ class PinStateTest {
     assertEquals("a kind Now does not watch", PinState.GONE, gone("Secret", "home", "token"))
     assertEquals("before Now is read", PinState.GONE, gone("Secret", "home", "token", list = null))
     assertEquals(PinState.FAIL, gone("Deployment", "media", "immich"))
+  }
+
+  @Test
+  fun anObjectOfARefusedListIsNotKnownToBeFine() {
+    fun state(key: ObjectKey, refused: Set<Listed>, namespaces: List<String> = emptyList(), inPart: Set<Listed> = emptySet()) =
+      PinState.of(key, now, read = NowPart.all, access = AccessView(everyNamespace = namespaces.isEmpty(), namespaces = namespaces, nodes = true, refused = refused, inPart = inPart))
+    val certificates = Listed("cert-manager.io", "certificates")
+    val web = ObjectKey("Certificate", "home", "web", "cert-manager.io")
+    assertEquals(PinState.CALM, state(web, emptySet()))
+    assertEquals(PinState.UNKNOWN, state(web, setOf(certificates)))
+    assertEquals("another list", PinState.CALM, state(web, setOf(Listed("cert-manager.io", "issuers"))))
+    assertEquals("read in its namespace", PinState.CALM, state(web, setOf(certificates), listOf("home")))
+    assertEquals("refused there too", PinState.UNKNOWN, state(web, setOf(certificates), listOf("home"), setOf(certificates)))
+    assertEquals("another namespace is read", PinState.UNKNOWN, state(web, setOf(certificates), listOf("media")))
+    assertEquals("what is listed is told", PinState.LOOK, state(ObjectKey("Certificate", "home", "mqtt", "cert-manager.io"), setOf(certificates)))
+    assertEquals(PinState.UNKNOWN, state(ObjectKey("Deployment", "home", "web"), setOf(Listed("apps", "deployments"))))
+    assertEquals("the pods of a namespace", PinState.CALM, state(ObjectKey("Namespace", null, "argocd"), setOf(Listed.PODS), listOf("argocd")))
+    assertEquals(PinState.UNKNOWN, state(ObjectKey("Namespace", null, "argocd"), setOf(Listed.PODS), listOf("media")))
+  }
+
+  /** Each kind a module watches is found in one of the lists it reads, by its plural. */
+  @Test
+  fun eachWatchedKindIsInAListItsModuleReads() {
+    val without =
+      IntegrationModules.all.flatMap { m ->
+        m.watched.flatMap { (group, kinds) -> kinds.map { ObjectKey(it, "home", "web", group) } }
+          .filter { key -> m.lists.any { it.group == key.group } && PinState.of(key, list(), read = NowPart.all, access = AccessView(everyNamespace = true, namespaces = emptyList(), nodes = true, refused = m.lists)) != PinState.UNKNOWN }
+          .map { "${it.group}/${it.kind}" }
+      }
+    assertEquals(emptyList<String>(), without)
   }
 
   @Test
