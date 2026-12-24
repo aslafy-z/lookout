@@ -4101,7 +4101,6 @@
     <!-- The page of a HorizontalPodAutoscaler -->
     <string name="hpa_cannot_scale">Cannot scale</string>
     <string name="hpa_off">Off while the workload is at 0</string>
-    <string name="hpa_metrics_off">not read while the workload is at 0</string>
     <plurals name="hpa_metrics_unread">
         <item quantity="one">%1$d replica, metrics not read</item>
         <item quantity="other">%1$d replicas, metrics not read</item>
@@ -4122,9 +4121,6 @@
     <string name="hpa_metric_per_pod">per pod</string>
     <string name="hpa_metric_container">container %1$s</string>
     <string name="hpa_metric_external">outside the cluster</string>
-    <string name="hpa_no_because">no, %1$s</string>
-    <string name="hpa_metrics_read">read</string>
-    <string name="hpa_metrics_not_read">not read, %1$s</string>
     <string name="hpa_held_at_min">held at its minimum</string>
     <string name="hpa_held_at_max">held at its maximum</string>
     <string name="hpa_behavior_off">never</string>
@@ -4140,7 +4136,6 @@
     <string name="stat_desired">desired</string>
     <string name="stat_min">min</string>
     <string name="stat_max">max</string>
-    <string name="label_can_scale">Can scale</string>
     <string name="label_metrics">Metrics</string>
     <string name="label_range">Range</string>
     <string name="label_last_scale">Last scale</string>

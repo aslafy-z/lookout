@@ -207,9 +207,9 @@ and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready),
 HorizontalPodAutoscalers (current, desired, min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
-value against its target, the conditions in plain words, can it scale,
-are its metrics read, is it held at an end of its range, the last scale
-and how its behavior lets the count move; the headline says what matters,
+value against its target, whether it is held at an end of its range, the
+last scale and how its behavior lets the count move; the headline says what
+matters, that it cannot scale, that its metrics are not read, or
 "At max 2 of 2, CPU 92 % of 70 %" with the amber glyph when it is at its
 maximum and a metric is past its target, its workload as a link),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
