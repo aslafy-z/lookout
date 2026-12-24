@@ -5227,6 +5227,10 @@
     <string name="now_autoscaler_unhealthy">Unhealthy: too many nodes not ready, it stops scaling</string>
     <string name="now_node_group_backoff">In backoff</string>
     <string name="now_node_removed">On %1$s, which %2$s is taking away</string>
+    <plurals name="now_on_lost_nodes">
+        <item quantity="one">On %1$s, which is not ready</item>
+        <item quantity="other">On %1$s, which are not ready</item>
+    </plurals>
     <string name="now_group_node_pools">%1$d NodePools launch no node</string>
     <string name="now_group_node_claims">%1$d NodeClaims not %2$s</string>
     <string name="now_group_node_groups">%1$d node groups in backoff</string>

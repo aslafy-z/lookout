@@ -340,6 +340,10 @@ private fun itemName(item: AttentionItem): String =
 @Composable
 private fun removalLine(removal: NodeRemoval?): String? = removal?.let { stringResource(R.string.now_node_removed, it.node, it.by) }
 
+/** The machines that hold pods because they do not answer. */
+@Composable
+private fun lostLine(nodes: List<String>): String? = if (nodes.isEmpty()) null else pluralStringResource(R.plurals.now_on_lost_nodes, nodes.size, nodes.joinToString())
+
 /** A time of today as its hour, of another day with its weekday. */
 private fun clockTime(epochMillis: Long): String {
   val at = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
@@ -843,12 +847,12 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.StuckDeletion -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_deletion_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckStarting -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_stuck_starting_detail, n, n, ago(instant(item.since), now), item.reason)
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }

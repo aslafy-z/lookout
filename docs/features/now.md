@@ -225,12 +225,15 @@ that work under way stays out:
   listed as NotReady or under pressure;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount);
+  event of one of them (FailedAttachVolume, FailedMount), and the machine
+  when it is not ready;
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload;
+  Terminating, a finalizer or a dead node), one item per workload, naming
+  the machines when none of those that hold its pods is ready ("On
+  worker-2, which is not ready"), as only their kubelet ends a pod;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being
