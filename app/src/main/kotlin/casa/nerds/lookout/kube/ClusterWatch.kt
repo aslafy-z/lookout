@@ -15,7 +15,7 @@ enum class ClusterWatch(val read: suspend (KubeClient) -> List<AttentionItem>) {
   /** The certificate requests that wait for an approval. */
   REQUESTS({ SigningRequests.read(it) }),
   /** The CronJobs that no longer run. */
-  RUNS({ emptyList() });
+  RUNS({ MissedRuns.read(it) });
 
   companion object {
     /** The items of [watches] in the order of the entries, whichever answered first. */

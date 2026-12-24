@@ -140,6 +140,14 @@ It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas, nor one held
 at its maximum.
+It lists a CronJob that started no run when one was due, 10 minutes later,
+in amber, the first missed first: since when it has not run and when the
+first missed run was due, or the run that has not ended and lets no other
+start (`Forbid`), once that run has lasted 6 hours. Nothing is said of a
+suspended one, of the runs due before its last edit, of a schedule Lookout
+does not read (`@every`), nor of one whose last run is at none of its times,
+as its controller is then in a zone the cluster does not tell. One that never
+ran is listed after two missed runs. The page of the CronJob says the same.
 It lists the certificate requests nobody approved nor denied for 10
 minutes, in amber, one item per user that asks: how many, since when, and
 under the name of the machine when its kubelet asks (without that

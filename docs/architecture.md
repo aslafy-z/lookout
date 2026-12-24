@@ -220,7 +220,7 @@ package `casa.nerds.lookout`).
   webhooks' Services (a webhook down is listed after 5 minutes, counted
   from the snapshot's last admission read), and the lists of
   `ClusterWatch` (the APIServices, the namespaces being deleted, the
-  autoscalers, the certificate requests), which Now follows too: a list to
+  autoscalers, the certificate requests, the CronJobs), which Now follows too: a list to
   watch is one entry there.
   No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave

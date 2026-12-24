@@ -42,7 +42,7 @@ object ObjectStates {
     }
   }
 
-  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], as Now lists it. */
+  /** A CronJob: whether it runs now, or when it runs next; broken while the last of its [jobs] that ended failed, or one that has not ended has a failing pod among [pods], and in need of a look when it missed a run, as Now lists it. */
   fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant, pods: List<KubePod> = emptyList()): ObjectState {
     val next = obj.text("spec", "schedule")?.let { CronSchedule.parse(it, obj.text("spec", "timeZone")) }?.next(now, RUN_WITHIN)
     val headline =
@@ -53,7 +53,9 @@ object ObjectStates {
         else -> null
       }
     val problem = if (failingNow(jobs, pods) != null) txt(R.string.object_cron_failing) else txt(R.string.object_cron_failed).takeIf { lastFailed(jobs) != null }
-    return ObjectState(headline, problem, PageHealth.FAIL.takeIf { problem != null })
+    if (problem != null) return ObjectState(headline, problem, PageHealth.FAIL)
+    val missed = MissedRuns.of(obj, now)?.let { MissedRuns.words(it, now) }
+    return ObjectState(headline, missed, PageHealth.WARN.takeIf { missed != null })
   }
 
   /**
