@@ -21,7 +21,7 @@ enum class UiRule(val section: String, val quote: String) {
   NEVER("Never", "Gradients, shadows, blur, glow."),
   LETTER_SPACING("Never", "Uppercase labels, letter-spaced eyebrows, a number in front of a title."),
   PLAIN_TITLE("Sheets", "Its title is a heading for a screen reader (`SheetTitle`)"),
-  UNHEARD_ANSWER("Sheets", "what its button answers in red is read out at once (`AnswerError`)"),
+  UNHEARD_ANSWER("Sheets", "what its button answers in red is a live region (`AnswerError`)"),
   BARE_EMPTY("Loading, empty and failed", "Never a bare sentence, a button under it, an illustration or a heading."),
 }
 

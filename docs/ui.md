@@ -1074,7 +1074,7 @@ it (the log's "Colors from the log" and "Wrap long lines").
   the corners of a card at its top. Its state comes from `rememberSheetState`
   (`ui/components/SheetState.kt`): it opens expanded, with no half-open stop.
 - Its title is a heading for a screen reader (`SheetTitle`), and what its
-  button answers in red is read out at once (`AnswerError`): the focus is
+  button answers in red is a live region (`AnswerError`): the focus is
   still on the button.
 - It says what its action does in one line, with what a person has to know
   before confirming (what changes, what it reaches, whether it can be

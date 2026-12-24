@@ -10,8 +10,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 
 /**
- * Why what a button asked for failed, in red near it. A screen reader reads it out at once: the
- * focus is still on the button, where nothing changed.
+ * Why what a button asked for failed, in red near it. It is a live region, for a screen reader to
+ * read it out: the focus is still on the button, where nothing changed.
  */
 @Composable
 fun AnswerError(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) {
