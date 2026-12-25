@@ -179,6 +179,7 @@
     <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
+    <string name="pod_stopped_hook">Stopped as its postStart hook failed</string>
     <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
     <string name="pod_was_not_ready">Was not ready until %1$s</string>
     <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>
@@ -4198,6 +4199,17 @@
         <item quantity="one">%1$d try</item>
         <item quantity="other">%1$d tries</item>
     </plurals>
+    <string name="label_restart_policy">Restart policy</string>
+    <string name="restart_on">restarts on exit %1$s</string>
+    <string name="restart_but_on">restarts on any exit but %1$s</string>
+    <string name="restart_all_on">all containers restart on exit %1$s</string>
+    <string name="restart_all_but_on">all containers restart on any exit but %1$s</string>
+    <string name="label_post_start">postStart hook</string>
+    <string name="label_pre_stop">preStop hook</string>
+    <string name="hook_sleep">sleep %1$d s</string>
+    <string name="hook_whole_grace">all of the %1$s given to stop</string>
+    <string name="label_stop_signal">Stop signal</string>
+    <string name="label_time_to_stop">Time to stop</string>
     <string name="label_ports">Ports</string>
     <string name="label_builds">Builds</string>
     <string name="builds_of_tag">%1$d for one tag</string>
@@ -4361,6 +4373,7 @@
     <!-- Kind pages: values in words -->
     <string name="page_max_surge">max surge %1$s</string>
     <string name="page_max_unavailable">max unavailable %1$s</string>
+    <string name="page_min_ready">counts once ready for %1$s</string>
     <string name="page_partition">partition %1$s</string>
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
@@ -5285,6 +5298,7 @@
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
+    <string name="rollout_min_ready">A pod counts once it stayed ready for %1$s</string>
     <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
     <string name="rollout_running">Rolling out</string>
     <string name="rollout_paused">Paused</string>

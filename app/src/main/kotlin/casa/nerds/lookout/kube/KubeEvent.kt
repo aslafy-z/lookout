@@ -73,6 +73,8 @@ data class ObjectReference(
   val namespace: String? = null,
   val uid: String? = null,
   val apiVersion: String? = null,
+  /** The part of the object it is about: `spec.containers{web}` for a container of a pod. */
+  val fieldPath: String? = null,
 ) {
   /**
    * The API group of the object where its kind alone does not tell it: null for a built-in kind and for a reference that

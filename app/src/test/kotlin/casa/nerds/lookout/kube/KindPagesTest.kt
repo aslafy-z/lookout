@@ -21,6 +21,12 @@ class KindPagesTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   @Test
+  fun aWorkloadSaysHowLongItsPodsTakeToCountAndToStop() {
+    val spec = json("""{"metadata":{},"spec":{"replicas":1,"minReadySeconds":30,"template":{"spec":{"terminationGracePeriodSeconds":120,"containers":[]}}}}""")
+    assertEquals(listOf("Strategy" to "RollingUpdate · counts once ready for 30 s", "Time to stop" to "2 min"), KindPages.workload(spec, "Deployment").details.en())
+  }
+
+  @Test
   fun aDeploymentMidRollout() {
     val read =
       KindPages.workload(
