@@ -77,6 +77,17 @@ class KedaTest {
   }
 
   @Test
+  fun anAddressInWhatKedaSaysStopsAtItsHost() {
+    val failed = """error reading the queue: Get \"https://ci.example.com/check?of=example\": EOF"""
+    val obj = scaler(condition("Ready", "False", "ScaledObjectCheckFailed", failed))
+    assertEquals(listOf("Cannot scale", """error reading the queue: Get "https://ci.example.com/…": EOF""", PageHealth.WARN, Reason.CANNOT_SCALE), said(obj))
+    for (kind in listOf(Keda.OBJECT, Keda.JOB)) {
+      val whole = JsonObject(mapOf("apiVersion" to JsonPrimitive("keda.sh/v1alpha1"), "kind" to JsonPrimitive(kind)) + obj)
+      assertEquals(kind, listOf("status.conditions[0].message"), InlineCredentials.paths(whole).map { InlineCredentials.text(it) })
+    }
+  }
+
+  @Test
   fun aPauseIsReadFromTheAnnotationsAsKedaReadsThem() {
     fun paused(annotation: String, kind: String = Keda.OBJECT) = Keda.standing(scaler(ready, condition("Active", "True"), annotations = annotation), kind).let { it.said?.en() to it.paused }
     assertEquals("Paused" to true, paused(""""autoscaling.keda.sh/paused":"true""""))

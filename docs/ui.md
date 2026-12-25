@@ -745,7 +745,7 @@ first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
-node keeps the scheduler's message of the same pod until it is read whole
+node keeps the scheduler's message of the same pod, or the scheduler that wrote none, until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
 headline that says a snapshot's time ("As of 14:02 · checking…") keeps
 its room once the cluster answers and fades out, so the list does not move
