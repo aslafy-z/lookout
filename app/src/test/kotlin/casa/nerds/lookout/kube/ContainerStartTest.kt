@@ -57,6 +57,18 @@ class ContainerStartTest {
   }
 
   @Test
+  fun aCredentialInAHeaderIsNotShown() {
+    fun value(text: String) = environment(set("X", text)).single().removePrefix("X=")
+    assertEquals("Authorization=Basic <hidden>,tenant=shop", value("Authorization=Basic dXNlcjpw,tenant=shop"))
+    assertEquals("authorization=Bearer%20<hidden>", value("authorization=Bearer%20abc123"))
+    assertEquals("curl -H 'Authorization: <hidden>' https://web", value("curl -H 'Authorization: s3cret' https://web"))
+    assertEquals("Bearer <hidden>", value("Bearer eyJhbGciOi"))
+    assertEquals("Authorization: Bearer $(REF)", value("Authorization: Bearer $(REF)"))
+    assertEquals("basic authentication", value("basic authentication"))
+    assertEquals("--authorization-mode=RBAC", value("--authorization-mode=RBAC"))
+  }
+
+  @Test
   fun theObjectsReadWholeComeFirstAndTheLastOfTwoValuesHolds() {
     val whole = """"envFrom":[{"configMapRef":{"name":"web"}},{"prefix":"DB_","secretRef":{"name":"db"}}]"""
     assertEquals(listOf("Environment: all of cm/web\nall of secret/db, each as DB_…\nA=2"), rows("""$whole,"env":[${set("A", "1")},${set("A", "2")}]"""))
