@@ -389,7 +389,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         close()
       }
       // A manifest of a Secret, or of a kind that takes a credential in clear, is one from the word that names it.
-      val secret = remember(draft.value.text) { InlineCredentials.named(draft.value.text) }
+      val secret = remember(draft.value.text) { InlineCredentials.mayShow(draft.value.text) }
       SecureWindow(secret)
       EditorFrame(half, onOutside = ask) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
