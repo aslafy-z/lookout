@@ -30,6 +30,30 @@ class InTurnTest {
   }
 
   @Test
+  fun theCallsMadeWhileATurnWaitsShareIt() = runTest {
+    var lists = 1
+    val shown = mutableListOf<Int>()
+    val assess = InTurn(this) {
+      val taken = lists
+      delay(1_000)
+      shown += taken
+    }
+    launch { assess() }
+    runCurrent()
+    repeat(5) {
+      lists++
+      val call = launch { assess() }
+      runCurrent()
+      call.cancel()
+    }
+    advanceUntilIdle()
+    assertEquals(listOf(1, 6), shown)
+    lists++
+    assess()
+    assertEquals(listOf(1, 6, 7), shown)
+  }
+
+  @Test
   fun aTurnIsDoneWhenItsCallIsCancelled() = runTest {
     var done = 0
     val assess = InTurn(this) {
