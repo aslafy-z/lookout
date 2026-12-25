@@ -119,6 +119,17 @@ class SparsePagesTest {
 
   @Test
   fun whatNowReadsHoldsWithoutAnyOneOfItsFields() {
+    val (broken, leftOut) = nowWith { obj, path -> lessThan(obj, path).filter { it == null || it is JsonNull } }
+    assertEquals("what stops a read, then what is left out of one for a field its controller may not have written", "\n", "$broken\n${leftOut.joinToString("\n")}")
+  }
+
+  @Test
+  fun whatNowReadsHoldsWithAnyOneOfItsValuesStrange() {
+    assertEquals("what stops a read", "", nowWith { obj, path -> strange(at(obj, path)) }.first.toString())
+  }
+
+  /** What stops a read of Now, then what is left out of one, when an object has at a place one of the [values], null for none. */
+  private fun nowWith(values: (JsonObject, List<String>) -> List<JsonElement?>): Pair<Broken, Set<String>> {
     val objects = samples()
     val listed = objects.entries.associate { (id, obj) -> listOfKind(id.first, id.second) to obj }
     var changed: Pair<String, JsonElement>? = null
@@ -142,7 +153,7 @@ class SparsePagesTest {
       val obj = objects[known.group to known.kind] ?: continue
       changed = null
       val before = runCatching { read(module, client) }.getOrNull()?.unread ?: 0
-      for (path in places(obj)) for (value in lessThan(obj, path).filter { it == null || it is JsonNull }) {
+      for (path in places(obj)) for (value in values(obj, path)) {
         changed = listOfKind(known.group, known.kind) to put(obj, path, value)
         val told = runCatching { read(module, client) }
         val what = "${known.kind}.${known.group} ${path.joinToString("/")}"
@@ -150,7 +161,7 @@ class SparsePagesTest {
         if (path.first() != "spec" && (told.getOrNull()?.unread ?: 0) > before) leftOut += "$what${if (value == null) "" else " null"}"
       }
     }
-    assertEquals("what stops a read, then what is left out of one for a field its controller may not have written", "\n", "$broken\n${leftOut.joinToString("\n")}")
+    return broken to leftOut
   }
 
   private fun <R> read(module: IntegrationModule<R>, client: KubeClient): ModuleRead =
