@@ -116,6 +116,30 @@ class PodTableTest {
     assertEquals("ContainerCreating", PodSummary("monitoring", "logs-backend-0", "n", "ContainerCreating", 0, 2, 0).shownStatus)
   }
 
+  @Test
+  fun aPodAQueueHoldsIsNoTroubleByItsLineAlone() {
+    val text =
+      """{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"Age"},{"name":"IP"},{"name":"Node"}],"rows":[
+      {"cells":["train-0","0/1","SchedulingGated","0","3h","<none>","<none>"],"object":{"metadata":{"name":"train-0","namespace":"jobs","creationTimestamp":"2026-12-04T10:00:00Z"}}}]}"""
+    val held = PodTable.parse(text).map { it.asPod() }
+    assertEquals(listOf("Pending" to null), held.map { it.status.phase to it.unseenBy })
+    assertEquals(emptyList<AttentionItem>(), Attention.items(held, emptyList(), java.time.Instant.parse("2026-12-04T13:00:00Z")))
+  }
+
+  @Test
+  fun aPodAReadinessGateKeepsOutIsNotReadyThoughItsContainersAre() {
+    fun line(name: String, gates: String) =
+      """{"cells":["$name","1/1","Running","0","3h","10.0.0.1","n","<none>","$gates"],"object":{"metadata":{"name":"$name","namespace":"shop"}}}"""
+    val columns = listOf("Name", "Ready", "Status", "Restarts", "Age", "IP", "Node", "Nominated Node", "Readiness Gates").joinToString { """{"name":"$it"}""" }
+    val text = """{"kind":"Table","columnDefinitions":[$columns],"rows":[${line("out", "1/2")},${line("in", "2/2")},${line("none", "<none>")}]}"""
+    val lines = PodTable.parse(text)
+    assertEquals(PodTable.leniently(text), lines)
+    assertEquals(listOf(PodState.WARN, PodState.OK, PodState.OK), lines.map { it.state })
+    val pods = lines.map { it.asPod() }
+    assertEquals(listOf(true, false, false), pods.map { it.heldOut })
+    assertEquals("read whole, for since when and by which gate", listOf("out"), Attention.troubled(pods).map { it.metadata.name })
+  }
+
   private fun row(name: String, node: String, restarts: String, age: String, status: String = "Running", namespace: String = "shop") = """{"cells":["$name","1/1","$status","$restarts","$age","10.0.0.1","$node"],"object":{"metadata":{"name":"$name","namespace":"$namespace"}}}"""
 
   private fun shown(vararg rows: String): Map<String, String> {

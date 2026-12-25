@@ -76,7 +76,7 @@ the words of its page and when, not one per Job; a failed pod is no item once it
 try, or once a later run of its CronJob completed, nor is it failing in
 Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
 set aside, then switched off, reads apart from one that fell; one made less
-than 5 min ago that has not been ready yet is no item), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+than 5 min ago that has not been ready yet is no item), pods the scheduler cannot place, with how many nodes each reason rules out, or that the scheduler they ask for has written nothing on (it is down, or none has that name), Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
@@ -369,7 +369,10 @@ that work under way stays out:
   event of one of them (FailedAttachVolume, FailedMount);
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
-  of them (a failed readiness probe, say);
+  of them (a failed readiness probe, say), or the readiness gate that keeps
+  one out though its containers are ready and what its condition says (a
+  cloud load balancer that does not find it healthy). The table line of a pod
+  counts the gates that are met, so no other read finds them;
 - pods still there 10 min after the end of their grace period (stuck
   Terminating, a finalizer), one item per workload. These, the pods that do
   not start and the ones not ready have no item of their own when every
@@ -553,7 +556,11 @@ that work under way stays out:
   quarter of its life when that is shorter: once it has ended, Lookout and
   kubectl no longer connect. It is read from the connection every 2 min,
   and is the one of a proxy where one answers before the API server. A
-  kubeconfig that asks not to check the certificate has no such item.
+  kubeconfig that asks not to check the certificate has no such item;
+- the clocks of the device and of the API server, when they are 2 min apart
+  or more ("Clocks differ", and which of the two is ahead): the ages Lookout
+  shows are counted from one to the other. Read every 5 min from the date of
+  the server's answer to `/version`, or of a proxy's before it.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under
 it says why: a short title ("Connection timed out", "Credentials

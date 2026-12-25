@@ -130,9 +130,9 @@ import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.AutoscalerWords
 import casa.nerds.lookout.kube.ScaleUpEvents
-import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RepeatedFailures
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
@@ -865,7 +865,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      val cause = item.gate?.let { PodTrouble.gate(it).text() } ?: item.warning?.let { Causes.of(it) }
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, cause, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -986,6 +987,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         }
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.ClocksApart -> {
+      val apart = ObjectFacts.age(Duration.ofMinutes(item.minutes).abs())
+      SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), stringResource(if (item.minutes > 0) R.string.now_clock_ahead else R.string.now_clock_behind, apart), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.AlertRules -> {
       val lost = item.lost
       val detail =
@@ -1001,7 +1006,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
       // The autoscaler's words come first: they say whether to wait.
-      val said = listOfNotNull(scaleUp, item.message?.let(Scheduling::said)?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      val said = listOfNotNull(scaleUp, item.why?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
       SimpleRow(health, nested, where, item.workload.name, said, note = note, onSnooze = onSnooze) {
         open()
       }
