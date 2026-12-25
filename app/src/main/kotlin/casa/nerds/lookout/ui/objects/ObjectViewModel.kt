@@ -159,6 +159,7 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
+import casa.nerds.lookout.kube.RoutedBy
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
@@ -1054,6 +1055,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val moduleLinks = async { if (key.builtIn != null) IntegrationModules.links(pageObject, client, versionOf) else emptyList() }
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
     val moduleLists = async { if (key.builtIn != null || type.group == GatewayPages.GROUP) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
+    val routedBy = async { if (key.builtIn == "Service") RoutedBy.read(client, pageObject, versionOf) else null }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -1190,7 +1192,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
-      about = moduleLists.await(),
+      about = listOfNotNull(routedBy.await()) + moduleLists.await(),
       edits =
         raw.takeIf { managedBy == null && it.path("metadata", "resourceVersion") != null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })

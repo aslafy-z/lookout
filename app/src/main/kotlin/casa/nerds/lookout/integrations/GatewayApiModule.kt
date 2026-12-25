@@ -4,13 +4,17 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.RoutedBy
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -87,6 +91,26 @@ object GatewayApiModule : IntegrationModule<GatewayLists> {
 
   private fun item(of: Subject, trouble: Trouble, word: String) =
     AttentionItem.OfModule(kind, of.kind, GatewayPages.GROUP, of.namespace, of.name, trouble.message, trouble.failing, word)
+
+  /** The routes of the namespace of the Service [of], and those of the namespaces a ReferenceGrant there lets in. */
+  override suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = coroutineScope {
+    val namespace = of.namespace ?: return@coroutineScope emptyList()
+    if (of.found.none { it.kind == kind && !it.unread }) return@coroutineScope emptyList()
+    val own = GatewayPages.ROUTE_KINDS.map { async { routes(kube, versionOf, it, namespace) } }
+    val grants = async { IntegrationReads.labelled(kube, versionOf, GatewayPages.GROUP, "ReferenceGrant", "referencegrants", namespace) }
+    val others =
+      grants.await().flatMap { it.list("spec", "from") }
+        .mapNotNull { from -> from.text("namespace")?.takeIf { it != namespace }?.let { from.text("kind").orEmpty() to it } }
+        .filter { (kind, _) -> kind in GatewayPages.ROUTE_KINDS }
+        .distinct()
+        .filter { (kind, from) -> grants.await().any { GatewayPages.allows(it, GatewayPages.CrossRef(kind, from, "", "Service", namespace, of.name)) } }
+        .map { (kind, from) -> async { routes(kube, versionOf, kind, from) } }
+    val now = Instant.now()
+    (own + others).awaitAll().flatten().mapNotNull { RoutedBy.route(it, namespace, of.name, now) }
+  }
+
+  private suspend fun routes(kube: KubeClient, versionOf: VersionOf, kind: String, namespace: String): List<GatewayPages.Obj> =
+    IntegrationReads.labelled(kube, versionOf, GatewayPages.GROUP, kind, "${kind.lowercase()}s", namespace).map { GatewayPages.Obj(kind, it) }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

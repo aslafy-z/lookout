@@ -196,6 +196,9 @@ interface IntegrationModule<R> {
   /** What this integration has about [of], a built-in object or one of the Gateway API, listed at the end of its page; null for nothing. */
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = null
 
+  /** The objects of this integration that send traffic to the Service [of], a line each ([casa.nerds.lookout.kube.RoutedBy]). */
+  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = emptyList()
+
   /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
   suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? = null
 
@@ -413,6 +416,9 @@ object IntegrationModules {
 
   /** What the modules have about [of], a list each. */
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<EntryList> = all.mapNotNull { it.about(of, kube, versionOf) }
+
+  /** What sends traffic to the Service [of], of every module. */
+  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = all.flatMap { it.routes(of, kube, versionOf) }
 
   /** What changes the pods of the workload [of], of every module. */
   suspend fun guards(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<WorkloadGuard> = all.mapNotNull { it.guard(of, kube, versionOf) }

@@ -3342,6 +3342,8 @@
     <string name="object_service_label_missing">%1$s %2$s gives its pods no label %3$s.</string>
     <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
+    <!-- On the page of a Service, over the Ingresses and routes that send it traffic. -->
+    <string name="service_routed_by">Routed by</string>
     <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
     <string name="backend_missing">Service not found</string>
     <string name="backend_no_port">the Service has no port %1$s</string>

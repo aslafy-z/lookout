@@ -250,7 +250,11 @@ otherwise; none is named when several are as close, when all it has right is a
 label the whole release shares, or when a kind of workload could not be read), or a named port that no pod
 has, whose slices Kubernetes writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the
-last warning about it tell),
+last warning about it tell; under "Routed by" the Ingresses of its namespace and
+the routes of the Gateway API that send it traffic, from other namespaces too
+where a ReferenceGrant lets them in, each with the addresses it takes for it, a
+weight of 0, or why its gateway does not serve it: each integration lists its
+own there, `IntegrationModule.routes`),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
