@@ -44,7 +44,7 @@ data class PodInfo(val namespace: String, val name: String, val labels: Map<Stri
   }
 }
 
-/** A policy that picks a pod, as the pod's page lists it, and what it makes of each direction: nothing when it is refused. */
+/** A policy that picks a pod, as the pod's page lists it, and what it makes of each direction. */
 data class PodPolicy(val policy: Policy, val ingress: Stance, val egress: Stance)
 
 /**
@@ -186,13 +186,10 @@ object NetworkPolicyPages {
       policies
         .filter { it.selects(pod.namespace, pod.labels, nsLabels, pod.serviceAccount) == true }
         .sortedWith(compareBy({ it.family }, { it.namespace == null }, { it.name }))
-        .map { p ->
-          fun stance(d: TrafficDirection) = if (p.refused != null) Stance.OPEN else p.stance(d)
-          PodPolicy(p, stance(TrafficDirection.INGRESS), stance(TrafficDirection.EGRESS))
-        }
+        .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
     )
 
-  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all. */
+  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all; with one that Cilium refused, whose former version may hold, their sum cannot be told. */
   fun podRows(p: PodPolicies): Pair<List<Pair<Txt, Txt>>, List<Entry>> {
     fun said(s: Stance) =
       when (s) {
@@ -202,10 +199,12 @@ object NetworkPolicyPages {
       }
     val incoming = p.stance(TrafficDirection.INGRESS)
     val outgoing = p.stance(TrafficDirection.EGRESS)
+    val refused = p.policies.map { it.policy }.filter { it.refused != null }
     val rows =
       when {
         p.onHost && p.policies.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpol_pod_on_host)))
         p.policies.size < 2 -> emptyList()
+        refused.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpath_refused, refused.joinToString(", ") { it.name })))
         incoming == outgoing -> listOf(row(R.string.label_both_ways, said(incoming)))
         else -> listOf(row(R.string.label_incoming, said(incoming)), row(R.string.label_outgoing, said(outgoing)))
       }

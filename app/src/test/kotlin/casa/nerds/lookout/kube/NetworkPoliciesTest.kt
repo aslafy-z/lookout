@@ -123,10 +123,15 @@ class NetworkPoliciesTest {
     val fine = with("True", "Policy validation succeeded")
     assertNull(fine.refused)
     assertEquals(page(cilium("api-l7")).headline, page(fine).headline)
-    // It isolates the pods it picks no more than one that is not there.
     val pod = NetworkPolicyPages.selected(fine, pods, namespaces).first()
-    assertEquals(Stance.RESTRICTED, NetworkPolicyPages.forPod(listOf(fine), pod, namespaces.getValue(pod.namespace)).stance(TrafficDirection.INGRESS))
-    assertEquals(Stance.OPEN, NetworkPolicyPages.forPod(listOf(refused), pod, namespaces.getValue(pod.namespace)).stance(TrafficDirection.INGRESS))
+    fun summary(vararg policies: Policy) = NetworkPolicyPages.podRows(NetworkPolicyPages.forPod(policies.toList(), pod, namespaces.getValue(pod.namespace))).first.map { (label, value) -> label.en() to value.en() }
+    val every = PolicySpec(PolicySelector.Match(emptyList()), PolicyNamespaces.Own(pod.namespace), setOf(TrafficDirection.INGRESS, TrafficDirection.EGRESS), emptyList())
+    val closed = Policy(PolicyFamily.KUBERNETES, "NetworkPolicy", NetworkPolicies.KUBERNETES, pod.namespace, "default-deny", listOf(every))
+    val untold = listOf("Incoming and outgoing" to "Cannot be told: Cilium refused api-l7")
+    assertEquals("its line says it", emptyList<Pair<String, String>>(), summary(refused))
+    assertEquals(untold, summary(refused, closed))
+    assertEquals("beside one that isolates nothing", untold, summary(refused, closed.copy(specs = listOf(every.copy(governs = emptySet())))))
+    assertTrue(summary(fine, closed).none { it in untold })
   }
 
   @Test
