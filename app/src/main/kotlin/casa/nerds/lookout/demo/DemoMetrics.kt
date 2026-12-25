@@ -94,7 +94,8 @@ class DemoMetrics(private val data: DemoData) {
   /** The series a query names, each a label set and its value at a time (epoch seconds). */
   private fun series(q: String, step: Long): List<Pair<Map<String, String>, (Long) -> Double>> {
     val namespace = NAMESPACE_IS.find(q)?.groupValues?.get(1)
-    val pods = POD_IS.find(q)?.groupValues?.get(1)?.split("|")?.map { it.replace("\\\\.", ".").replace("\\.", ".") }.orEmpty()
+    val pods = POD_IS.find(q)?.groupValues?.get(1)?.split("|")?.map { it.replace("\\\\.", ".").replace("\\.", ".") }.orEmpty().flatMap { if (namespace != null && '[' in it) madeBy(namespace, Regex(it)) else listOf(it) }
+    val lone = CONTAINER_IS.find(q)?.groupValues?.get(1)
     val node = NODE_IS.find(q)?.groupValues?.get(1)
     val machine = NODENAME_IS.find(q)?.groupValues?.get(1)
     val exporter = machine?.let { nodeUsage()[it] }
@@ -147,6 +148,13 @@ class DemoMetrics(private val data: DemoData) {
         val key = "$namespace/${pods.sorted().joinToString(",")}"
         val (cores, memory) = pods.map { podUsage(namespace, it) }.fold(0.0 to 0.0) { a, b -> (a.first + b.first) to (a.second + b.second) }
         when {
+          // What a pod's container used in the hour before, for the form that sets what it asks for.
+          lone != null -> {
+            val uses = pods.mapNotNull { containers["$namespace/$it"]?.get(lone) }.map { if ("container_cpu_usage_seconds_total" in q) it.first else it.second }
+            val shape = { t: Long -> if ("container_cpu_usage_seconds_total" in q) cpuShape(key, t, loud) else memoryShape(key, t, loud) }
+            val hour = { t: Long -> (0L..11L).map { shape(t - it * 300) } }
+            if (uses.isEmpty()) emptyList() else listOf(one { t -> if (q.startsWith("max(")) uses.max() * hour(t).max() else uses.average() * hour(t).average() })
+          }
           // What each container uses, moving as the chart of the pods together does.
           Prom.BY_CONTAINER in q -> {
             val cpu = "container_cpu_usage_seconds_total" in q
@@ -232,6 +240,9 @@ class DemoMetrics(private val data: DemoData) {
 
   private val pods: Map<String, Pair<Double, Double>> by lazy { containers.mapValues { (_, c) -> c.values.sumOf { it.first } to c.values.sumOf { it.second } } }
 
+  /** The pods of [namespace] whose whole name is as [names]. */
+  private fun madeBy(namespace: String, names: Regex): List<String> = containers.keys.filter { it.startsWith("$namespace/") }.map { it.substringAfter('/') }.filter { names.matches(it) }
+
   /** A pod metrics-server did not list (not running) uses a little, so its chart is not empty. */
   private fun podUsage(namespace: String, pod: String): Pair<Double, Double> = pods["$namespace/$pod"] ?: (0.002 to 24.0 * MIB)
 
@@ -296,6 +307,7 @@ class DemoMetrics(private val data: DemoData) {
 
     private val NAMESPACE_IS = Regex("""namespace="([^"]+)"""")
     private val POD_IS = Regex("""pod=~"([^"]+)"""")
+    private val CONTAINER_IS = Regex("""container="([^"]+)"""")
     private val NODE_IS = Regex("""\bnode="([^"]+)"""")
     private val CLAIM_IS = Regex("""persistentvolumeclaim=~"([^"]+)"""")
 
