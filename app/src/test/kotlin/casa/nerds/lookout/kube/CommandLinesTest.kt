@@ -61,6 +61,11 @@ class CommandLinesTest {
         "curl -d \"{\\\"password\\\": \\\"made up 1\\\", \\\"level\\\":1}\"" to "curl -d \"{\\\"password\\\": \\\"<hidden>\\\", \\\"level\\\":1}\"",
         "web --set a.password=made-up-1,b.level=info" to "web --set a.password=<hidden>,b.level=info",
         "java -Dpassword=made-up-1 -Xmx1g" to "java -Dpassword=<hidden> -Xmx1g",
+        "web \"--password\" \"made up 1\" --level info" to "web \"--password\" \"<hidden>\" --level info",
+        "psql -c \"ALTER USER web PASSWORD 'made up 1'\" -v" to "psql -c \"ALTER USER web PASSWORD '<hidden>'\" -v",
+        "psql -c 'ALTER USER web PASSWORD '\\''made-up-1'\\'';' -v" to "psql -c 'ALTER USER web PASSWORD '\\''<hidden>'\\'';' -v",
+        "mysql -e \"CREATE USER web IDENTIFIED BY 'made-up-1'; FLUSH PRIVILEGES\"" to "mysql -e \"CREATE USER web IDENTIFIED BY '<hidden>'; FLUSH PRIVILEGES\"",
+        "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY 'made-up-1'\"" to "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY '<hidden>'\"",
       )
     for ((line, hidden) in lines) assertEquals(line, hidden to hidden, shown(line))
   }
@@ -79,8 +84,20 @@ class CommandLinesTest {
         "run --image=registry.example.com/acme/token-api:v1",
         "kubelet --authorization-mode=RBAC",
         "grep -q 'password=' /etc/app.conf || echo 'missing'",
+        "web --sort-key name --label-key=app --tls-key /pki/tls.key",
+        "psql -c \"ALTER USER web PASSWORD '\$PGPASSWORD'\"",
+        "psql -c \"ALTER USER web PASSWORD NULL\"",
+        "kubectl delete secret 'web-login'",
       )
     for (line in lines) assertEquals(line, line to line, shown(line))
+  }
+
+  @Test
+  fun aLineThatGoesOnAfterABackslashIsOne() {
+    val live = pod(""""command":${words("sh", "-c", "web --password \\\n  made-up-1 \\\n  --token \\\n  --level info")}""")
+    val written = (InlineCredentials.at(ChartValues.hidden(live), listOf("spec", "containers", "0", "command", "2")) as JsonPrimitive).content
+    assertEquals("web --password \\\n  <hidden> \\\n  --token \\\n  --level info", written)
+    assertFalse("made-up" in command(""""command":${words("sh", "-c", "web --password \\\n  made-up-1")}"""))
   }
 
   @Test
@@ -166,6 +183,8 @@ class CommandLinesTest {
         "args:\n- --token=abc",
         "command: [web, --password=abc]",
         "command:\n- sh\n- -c\n- |\n  export DB_PASSWORD=abc\n  web",
+        "command:\n- sh\n- -c\n- |\n  web --password \\\n    abc",
+        "command:\n- psql\n- -c\n- ALTER USER web PASSWORD 'abc'",
         "env:\n- name: OPTS\n  value: -Dpassword=abc",
         "substitute:\n  db_password: abc",
       )
@@ -226,7 +245,7 @@ class CommandLinesTest {
 
   @Test(timeout = 20_000)
   fun aLongLineIsReadAtOnce() {
-    val long = listOf("echo ${"aGVsbG8".repeat(30_000)} | base64 -d", "token".repeat(20_000), "password${" ".repeat(50_000)}x", "curl -d '{\"password\":\"${"a\\\"b".repeat(20_000)}\"}'")
+    val long = listOf("echo ${"aGVsbG8".repeat(30_000)} | base64 -d", "token".repeat(20_000), "password${" ".repeat(50_000)}x", "curl -d '{\"password\":\"${"a\\\"b".repeat(20_000)}\"}'", "web --password${" ".repeat(50_000)}-v", "PASSWORD '${"a''".repeat(20_000)}")
     for (line in long) assertTrue(ChartValues.hiddenInLine(line).isNotEmpty())
   }
 }

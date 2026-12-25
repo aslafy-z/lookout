@@ -27,7 +27,7 @@ internal object CommandLines {
   }
 
   /** Whether [word] is the credential the [flag] before it asks for. */
-  fun isAsked(flag: String, word: String): Boolean = NAME.matches(flag) && ContainerStart.secret(flag) && !word.startsWith("-") && ChartValues.isOwn(word)
+  fun isAsked(flag: String, word: String): Boolean = NAME.matches(flag) && ChartValues.isCredential(flag) && !word.startsWith("-") && ChartValues.isOwn(word)
 
   /** What [text], a word of a command, is read as: a script goes on after a blank. */
   fun kind(text: String): LineSettings.Kind = if (SCRIPT.containsMatchIn(text)) LineSettings.Kind.SCRIPT else LineSettings.Kind.WORD
@@ -35,7 +35,7 @@ internal object CommandLines {
   /** The credentials of [text], a word of a command or the value of a variable: those [read] in it as in any text, and those its lines give ([given]). */
   fun spots(text: String, read: List<ChartSpot>): List<ChartSpot> {
     var from = 0
-    val told = text.split('\n').flatMap { line -> given(line).map { spot(text, it.names, from + it.start, from + it.end) }.also { from += line.length + 1 } }
+    val told = text.split(LINE_END).flatMap { line -> given(line).map { spot(text, it.names, from + it.start, from + it.end) }.also { from += line.length + 1 } }
     val all = mutableListOf<ChartSpot>()
     for (one in (read + told).sortedWith(compareBy({ it.start }, { -it.end }))) {
       val last = all.lastOrNull()
@@ -78,17 +78,19 @@ internal object CommandLines {
 
   /**
    * The credentials of [line]: what is given to a name, `password=x` or `"token": "x"`, the word
-   * after a flag, `--password x`, and what an `Authorization` header says. In order, none over
-   * another: two that meet, or one whose name is within another, are one.
+   * after a flag, `--password x`, the text SQL gives to `PASSWORD`, and what an `Authorization`
+   * header says. In order, none over another: two that meet, or one whose name is within another,
+   * are one.
    */
   private fun given(line: String): List<Given> {
     val all =
       told(line, ASSIGNED) { match ->
         // The tag of an image, `acme/token-api:v1`, or the login of an address, which has its own rule.
         val isPart = match.groupValues[2] == ":" && line.getOrNull(match.range.first - 1) == '/'
-        match.groupValues[1].takeIf { !isPart && ContainerStart.secret(it) }
+        match.groupValues[1].takeIf { !isPart && ChartValues.isCredential(it) }
       } +
-        told(line, FLAG) { match -> match.groupValues[1].takeIf(ContainerStart::secret) } +
+        told(line, FLAG) { match -> match.groupValues[1].trim('"', '\'').takeIf(ChartValues::isCredential) } +
+        told(line, SQL) { PASSWORD } +
         listOf(OTHER_HEADER, HEADER, SCHEME).flatMap { header -> told(line, header) { AUTHORIZATION_HEADER } }
     val apart = mutableListOf<Given>()
     for (one in all.sortedWith(compareBy({ it.start }, { -it.end }))) {
@@ -141,6 +143,10 @@ internal object CommandLines {
   private const val ESCAPED = """(?<=\\["'])[^\\]*+(?:\\[^"'][^\\]*+)*+(?=\\["'])"""
 
   private const val AUTHORIZATION_HEADER = "Authorization"
+  private const val PASSWORD = "PASSWORD"
+
+  /** Where a line of a script ends: not after a backslash, which has it go on. */
+  private val LINE_END = Regex("""(?<!\\)\n""")
 
   /** A flag alone: `--password`. */
   private val NAME = Regex("""--?[A-Za-z][\w.-]*""")
@@ -148,8 +154,14 @@ internal object CommandLines {
   /** A name of a credential, its sign and its value inside a text: `password=x`, `"token": "x"`. The next parameter of an address is not of it, and between escaped quotes, `\"password\": \"x\"`, it ends with them. */
   private val ASSIGNED = Regex("""(?<![\w.-])([\w.-]*(?:${ContainerStart.SECRET_WORD}[\w.-]*|KEY))(\\?["']?\s*[=:]\s*(?:\\["'])?)($WORD|$ESCAPED|"[^"]*"?|'[^']*'?|(?:[^\s,;&]++|&(?![\w.-]+=))++)""", RegexOption.IGNORE_CASE)
 
-  /** A flag and the word after it. The end of a line that goes on is none. */
-  private val FLAG = Regex("""(?<![\w./$-])(--?[A-Za-z][\w.-]*)[ \t]+(?!-|\\(?:\s|$))($WORD|"[^"]*"?|'[^']*'?|[^\s;|&`]+)""")
+  /** What stands between two words of a script: blanks, and the end of a line that goes on. */
+  private const val BLANK = """(?=[ \t\\])[ \t]*+(?:\\\n[ \t]*+)*+"""
+
+  /** A flag, between quotes or not, and the word after it. */
+  private val FLAG = Regex("""(?<![\w./$-])(--?[A-Za-z][\w.-]*|"--?[A-Za-z][\w.-]*"|'--?[A-Za-z][\w.-]*')$BLANK(?!-|\\(?:\s|$))($WORD|"[^"]*"?|'[^']*'?|[^\s;|&`]+)""")
+
+  /** The text SQL gives as a password, `PASSWORD 'x'`, `IDENTIFIED BY 'x'`, also as a script writes its quotes between single ones: `'\''x'\''`. */
+  private val SQL = Regex("""\b(?:PASSWORD|IDENTIFIED(?:[ \t]++WITH[ \t]++\S++)?[ \t]++BY)[ \t]*+\(?[ \t]*+(?:'\\''|'"'"')?($WORD|(?<='\\'')[^']+|(?<='"'"')[^']+|'[^']*+(?:''[^']*+)*+'?)""", RegexOption.IGNORE_CASE)
 
   /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
   private const val AUTHORIZATION = """(?i:authorization)["']?\s*[=:]\s*["']?"""
@@ -166,5 +178,5 @@ internal object CommandLines {
   /** The lists that hold such texts, a key at the start of a line of YAML, and a flag with the item after it. */
   private val LISTS = Regex("""\b(?:${(WORDS + VARIABLES).joinToString("|")})["']?\s*:""")
   private val KEY = Regex("""^\s*(?:-\s+)*("[^"]+"|'[^']+'|[\w./-]+)\s*:(?=\s|$)""")
-  private val FLAG_AND_WORD = Regex("""(?<![\w./$-])(--?[A-Za-z][\w.-]*)["']?[ \t]*(?:,|\n[ \t]*-[ \t])\s*["']?([^\s"',\]]+)""")
+  private val FLAG_AND_WORD = Regex("""(?<![\w./$-])(--?[A-Za-z][\w.-]*)["']?[ \t]*(?:,|\\\n|\n[ \t]*-[ \t])\s*["']?([^\s"',\]]+)""")
 }

@@ -174,7 +174,8 @@ string, the query of an address. Each value named as a credential is hidden alon
 it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The command of a container, its arguments,
 those of its probes and hooks, and the values of its variables follow one rule on the page and in the
 YAML: `--password=x`, `--password x` on a line or as two items of the list, `-e API_TOKEN=x`, a field of a
-JSON text and an `Authorization` header read `<hidden>`, and `$DB_PASSWORD` or `$(cat /run/password)` stays.
+JSON text, the password of an SQL statement and an `Authorization` header read `<hidden>`, and
+`$DB_PASSWORD` or `$(cat /run/password)` stays.
 The variables a Flux Kustomization puts in its manifests (`substitute`) and the options an operator adds
 to a command (`extraArgs`) are hidden by their names too. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
