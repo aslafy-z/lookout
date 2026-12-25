@@ -30,7 +30,9 @@ Longhorn (by its group `longhorn.io`, read at v1beta2: volumes, their copies,
 disks, backups), KEDA (by its group `keda.sh`, read at v1alpha1: what scales a
 workload or starts Jobs by its triggers, and where these sign in), Sealed
 Secrets (by its group `bitnami.com`, read at v1alpha1: whether each SealedSecret
-made its Secret), plus
+made its Secret), the policy reports of Kyverno and Kubewarden (by their
+groups `wgpolicyk8s.io`, read at v1alpha2, and `openreports.io`, read at
+v1alpha1: the policies an object does not follow, on its page), plus
 cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik,
 Cilium LB IPAM and MetalLB (the pools of load balancer addresses), Kueue, Flux, Velero and Kopiur,
 whose kinds have pages of their own, and vmalert detection. An object of an integration opens on

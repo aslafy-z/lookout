@@ -951,6 +951,7 @@ private fun LazyListScope.kindOverview(
   }
   d.about.forEach { list ->
     item(key = list.key) { SectionTitle(list.title.text()) }
+    list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { EmptyNote(empty.text()) } }
     rowList("${list.key}-rows", list.entries) { e -> EntryRow(e, glyphs = false, navigate, browse) }
     unread(list)
   }

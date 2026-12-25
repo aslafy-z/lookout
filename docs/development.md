@@ -141,7 +141,8 @@ machine's CPUs, memory and disk are its Node's. The homelab runs no
 Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
 of, one of them not ready), `dev/demo/devices.py` the GPUs of its
-machines, one of them held by Jellyfin through a claim, and
+machines, one of them held by Jellyfin through a claim,
+`dev/demo/reports.py` what a policy engine would say of two of its apps, and
 `dev/demo/acme.py` the Order and the Challenge of the certificate that is not
 renewed. `dev/demo/tls.py` makes with openssl the certificate of a Secret that a
 Certificate names, for its names and dates, and throws its key away.

@@ -1165,6 +1165,21 @@ fields under it. A schema read once, or shown in a definition's Schema
 tab, is kept on the device and opens offline. Not yet: the doc of a key
 from the YAML tab.
 
+## Policy checks
+
+Where Kyverno or Kubewarden writes policy reports, the page of a built-in
+object, of a route or of a Gateway ends with "Policy checks · 8 pass", then a line for each
+policy the object does not follow (`PolicyReports`): its name, its severity and
+what the engine said, the failed ones first in red, then those the engine
+could not evaluate and the warnings in amber, the most severe of each first. The
+rule is named when the message does not name it. A tap opens the policy.
+An object that follows them all says "8 pass" alone, and one no engine
+reported on has no such section. It is one read by the uid of the object, which
+is the name of its report, in each of the two API groups the cluster serves. A
+report that may not be read is named. Now lists none of it: an audit is no
+incident. The page of a report opens the object it is about and lists the
+same lines.
+
 ## Made by Crossplane
 
 An object a composition made names its composite

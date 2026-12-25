@@ -12,6 +12,8 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
+import casa.nerds.lookout.integrations.PageObject
+import casa.nerds.lookout.integrations.PolicyReportsModule
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
@@ -238,6 +240,22 @@ class DemoDataSetTest {
     val offered = Dra.node(of(node), list("resourceclaims")).single()
     assertEquals(1 to 2, offered.held to offered.of)
     assertTrue(Dra.node(of("worker-3"), list("resourceclaims")).single().look)
+  }
+
+  @Test
+  fun aWorkloadHasItsPolicyReportAndEachLineOpensAPolicy() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    suspend fun checks(namespace: String, name: String) =
+      PageObject("apps", "Deployment", namespace, name, listOf(Integration(IntegrationKind.POLICY_REPORTS, raw("")))) { kube.raw("/apis/apps/v1/namespaces/$namespace/deployments/$name") }
+        .let { PolicyReportsModule.about(it, kube, versionOf)!! }
+    val broken = checks("home", "frigate")
+    assertEquals("Policy checks · 3 pass", broken.title.en())
+    assertEquals(listOf("require-pod-probes" to false, "require-run-as-nonroot" to null), broken.entries.map { it.title to it.ok })
+    for (entry in broken.entries) entry.target!!.let { policy -> kube.raw(catalog.find(policy.kind, policy.group)!!.type.path(null, policy.name)) }
+    val followed = checks("media", "immich-machine-learning")
+    assertEquals(0, followed.entries.size)
+    assertEquals("5 pass", followed.empty?.en())
   }
 
   @Test

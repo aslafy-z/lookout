@@ -4469,6 +4469,18 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <!-- What the policies of the cluster say of an object, on its page: "Policy checks · 8 pass", then those it does not follow. -->
+    <string name="list_policy_checks">Policy checks</string>
+    <plurals name="policy_checks_pass">
+        <item quantity="one">%1$d passes</item>
+        <item quantity="other">%1$d pass</item>
+    </plurals>
+    <!-- Policies the engine could not run, which it does not name. -->
+    <string name="policy_checks_unnamed">%1$d not evaluated</string>
+    <string name="policy_checks_none">No policy applies</string>
+    <string name="policy_not_evaluated">Not evaluated</string>
+    <!-- %1$s is a word of the policy: critical, high, medium, low, info. -->
+    <string name="policy_severity">Severity %1$s</string>
     <string name="envoy_policies">Policies</string>
     <string name="envoy_on_gateway">from Gateway %1$s</string>
     <string name="envoy_only_for">only %1$s</string>
