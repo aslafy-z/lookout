@@ -116,8 +116,8 @@ object ObjectFacts {
   /** The traffic policy of a Service that keeps requests to the machine they come to: one without a pod of it drops them. */
   private const val LOCAL = "Local"
 
-  /** A Service: type, cluster IP, outside addresses, ports, by what the [pods] it picks declare, selector, and what of its pods its traffic is kept to. */
-  fun service(obj: JsonObject, pods: List<KubePod> = emptyList()): List<Pair<Txt, Txt>> = buildList {
+  /** A Service: type, cluster IP, outside addresses, those on its [machines] ([NodePorts]), ports, by what the [pods] it picks declare, selector, and what of its pods its traffic is kept to. */
+  fun service(obj: JsonObject, pods: List<KubePod> = emptyList(), machines: Set<Txt> = emptySet()): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
     add(row(R.string.label_type, spec.at("type")?.text() ?: "ClusterIP"))
     spec.at("clusterIP")?.text()?.let { add(row(R.string.label_cluster_ip, if (it == "None") txt(R.string.fact_headless) else raw(it))) }
@@ -126,6 +126,7 @@ object ObjectFacts {
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
     outside.forEach { add(row(R.string.label_external, it)) }
     if (outside.isEmpty() && LoadBalancers.lacks(obj)) add(row(R.string.label_external, txt(R.string.fact_no_address_yet)))
+    machines.forEach { add(row(R.string.label_through_machine, it)) }
     spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
       val o = p as? JsonObject ?: return@forEach

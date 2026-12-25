@@ -370,8 +370,12 @@ of an HTTPRoute (on the scheme and port of the Gateway listener it
 attaches to, an HTTPS one first; https when the Gateway cannot be read or
 no listener serves the name), and each address of a LoadBalancer Service
 on its first port when that port is TCP (http unless the port is 443). A
-wildcard host (`*.example.com`) and an Ingress rule without a host have no
-such control. The host stays text to select and copy.
+Service of type NodePort, or a LoadBalancer one still without an address,
+gives a machine and the port it opens there ("Through a machine
+192.168.0.11:30080", `kube/NodePorts.kt`): a ready machine, one that runs
+its pods first, and none other when its traffic stays on the machine it
+comes to. A wildcard host (`*.example.com`) and an Ingress rule without a
+host have no such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a

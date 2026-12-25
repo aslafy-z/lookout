@@ -3517,6 +3517,7 @@
     <string name="label_cluster_ip">Cluster IP</string>
     <string name="label_external">External</string>
     <string name="label_external_name">External name</string>
+    <string name="label_through_machine">Through a machine</string>
     <string name="label_port">Port</string>
     <string name="label_port_named">Port %1$s</string>
     <string name="label_selector">Selector</string>
