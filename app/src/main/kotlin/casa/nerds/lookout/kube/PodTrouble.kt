@@ -112,14 +112,14 @@ object PodTrouble {
   fun noNode(pod: KubePod): Txt? {
     if (!pod.isUnschedulable) return null
     val room = pod.status.nominatedNodeName?.ifEmpty { null }?.let { txt(R.string.pod_room_made, it) }
-    return joined("\n", pod.unschedulableMessage?.let { refused(it, pod) }, room)
+    return joined("\n", pod.unschedulableMessage?.let { refused(it, asked(pod)) }, room)
   }
 
-  /** What the scheduler writes of [pod] in its [message], and the nodes the pod asks for where some are not of those. */
-  fun refused(message: String, pod: KubePod?): Txt {
-    val asked = pod?.takeIf { Scheduling.asksOthers(message) }?.let { NodeFit.asked(it.spec.nodeSelector, it.spec.affinity) }
-    return listOfNotNull(Scheduling.said(message), asked?.let { txt(R.string.pod_asks_node, it) }).joined("\n")
-  }
+  /** The nodes [pod] asks for, when the scheduler left some out for not being of those. */
+  fun asked(pod: KubePod): Txt? = if (pod.unschedulableMessage?.let(Scheduling::asksOthers) == true) NodeFit.asked(pod.spec.nodeSelector, pod.spec.affinity) else null
+
+  /** What the scheduler wrote in [message], then the nodes that are [asked] for. */
+  fun refused(message: String, asked: Txt?): Txt = listOfNotNull(Scheduling.said(message), asked?.let { txt(R.string.pod_asks_node, it) }).joined("\n")
 
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     gated(pod)?.let { return it }

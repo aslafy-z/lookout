@@ -70,17 +70,18 @@ sealed interface AttentionItem {
 
   /**
    * Pods of one workload that the scheduler cannot place, or that [unseen], the scheduler they
-   * ask for, wrote nothing on. [scaleUp] is what a node autoscaler said last about one of them
+   * ask for, wrote nothing on; [asked] are the nodes they may run on, where the message says that
+   * some are not of those. [scaleUp] is what a node autoscaler said last about one of them
    * (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
   @Serializable
-  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null) : AttentionItem {
+  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null, val asked: Txt? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
 
     /** Why its pods have no node; null when neither the scheduler nor its silence says. */
-    val said: Txt?
-      get() = message?.let { PodTrouble.refused(it, pods.firstOrNull()) } ?: unseen?.let { txt(R.string.pod_unseen, it) }
+    val why: Txt?
+      get() = message?.let { PodTrouble.refused(it, asked) } ?: unseen?.let { txt(R.string.pod_unseen, it) }
   }
 
   /**
@@ -570,7 +571,7 @@ object Attention {
         .groupBy { it.workload }
         .map { (workload, group) ->
           val scaleUp = group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }
-          AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy)
+          AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy, PodTrouble.asked(group.first()))
         }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }

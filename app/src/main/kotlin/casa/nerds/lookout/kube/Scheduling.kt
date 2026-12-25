@@ -29,7 +29,7 @@ object Scheduling {
   fun waitsFor(message: String, condition: String): Boolean = PRESSURE_TAINTS[condition]?.let { "{$it:" in message } == true
 
   /** Whether [message] says that a node was left out for not being one the pod asks for. */
-  fun asksOthers(message: String): Boolean = NOT_ASKED.any { it in message }
+  fun asksOthers(message: String): Boolean = "didn't match Pod's node affinity" in message || NARROWED.containsMatchIn(message)
 
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
@@ -37,6 +37,7 @@ object Scheduling {
     return when {
       why.startsWith(LACKS) -> plural(R.plurals.unfit_lacks, n, n, why.removePrefix(LACKS))
       own != null -> plural(own, n, n)
+      asksOthers(why) -> plural(R.plurals.unfit_selector, n, n)
       taint != null -> plural(R.plurals.unfit_taint, n, n, listOf(taint.groupValues[1], taint.groupValues[2]).filter { it.isNotEmpty() }.joinToString("="))
       else -> WORDS.firstOrNull { why.startsWith(it.first) }?.let { plural(it.second, n, n) } ?: raw("$n ${why.removePrefix(NODES)}")
     }
@@ -71,12 +72,11 @@ object Scheduling {
       KubeNode.UNSCHEDULABLE_TAINT to R.plurals.unfit_cordoned,
     )
 
-  /** A node the selector or the affinity of the pod rules out; the second form is for an affinity that names nodes. */
-  private val NOT_ASKED = listOf("node(s) didn't match Pod's node affinity", "node(s) didn't satisfy plugin(s) [NodeAffinity]")
+  /** How the affinity of the pod is told where it names nodes, alone or with what else narrows them: "plugin(s) [NodeAffinity VolumeBinding]". */
+  private val NARROWED = Regex("didn't satisfy plugin(\\(s\\))? [^.,]*\\bNodeAffinity\\b")
 
   /** The scheduler's reasons, by how they begin; the first that fits is taken. */
   private val WORDS =
-    NOT_ASKED.map { it to R.plurals.unfit_selector } +
     listOf(
       "node(s) had untolerated taint" to R.plurals.unfit_taints,
       "node(s) were unschedulable" to R.plurals.unfit_cordoned,

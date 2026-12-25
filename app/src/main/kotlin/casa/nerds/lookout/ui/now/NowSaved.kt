@@ -83,7 +83,7 @@ private fun NowUiState.Ready.without(kind: IntegrationKind): NowUiState.Ready {
 internal fun List<AttentionItem>.withMessagesOf(shown: List<AttentionItem>?): List<AttentionItem> {
   val told = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().filter { it.message != null || it.unseen != null }.associateBy { it.said }
   if (told.isEmpty()) return this
-  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null && item.unseen == null) told[item.said]?.let { item.copy(message = it.message, unseen = it.unseen) } ?: item else item }
+  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null && item.unseen == null) told[item.said]?.let { item.copy(message = it.message, unseen = it.unseen, asked = it.asked) } ?: item else item }
 }
 
 /** The workload and the pod the scheduler's message is read from. */

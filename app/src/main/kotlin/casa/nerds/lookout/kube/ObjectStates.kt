@@ -124,7 +124,7 @@ object ObjectStates {
     fun since(text: Int, at: String, said: Txt?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said).joined("\n")
     val said =
       when (worst) {
-        is AttentionItem.Unschedulable -> worst.said
+        is AttentionItem.Unschedulable -> worst.why
         is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning?.let(::raw))
         is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.gate?.let(PodTrouble::gate) ?: worst.warning?.let(::raw))
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)

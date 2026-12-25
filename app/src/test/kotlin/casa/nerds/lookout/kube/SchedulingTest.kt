@@ -54,6 +54,9 @@ class SchedulingTest {
     assertEquals("0 of 3 nodes fit: 3 are not among those it asks for", said(picked))
     assertTrue(Scheduling.asksOthers(named) && Scheduling.asksOthers(picked))
     assertFalse(Scheduling.asksOthers("0/3 nodes are available: 3 node(s) didn't match PersistentVolume's node affinity."))
+    assertEquals("0 of 3 nodes fit: 3 are not among those it asks for", said("0/3 nodes are available: 3 node(s) didn't satisfy plugin(s) [NodeAffinity VolumeBinding]."))
+    assertTrue(Scheduling.asksOthers("0/3 nodes are available: node(s) didn't satisfy plugin(s) [VolumeBinding NodeAffinity] simultaneously."))
+    assertFalse(Scheduling.asksOthers("0/3 nodes are available: 1 node(s) didn't satisfy plugin(s) [VolumeBinding], 2 Insufficient cpu."))
   }
 
   @Test
