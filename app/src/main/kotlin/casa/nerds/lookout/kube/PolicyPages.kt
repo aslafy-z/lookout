@@ -98,11 +98,12 @@ object Autoscalers {
 
   /**
    * The page of [hpa]: how many replicas it holds, its range, its metrics against their targets,
-   * whether it is held at an end of its range, its last scale and how it may move. At its maximum
+   * whether it is held at an end of its range, its last scale and how it may move. The [events]
+   * about it tell when it goes back and forth. At its maximum
    * while it asks for more ([held]) the headline needs a look, as do the metrics that ask: it cannot
    * add the replicas it wants.
    */
-  fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
+  fun page(hpa: JsonObject, now: Instant = Instant.now(), events: List<KubeEvent> = emptyList()): KindPage {
     val spec = hpa.at("spec")
     val status = hpa.at("status")
     val min = spec.int("minReplicas", 1)
@@ -128,8 +129,9 @@ object Autoscalers {
           row(R.string.label_range, txt(if (it.at("reason")?.text() == "TooFewReplicas") R.string.hpa_held_at_min else R.string.hpa_held_at_max))
         },
         status?.at("lastScaleTime")?.text()?.let { t -> runCatching { Instant.parse(t) }.getOrNull()?.let { row(R.string.label_last_scale, ObjectFacts.ago(it, now)) } },
+        backAndForth(events, now)?.let { row(R.string.label_hpa_moves, it) },
         behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
-        behavior(spec?.at("behavior", "scaleDown"))?.let { row(R.string.label_scale_down, it) },
+        behavior(spec?.at("behavior", "scaleDown"), waits = true)?.let { row(R.string.label_scale_down, it) },
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of), look = state.held && m.over) }
     val said = stop(hpa)?.let { words(it.condition) }
@@ -185,15 +187,41 @@ object Autoscalers {
     return State(headline, said?.let(::raw), trouble, held, line, why)
   }
 
+  private val NEW_SIZE = Regex("New size: ([0-9]{1,6})")
+
+  /** Fewer changes of the count than this are an autoscaler at work. */
+  private const val MANY_SCALES = 6
+
+  /**
+   * How often, over how long and between which counts the [events] about an autoscaler say that it
+   * scaled, when it goes back and forth: [MANY_SCALES] times or more, four an hour at least, and
+   * over twice as often as there are counts it set: a load that rises then falls sets each one
+   * twice. Null when it follows its load, or stopped an hour ago.
+   */
+  private fun backAndForth(events: List<KubeEvent>, now: Instant): Txt? {
+    val scales = events.filter { it.reason == "SuccessfulRescale" }.mapNotNull { e -> NEW_SIZE.find(e.message.orEmpty())?.let { it.groupValues[1].toInt() to e } }
+    val sizes = scales.mapTo(sortedSetOf()) { it.first }
+    val times = scales.sumOf { it.second.occurrences }
+    val first = scales.mapNotNull { it.second.firstSeen }.minOrNull() ?: return null
+    val last = scales.mapNotNull { it.second.lastSeen }.maxOrNull() ?: return null
+    val over = Duration.between(first, last)
+    if (times < MANY_SCALES || sizes.size < 2 || times <= 2 * sizes.size || over > Duration.ofMinutes(15L * times) || Duration.between(last, now) > Duration.ofHours(1)) return null
+    return plural(R.plurals.hpa_moves, times, times, ObjectFacts.age(over), sizes.first(), sizes.last())
+  }
+
   /**
    * How one direction of a behavior lets the count move: how long it waits on a lower or higher
-   * wish, then how much it moves per period, the most or the least of several policies.
+   * wish, then how much it moves per period, the most or the least of several policies. One that
+   * [waits] by default says when it is set not to.
    */
-  private fun behavior(rules: JsonElement?): Txt? {
+  private fun behavior(rules: JsonElement?, waits: Boolean = false): Txt? {
     if (rules !is JsonObject) return null
     val select = rules.at("selectPolicy")?.text()
     if (select == "Disabled") return txt(R.string.hpa_behavior_off)
-    val window = rules.at("stabilizationWindowSeconds")?.text()?.toLongOrNull()?.takeIf { it > 0 }?.let { txt(R.string.hpa_behavior_window, ObjectFacts.age(Duration.ofSeconds(it))) }
+    val window =
+      rules.at("stabilizationWindowSeconds")?.text()?.toLongOrNull()?.let {
+        if (it > 0) txt(R.string.hpa_behavior_window, ObjectFacts.age(Duration.ofSeconds(it))) else txt(R.string.hpa_behavior_at_once).takeIf { waits }
+      }
     val policies =
       (rules.at("policies") as? JsonArray).orEmpty().mapNotNull { p ->
         val value = p.at("value")?.text()?.toIntOrNull() ?: return@mapNotNull null

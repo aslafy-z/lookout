@@ -368,7 +368,10 @@ enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
 HorizontalPodAutoscalers (min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
-last scale and how its behavior lets the count move; the headline says what
+last scale, "Back and forth: 18 times in 55 min, 3 to 9 pods" when its
+events tell of six scales or more, four an hour at least, that set each count
+more than twice (a load that rises then falls does not), and how its behavior lets the count move, "at once" for a scale
+down set to wait for nothing; the headline says what
 matters, that it cannot scale (a tile then says how many there are), that its
 metrics are not read, "Scaling 4 → 6", its count, or "At its maximum", with
 the amber glyph there and on the metrics that ask for more when the
