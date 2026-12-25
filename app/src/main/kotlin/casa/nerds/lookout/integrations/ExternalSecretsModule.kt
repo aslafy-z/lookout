@@ -135,8 +135,8 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
     val obj = of.json()
     val now = Instant.now()
     val asked = if (of.kind == SECRET) null else async { readers(of, kube, versionOf) }
-    val troubled = if (of.kind == SECRET) ExternalSecretsPages.secretTrouble(obj, now) != null else ExternalSecretsPages.storeTrouble(obj, now) != null
-    val cause = if (troubled) cause(of, kube) else null
+    val unexplained = if (of.kind == SECRET) ExternalSecretsPages.secretTrouble(obj, now) != null else ExternalSecretsPages.storeTrouble(obj, now) != null || ExternalSecretsPages.unanswered(obj)
+    val cause = if (unexplained) cause(of, kube) else null
     if (asked == null) ExternalSecretsPages.secret(obj, now, cause) else ExternalSecretsPages.store(obj, now, cause, asked.await())
   }
 

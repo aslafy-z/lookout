@@ -530,7 +530,9 @@ Certificate; ExternalSecrets of External Secrets (whether their Secret is made
 and up to date, when it was refreshed and will be again, and each value with its
 key in the store, the one that fails marked, with the cause its last event
 gives), SecretStores and ClusterSecretStores (what is behind them, how they sign
-in, the namespaces served, and the ExternalSecrets that read from them); a
+in, the namespaces served, the ExternalSecrets that read from them, and why
+their last check gave no answer; a URL without its login and its query, where a
+credential may be); a
 Secret filled by an ExternalSecret that does not own it links to it;
 Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule
 to its Services with how they fare, the address a browser opens, the

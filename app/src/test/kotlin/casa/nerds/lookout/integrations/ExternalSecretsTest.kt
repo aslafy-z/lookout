@@ -190,7 +190,27 @@ class ExternalSecretsTest {
     val local = ExternalSecretsPages.store(samples.getValue("SecretStore"), now)
     assertEquals(listOf(Ref("Secret", "shop", "aws-login")), local.links.map { it.second })
     assertEquals("eu-west-3", local.rows()["region"])
-    assertTrue("Check" in local.rows())
+    assertEquals("The last check gave no answer", local.problem?.en())
+    assertEquals(PageHealth.WARN, local.health)
+    val answer = "Get \"https://aws.example/?Action=Get&Signature=abc\": dial tcp: i/o timeout"
+    assertEquals("The last check gave no answer: Get \"https://aws.example/\": dial tcp: i/o timeout", ExternalSecretsPages.store(samples.getValue("SecretStore"), now, answer).problem?.en())
+  }
+
+  @Test
+  fun whatAWebhookSignsInWithIsNotShown() {
+    fun webhook(url: String) =
+      json("""{"metadata":{"name":"hook"},"spec":{"provider":{"webhook":{"method":"POST","url":"$url","body":"{\"password\":\"s3cret\"}"}}},"status":{"conditions":[{"type":"Ready","status":"False"}]}}""")
+    val page = ExternalSecretsPages.store(webhook("https://bot:{{ .auth.pass }}@api.example/{{ .remoteRef.key }}?token=s3cret"), now, "failed to call endpoint: Get \"https://bot:s3cret@api.example/db?token=s3cret\": EOF")
+    assertEquals(mapOf("method" to "POST", "url" to "https://api.example/{{ .remoteRef.key }}"), page.rows())
+    assertEquals("failed to call endpoint: Get \"https://api.example/db\": EOF", page.problem?.en())
+    assertEquals("a question? (see https://docs.example/a)", BareUrls.within("a question? (see https://docs.example/a)"))
+    assertEquals("ssh.example:22?", BareUrls.field("ssh.example:22?"))
+  }
+
+  @Test
+  fun aLateRefreshBlamesNoValue() {
+    val late = secret("a", "True", refreshed = "2026-12-24T20:00:00Z", spec = ""","data":[{"secretKey":"user","remoteRef":{"key":"db"}}]""")
+    assertEquals(listOf<Boolean?>(null), ExternalSecretsPages.secret(late, now, "error processing spec.data[0] (key: db), err: Secret does not exist").entries.map { it.ok })
   }
 
   @Test
