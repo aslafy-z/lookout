@@ -30,6 +30,8 @@ object FluxWrites {
     KUSTOMIZATION,
     RELEASE,
     SOURCE,
+    IMAGE_REPOSITORY,
+    IMAGE_AUTOMATION,
   }
 
   /**
@@ -64,6 +66,8 @@ object FluxWrites {
           gaveUp -> R.string.write_flux_retry_effect
           of == Of.RELEASE -> R.string.write_flux_reconcile_effect_release
           of == Of.SOURCE -> R.string.write_flux_reconcile_effect_source
+          of == Of.IMAGE_REPOSITORY -> R.string.write_flux_reconcile_effect_tags
+          of == Of.IMAGE_AUTOMATION -> R.string.write_flux_reconcile_effect_images
           else -> R.string.write_flux_reconcile_effect
         }
 
@@ -112,8 +116,12 @@ object FluxWrites {
               Of.KUSTOMIZATION -> R.string.write_flux_resume_effect
               Of.RELEASE -> R.string.write_flux_resume_effect_release
               Of.SOURCE -> R.string.write_flux_resume_effect_source
+              Of.IMAGE_REPOSITORY -> R.string.write_flux_resume_effect_tags
+              Of.IMAGE_AUTOMATION -> R.string.write_flux_resume_effect_images
             }
           of == Of.SOURCE -> R.string.write_flux_suspend_effect_source
+          of == Of.IMAGE_REPOSITORY -> R.string.write_flux_suspend_effect_tags
+          of == Of.IMAGE_AUTOMATION -> R.string.write_flux_suspend_effect_images
           else -> R.string.write_flux_suspend_effect
         }
 
@@ -147,16 +155,18 @@ object FluxWrites {
     override fun ended(obj: JsonObject): WriteEnd? = if (!handled(obj, at) || FluxPages.fluxReconciling(obj)) null else FluxPages.reconciled(obj)
   }
 
-  /** What a person can do to [obj], a Kustomization, a HelmRelease or a source ([of]) served at [path], given its state. */
+  /** What a person can do to [obj], of the kind [of] says, served at [path], given its state. */
   fun actions(obj: JsonObject, path: String, of: Of): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
     val name = obj.text("metadata", "name") ?: return emptyList()
     // Nothing is fetched of an OCI HelmRepository: it is an address.
     if (of == Of.SOURCE && address(obj)) return emptyList()
     val suspended = FluxPages.fluxSuspended(obj)
+    // An image automation clones its Git repository itself: what Flux fetched of it is not what it reads.
+    val source = if (of == Of.IMAGE_AUTOMATION) null else FluxPages.fluxFetches(obj)
     // A suspended object ignores a reconcile request: resuming it is what reconciles it.
     return listOfNotNull(
-      if (suspended) null else Reconcile(path, namespace, name, of, FluxPages.fluxFetches(obj), gaveUp = of == Of.RELEASE && FluxPages.gaveUp(obj)),
+      if (suspended) null else Reconcile(path, namespace, name, of, source, gaveUp = of == Of.RELEASE && FluxPages.gaveUp(obj)),
       Suspend(path, namespace, name, of, suspend = !suspended),
     )
   }

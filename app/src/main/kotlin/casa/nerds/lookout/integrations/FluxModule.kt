@@ -187,6 +187,9 @@ object FluxModule : IntegrationModule<FluxLists> {
     when (group to kind) {
       FluxPages.KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, FluxWrites.Of.KUSTOMIZATION)
       FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, FluxWrites.Of.RELEASE)
+      // A policy picks again at each scan of its repository, and cannot be suspended at v1beta2.
+      FluxImages.GROUP to FluxImages.REPOSITORY -> FluxWrites.actions(obj, path, FluxWrites.Of.IMAGE_REPOSITORY)
+      FluxImages.GROUP to FluxImages.AUTOMATION -> FluxWrites.actions(obj, path, FluxWrites.Of.IMAGE_AUTOMATION)
       else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
 
