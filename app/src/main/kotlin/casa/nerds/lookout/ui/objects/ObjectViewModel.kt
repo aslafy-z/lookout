@@ -88,6 +88,7 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.ConfigChanges
 import casa.nerds.lookout.kube.CustomKind
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.KindSchemas
@@ -238,6 +239,12 @@ fun withNamespace(namespace: String?, links: List<Link>): List<Link> {
 fun missingFirst(missing: Ref?, links: List<Link>): List<Link> {
   val link = missing?.let { m -> links.firstOrNull { it.target == ObjectKey(m.kind, m.namespace, m.name) } } ?: return links
   return listOf(link.copy(label = txt(R.string.link_missing, link.label))) + (links - link)
+}
+
+/** [links] with those to [changed] first, marked as changed since the containers that run read them. */
+fun changedFirst(changed: Set<Ref>, links: List<Link>): List<Link> {
+  val (marked, rest) = links.partition { l -> changed.any { l.target == ObjectKey(it.kind, it.namespace, it.name) } }
+  return marked.map { it.copy(label = txt(R.string.link_changed, it.label)) } + rest
 }
 
 /** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
@@ -506,6 +513,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /** When the last read of the page started. */
   private var readAt = 0L
+
+  private val configChanges = ConfigChanges()
 
   /**
    * The label selector of the workload or Service shown, as the last read found it: the next one asks for
@@ -1277,7 +1286,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (w.kind != "Pod") links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name))
       p.spec.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
       links += holds.flatMap(VolumeHold::links).map(::linkOf)
-      links += templateLinks(raw, key.kind, ns)
+      links += readLinks(client, raw, listOf(p))
       val ordered = missingFirst(MissingRef.of(p, about)?.takeUnless { MissingRef.isThere(client, it) }, links)
       links.clear()
       links += ordered
@@ -1289,6 +1298,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels) }
       }
     }
+  }
+
+  /** What the pod spec of [raw] reads, first the ConfigMaps and Secrets that changed since the containers of [pods] read them. */
+  private suspend fun readLinks(client: KubeClient, raw: JsonObject, pods: List<KubePod>): List<Link> {
+    val ns = key.namespace ?: return emptyList()
+    return changedFirst(configChanges.since(client, TemplateRefs.podSpec(raw, key.kind), ns, pods), templateLinks(raw, key.kind, ns))
   }
 
   private suspend fun ofWorkload(
@@ -1371,7 +1386,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val leftOut = DaemonNodes.leftOut(raw, data?.nodes?.last?.value?.value.orEmpty(), pods)
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(leftOut)) }
       }
-      links += templateLinks(raw, key.kind, ns)
+      links += readLinks(client, raw, pods)
       if (type.group == "apps") {
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
         autoscaler = hpa?.let(Autoscalers::hold)
