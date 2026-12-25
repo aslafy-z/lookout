@@ -755,6 +755,7 @@
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_unpack">Unpack</string>
+    <string name="object_add_config">Add to Lookout</string>
     <string name="object_pack">Fold</string>
     <string name="object_unpack_copy">Copy the unpacked text</string>
     <string name="object_unpack_failed">Its gzip bytes hold no text to show, or are broken.</string>

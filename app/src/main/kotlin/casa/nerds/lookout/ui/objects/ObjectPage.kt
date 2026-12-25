@@ -97,6 +97,8 @@ import casa.nerds.lookout.ui.components.health
 import casa.nerds.lookout.ui.components.highlightedYaml
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.store.PastedConfig
+import casa.nerds.lookout.ui.intake.AddHeldConfig
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 
@@ -412,6 +414,8 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   val stacked = LocalDensity.current.fontScale >= STACKED_FONT
   val unpack = @Composable { if (gzip != null) TextButton(onClick = { unpacked = !unpacked }) { Text(stringResource(if (unpacked) R.string.object_pack else R.string.object_unpack)) } }
   val secret = v.hidden || sensitive
+  // Of a hidden value alone: a kubeconfig anyone may read carries no credentials.
+  val config = remember(value) { value?.takeIf { v.hidden && PastedConfig.isKubeconfig(it) } }
   SecureWindow(secret && shown && value != null)
   SensitiveCopies(secret) {
     Column(Modifier.fillMaxWidth().tapWhen(folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -457,6 +461,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
       }
       if (stacked) unpack()
       if (gzip != null && unpacked) UnpackedValue(v.key, gzip, sensitive || v.hidden)
+      if (config != null) AddHeldConfig(v.key, config)
     }
   }
 }

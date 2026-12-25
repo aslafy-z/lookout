@@ -587,10 +587,15 @@ A file written that way in Windows PowerShell is UTF-16, which Lookout reads too
 
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
 Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
-cluster's page, the same ways. There are three other ways in:
+cluster's page, the same ways. There are four other ways in:
 
 - **Paste** takes it from the clipboard, which other apps and keyboards may
   read: prefer the file.
+- **From a Secret.** Cluster API, Kamaji, vcluster and others keep the
+  kubeconfig of each cluster they make in a Secret of the cluster they run
+  in: on the page of that Secret, **Add to Lookout** under its key opens the
+  import. vcluster writes `https://localhost:8443` unless told otherwise:
+  give the address of its Service or Ingress in the import.
 - **Share or open with.** Lookout is in the share sheet and in "Open with"
   for text, for YAML and plain text files, and for files the device gives no
   type, which is what Android makes of most `.yaml` files and of a file
@@ -603,7 +608,10 @@ cluster's page, the same ways. There are three other ways in:
   the command that draws the codes on the computer (see QR codes below),
   with buttons to copy it or send it there.
 
-A config is never stored on its own, whichever way it comes in: once the
+Whichever way it comes in, a config may also be base64, or the manifest of a
+Secret that keeps it under one of its keys: Lookout takes the config out.
+
+A config is never stored on its own: once the
 app is unlocked a sheet shows its contexts, where each leads or what keeps it
 from working, and **Add** stores those that are ticked. Closing the sheet forgets it. Nothing
 read that way is logged or sent anywhere.
