@@ -2435,6 +2435,18 @@
     <string name="talos_forfeit_title">Hand off etcd leadership?</string>
     <string name="talos_forfeit_effect">Moves the etcd leadership to another member. Writes to the Kubernetes API wait during the election.</string>
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
+    <string name="talos_defrag">Defragment</string>
+    <string name="talos_defrag_title">Defragment this etcd member?</string>
+    <string name="talos_defrag_effect">Writes its database again without the free pages. The member answers nothing meanwhile: seconds, minutes for a large database on a slow disk. One member at a time, the leader last.</string>
+    <string name="talos_defrag_unlock">Unlock and defragment</string>
+    <string name="talos_defrag_alone">It is the only voting member: the Kubernetes API does not answer until it is done.</string>
+    <string name="talos_defrag_leader">It is the leader: hand off the leadership first, or writes wait until it is done.</string>
+    <string name="talos_defrag_silent">%1$s does not answer: bring it back first, etcd counts on this member meanwhile.</string>
+    <string name="talos_disarm">Disarm alarm</string>
+    <string name="talos_disarm_title">Disarm the alarm of etcd?</string>
+    <string name="talos_disarm_effect">Clears NOSPACE for every member: etcd takes writes again. A database still over its quota raises it again at the next write.</string>
+    <string name="talos_disarm_unlock">Unlock and disarm</string>
+    <string name="talos_disarm_first">Defragment first: %1$s.</string>
     <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
     <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
     <string name="talos_target_no_address">Nothing was sent: no address is known for %1$s, and the call would reach the machine of the talosconfig\'s endpoint.</string>
@@ -2451,6 +2463,7 @@
     <string name="talos_op_drain_incomplete">The drain is not complete, so the reboot was not sent. Retry the pods that were held, turned away or failed, or close and reboot without the drain.</string>
     <string name="talos_op_stop_note">Stop sends no further eviction and no reboot. The node stays cordoned.</string>
     <string name="talos_op_stopped">Stopped: no reboot was sent. The node stays cordoned; what was evicted is not brought back.</string>
+    <string name="talos_op_works">The machine answers once it is done; keep Lookout open…</string>
     <string name="talos_op_sending">Sending the call to the machine…</string>
     <string name="talos_debug_target">Talos machine</string>
     <string name="talos_debug_risk">Full root on the machine, outside Kubernetes: its disks, its secrets and every pod.</string>
@@ -4158,6 +4171,8 @@
     <string name="etcd_leader_disagreement">Members disagree on the leader.</string>
     <string name="etcd_terms_differ">Raft terms differ between members: a recent election, or a member cut off.</string>
     <string name="etcd_raises_alarm">%1$s raises %2$s: writes are refused until it is resolved and disarmed.</string>
+    <string name="etcd_raises_alarm_unlisted">A member not listed here raises %1$s: writes are refused until it is resolved and disarmed.</string>
+    <string name="etcd_nospace_steps">To clear NOSPACE: defragment each member, then disarm the alarm. If that gives no room back, raise quota-backend-bytes in the machine configuration first. The room of deleted objects comes back only after that, once the API server has compacted etcd.</string>
     <string name="etcd_applies_behind">%1$s applies %2$d entries behind its log.</string>
     <string name="etcd_fragmented">%1$s: %2$s of the database is free pages; a defragment would give the space back.</string>
     <string name="etcd_even_voters">%1$d voting members tolerate no more failures than %2$d; an odd count is the usual choice.</string>
@@ -4210,6 +4225,9 @@
     <string name="talos_op_late">%1$s has not settled after %2$s</string>
     <string name="talos_op_unmoved">%1$s answered all along for %2$s: it may not have rebooted</string>
     <string name="talos_op_leadership_handed">Leadership handed to %1$s</string>
+    <string name="talos_op_defragmented">Database defragmented</string>
+    <string name="talos_op_disarmed">Alarm cleared: %1$s</string>
+    <string name="talos_op_no_alarm">etcd had no alarm to clear</string>
     <string name="talos_op_not_leader">This member was not the leader: nothing changed</string>
     <string name="talos_op_role">The Talos API refused: this takes a talosconfig with the os:admin or os:operator role</string>
     <string name="talos_machine_answered">The machine answered: %1$s</string>

@@ -33,6 +33,20 @@ class TalosOpsTest {
   }
 
   @Test
+  fun aDefragmentIsWaitedForAndADisarmTellsWhatItCleared() {
+    val defragment = TalosOp.EtcdDefragment("10.5.0.2")
+    assertTrue(defragment.patient)
+    assertEquals("node: 10.5.0.2\nmachine.MachineService/EtcdDefragment\n  (no field)", TalosOps.shown(defragment).en())
+    assertEquals("Database defragmented", TalosOps.answer(defragment, Machine.EtcdDefragmentResponse.getDefaultInstance().toByteArray()).en())
+    val disarm = TalosOp.EtcdAlarmDisarm("10.5.0.2")
+    assertEquals("machine.MachineService/EtcdAlarmDisarm", disarm.method)
+    val alarms = listOf(1L, 2L).map { Machine.EtcdMemberAlarm.newBuilder().setMemberId(it).setAlarm(Machine.EtcdMemberAlarm.AlarmType.NOSPACE).build() }
+    val cleared = Machine.EtcdAlarmDisarmResponse.newBuilder().addMessages(Machine.EtcdAlarmDisarm.newBuilder().addAllMemberAlarms(alarms)).build().toByteArray()
+    assertEquals("Alarm cleared: NOSPACE", TalosOps.answer(disarm, cleared).en())
+    assertEquals("etcd had no alarm to clear", TalosOps.answer(disarm, Machine.EtcdAlarmDisarmResponse.getDefaultInstance().toByteArray()).en())
+  }
+
+  @Test
   fun theMachinesAnswerIsToldInAFewWords() {
     val restarted = Machine.ServiceRestartResponse.newBuilder().addMessages(Machine.ServiceRestart.newBuilder().setResp("Service \"kubelet\" restarted")).build().toByteArray()
     assertEquals("Service \"kubelet\" restarted", TalosOps.answer(TalosOp.ServiceRestart(null, "kubelet"), restarted).en())

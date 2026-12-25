@@ -65,7 +65,11 @@ class EtcdViewsTest {
           if (!leader) status.addErrors("etcdserver: no leader")
           ok(Machine.EtcdStatusResponse.newBuilder().addMessages(Machine.EtcdStatus.newBuilder().setMemberStatus(status)).build().toByteArray())
         }
-      "EtcdAlarmList" -> ok(Machine.EtcdAlarmListResponse.getDefaultInstance().toByteArray())
+      // The list of the whole cluster, whichever member is asked.
+      "EtcdAlarmList" -> {
+        val alarm = Machine.EtcdMemberAlarm.newBuilder().setMemberId(3).setAlarm(Machine.EtcdMemberAlarm.AlarmType.NOSPACE)
+        ok(Machine.EtcdAlarmListResponse.newBuilder().addMessages(Machine.EtcdAlarm.newBuilder().addMemberAlarms(alarm)).build().toByteArray())
+      }
       else -> error("unexpected call $method")
     }
   }
@@ -78,6 +82,7 @@ class EtcdViewsTest {
     assertTrue(read.listed)
     assertEquals(listOf("cp-1", "cp-2", "cp-3"), read.views.map { it.member.hostname })
     assertNull(read.views[1].status)
+    assertEquals(listOf(emptyList(), emptyList(), listOf("NOSPACE")), read.views.map { it.alarms })
     assertEquals(1L, Etcd.read(read).members[0].status?.leader)
     // Now's tile counts every member the list names, one away included.
     assertEquals(EtcdTile(3, noLeader = false), Etcd.tile(read))

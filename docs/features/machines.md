@@ -295,6 +295,15 @@ the cards; a member that does not answer keeps its card. Now's etcd tile
 reads the members the same way: without a leader it counts those that
 answer, amber, as "etcd members, no leader". A control plane's page links
 to etcd by name.
+etcd keeps one list of alarms, which every member tells whole: each alarm is
+shown on the member that raised it, and one of a member that is not listed
+in a line of its own. Under `NOSPACE` (a database over its quota: etcd takes
+no write) the screen says in which order it is cleared: defragment, disarm,
+and only then delete objects, as the API server cannot compact etcd while
+the alarm is on (its compaction starts with a write). Each card offers
+**Defragment** and the bar **Disarm alarm**
+([writes.md](writes.md)). A card offers it too without an alarm, when half
+of its database and 100 MiB or more are free pages.
 **etcd snapshot.** Save snapshot on the etcd screen (from any member that
 answered, the leader first) and Save etcd snapshot in the menu of a
 control plane's page (a machine that runs etcd) take a snapshot as

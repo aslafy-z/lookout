@@ -488,8 +488,9 @@ Each line opens on its detail. The full description of every screen is in
   node's root at `/host`, shown before it is created, deleted on leaving or
   listed until it is.
 - On a Talos machine: restart a service, reboot (after a drain when it is a
-  Ready node) and hand off etcd leadership, through the Talos API. It has
-  no dry run: the call is shown field by field before the screen lock. A
+  Ready node), hand off etcd leadership, defragment an etcd member and
+  disarm the alarm of a full database, through the Talos API. It has no dry
+  run: the call is shown field by field before the screen lock. A
   reboot or a restart of etcd that would cost etcd its quorum is refused.
 - An etcd snapshot, as `talosctl etcd snapshot` takes it, from the etcd
   screen or a control plane's page: written straight to a file you pick,

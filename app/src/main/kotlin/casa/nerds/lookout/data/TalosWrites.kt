@@ -7,8 +7,8 @@ import casa.nerds.lookout.text.TxtException
 import kotlinx.coroutines.CancellationException
 
 /**
- * The changes Lookout asks of one cluster's Talos machines: a service restart, a reboot, etcd
- * leadership handed over. The Talos API has no dry run. Each call passes the [gate], so a
+ * The changes Lookout asks of one cluster's Talos machines: a service restart, a reboot, etcd's
+ * leadership handed over, its database defragmented, its alarms cleared. The Talos API has no dry run. Each call passes the [gate], so a
  * read-only cluster refuses it before anything is sent, and so does a call without a proof of
  * the device unlock, or one whose address is not that of the machine named ([target]). [sent] is told each call the machine took, for the reads it changes.
  */

@@ -42,13 +42,19 @@ class TalosAfterTest {
 
   @Test
   fun etcdIsReadAgainAfterWhatTouchesItWhicheverMachineItIsAskedOf() {
-    for (op in listOf(TalosOp.ServiceRestart(cp3, "etcd"), TalosOp.Reboot(cp3), TalosOp.ForfeitLeadership(cp3))) {
+    for (op in listOf(TalosOp.ServiceRestart(cp3, "etcd"), TalosOp.Reboot(cp3), TalosOp.ForfeitLeadership(cp3), TalosOp.EtcdDefragment(cp3), TalosOp.EtcdAlarmDisarm(cp3))) {
       assertTrue(TalosAfter.touches("talos|etcd-members|10.5.0.2", op))
       assertTrue(TalosAfter.touches("talos|etcd-alarms|null", op))
       assertTrue(TalosAfter.touches("etcd|10.5.0.2", op))
     }
     assertTrue(TalosAfter.touches("talos|kubespan-peers", TalosOp.Reboot(cp3)))
     assertFalse(TalosAfter.touches("talos|kubespan-peers", TalosOp.ServiceRestart(cp3, "etcd")))
+  }
+
+  @Test
+  fun whatIsAskedOfEtcdIsOverWhenTheMachineAnswers() {
+    for (op in listOf(TalosOp.ForfeitLeadership(cp3), TalosOp.EtcdDefragment(cp3), TalosOp.EtcdAlarmDisarm(cp3))) assertFalse(TalosAfter.lasts(op))
+    assertTrue(TalosAfter.lasts(TalosOp.Reboot(cp3)))
   }
 
   @Test
