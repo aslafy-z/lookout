@@ -330,7 +330,9 @@ own tool does:
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, a PushSecret, a
   Secret whose copies are erased, one of these of Longhorn, an object of
-  Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
+  Crossplane or one of these of Ceph until its read says that nothing it made goes.
+  The button also waits until what goes with the object is read, or could
+  not be, for every kind but a pod. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

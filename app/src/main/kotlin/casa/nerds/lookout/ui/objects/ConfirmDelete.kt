@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -87,7 +88,8 @@ import casa.nerds.lookout.ui.components.SheetTitle
  * server-side dry run and the exact request, then the screen lock, whose proof the data layer
  * demands. A Namespace or a CRD asks for its name to be typed, and so does an object an
  * integration says takes more with it, which the sheet says first, in red. A force delete of a pod warns that
- * its containers may still run, and names the [finalizers] it leaves in place. While the request
+ * its containers may still run, and names the [finalizers] it leaves in place. The delete cannot
+ * be confirmed before what goes with it is read, or could not be ([Deletes.awaited]). While the request
  * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
  * or null when cancelled.
  */
@@ -142,6 +144,8 @@ fun ConfirmDelete(
         }
       }
   }
+  // What goes with the object is still being read, and may have to be said before the delete is confirmed.
+  val counting = !action.force && goes == null && goesFailed == null && Deletes.awaited(action.kind, action.group)
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
@@ -169,7 +173,7 @@ fun ConfirmDelete(
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           if (finalizers.isNotEmpty()) FateCard { FateRows(stringResource(R.string.delete_force_finalizers), finalizers.map { FateRow(raw(it)) }) }
-        } else {
+        } else if (!counting) {
           Goes(action, goes, goesFailed)
         }
         managed?.let { NoticeView(it) }
@@ -190,7 +194,9 @@ fun ConfirmDelete(
         }
         if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
-      if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)
+      if (error == null && (checkNotice == null || !failureScrolls)) {
+        if (counting && passed == true) Reading(stringResource(R.string.delete_counting)) else CheckLine(passed, checkNotice)
+      }
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -205,7 +211,7 @@ fun ConfirmDelete(
       }
       error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
+        enabled = !busy && (recheck || (passed == true && !counting && (!typing || typed == action.name))),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
           if (recheck) {
