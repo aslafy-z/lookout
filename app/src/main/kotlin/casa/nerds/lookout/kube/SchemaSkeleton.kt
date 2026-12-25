@@ -399,6 +399,8 @@ object SchemaSkeleton {
       "io.k8s.api.batch.v1.JobSpec" to obj("template" to obj("spec" to obj("restartPolicy" to str("Never")))),
       "io.k8s.api.core.v1.PersistentVolumeClaimSpec" to
         obj("accessModes" to JsonArray(listOf(str("ReadWriteOnce"))), "resources" to obj("requests" to obj("storage" to str(TO_FILL)))),
+      // The only group there is, which the schema of Kubernetes 1.35 and earlier asks for.
+      "io.k8s.api.rbac.v1.RoleRef" to obj("apiGroup" to str("rbac.authorization.k8s.io")),
     )
 
   /** In [VALUES], a value left to fill. */

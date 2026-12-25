@@ -275,6 +275,8 @@ object EditForm {
       // Only the size of a claim and its VolumeAttributesClass change once it exists.
       ("PersistentVolumeClaim" to "") to setOf("accessModes", "dataSource", "dataSourceRef", "selector", "storageClassName", "volumeMode", "volumeName").map { "spec.$it" }.toSet(),
       ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
+      ("RoleBinding" to "rbac.authorization.k8s.io") to setOf("roleRef"),
+      ("ClusterRoleBinding" to "rbac.authorization.k8s.io") to setOf("roleRef"),
     )
 
   private val WORKLOADS = setOf("", "apps", "batch")

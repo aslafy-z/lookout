@@ -533,7 +533,8 @@ own tool does:
   A field that names an object of the cluster lists those it may name
   (`kube/FormNames.kt`): what a pod reads (a claim, a ConfigMap, a Secret),
   its service account and classes, the Service of an Ingress, the target of
-  an autoscaler, the Gateway and the Services of a route, the issuer of a
+  an autoscaler, the role of a binding and the ServiceAccount it is given to,
+  the Gateway and the Services of a route, the issuer of a
   Certificate, the project of an Argo CD Application. They are those of the
   namespace of the new object, or of any where the reference may cross:
   picking one then fills the fields beside it (`namespace`, `kind`). The

@@ -79,6 +79,29 @@ class FormNamesTest {
   }
 
   @Test
+  fun aBindingNamesTheRolesOfItsNamespaceAndOfTheCluster() {
+    val role = field("roleRef.name")
+    val binding = FormNames.of(type("RoleBinding", "rbac.authorization.k8s.io"), role)
+    assertEquals(listOf("ClusterRole", "Role"), binding.map { it.kind })
+    assertEquals(listOf("ClusterRole"), named(type("ClusterRoleBinding", "rbac.authorization.k8s.io"), "roleRef.name"))
+    val shared = listOf("system:node", "view", "edit").map { IndexedObject("ClusterRole", null, it) }
+    val offers = FormNames.offers(binding.first(), shared, "shop") + FormNames.offers(binding.last(), listOf(IndexedObject("Role", "shop", "deployer"), IndexedObject("Role", "other", "reader")), "shop")
+    assertEquals(listOf("edit" to "ClusterRole", "view" to "ClusterRole", "system:node" to "ClusterRole", "deployer" to "Role"), offers.map { it.text to it.about })
+    assertEquals(mapOf("roleRef.name" to "deployer", "roleRef.kind" to "Role"), FormNames.picked(role, offers.last(), listOf(role, field("roleRef.kind"))).first)
+  }
+
+  @Test
+  fun theAccountABindingNamesSaysItsNamespaceEvenBesideIt() {
+    val who = field("subjects.[0].name")
+    val account = FormNames.of(type("ClusterRoleBinding", "rbac.authorization.k8s.io"), who).single()
+    val offers = FormNames.offers(account, listOf(IndexedObject("ServiceAccount", "ci", "runner"), IndexedObject("ServiceAccount", "shop", "web")), "shop")
+    assertEquals(listOf("web" to "ServiceAccount", "runner" to "ci"), offers.map { it.text to it.about })
+    val (texts, new) = FormNames.picked(who, offers.first(), listOf(who, field("subjects.[0].kind")))
+    assertEquals(mapOf("subjects.[0].name" to "web", "subjects.[0].kind" to "ServiceAccount", "subjects.[0].namespace" to "shop"), texts)
+    assertEquals(listOf("subjects.namespace"), new.map { it.label })
+  }
+
+  @Test
   fun aPortIsOfferedFromTheServiceNamedBesideIt() {
     val ingress = ResourceTypes.forKind("Ingress")!!
     val service = "spec.rules.[0].http.paths.[0].backend.service"
