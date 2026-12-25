@@ -47,6 +47,13 @@ object TalosGate {
   }
 
   /**
+   * Whether the resource [id] of [type] is read without the unlock: [type] holds no secrets, or
+   * [id] is the META key of a staged upgrade, an image reference. Talos 1.15 marks the type of
+   * the META keys sensitive for what the others hold.
+   */
+  fun open(type: TalosType, id: String): Boolean = locked(type) == null || (type.type == FleetHealth.META_KEY && id == FleetHealth.STAGED_UPGRADE_ID)
+
+  /**
    * The definition to send a read with: the one [catalog] holds under the id [type], so the
    * namespace is the cluster's and never the caller's. Any other type is refused, and so is one
    * that holds secrets unless the read is [unlocked]: the device unlock was just given for it,

@@ -203,7 +203,7 @@ class TalosClient(private val grpc: Grpc) {
    */
   suspend fun list(namespace: String, type: String, node: String?): List<CosiResource> {
     val request = cosi.resource.StateOuterClass.ListRequest.newBuilder().setNamespace(namespace).setType(type).build().toByteArray()
-    return grpc.serverStream("cosi.resource.State/List", request, headersFor(node)).map { resourceOf(cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource) }
+    return grpc.serverStream("cosi.resource.State/List", request, resourceHeaders(node)).map { resourceOf(cosi.resource.StateOuterClass.ListResponse.parseFrom(it).resource) }
   }
 
   /**
@@ -213,7 +213,7 @@ class TalosClient(private val grpc: Grpc) {
   suspend fun get(namespace: String, type: String, id: String, node: String?): CosiResource? {
     val request = cosi.resource.StateOuterClass.GetRequest.newBuilder().setNamespace(namespace).setType(type).setId(id).build().toByteArray()
     return try {
-      resourceOf(cosi.resource.StateOuterClass.GetResponse.parseFrom(grpc.unary("cosi.resource.State/Get", request, headersFor(node))).resource)
+      resourceOf(cosi.resource.StateOuterClass.GetResponse.parseFrom(grpc.unary("cosi.resource.State/Get", request, resourceHeaders(node))).resource)
     } catch (e: GrpcException) {
       if (e.code == GRPC_NOT_FOUND) null else throw e
     }
@@ -227,7 +227,7 @@ class TalosClient(private val grpc: Grpc) {
   fun watch(namespace: String, type: String, id: String?, node: String?): Flow<CosiEvent> {
     val request = cosi.resource.StateOuterClass.WatchRequest.newBuilder().setNamespace(namespace).setType(type).setApiVersion(WATCH_API)
     if (id != null) request.setId(id) else request.setOptions(cosi.resource.StateOuterClass.WatchOptions.newBuilder().setBootstrapContents(true))
-    return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), headersFor(node), reopens = true).transform { message ->
+    return grpc.follow("cosi.resource.State/Watch", request.build().toByteArray(), resourceHeaders(node), reopens = true).transform { message ->
       cosi.resource.StateOuterClass.WatchResponse.parseFrom(message).eventList.forEach { e ->
         when (e.eventType) {
           cosi.resource.StateOuterClass.EventType.CREATED, cosi.resource.StateOuterClass.EventType.UPDATED -> emit(CosiEvent.Put(resourceOf(e.resource)))
@@ -478,6 +478,12 @@ class TalosClient(private val grpc: Grpc) {
 
   private fun headersFor(node: String?) = if (node != null) mapOf("node" to node) else emptyMap()
 
+  /**
+   * From Talos 1.15 a role below `os:admin` is refused a type marked sensitive, unless the call
+   * says that it takes the secret values redacted. An `os:admin` gets them in full either way.
+   */
+  private fun resourceHeaders(node: String?) = headersFor(node) + ("x-talos-dev-redact" to "accept")
+
   companion object {
     private const val MAX_LINKS = 8
 
@@ -515,6 +521,7 @@ class TalosClient(private val grpc: Grpc) {
         created = if (m.hasCreated()) Instant.ofEpochSecond(m.created.seconds, m.created.nanos.toLong()) else null,
         updated = if (m.hasUpdated()) Instant.ofEpochSecond(m.updated.seconds, m.updated.nanos.toLong()) else null,
         labels = m.labelsMap,
+        annotations = m.annotationsMap,
       )
     }
 
