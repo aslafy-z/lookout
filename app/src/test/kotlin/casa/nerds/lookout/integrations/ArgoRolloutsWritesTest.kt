@@ -76,6 +76,19 @@ class ArgoRolloutsWritesTest {
   }
 
   @Test
+  fun aSwitchThatComesByItselfIsPromotedInFull() = runTest {
+    for (enabled in listOf("", ""","autoPromotionEnabled":true""")) {
+      val at = text(paused("BlueGreenPause"), step = 0, strategy = """"blueGreen":{"activeService":"web","autoPromotionSeconds":600$enabled}""")
+      val promote = promotion(at)
+      assertEquals(listOf(Goes.SWITCH, null, 0), promote.said())
+      assertEquals(R.string.write_rollouts_promote_full_effect, promote.effect)
+      assertEquals("""PATCH /status {"metadata":{"resourceVersion":"77"},"status":{"promoteFull":true}}""", sent(promote, at))
+    }
+    val byHand = text(paused("BlueGreenPause"), step = 0, strategy = green)
+    assertEquals("""PATCH /status {"metadata":{"resourceVersion":"77"},"status":{"pauseConditions":null}}""", sent(promotion(byHand), byHand))
+  }
+
+  @Test
   fun aPauseSaysWhatItDoesNotHold() {
     fun effect(strategy: String) = offered(text(step = 2, strategy = strategy)).filterIsInstance<Pause>().single().effect
     assertEquals(listOf(R.string.write_rollouts_pause_effect, R.string.write_rollouts_pause_green_effect), listOf(effect(canary), effect(green)))

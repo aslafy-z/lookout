@@ -195,7 +195,9 @@ object ArgoRolloutsWrites {
         else -> Goes.NEXT
       }
     val next = left.firstOrNull()?.takeIf { goes == Goes.NEXT }?.let { ArgoRollouts.named(it, ArgoRollouts.whole(obj)) }
-    return Promote(path, namespace, name, from, goes, next, skips = left.isNotEmpty())
+    // A switch that comes by itself after a delay: ending its pause starts the delay again, only a full promotion switches now.
+    val timed = goes == Goes.SWITCH && obj.text("spec", "strategy", "blueGreen", "autoPromotionEnabled") != "false"
+    return Promote(path, namespace, name, from, goes, next, skips = left.isNotEmpty(), full = timed)
   }
 
   /** The version [obj] is on its way to. */
