@@ -88,10 +88,11 @@ import casa.nerds.lookout.ui.components.OnCluster
  * the call then waits for every evicted pod to be gone. [onSent] gets what the machine answered
  * once it took the call; [onDone] how the drain ended when only the drain ran (with the
  * PodDisruptionBudget that holds what it left, when one does), or null when nothing was sent.
+ * [note] is what to know of this machine before it is sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onSent: (Notice) -> Unit, onDone: (Notice?, Ref?) -> Unit) {
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onSent: (Notice) -> Unit, note: Txt? = null, onDone: (Notice?, Ref?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -211,6 +212,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
+          note?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
             when (val v = attempt.verdict) {
@@ -249,7 +251,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
-      if (attempt.sending) Text(stringResource(R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (attempt.sending) Text(stringResource(if (op.patient) R.string.talos_op_works else R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       attempt.error?.let { AnswerError(it.text()) }
       if (attempt.stopped && !running && attempt.result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
       attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = if (lasts) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.healthOk) }
@@ -297,6 +299,8 @@ private fun titleOf(op: TalosOp) =
     is TalosOp.ServiceRestart -> R.string.talos_restart_title
     is TalosOp.Reboot -> R.string.talos_reboot_title
     is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_title
+    is TalosOp.EtcdDefragment -> R.string.talos_defrag_title
+    is TalosOp.EtcdAlarmDisarm -> R.string.talos_disarm_title
   }
 
 private fun effectOf(op: TalosOp) =
@@ -304,6 +308,8 @@ private fun effectOf(op: TalosOp) =
     is TalosOp.ServiceRestart -> R.string.talos_restart_effect
     is TalosOp.Reboot -> R.string.talos_reboot_effect
     is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_effect
+    is TalosOp.EtcdDefragment -> R.string.talos_defrag_effect
+    is TalosOp.EtcdAlarmDisarm -> R.string.talos_disarm_effect
   }
 
 private fun unlockOf(op: TalosOp) =
@@ -311,4 +317,6 @@ private fun unlockOf(op: TalosOp) =
     is TalosOp.ServiceRestart -> R.string.talos_restart_unlock
     is TalosOp.Reboot -> R.string.talos_reboot_unlock
     is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_unlock
+    is TalosOp.EtcdDefragment -> R.string.talos_defrag_unlock
+    is TalosOp.EtcdAlarmDisarm -> R.string.talos_disarm_unlock
   }

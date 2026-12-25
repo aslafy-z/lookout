@@ -2090,7 +2090,7 @@ it a list of `PageAction` and never lays out action buttons itself.
 - **Order.** Reads first (Logs, Shell, Forward port, Open Job, Kernel log, Files, Runbook,
   Silences, Refresh, Rescan), then changes (Restart, Scale, Roll back,
   Pause rollout, Cordon, Drain, Node shell, Run now, Sync, Reconcile, Suspend, Renew,
-  Switch primary, Lift fence, New claim from it, Recover into a new cluster, Silence, Debug shell, Reboot, Hand off leadership,
+  Switch primary, Lift fence, New claim from it, Recover into a new cluster, Silence, Debug shell, Reboot, Disarm alarm, Hand off leadership,
   Use this cluster), then removals (Delete pod or Force delete, Delete,
   Remove kubeconfig). Delete pod is a pod's removal and becomes Force
   delete once the pod is being deleted; Delete, on the page of any other

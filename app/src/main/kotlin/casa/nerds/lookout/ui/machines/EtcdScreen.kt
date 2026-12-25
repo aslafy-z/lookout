@@ -9,6 +9,7 @@ import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,6 +47,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.layout.heightIn
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -76,8 +78,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   val reading = loaded(etcd).value
   val leader = reading?.let { r -> r.members.firstOrNull { it.member.hostname == r.leader } }
   val voters = reading?.members.orEmpty().count { !it.member.isLearner }
-  var forfeit by remember { mutableStateOf<TalosOp.ForfeitLeadership?>(null) }
-  var forfeitFrom by remember { mutableStateOf("") }
+  var asked by remember { mutableStateOf<Asked?>(null) }
   var notice by remember { mutableStateOf<Notice?>(null) }
   // A snapshot changes nothing: only a phone offline turns it off, the read-only switch does not.
   val snapshotOff = rememberTalosReadOff()
@@ -114,19 +115,21 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
         // A member that did not say its id has none: its address tells it apart.
-        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
+        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader, defragment = { asked = Asked(TalosOp.EtcdDefragment(v.member.address ?: key.node), v.member.hostname, Etcd.beforeDefragment(r, v)) }.takeIf { Etcd.defragments(r, v) }, changes = !readOnly) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
       }
     } }
     ActionBar(
-      listOf(
+      listOfNotNull(
         PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, onClick = pull),
         PageAction(stringResource(R.string.etcd_snapshot_action), ActionRole.READ, enabled = snapshotOff == null && sources.isNotEmpty()) { snapshot = true },
+        // etcd keeps one list of alarms: any member that answers clears it.
+        reading?.takeIf(Etcd::disarms)?.let { r ->
+          val to = leader ?: r.members.firstOrNull { it.status != null }
+          PageAction(stringResource(R.string.talos_disarm), ActionRole.CHANGE, enabled = !readOnly && to != null) { to?.let { asked = Asked(TalosOp.EtcdAlarmDisarm(it.member.address ?: key.node), it.member.hostname, Etcd.beforeDisarm(r)) } }
+        },
         // Sent to the leader's own machine: only the leader can give the leadership away.
         PageAction(stringResource(R.string.talos_forfeit), ActionRole.CHANGE, enabled = !readOnly && leader != null && voters > 1) {
-          leader?.let {
-            forfeitFrom = it.member.hostname
-            forfeit = TalosOp.ForfeitLeadership(it.member.address ?: key.node)
-          }
+          leader?.let { asked = Asked(TalosOp.ForfeitLeadership(it.member.address ?: key.node), it.member.hostname) }
         },
       ),
       reason =
@@ -148,24 +151,28 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
       told?.let { notice = it }
     }
   }
-  forfeit?.let { op ->
+  asked?.let { a ->
     TalosOpSheet(
-      op,
-      forfeitFrom,
+      a.op,
+      a.machine,
       guarded = false,
       drainNode = null,
       onSent = {
-        forfeit = null
+        asked = null
         notice = it
       },
+      note = a.note,
     ) { _, _ ->
-      forfeit = null
+      asked = null
     }
   }
 }
 
+/** A change to etcd asked of the member on [machine], with what to know of it first. */
+private class Asked(val op: TalosOp, val machine: String, val note: Txt? = null)
+
 @Composable
-private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Unit) {
+private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, defragment: (() -> Unit)?, changes: Boolean, onMachine: () -> Unit) {
   val s = v.status
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -200,7 +207,10 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, onMachine: () -> Un
         }
       }
       // A shortcut of the card: the member's machine, by the address its `node` header reaches.
-      TextButton(onClick = onMachine, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.etcd_machine)) }
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onMachine, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.etcd_machine)) }
+        defragment?.let { TextButton(onClick = it, enabled = changes, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_defrag)) } }
+      }
     }
   }
 }

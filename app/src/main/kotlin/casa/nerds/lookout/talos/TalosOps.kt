@@ -16,6 +16,10 @@ sealed interface TalosOp {
   val node: String?
   val method: String
 
+  /** Whether the machine answers only once the work is done, minutes later for some. */
+  val patient: Boolean
+    get() = false
+
   fun message(): ByteArray
 
   /** The fields of the request as they are sent, one per line; empty when the request has none. */
@@ -47,6 +51,26 @@ sealed interface TalosOp {
 
     override fun fields() = emptyList<String>()
   }
+
+  /** `talosctl etcd defrag`: the etcd member of the machine writes its database again without its free pages, and answers nothing meanwhile. */
+  data class EtcdDefragment(override val node: String?) : TalosOp {
+    override val method get() = "machine.MachineService/EtcdDefragment"
+
+    override val patient get() = true
+
+    override fun message() = ByteArray(0)
+
+    override fun fields() = emptyList<String>()
+  }
+
+  /** `talosctl etcd alarm disarm`: clears every alarm of etcd, whichever member raised it. */
+  data class EtcdAlarmDisarm(override val node: String?) : TalosOp {
+    override val method get() = "machine.MachineService/EtcdAlarmDisarm"
+
+    override fun message() = ByteArray(0)
+
+    override fun fields() = emptyList<String>()
+  }
 }
 
 /** The words around a [TalosOp]: what is shown before it is sent, what the machine answered, why it failed. */
@@ -69,6 +93,11 @@ object TalosOps {
       is TalosOp.Reboot -> txt(R.string.talos_op_reboot_accepted)
       is TalosOp.ForfeitLeadership ->
         Machine.EtcdForfeitLeadershipResponse.parseFrom(response).messagesList.firstOrNull()?.member?.takeIf { it.isNotBlank() }?.let { txt(R.string.talos_op_leadership_handed, it) } ?: txt(R.string.talos_op_not_leader)
+      is TalosOp.EtcdDefragment -> txt(R.string.talos_op_defragmented)
+      is TalosOp.EtcdAlarmDisarm -> {
+        val cleared = Machine.EtcdAlarmDisarmResponse.parseFrom(response).messagesList.flatMap { it.memberAlarmsList }.map { it.alarm.name }.distinct()
+        if (cleared.isEmpty()) txt(R.string.talos_op_no_alarm) else txt(R.string.talos_op_disarmed, cleared.joinToString())
+      }
     }
 
   /** Why [op] failed: a refusal names the roles that may ask for it, anything else is the machine's own words. */

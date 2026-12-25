@@ -148,22 +148,29 @@ class TalosClient(private val grpc: Grpc) {
       } catch (e: Exception) {
         val machines = controlPlanes.await().getOrNull().orEmpty().mapNotNull { m -> TalosRoster.address(m.addresses)?.let { it to m.hostname } }
         if (machines.isEmpty()) throw e
-        return@coroutineScope EtcdMembers(machines.map { (address, hostname) -> async { ownView(address, hostname) } }.map { it.await() }, listed = false)
+        return@coroutineScope members(machines.map { (address, hostname) -> async { ownView(address, hostname) } }.map { it.await() }, listed = false)
       }
     controlPlanes.cancel()
-    EtcdMembers(listed.map { m -> async { view(m, m.address ?: node) } }.map { it.await() }, listed = true)
+    members(listed.map { m -> async { view(m, m.address ?: node) } }.map { it.await() }, listed = true)
   }
 
-  /** [m] with its status and alarms as the member at [at] reports them, or why it did not answer. */
-  private suspend fun view(m: TalosEtcdMember, at: String?): EtcdMemberView =
-    runCatching { EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
-      .getOrElse { EtcdMemberView(m, null, emptyList(), silence(it)) }
+  /** What one member answered: the [view] of it, and the [alarms] it knows of, every member's. */
+  private class EtcdAnswer(val view: EtcdMemberView, val alarms: List<EtcdAlarm> = emptyList())
+
+  private fun members(answers: List<EtcdAnswer>, listed: Boolean): EtcdMembers = Etcd.members(answers.map { it.view }, answers.flatMap { it.alarms }, listed)
+
+  /** [m] with its status as the member at [at] reports it, or why it did not answer. */
+  private suspend fun view(m: TalosEtcdMember, at: String?): EtcdAnswer =
+    runCatching { EtcdAnswer(EtcdMemberView(m, etcdStatus(at, MEMBER_DEADLINE), emptyList(), null), knownAlarms(at)) }
+      .getOrElse { EtcdAnswer(EtcdMemberView(m, null, emptyList(), silence(it))) }
+
+  private suspend fun knownAlarms(at: String?): List<EtcdAlarm> = runCatching { etcdAlarms(at, MEMBER_DEADLINE) }.getOrDefault(emptyList())
 
   /** The member of the control plane at [address], known by what it says of itself: no list names it. */
-  private suspend fun ownView(address: String, hostname: String): EtcdMemberView =
+  private suspend fun ownView(address: String, hostname: String): EtcdAnswer =
     runCatching { etcdStatus(address, MEMBER_DEADLINE) }
-      .map { s -> EtcdMemberView(TalosEtcdMember(hostname, s.memberId, s.isLearner, address), s, runCatching { etcdAlarms(address, MEMBER_DEADLINE) }.getOrDefault(emptyList()), null) }
-      .getOrElse { EtcdMemberView(TalosEtcdMember(hostname, 0, false, address), null, emptyList(), silence(it)) }
+      .map { s -> EtcdAnswer(EtcdMemberView(TalosEtcdMember(hostname, s.memberId, s.isLearner, address), s, emptyList(), null), knownAlarms(address)) }
+      .getOrElse { EtcdAnswer(EtcdMemberView(TalosEtcdMember(hostname, 0, false, address), null, emptyList(), silence(it))) }
 
   private fun silence(e: Throwable): Txt =
     if (e is java.io.InterruptedIOException) txt(R.string.etcd_member_no_answer, MEMBER_DEADLINE / 1000) else e.message?.let(::raw) ?: txt(R.string.talos_api_unreachable)
@@ -172,7 +179,7 @@ class TalosClient(private val grpc: Grpc) {
    * Sends [op] and gives the machine's answer as it came. A change to the machine, and the Talos
    * API has no dry run: callers pass the write gate first.
    */
-  suspend fun send(op: TalosOp): ByteArray = grpc.unary(op.method, op.message(), headersFor(op.node), once = true)
+  suspend fun send(op: TalosOp): ByteArray = grpc.unary(op.method, op.message(), headersFor(op.node), once = true, patient = op.patient)
 
   suspend fun etcdStatus(node: String?, deadlineMs: Long? = null): EtcdMemberStatus {
     val response = Machine.EtcdStatusResponse.parseFrom(grpc.unary("machine.MachineService/EtcdStatus", ByteArray(0), headersFor(node), deadlineMs))
@@ -180,10 +187,10 @@ class TalosClient(private val grpc: Grpc) {
     return EtcdMemberStatus(s.memberId, s.dbSize, s.dbSizeInUse, s.leader, s.raftIndex, s.raftTerm, s.raftAppliedIndex, s.errorsList, s.isLearner, s.protocolVersion)
   }
 
-  /** Alarms raised on [node]'s member, as etcd names them (NOSPACE, CORRUPT). */
-  suspend fun etcdAlarms(node: String?, deadlineMs: Long? = null): List<String> {
+  /** The alarms etcd holds, of every member whichever machine is asked, by the name it gives them (NOSPACE, CORRUPT). */
+  suspend fun etcdAlarms(node: String?, deadlineMs: Long? = null): List<EtcdAlarm> {
     val response = Machine.EtcdAlarmListResponse.parseFrom(grpc.unary("machine.MachineService/EtcdAlarmList", ByteArray(0), headersFor(node), deadlineMs))
-    return response.messagesList.flatMap { it.memberAlarmsList }.filter { it.alarm != Machine.EtcdMemberAlarm.AlarmType.NONE }.map { it.alarm.name }.distinct()
+    return response.messagesList.flatMap { it.memberAlarmsList }.filter { it.alarm != Machine.EtcdMemberAlarm.AlarmType.NONE }.map { EtcdAlarm(it.memberId, it.alarm.name) }.distinct()
   }
 
   /** Every resource of [type] on [node], through the COSI State API that talosctl get uses. */

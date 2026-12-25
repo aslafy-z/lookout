@@ -954,7 +954,7 @@ that cannot pull the image, or cannot run the container, answers in its own
 words, which the sheet or the terminal shows. A read-only cluster refuses
 the pull and the run, and the action is dimmed with the reason.
 
-A Talos machine also takes three changes through the Talos API, each on a
+A Talos machine also takes these changes through the Talos API, each on a
 sheet that names the machine, says what the call does and shows it field by
 field as it is sent. The Talos API has no dry run, and the sheet says so;
 the screen lock comes before every call, a read-only cluster refuses them
@@ -979,6 +979,17 @@ roles that may ask (`os:admin`, `os:operator`).
   forfeit-leadership`), sent to the leader's machine; the answer names the
   new leader. Dimmed, with the reason, when etcd has one voting member or no
   known leader.
+- **Defragment** on a member of the etcd screen
+  (`machine.MachineService/EtcdDefragment`, `talosctl etcd defrag`), offered
+  when it gives space back or under the `NOSPACE` alarm. The member answers
+  nothing until its database is written again, and the call waits for that
+  without a timeout. The sheet says in amber when the member is the only one,
+  when another one does not answer, or when it leads.
+- **Disarm alarm** in the bar of the etcd screen
+  (`machine.MachineService/EtcdAlarmDisarm`, `talosctl etcd alarm disarm`),
+  under `NOSPACE` alone: Talos clears every alarm at once, and `CORRUPT` tells
+  of a member whose data differs, which clearing would hide. The sheet names
+  the members still to defragment.
 
 Once the machine took the call, what shows it is read again at once, on
 every screen: its row in Machines, its page and its System tab, and etcd

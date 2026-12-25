@@ -58,6 +58,15 @@ class GrpcTest {
   }
 
   @Test
+  fun aPatientCallWaitsForAServerThatAnswersAtTheEndOfItsWork() = runTest {
+    val grpc = Grpc(server.url("").toString().trimEnd('/'), OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build())
+    for (patient in listOf(true, false)) {
+      server.enqueue(MockResponse.Builder().headersDelay(1, TimeUnit.SECONDS).chunkedBody(Buffer().write(Grpc.frame(byteArrayOf(9))), 1024).trailers(Headers.headersOf("grpc-status", "0")).build())
+      assertEquals(patient, runCatching { grpc.unary("machine.MachineService/EtcdDefragment", byteArrayOf(), once = true, patient = patient) }.isSuccess)
+    }
+  }
+
+  @Test
   fun raisesTheGrpcStatusOfAHeadersOnlyFailure() = runTest {
     server.enqueue(MockResponse.Builder().addHeader("grpc-status", "7").addHeader("grpc-message", "access%20denied").build())
     val error = runCatching { grpc().unary("machine.MachineService/Reboot", byteArrayOf()) }.exceptionOrNull() as GrpcException

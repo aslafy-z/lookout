@@ -56,15 +56,15 @@ object TalosAfter {
   /**
    * Whether the machine read as [info] has settled after [op]; null when it did not answer. A
    * restarted service runs again without a failing health check; a rebooted machine answers
-   * with every service settled, and its Node then has to be Ready ([joined]); a leadership handed
-   * over needs the machine to answer only.
+   * with every service settled, and its Node then has to be Ready ([joined]); what was asked
+   * of etcd is done once the machine answered.
    */
   fun settled(op: TalosOp, info: TalosNodeInfo?): Boolean =
     info != null &&
       when (op) {
         is TalosOp.ServiceRestart -> info.services.firstOrNull { it.id == op.service }?.let { it.state in SETTLED && it.healthy != false } ?: true
         is TalosOp.Reboot -> info.unhealthyServices.isEmpty()
-        is TalosOp.ForfeitLeadership -> true
+        is TalosOp.ForfeitLeadership, is TalosOp.EtcdDefragment, is TalosOp.EtcdAlarmDisarm -> true
       }
 
   /**
@@ -84,7 +84,7 @@ object TalosAfter {
     when (op) {
       is TalosOp.ServiceRestart -> 2 * STEP
       is TalosOp.Reboot -> limit(op)
-      is TalosOp.ForfeitLeadership -> 0
+      is TalosOp.ForfeitLeadership, is TalosOp.EtcdDefragment, is TalosOp.EtcdAlarmDisarm -> 0
     }
 
   /** How long the machine is followed at most after [op]. */
@@ -92,14 +92,14 @@ object TalosAfter {
     when (op) {
       is TalosOp.ServiceRestart -> 2 * 60_000L
       is TalosOp.Reboot -> 10 * 60_000L
-      is TalosOp.ForfeitLeadership -> STEP
+      is TalosOp.ForfeitLeadership, is TalosOp.EtcdDefragment, is TalosOp.EtcdAlarmDisarm -> STEP
     }
 
   /** How often the machine is read while it is followed. */
   const val STEP = 3_000L
 
-  /** Whether [op] is over only once its machine has settled: a leadership is handed over when the machine answers. */
-  fun lasts(op: TalosOp): Boolean = op !is TalosOp.ForfeitLeadership
+  /** Whether [op] is over only once its machine has settled: what is asked of etcd is done when the machine answers. */
+  fun lasts(op: TalosOp): Boolean = op is TalosOp.ServiceRestart || op is TalosOp.Reboot
 
   /** How [op], sent to the machine named [machine], ended, for the action bar of its page. */
   fun told(op: TalosOp, machine: String, followed: Followed): Notice {
