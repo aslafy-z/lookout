@@ -18,11 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import casa.nerds.lookout.ui.components.AnswerError
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.FilledTonalButton
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +66,7 @@ import casa.nerds.lookout.update.Channel
 import casa.nerds.lookout.update.InstallBlock
 import casa.nerds.lookout.update.UpdateSettings
 import casa.nerds.lookout.update.UpdateState
+import casa.nerds.lookout.update.WhatsNew
 import java.time.Instant
 import kotlinx.coroutines.launch
 
@@ -153,6 +158,9 @@ fun UpdatesSettings() {
         }
       }
       (state as? UpdateState.Downloading)?.let { ProgressBar({ it.progress }) }
+      // Not read at each step of a download, only when another release is told.
+      val news = remember(state.release?.versionCode, state == UpdateState.Checking) { if (state == UpdateState.Checking) null else app.updater.news() }
+      news?.let { NewsFold(it) }
 
       when (state) {
         UpdateState.Idle, UpdateState.Checking ->
@@ -171,6 +179,23 @@ fun UpdatesSettings() {
         is UpdateState.Downloading, is UpdateState.Installing -> Unit
       }
     }
+  }
+}
+
+/** What a build changes, folded under its count: the new, then what was fixed, then what got faster. */
+@Composable
+private fun NewsFold(news: WhatsNew) {
+  Details(title = stringResource(R.string.updates_news, news.count)) {
+    news.sorts.forEach { (sort, titles) ->
+      Text(
+        stringResource(sort.title),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+      )
+      titles.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    }
+    if (news.older) Text(stringResource(R.string.updates_news_older), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
   }
 }
 

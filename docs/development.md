@@ -1373,7 +1373,11 @@ fails is tried again. Actions are named by commit; Renovate updates them.
 
 The versionCode is 100 plus the workflow's run number, one counter for both
 channels. Each release also carries `SHA256SUMS`; a manifest holds
-versionCode, versionName, channel, apk, sha256, size, signer and id.
+versionCode, versionName, channel, apk, sha256, size, signer, id and changes:
+the titles of the last 100 pull requests merged, the newest first, each with
+its merge commit (`dev/changes.sh`). The title of a pull request is therefore
+read by who updates the app. The notes of the edge release list those since
+the edge it replaces.
 
 Edge ran under the id of Lookout until it became Lookout Edge. Those builds
 read the `edge` release's `version.json`, so the edge release also carries the
@@ -1400,6 +1404,13 @@ A release is an update when its versionCode is higher than the installed one.
 Each push to `main` deletes the `edge` release and creates it again; a check
 that finds no manifest (a 404, nothing else) in between tries again 5,
 15 and 30 seconds later, then fails until the next check.
+
+The changes of an edge manifest say what an update brings (`WhatsNew`): those
+merged after the commit in the versionName of the installed build, by the type
+of their title (`feat`, `fix`, `perf`; the other types are not told). The list
+is kept, with the versionName of the build that ran before, so the new build
+tells what it changed, however it was installed. A stable release, whose
+versionName has no commit, tells none.
 
 With automatic updates on, Lookout checks each time it comes to the front, at
 most every 10 minutes, and once a day in the background (unmetered network, battery

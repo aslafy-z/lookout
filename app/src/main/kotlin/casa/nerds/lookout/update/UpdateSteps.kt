@@ -22,6 +22,11 @@ internal class UpdateSteps(
 ) {
   private val releaseFile = File(dir, "release.json")
 
+  init {
+    val ran = prefs.getString(KEY_RAN, null)
+    if (ran != installed.versionName) prefs.edit().putString(KEY_RAN, installed.versionName).putString(KEY_RAN_BEFORE, ran).apply()
+  }
+
   val state = MutableStateFlow<UpdateState>(UpdateState.Idle)
 
   private val _lastCheck = MutableStateFlow(prefs.getLong(KEY_LAST_CHECK, 0).takeIf { it > 0 })
@@ -46,6 +51,18 @@ internal class UpdateSteps(
   fun checkDue(): Boolean {
     val last = _lastCheck.value
     return last == null || now() - last !in 0 until Updater.CHECK_EVERY_MS
+  }
+
+  /**
+   * What the release found would bring over the running build; without one, what the running build
+   * brought over the one that ran here before it, by the list of the last check. Null when that is
+   * not known: a first install, a stable release, or more than a list of changes ago.
+   */
+  fun news(): WhatsNew? {
+    val release = state.value.release
+    if (release != null) return WhatsNew.between(ReleaseChange.list(release.changes), from = installed.versionName, to = release.versionName)
+    val before = prefs.getString(KEY_RAN_BEFORE, null) ?: return null
+    return WhatsNew.between(ReleaseChange.list(prefs.getString(KEY_CHANGES, null)), from = before, to = installed.versionName)
   }
 
   fun apkOf(release: ReleaseManifest) = File(dir, "${release.sha256}.apk")
@@ -79,6 +96,8 @@ internal class UpdateSteps(
     _lastCheck.value = at
     try {
       val release = client.latest(channel)
+      // Kept past the install: the build it brings tells them then.
+      release?.changes?.let { prefs.edit().putString(KEY_CHANGES, it.toString()).apply() }
       if (release != null && release.isNewerThan(installed.versionCode)) {
         dir.mkdirs()
         releaseFile.writeText(release.encode())
@@ -125,5 +144,12 @@ internal class UpdateSteps(
     const val KEY_NOTIFIED = "notified"
     private const val KEY_LAST_CHECK = "last-check"
     private const val KEY_DISMISSED = "toast-dismissed"
+
+    /** The versionName of the build that runs, and of the one that ran before it. */
+    private const val KEY_RAN = "ran"
+    private const val KEY_RAN_BEFORE = "ran-before"
+
+    /** The changes the last manifest read carried, as JSON. */
+    private const val KEY_CHANGES = "changes"
   }
 }

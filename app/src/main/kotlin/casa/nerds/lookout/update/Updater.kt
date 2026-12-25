@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.IntentCompat
 import casa.nerds.lookout.MainActivity
 import casa.nerds.lookout.R
@@ -31,20 +32,24 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface UpdateState {
+  /** The newer release it is about; null when there is none, or while the check asks. */
+  val release: ReleaseManifest?
+    get() = null
+
   /** No newer release is known. */
   data object Idle : UpdateState
 
   data object Checking : UpdateState
 
   /** A newer release exists and is not on the phone yet. */
-  data class Available(val release: ReleaseManifest) : UpdateState
+  data class Available(override val release: ReleaseManifest) : UpdateState
 
-  data class Downloading(val release: ReleaseManifest, val progress: Float) : UpdateState
+  data class Downloading(override val release: ReleaseManifest, val progress: Float) : UpdateState
 
   /** The APK is on the phone and matched its SHA-256. */
-  data class Ready(val release: ReleaseManifest) : UpdateState
+  data class Ready(override val release: ReleaseManifest) : UpdateState
 
-  data class Installing(val release: ReleaseManifest) : UpdateState
+  data class Installing(override val release: ReleaseManifest) : UpdateState
 }
 
 /**
@@ -91,6 +96,9 @@ class Updater(
   val dismissed: StateFlow<Long> = steps.dismissed
 
   fun dismiss(release: ReleaseManifest) = steps.dismiss(release)
+
+  /** What the release that waits would change, or without one what the running build changed ([UpdateSteps.news]). */
+  fun news(): WhatsNew? = steps.news()
 
   @Volatile private var visibleActivities = 0
 
@@ -331,6 +339,7 @@ class Updater(
         .setSmallIcon(R.drawable.ic_mark)
         .setContentTitle(context.getString(R.string.updates_notify_updated, installed.versionName))
         .setContentText(context.getString(R.string.updates_notify_updated_text))
+        .setStyle(withNews(R.string.updates_notify_updated_text))
         .setContentIntent(PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         .setCategory(Notification.CATEGORY_STATUS)
         .setAutoCancel(true)
@@ -351,6 +360,7 @@ class Updater(
         .setSmallIcon(R.drawable.ic_mark)
         .setContentTitle(context.getString(R.string.updates_notify_ready, release.versionName))
         .setContentText(context.getString(R.string.updates_notify_ready_text))
+        .setStyle(withNews(R.string.updates_notify_ready_text))
         .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
         .addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_mark), context.getString(R.string.updates_install), PendingIntent.getActivity(context, 1, install, flags)).build())
         .setAutoCancel(true)
@@ -358,7 +368,19 @@ class Updater(
     )
   }
 
+  /** A notification opened wide: its [text], then the first changes of [news], a line each, and how many more there are. */
+  private fun withNews(@StringRes text: Int): Notification.BigTextStyle {
+    val news = steps.news()
+    val first = news?.first(NEWS_LINES).orEmpty()
+    val more = (news?.count ?: 0) - first.size
+    val rest = if (more > 0) listOf(context.resources.getQuantityString(R.plurals.updates_news_more, more, more)) else emptyList()
+    return Notification.BigTextStyle().bigText((listOf(context.getString(text)) + first.map { "• $it" } + rest).joinToString("\n"))
+  }
+
   companion object {
+    /** The changes a notification tells: Android cuts its text at some ten lines. */
+    private const val NEWS_LINES = 5
+
     /** Opens [MainActivity] on the install of the downloaded release: the notification's Install action. */
     const val ACTION_INSTALL = "casa.nerds.lookout.action.INSTALL_UPDATE"
 

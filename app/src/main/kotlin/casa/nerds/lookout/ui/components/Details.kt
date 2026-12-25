@@ -38,9 +38,9 @@ fun Details(lines: List<String>, modifier: Modifier = Modifier) {
   Details(modifier) { lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
 }
 
-/** A "Details" row that unfolds [content] under it, folded until it is tapped. */
+/** A "Details" row, or one named [title], that unfolds [content] under it, folded until it is tapped. */
 @Composable
-fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Details(modifier: Modifier = Modifier, title: String = stringResource(R.string.details), content: @Composable ColumnScope.() -> Unit) {
   var open by rememberSaveable { mutableStateOf(false) }
   Column(modifier.fillMaxWidth()) {
     Row(
@@ -51,7 +51,7 @@ fun Details(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
       verticalAlignment = Alignment.CenterVertically,
     ) {
       FoldChevron(open, Modifier.padding(end = 8.dp), describe = false)
-      Text(stringResource(R.string.details), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) {
       Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)

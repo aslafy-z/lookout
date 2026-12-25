@@ -63,6 +63,20 @@ class UpdateStepsTest {
   private fun answer(code: Int) = server.enqueue(MockResponse(code = code))
 
   @Test
+  fun anUpdateTellsItsChangesBeforeAndAfterItsInstall() = runTest {
+    val changes = "[{\"commit\":\"bbbbbb2\",\"title\":\"fix(now): b\"},{\"commit\":\"bbbbbb1\",\"title\":\"feat(now): a\"},{\"commit\":\"e8a2932\",\"title\":\"feat(now): z\"}]"
+    val s = steps()
+    assertNull("a first install has none", s.news())
+    answer(manifest(140, "edge-140-bbbbbb2").dropLast(1) + ",\"changes\":$changes}")
+    s.check()
+    assertEquals(listOf("A", "B"), s.news()?.first(5))
+    // The new build runs, whatever installed it, and starts again later.
+    repeat(2) { assertEquals(listOf("A", "B"), steps(InstalledBuild("edge-140-bbbbbb2", 140)).news()?.first(5)) }
+    // A build that no list named yet tells nothing.
+    assertNull(steps(InstalledBuild("edge-141-ccccccc", 141)).news())
+  }
+
+  @Test
   fun aNewerBuildIsFoundKeptAcrossStartsAndDownloaded() = runTest {
     val s = steps()
     answer(manifest(140))

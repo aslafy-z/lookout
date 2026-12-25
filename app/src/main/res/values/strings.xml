@@ -913,6 +913,17 @@
     <string name="updates_ready">%1$s is downloaded and verified.</string>
     <string name="updates_ready_allow">%1$s is downloaded and verified. Android will first ask you to allow Lookout to install apps: it only ever installs its own updates.</string>
     <string name="updates_installing">Installing %1$s…</string>
+    <!-- %1$d is how many changes the build brings; they are listed under it by the three titles that follow. -->
+    <string name="updates_news">What\'s new · %1$d</string>
+    <string name="updates_news_added">New</string>
+    <string name="updates_news_fixed">Fixed</string>
+    <string name="updates_news_faster">Faster</string>
+    <string name="updates_news_older">Older changes are not listed.</string>
+    <!-- After the first changes of a build, in a notification. -->
+    <plurals name="updates_news_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
     <string name="updates_check">Check now</string>
     <string name="updates_download">Download and install</string>
     <string name="updates_install">Install</string>
