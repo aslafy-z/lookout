@@ -207,8 +207,8 @@ class TraefikTest {
     assertEquals(listOf("plugin · guard") to emptyList<Any>(), plugin.stats.map { it.value.en() } to plugin.rows)
     val hidden = IntegrationModules.credentials(GROUP, MIDDLEWARE, samples.getValue(MIDDLEWARE)).map { it.drop(1).joinToString(".") }
     assertEquals(listOf("plugin.guard.guardApiKey", "plugin.guard.cache.password", "headers.customRequestHeaders.Authorization"), hidden)
-    val set = of(MIDDLEWARE, "h", """"headers":{"customRequestHeaders":{"X-Origin-Verify":"a","X-Env":"b","Cookie":"c"},"customResponseHeaders":{"X-Webhook-Signature":"d","Server":""}},"plugin":{"guard":{"authUrl":"https://auth.example","apiKey":"e"}}""")
-    assertEquals(listOf("apiKey", "X-Origin-Verify", "Cookie", "X-Webhook-Signature"), IntegrationModules.credentials(GROUP, MIDDLEWARE, set).map { it.last() })
+    val set = of(MIDDLEWARE, "h", """"headers":{"customRequestHeaders":{"X-Origin-Verify":"a","X-Env":"b","Cookie":"c","X-AccessKey":"f"},"customResponseHeaders":{"X-Webhook-Signature":"d","Server":""}},"plugin":{"guard":{"authUrl":"https://auth.example","apiKey":"e"}}""")
+    assertEquals(listOf("apiKey", "X-Origin-Verify", "Cookie", "X-AccessKey", "X-Webhook-Signature"), IntegrationModules.credentials(GROUP, MIDDLEWARE, set).map { it.last() })
   }
 
   @Test
