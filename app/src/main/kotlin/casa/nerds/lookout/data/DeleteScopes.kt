@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.Ref
@@ -30,9 +31,10 @@ import kotlinx.serialization.json.contentOrNull
  * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, the
  * volumes of the claims that go and the claims a StatefulSet leaves, for a claim the pods that
  * mount it and its volume's reclaim policy, and what an integration says goes with an object of
- * its own. A part that cannot be read is left out.
+ * its own ([told] by the page when the integration knows it by its shape alone). A part that
+ * cannot be read is left out.
  */
-suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String): DeleteScope = coroutineScope {
+suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String, told: ModuleDelete? = null): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
   val claim =
     async {
@@ -64,8 +66,9 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   // Read as it is now. A read that fails leaves what the integration says of an object not read: its name stays to be typed.
   val module =
     async {
-      val unread = IntegrationModules.deletes(kind, group) ?: return@async null
-      runCatching { call(Priority.USER) { kube -> IntegrationModules.deleted(kube, kind, group, uid, path) } }.getOrDefault(unread)
+      val known = IntegrationModules.deletes(kind, group)
+      val unread = known ?: told ?: return@async null
+      runCatching { call(Priority.USER) { kube -> if (known != null) IntegrationModules.deleted(kube, kind, group, uid, path) else IntegrationModules.deletes(kube.raw(path)) } }.getOrDefault(unread)
     }
   val set =
     async {

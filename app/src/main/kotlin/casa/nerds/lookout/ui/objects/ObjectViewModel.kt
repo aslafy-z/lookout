@@ -107,6 +107,7 @@ import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.LoadBalancers
 import casa.nerds.lookout.kube.MissingRef
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.CsiNodes
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
@@ -327,6 +328,8 @@ data class ObjectDetail(
   val uid: String = "",
   /** Set once the object is asked to go: when its grace period ends (`metadata.deletionTimestamp`). */
   val deleting: String? = null,
+  /** What an integration that knows the object by its shape says goes with it. */
+  val goes: ModuleDelete? = null,
   /** The autoscalers and the disruption budgets of a workload, one row each, opening their pages. */
   val guards: List<Entry> = emptyList(),
   /**
@@ -482,7 +485,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   suspend fun deleteScope(d: ObjectDetail): DeleteScope {
     val data = data ?: throw TxtException(txt(R.string.error_no_cluster))
     return try {
-      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path)
+      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path, d.goes)
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1176,6 +1179,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       path = type.path(key.namespace, key.name),
       uid = uid,
       deleting = deleting,
+      goes = if (key.builtIn == null) IntegrationModules.deletes(raw) else null,
       policies = family.policies,
       designed = family.designedObject,
       guards = family.guards,

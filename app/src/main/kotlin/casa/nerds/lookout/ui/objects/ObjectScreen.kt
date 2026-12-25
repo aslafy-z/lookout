@@ -610,7 +610,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           removing?.let { action ->
-            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission, next = if (remaking != null) stringResource(R.string.claim_remake_next) else null) { message ->
+            ConfirmDelete(action, managed, d.pod?.metadata?.finalizers.orEmpty(), { viewModel.deleteScope(d) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission, next = if (remaking != null) stringResource(R.string.claim_remake_next) else null, told = d.goes) { message ->
               removing = null
               if (message == null) remaking = null
               if (message != null) {

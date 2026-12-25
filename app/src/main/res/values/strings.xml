@@ -2094,6 +2094,37 @@
     <string name="delete_flux_release_cascade">Flux also uninstalls the Helm release, with what it installed.</string>
     <string name="delete_flux_release_except">Those annotated helm.sh/resource-policy: keep stay.</string>
     <string name="delete_flux_release_keeps">Flux leaves the Helm release: it is suspended.</string>
+    <!-- %1$s is the name of a thing outside the cluster: a database, a bucket. -->
+    <string name="delete_crossplane_external">Its provider also deletes %1$s, outside the cluster.</string>
+    <!-- %1$s is an object, as route/shop. -->
+    <string name="delete_crossplane_applied">Its provider also deletes %1$s, which it applied.</string>
+    <string name="delete_crossplane_release">Its provider also uninstalls the Helm release, with what it installed.</string>
+    <string name="delete_crossplane_claim">Crossplane also deletes the composite it asked for, with all that one made, outside the cluster too.</string>
+    <string name="delete_crossplane_composite">Crossplane also deletes all it is made of, with what that made outside the cluster.</string>
+    <string name="delete_crossplane_except">What a managed resource made stays when its policies leave out Delete.</string>
+    <string name="delete_crossplane_keeps_policies">What it manages stays: its managementPolicies leave out Delete.</string>
+    <string name="delete_crossplane_keeps_orphan">What it manages stays: its deletionPolicy is Orphan.</string>
+    <string name="delete_crossplane_paused">It is paused: nothing goes until it is resumed.</string>
+    <string name="delete_karpenter_pool">Karpenter also drains and stops the machines it launched.</string>
+    <plurals name="delete_karpenter_machines">
+        <item quantity="one">Karpenter also drains and stops the %1$d machine it launched.</item>
+        <item quantity="other">Karpenter also drains and stops the %1$d machines it launched.</item>
+    </plurals>
+    <string name="delete_karpenter_pods">Their pods start elsewhere where there is room, and wait where there is none.</string>
+    <!-- %1$s is the name of a machine. -->
+    <string name="delete_karpenter_claim">Karpenter also drains and stops its machine, %1$s.</string>
+    <!-- %1$s is the name of a database. -->
+    <string name="delete_cnpg_database">CloudNativePG also drops the database %1$s, with its data.</string>
+    <!-- %1$s is publication or subscription, %2$s its name. -->
+    <string name="delete_cnpg_replication">CloudNativePG also drops the %1$s %2$s in PostgreSQL: the replication through it ends.</string>
+    <!-- %1$s is database, publication or subscription, %2$s its name, %3$s the name of a field. -->
+    <string name="delete_cnpg_keeps">The %1$s %2$s stays in PostgreSQL: its %3$s is retain.</string>
+    <!-- %1$s is the name of a bucket. -->
+    <string name="delete_bucket_lost">The bucket %1$s is deleted too, with all it holds.</string>
+    <!-- %1$s is the name of a bucket, %2$s a policy: Retain. -->
+    <string name="delete_bucket_keeps">The bucket %1$s stays: its reclaimPolicy is %2$s.</string>
+    <!-- %1$s is the name of a bucket. -->
+    <string name="delete_bucket_shared">The bucket %1$s stays: its StorageClass did not make it, or is gone.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <plurals name="delete_volumes_lost">
         <item quantity="one">The data on %1$d volume is lost.</item>

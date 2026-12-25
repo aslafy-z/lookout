@@ -248,6 +248,9 @@ interface IntegrationModule<R> {
   /** What is said of the delete of a [kind] of [group] until [deleted] answers, or when it fails; null for a kind whose delete is like any other. A null group is one not known. */
   fun deletes(kind: String, group: String?): ModuleDelete? = null
 
+  /** What goes with [obj], for the kinds of each cluster's own, which an integration knows by their shape alone; null when it is not the integration's. */
+  fun deletes(obj: JsonObject): ModuleDelete? = null
+
   /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
 
@@ -445,7 +448,10 @@ object IntegrationModules {
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }
 
-  /** [IntegrationModule.deleted] of the same module. */
+  /** [IntegrationModule.deletes] of the module that knows [obj] by its shape. */
+  fun deletes(obj: JsonObject): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(obj) }
+
+  /** [IntegrationModule.deleted] of the module that knows [kind] of [group]. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
     all.firstOrNull { it.deletes(kind, group) != null }?.deleted(kube, kind, group, uid, path)
 

@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ResourceType
@@ -101,6 +102,11 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
   override fun target(item: AttentionItem.OfModule) = CephKey
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == Ceph.GROUP) CephPoolKind.of(kind)?.let { CephPools.page(it, obj) } else null
+
+  /** Rook makes the buckets that are claimed from its object stores. */
+  override fun deletes(kind: String, group: String?): ModuleDelete? = BucketDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = BucketDeletes.read(kube, path)
 
   /** Each cluster has its own checks. */
   override fun groupTitle(trouble: String): Int? = null

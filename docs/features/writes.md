@@ -249,9 +249,23 @@ own tool does:
   HelmReleases says that what these deployed goes too. A HelmRelease takes
   its Helm release with it unless it is suspended; what the release installed
   is counted when helm-controller keeps an inventory of it.
+  An object of Crossplane is told by its shape, as its kinds are each
+  cluster's own: a managed resource says in red what its provider deletes
+  outside the cluster, by its external name (what it applied for an Object,
+  the Helm release for a Release), or why that stays (`managementPolicies`
+  without `Delete`, `deletionPolicy: Orphan`); a composite counts what it is
+  made of, and a claim its composite. A paused one says that nothing goes
+  until it is resumed.
+  A NodePool of Karpenter says in red how many machines Karpenter drains and
+  stops with it, and a NodeClaim which one. A Database of CloudNativePG says
+  whether PostgreSQL loses it with its data, by its `databaseReclaimPolicy`,
+  a Publication and a Subscription whether the replication ends, and an
+  ObjectBucketClaim whether its bucket goes with all it holds, by the
+  `reclaimPolicy` of its ObjectBucket.
   A Namespace or a CRD asks for its name to be typed too
-  before the button wakes, and so does an Argo CD app, a Kustomization or a
-  HelmRelease until its read says that nothing it deployed goes. The request is `DELETE` on the object with
+  before the button wakes, and so does an Argo CD app, a Kustomization, a
+  HelmRelease, a NodePool, a Database, an ObjectBucketClaim or an object of
+  Crossplane until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,
