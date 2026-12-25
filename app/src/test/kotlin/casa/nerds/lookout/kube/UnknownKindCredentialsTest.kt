@@ -25,6 +25,7 @@ class UnknownKindCredentialsTest {
           "status":{"summary":{"pass":3},"adminPassword":"made-up-8","message":"password: not set"}}"""
     )
   private val base = YamlEdit.clean(login)
+  private val catalog = ApiCatalog(listOf(ApiKind(ResourceType("Login", "example.com", "v1", "logins", namespaced = true), "login", emptyList())))
 
   @Test
   fun aFieldIsToldByItsNameAtAnyDepth() {
@@ -94,7 +95,7 @@ class UnknownKindCredentialsTest {
   fun aCopyAsksForThem() {
     val copy = YamlEdit.write(YamlCreate.duplicate(login))
     assertFalse(copy, "made-up" in copy)
-    assertEquals(CreateProblem.Yaml(YamlProblem.Hidden), (YamlCreate.read(copy, null, "shop") as CreateRead.Bad).problem)
+    assertEquals(CreateProblem.Yaml(YamlProblem.Hidden), (YamlCreate.read(copy, catalog, "shop") as CreateRead.Bad).problem)
   }
 
   @Test
