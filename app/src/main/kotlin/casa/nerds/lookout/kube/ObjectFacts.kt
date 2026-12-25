@@ -99,12 +99,23 @@ object ObjectFacts {
     }
   }
 
+  /** The status that says something is wrong of a Node whose condition is of this [type]. */
+  fun wrongOfNode(type: String): String = if (nodeWorks(type)) "False" else "True"
+
+  /** [c], a condition of a Node, as [conditions] reads those of any object. */
+  fun ofNode(c: NodeCondition): Condition =
+    Condition(c.type, c.status, c.reason?.ifEmpty { null }, c.message?.ifEmpty { null }?.let { SaidAddresses.of("Node", it) }, since = instant(c.lastTransitionTime), problem = !nodeWorks(c.type))
+
   /**
    * Whether a condition of a Node says that something of it works. The kubelet and the node problem
    * detector name all the others after a problem (FrequentKubeletRestart, VMEventScheduled), with no word
    * in common; the monitoring agent of EKS ends its own with Ready, and k3s tells the voters of etcd.
+   * Anyone may write one more, "GPUHealthy" say, and its name tells which way it goes.
    */
-  private fun nodeWorks(type: String): Boolean = type.endsWith("Ready") || type == "EtcdIsVoter"
+  private fun nodeWorks(type: String): Boolean = type == "EtcdIsVoter" || WORKS.any { type.endsWith(it) }
+
+  /** With their capital: "Unhealthy" and "Unavailable" say the reverse. */
+  private val WORKS = listOf("Ready", "Healthy", "Available", "Succeeded", "Configured")
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 

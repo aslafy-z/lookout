@@ -130,6 +130,15 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
     get() = status.conditions.filter { it.status == "True" && it.type in PRESSURES }.map { it.type }
 
   /**
+   * What the node has reported against itself for [REPORTED] at [now], beside [pressures] and Ready, the newest first: the
+   * network, the node problem detector (KernelDeadlock, ReadonlyFilesystem) and the agent of a cloud (StorageReady=False)
+   * write there. Judged as on the page of the machine ([ConditionReadings]); a condition that is Unknown is none.
+   */
+  fun problems(now: Instant): List<ConditionReading> =
+    ConditionReadings.of(status.conditions.filter { it.type != "Ready" && it.type !in PRESSURES && it.status == ObjectFacts.wrongOfNode(it.type) }.map(ObjectFacts::ofNode))
+      .filter { it.verdict <= Verdict.LOOK && it.since?.isAfter(now - REPORTED) != true }
+
+  /**
    * Since when it is cordoned: the time of the taint the node controller adds, else the time
    * `spec.unschedulable` was written. Null when it is not cordoned, or when the cluster tells
    * neither.
@@ -162,6 +171,9 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   }
 
   companion object {
+    /** How long a node may report a problem before it is told: one that comes and goes, or that its cluster repairs, is over by then. */
+    private val REPORTED = Duration.ofMinutes(5)
+
     /** How long the network and the drivers of a new node take to start, their images to pull included. */
     private val JOINING = Duration.ofMinutes(5)
 
@@ -222,6 +234,6 @@ data class NodeStatus(
 
 @Serializable data class NodeAddress(val type: String = "", val address: String = "")
 
-@Serializable data class NodeCondition(val type: String = "", val status: String = "", val lastTransitionTime: String? = null)
+@Serializable data class NodeCondition(val type: String = "", val status: String = "", val lastTransitionTime: String? = null, val reason: String? = null, val message: String? = null)
 
 @Serializable data class NodeList(val items: List<KubeNode> = emptyList())

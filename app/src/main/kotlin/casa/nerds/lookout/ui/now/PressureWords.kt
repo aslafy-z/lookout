@@ -7,17 +7,21 @@ import casa.nerds.lookout.kube.DiskFill
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
-/** What Now says of a machine short of memory, disk or process ids, line by line. */
+/** What Now says of a machine short of memory, disk or process ids, or that reports another problem of its own, line by line. */
 internal object PressureWords {
 
-  /** What its kubelet reports, how full its disk is, and how many pods wait for it to end. */
+  /** What its kubelet reports, how full its disk is, how many pods wait for it to end, then the other problems it reports and what the first says. */
   fun lines(item: AttentionItem.NodePressure): Txt {
     val under = item.conditions.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_pressure, it.joinToString()) }
     val waiting = item.waiting.takeIf { it > 0 }?.let { plural(R.plurals.now_node_waiting, it, it) }
-    return listOfNotNull(under, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting).joined("\n")
+    return listOfNotNull(under, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting, reports(item.problems), item.said?.let(::raw)).joined("\n")
   }
+
+  /** What a machine reports against itself, by the names of its conditions; null for nothing. */
+  fun reports(problems: List<String>): Txt? = problems.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_reports, it.joinToString()) }
 
   /** How full the disk is and what is left of it, on one line. */
   fun fill(disk: DiskFill): Txt {

@@ -172,7 +172,7 @@ val AttentionItem.trouble: String
       // The nodes of a zone that is down go together.
       is AttentionItem.NodeNotReady -> zone?.let { "zone:$it" } ?: ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
-      is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
+      is AttentionItem.NodePressure -> (conditions + problems).joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.NodeClosed -> ReasonClass.CLOSED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION

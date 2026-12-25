@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
+import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.RuleGroup
@@ -105,12 +106,17 @@ sealed interface AttentionItem {
   /**
    * A node whose kubelet reports it short of memory, disk or process ids: [conditions] are the ones
    * that are true, [waiting] the pods without a node that the scheduler kept off one for the same.
-   * [disk] is how full its disk is; without a condition, it is nearly full and nothing was put out yet.
+   * [disk] is how full its disk is; without anything it reports, it is nearly full and nothing was put out yet.
+   * [problems] are the other conditions it reports against itself ([KubeNode.problems]), and [said] what the first says.
    */
   @Serializable
-  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0, val disk: DiskFill? = null) : AttentionItem {
+  data class NodePressure(val node: String, val conditions: List<String>, val waiting: Int = 0, val disk: DiskFill? = null, val problems: List<String> = emptyList(), val said: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
+
+    /** Whether its disk is the one thing told, by its fill alone. */
+    val onlyDisk: Boolean
+      get() = conditions.isEmpty() && problems.isEmpty()
   }
 
   /** A node closed to new pods [since] longer than [Attention.CORDON_GRACE]: maintenance that may have been forgotten. */
@@ -623,18 +629,27 @@ object Attention {
     val (held, stuck) =
       (stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, lostOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf)).partition { it.lost.isNotEmpty() && (if (it is AttentionItem.StuckStarting) down else mute).containsAll(it.lost) }
     val machinesDown = notReady.map { m -> m.copy(held = held.filter { m.node.metadata.name in it.lost }.map { HeldPods(it.workload, it.pods, it is AttentionItem.StuckDeletion && it.workload.kind == "StatefulSet") }) }
-    val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
-      AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
+    // Of a machine down, the problems are told on its own item; one its autoscaler takes away is dealt with.
+    val problems = nodes.filter { n -> n.isReady && IntegrationModules.removing(n.spec.taints.map { it.key }) == null }.associate { it.metadata.name to it.problems(now) }.filterValues { it.isNotEmpty() }
+    val pressure = nodes.filter { it.pressures.isNotEmpty() || it.metadata.name in problems }.sortedBy { it.metadata.name }.map { n ->
+      val others = problems[n.metadata.name].orEmpty()
+      AttentionItem.NodePressure(
+        n.metadata.name,
+        n.pressures.sorted(),
+        waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) },
+        problems = others.map { it.told }.sorted(),
+        said = others.firstNotNullOfOrNull { it.message },
+      )
     }
     // A long cordon is a reminder: a node already listed for something worse is not listed twice.
     val cordoned =
       nodes
-        .filter { it.isReady && it.pressures.isEmpty() }
+        .filter { it.isReady && it.pressures.isEmpty() && it.metadata.name !in problems }
         .mapNotNull { n -> n.cordonedSince?.takeIf { Duration.between(it, now) > CORDON_GRACE }?.let { AttentionItem.NodeCordoned(n.metadata.name, it.toString()) } }
         .sortedBy { it.node }
     val closed =
       nodes
-        .filter { it.pressures.isEmpty() }
+        .filter { it.pressures.isEmpty() && it.metadata.name !in problems }
         .mapNotNull { n -> n.leftClosed(now)?.let { AttentionItem.NodeClosed(n.metadata.name, it.taint, it.since.toString()) } }
         .sortedBy { it.node }
     // Each run of a CronJob is refused as the one before it.
@@ -818,14 +833,14 @@ object Attention {
 
   /** [items] with the disk of a machine ([disks]) on the item of its pressure; one whose pressure is over stays only while the disk is nearly full. */
   private fun withDisks(items: List<AttentionItem>): List<AttentionItem> {
-    val (alone, pressures) = items.filterIsInstance<AttentionItem.NodePressure>().partition { it.conditions.isEmpty() }
+    val (alone, pressures) = items.filterIsInstance<AttentionItem.NodePressure>().partition { it.onlyDisk }
     if (alone.isEmpty()) return items
     val disks = alone.associate { it.node to it.disk }
     val pressed = pressures.mapTo(HashSet()) { it.node }
     return items.mapNotNull { item ->
       when {
         item !is AttentionItem.NodePressure -> item
-        item.conditions.isNotEmpty() -> item.copy(disk = disks[item.node])
+        !item.onlyDisk -> item.copy(disk = disks[item.node])
         else -> item.takeIf { it.node !in pressed && it.disk?.nearlyFull == true }
       }
     }

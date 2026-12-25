@@ -35,6 +35,13 @@ class NodeWordsTest {
   }
 
   @Test
+  fun aNodeThatFellSaysWhatItReportedAgainstItself() {
+    val conditions = listOf(NodeCondition("Ready", "False", "2026-12-24T20:55:00Z"), NodeCondition("ContainerRuntimeUnhealthy", "True", "2026-12-24T20:50:00Z"))
+    val item = AttentionItem.NodeNotReady(KubeNode(NodeMeta(name = "n1"), status = NodeStatus(conditions = conditions)))
+    assertEquals("Node NotReady for 5 min\nReports ContainerRuntimeUnhealthy", NodeWords.notReady(item, now).en())
+  }
+
+  @Test
   fun aNodeSetAsideBeforeSaysSinceWhenItIsCordoned() {
     assertEquals("Node NotReady for 5 min · cordoned for 25 min", said("2026-12-24T20:55:00Z", cordoned = true, cordonedAt = "2026-12-24T20:35:00Z"))
     assertEquals("the cluster does not date the cordon", "Node NotReady for 5 min · cordoned", said("2026-12-24T20:55:00Z", cordoned = true))

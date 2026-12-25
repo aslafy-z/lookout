@@ -1064,7 +1064,12 @@ private fun groupTitle(group: AttentionEntry.Group): String {
       }
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
     ReasonClass.NOT_READY -> (group.items.first() as? AttentionItem.NodeNotReady)?.zone?.let { stringResource(R.string.now_group_zone, it, n) } ?: stringResource(R.string.now_group_nodes, n)
-    ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
+    ReasonClass.PRESSURE ->
+      if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n)
+      else {
+        val under = (group.items.first() as? AttentionItem.NodePressure)?.problems.isNullOrEmpty()
+        stringResource(if (under) R.string.now_group_pressure else R.string.now_group_node_reports, n, group.trouble.replace("+", ", "))
+      }
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.CLOSED -> stringResource(R.string.now_group_node_closed, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)

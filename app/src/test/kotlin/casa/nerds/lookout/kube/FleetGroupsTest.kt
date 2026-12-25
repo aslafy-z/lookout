@@ -63,6 +63,9 @@ class FleetGroupsTest {
     assertEquals(3, group.ready)
     assertEquals(MachineRank.DOWN, group.worst)
     assertEquals(3, group.troubled)
+    val stuck = Fleet.machines(listOf(node("e", pool("web"), pressure = "ReadonlyFilesystem")), now).single()
+    assertEquals(listOf("ReadonlyFilesystem"), stuck.reports)
+    assertEquals(MachineRank.LOOK, stuck.rank)
     // A machine under pressure answers and needs a look.
     assertEquals(MachineRank.LOOK, machines.first { it.name == "c" }.rank)
     assertEquals(listOf("b", "c", "d", "a"), group.machines.map { it.name })

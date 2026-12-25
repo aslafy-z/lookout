@@ -207,6 +207,8 @@
     <string name="now_cronjob_last">last %1$s</string>
     <string name="now_run_killed_memory">Killed for memory</string>
     <string name="now_node_pressure">Node under %1$s</string>
+    <!-- %1$s: the names of conditions of a Kubernetes node, as it writes them (KernelDeadlock, StorageReady=False). -->
+    <string name="now_node_reports">Reports %1$s</string>
     <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
     <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
     <string name="now_node_space_back">Space is back: the kubelet lifts the pressure within 5 min</string>
@@ -300,6 +302,7 @@
     </plurals>
     <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
+    <string name="now_group_node_reports">%1$d nodes report %2$s</string>
     <string name="now_group_disk">%1$d nodes with a disk nearly full</string>
     <string name="now_group_node_closed">%1$d nodes closed to new pods by a startup taint</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
