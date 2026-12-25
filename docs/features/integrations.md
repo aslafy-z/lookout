@@ -183,7 +183,8 @@ the sync wave it is at when the app's resources span several, Argo CD's
 message, how long it has run, and the resources that failed, run or wait,
 each opening its object; Terminate takes the place of Sync meanwhile.
 A sync stopped at an object to prune with `Prune=confirm` says "Waiting for
-approval" and names it, with Approve prune first in the action bar.
+approval" and names it, with Approve prune in the action bar, in the error
+color as what it lets go is deleted.
 Once it ends the block says how: synced to which revision and in how
 long, or what failed. A refresh says "Refreshing" until Argo CD has
 removed its `argocd.argoproj.io/refresh` annotation or compared the app

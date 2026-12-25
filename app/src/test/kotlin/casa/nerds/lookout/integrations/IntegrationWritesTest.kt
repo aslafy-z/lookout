@@ -16,6 +16,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -385,7 +386,9 @@ class IntegrationWritesTest {
     assertNull("without prune they stay", caution(prune.copy(prune = false), leftOver))
   }
 
-  private val waiting = """"operationState":{"phase":"Running","startedAt":"2026-12-08T15:00:00Z","message":"waiting for pruning confirmation of /PersistentVolumeClaim/data"}"""
+  private val waiting =
+    """"sync":{"revision":"a1","comparedTo":{"source":{"path":"shop"}}},
+      "operationState":{"phase":"Running","startedAt":"2026-12-08T15:00:00Z","message":"waiting for pruning confirmation of /PersistentVolumeClaim/data","syncResult":{"revision":"a1","source":{"path":"shop"}}}"""
 
   private val approvePrune = ArgoWrites.Approve("argocd", "shop", "2026-12-08T15:00:00Z", deletion = false)
 
@@ -407,23 +410,51 @@ class IntegrationWritesTest {
       server.enqueue(MockResponse(body = "{}"))
       return writes().apply(action, dryRun = true).caution?.en()
     }
-    val named = "Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
+    val asks = "The sync asks for approval to delete pvc/data."
+    val named = "$asks\nPrune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
     assertEquals(named, caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$waiting}}"""))
     val limited = waiting.replace(""""phase"""", """"operation":{"sync":{"resources":[{"kind":"PersistentVolumeClaim","name":"data"}]}},"phase"""")
-    assertEquals("the sync is limited to one", "Prune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
+    assertEquals("the sync is limited to one", "$asks\nPrune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
     val ofSet = """{"metadata":{"ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]},"status":{"resources":[],$waiting}}"""
-    assertEquals("ApplicationSet shops made this application, and may remove the approval before Argo CD reads it.", caution(approvePrune, ofSet))
-    val asks = resource("PersistentVolumeClaim", "data", ""","requiresDeletionConfirmation":true""")
-    val leaving = """{"metadata":{"deletionTimestamp":"2026-12-08T15:00:00Z","finalizers":["resources-finalizer.argocd.argoproj.io"]},"status":{"resources":[${resource("ConfigMap", "a", "")},$asks]}}"""
+    assertEquals("$asks\nApplicationSet shops made this application, and may remove the approval before Argo CD reads it.", caution(approvePrune, ofSet))
+    val asking = resource("PersistentVolumeClaim", "data", ""","requiresDeletionConfirmation":true""")
+    val leaving = """{"metadata":{"deletionTimestamp":"2026-12-08T15:00:00Z","finalizers":["resources-finalizer.argocd.argoproj.io"]},"status":{"resources":[${resource("ConfigMap", "a", "")},$asking]}}"""
     assertEquals("It deletes the 2 objects the application deployed: pvc/data, cm/a.", caution(approvePrune.copy(deletion = true), leaving))
   }
 
   @Test
-  fun anApprovalComesBeforeWhatElseCanBeDone() {
+  fun anApprovalTellsWhenTheAppWasComparedElsewhereThanAtItsSync() = runTest {
+    // The claim is back in the source since the sync started: the last comparison does not find it left over.
+    suspend fun caution(waiting: String): String? {
+      server.enqueue(MockResponse(body = """{"metadata":{},"status":{"resources":[${resource("PersistentVolumeClaim", "data", "")}],$waiting}}"""))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(approvePrune, dryRun = true).caution?.en()
+    }
+    val asks = "The sync asks for approval to delete pvc/data."
+    val other = "$asks\nThe application was last compared at another revision or source than this sync: the sync may delete more than is told here."
+    assertEquals(asks, caution(waiting))
+    assertEquals(other, caution(waiting.replace(""""sync":{"revision":"a1"""", """"sync":{"revision":"b2"""")))
+    assertEquals("another path since", other, caution(waiting.replace(""""comparedTo":{"source":{"path":"shop"}}""", """"comparedTo":{"source":{"path":"shop-v2"}}""")))
+    assertEquals("a sync of local files", other, caution(waiting.replace(""""phase"""", """"operation":{"sync":{"manifests":["{}"]}},"phase"""")))
+    fun several(synced: String, compared: String): String =
+      waiting
+        .replace(""""revision":"a1","comparedTo":{"source":{"path":"shop"}}""", """"revisions":$compared,"comparedTo":{"sources":[{"path":"a"},{"path":"b"}]}""")
+        .replace(""""syncResult":{"revision":"a1"""", """"syncResult":{"sources":[{"path":"a"},{"path":"b"}],"revisions":$synced""")
+    assertEquals("each source at its revision", asks, caution(several("""["a1","c3"]""", """["a1","c3"]""")))
+    assertEquals("one source moved", other, caution(several("""["a1","c3"]""", """["a1","d4"]""")))
+  }
+
+  @Test
+  fun anApprovalIsOfferedAsADeleteAndLeadsNoPage() {
     val app = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{},"status":{$waiting}}"""
     val refresh = listOf(ArgoWrites.Refresh("argocd", "shop", hard = false), ArgoWrites.Refresh("argocd", "shop", hard = true))
     assertEquals(listOf(approvePrune, ArgoWrites.Terminate("argocd", "shop")) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(app), "/p"))
-    assertTrue(approvePrune.leads)
+    assertTrue(approvePrune.destructive)
+    assertFalse(approvePrune.leads)
+    val asking = resource("PersistentVolumeClaim", "data", ""","requiresDeletionConfirmation":true""")
+    val meta = """"namespace":"argocd","name":"shop","deletionTimestamp":"2026-12-08T15:00:00Z","finalizers":["resources-finalizer.argocd.argoproj.io"]"""
+    val leaving = """{"metadata":{$meta},"spec":{},"status":{"resources":[$asking]}}"""
+    assertEquals("Argo CD refuses to sync it", listOf(approvePrune.copy(deletion = true)) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(leaving), "/p"))
   }
 
   @Test

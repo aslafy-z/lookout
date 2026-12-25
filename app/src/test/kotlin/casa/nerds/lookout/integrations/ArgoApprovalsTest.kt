@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The messages are those of `setRunningPhase` in Argo CD's sync, 2.14 and later. */
+/** The messages are those of Argo CD's sync: of `setRunningPhase` since 3.4, of `runTasks` from 2.14 to 3.3. */
 class ArgoApprovalsTest {
 
   private val json = Json { ignoreUnknownKeys = true }
@@ -35,6 +35,8 @@ class ArgoApprovalsTest {
     assertEquals("The sync waits for approval to delete deploy/web", said(one))
     assertEquals("The sync waits for approval to delete deploy/web and 2 more", said("$one and 2 more resources"))
     assertEquals("a kind of the core API has no group", "The sync waits for approval to delete pvc/data", said("waiting for pruning confirmation of /PersistentVolumeClaim/data"))
+    assertEquals("the words up to 3.3", "The sync waits for approval to delete deploy/web and 2 more", said("Waiting for pruning confirmation of apps/v1/Deployment/web and 2 more resources"))
+    assertEquals("a kind of the core API there", "The sync waits for approval to delete pvc/data", said("Waiting for pruning confirmation of v1/PersistentVolumeClaim/data"))
     assertEquals("other words are told as they are", "The sync waits for approval to delete all of it", said("waiting for pruning confirmation of all of it"))
     assertNull(said("waiting for healthy state of apps/Deployment/web"))
     assertNull("it ended", ArgoApprovals.asked(syncing(one, phase = "Failed")))
