@@ -80,7 +80,8 @@ data class Entry(
  * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
  * when it has no entry; [search] lists the same objects in Search for "See all", where Search
  * can name them. [unread] are the kinds that belong in it and could not be read. [problem] is what
- * is wrong with the object of the page by what was read for the list: the head of the page says it.
+ * is wrong with the object of the page by what was read for the list: the head of the page says it,
+ * for the lists a module adds to the page of an object that is not its own.
  */
 data class EntryList(
   val key: String,

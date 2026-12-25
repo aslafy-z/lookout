@@ -15,7 +15,6 @@ import casa.nerds.lookout.integrations.AddressPools.STATUSES
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.ClusterClock
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
@@ -77,10 +76,10 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
   }
 
   /** The leases of the cluster but those of its machines; null when they cannot be read. */
-  private suspend fun everyLease(kube: KubeClient): List<JsonObject>? = orNull { kube.raw(LEASES + "metadata.namespace!%3Dkube-node-lease") }
+  private suspend fun everyLease(kube: KubeClient): List<JsonObject>? = orNull { IntegrationReads.items(kube.raw(LEASES + "metadata.namespace!%3Dkube-node-lease")) }
 
   /** Whether the settings of Cilium have it announce addresses: its chart writes the key only then. Not known without them. */
-  private suspend fun turnedOn(kube: KubeClient): Boolean = orNull { kube.raw(SETTINGS) }.orEmpty().any { it.text("data", "enable-l2-announcements") == "true" }
+  private suspend fun turnedOn(kube: KubeClient): Boolean = orNull { IntegrationReads.items(kube.raw(SETTINGS)) }.orEmpty().any { it.text("data", "enable-l2-announcements") == "true" }
 
   private const val SETTINGS = "/api/v1/configmaps?fieldSelector=metadata.name%3Dcilium-config"
 
@@ -94,10 +93,10 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
       if (e.code == 400) emptyList() else throw e
     }
 
-  /** The items of what [ask] answers, null when it fails: a lease that is not known is not one that nobody holds. */
-  private suspend fun orNull(ask: suspend () -> JsonObject): List<JsonObject>? =
+  /** What [ask] answers, null when it fails: a lease that is not known is not one that nobody holds. */
+  private suspend fun <T> orNull(ask: suspend () -> T): T? =
     try {
-      IntegrationReads.items(ask())
+      ask()
     } catch (e: Exception) {
       if (e is CancellationException) throw e
       null
@@ -130,12 +129,14 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
 
   /**
    * What is wrong with the address of [service], by its own leases: as [problems] tells it, for a
-   * cluster where Cilium announces addresses or is set to. That one is read once no machine is found.
+   * cluster where Cilium is set to announce addresses or does. That is read once no machine is
+   * found, and every lease only when the settings do not tell.
    */
   private suspend fun unreached(kube: KubeClient, service: JsonObject, policies: List<JsonObject>, own: List<JsonObject>, at: Instant): Txt? {
     val said = AddressPools.unreached(service, policies, own.associateBy { it.text("metadata", "name").orEmpty() }, at) ?: return null
+    if (turnedOn(kube)) return said
     val every = everyLease(kube) ?: return null
-    return said.takeIf { AddressPools.announcing(every, AddressPools.clock(every, at)) || turnedOn(kube) }
+    return said.takeIf { AddressPools.announcing(every, AddressPools.clock(every, at)) }
   }
 
   /** Behind the address of a Service: the pool it is from, and the machine that answers there. */
@@ -149,11 +150,10 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
     val policies = async { all(CILIUM, POLICY, POLICIES) }
     val statuses = async { all(METALLB, STATUS, STATUSES) }
     val asked = policies.await().isNotEmpty()
-    val clock = async { if (asked) ClusterClock.now(kube) else Instant.now() }
     // Named after the Service, so asked for by name wherever Cilium runs.
-    val leases = if (asked) AddressPools.leases(namespace, of.name).map { async { orNull { kube.raw(LEASES + "metadata.name%3D$it") } } }.awaitAll() else emptyList()
-    val own = leases.filterNotNull().flatten()
-    val at = clock.await()
+    val leases = if (asked) AddressPools.leases(namespace, of.name).map { async { orNull { kube.rawAt(LEASES + "metadata.name%3D$it") } } }.awaitAll() else emptyList()
+    val own = leases.filterNotNull().flatMap { (list, _) -> IntegrationReads.items(list) }
+    val at = leases.firstNotNullOfOrNull { it?.second } ?: Instant.now()
     val wrong = if (asked && null !in leases) unreached(kube, service, policies.await(), own, at) else null
     val entries = AddressPools.entries(service, AddressPools.Around(pools.awaitAll().flatten(), own, statuses.await(), wrong), at)
     if (entries.isEmpty() && wrong == null) null else EntryList("address", txt(R.string.list_ap_address), entries, problem = wrong)

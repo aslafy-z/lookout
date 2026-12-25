@@ -267,7 +267,9 @@ class AddressPoolsTest {
     served[leases] = listOf(old)
     assertNull("no address of the cluster is announced", page())
     served["/api/v1/configmaps"] = listOf(json("""{"metadata":{"namespace":"kube-system","name":"cilium-config"},"data":{"enable-l2-announcements":"true"}}"""))
+    asked.clear()
     assertEquals("one is to be", "No machine announces 192.0.2.10: node-a did, last 2 h ago", page()?.problem?.en())
+    assertEquals("the settings tell it: only the leases of the Service are read, by the two names one may have", 2, asked.count { it == leases })
   }
 
   @Test

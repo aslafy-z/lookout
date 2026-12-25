@@ -1061,9 +1061,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val leaseList =
       async {
         val several = ns != null && key.kind in GUARDED && type.group == "apps" && workloadPods.await()?.pods.orEmpty().size > 1
-        if (!several) return@async null
-        val clock = async { ClusterClock.now(client) }
-        items(runCatching { client.raw("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull()) to clock.await()
+        if (several) runCatching { client.rawAt("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull() else null
       }
     // A namespace's own page reads its pods, quotas and limit ranges.
     val namespaced = key.kind == "Namespace" && type.group.isEmpty()
@@ -1194,7 +1192,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = family.podsRefused,
-      leader = leaseList.await()?.let { (leases, at) -> Leases.leader(leases, pods.map { it.metadata.name }, at) },
+      leader = leaseList.await()?.let { (leases, at) -> Leases.leader(items(leases), pods.map { it.metadata.name }, at) },
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
