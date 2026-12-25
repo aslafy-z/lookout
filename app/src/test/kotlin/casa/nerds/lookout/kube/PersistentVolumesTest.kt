@@ -47,6 +47,16 @@ class PersistentVolumesTest {
   }
 
   @Test
+  fun aVolumeKeptWithItsFilesSaysHowAClaimTakesItAgain() {
+    fun again(policy: String, phase: String, uid: String = ""","uid":"5d0c"""") =
+      page("""{"persistentVolumeReclaimPolicy":"$policy","claimRef":{"namespace":"media","name":"library"$uid},"hostPath":{"path":"/srv/library"}}""", phase).rows.toMap()["To use it again"]
+    assertEquals("Remove uid from spec.claimRef in its YAML: a new claim media/library can then take it, with its files", again("Retain", "Released"))
+    assertEquals("bound", null, again("Retain", "Bound"))
+    assertEquals("its storage goes", null, again("Delete", "Released"))
+    assertEquals("kept for that claim already", null, again("Retain", "Available", uid = ""))
+  }
+
+  @Test
   fun aVolumeWhoseStorageShouldBeGoneSaysSoWithWhatItsDriverSays() {
     val now = Instant.parse("2026-12-24T12:00:00Z")
     fun page(status: String, warning: String? = null) =
