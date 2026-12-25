@@ -40,6 +40,8 @@ data class DeleteScope(
   val mountedBy: List<String>? = null,
   /** Why [mountedBy] is not known: the credentials may not list the pods of the claim's namespace. */
   val mountedByRefused: ReadFailure? = null,
+  /** Why the claim itself could not be read: neither its volume, nor what becomes of its data, nor the pods that mount it are known. */
+  val claimUnread: ReadFailure? = null,
   val namespace: String? = null,
   val namedBy: List<Ref> = emptyList(),
   /** The kinds that may name it too and could not be read. */
@@ -265,7 +267,7 @@ object Deletes {
       addAll(rows(listOf(KindCount(VOLUME, scope.volumes?.lost ?: 0)).filter { it.count > 0 }))
     }
     return buildMap {
-      if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
+      if (deleted.isNotEmpty() || (counted && scope.claimUnread == null && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
       val stays = buildList {
         addAll(rows(scope.module?.stays.orEmpty()))
         if (scope.reclaimPolicy == "Retain") volume?.let(::add)

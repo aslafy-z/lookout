@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -75,6 +76,7 @@ import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Cause
@@ -138,7 +140,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // The count a workload at 0 had, when Lookout took it there: only the device knows it.
   val before = remember { (initial as? WriteAction.Scale)?.let { scale -> target?.let { app.scaledDown.before(it.key, scale) } } }
   val scaled = { done: WriteAction -> if (done is WriteAction.Scale && target != null) app.scaledDown.sent(target.key, done) }
-  val steps = ConfirmSteps(send) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
+  val steps = ConfirmSteps(send) { a -> requireUnlock(context, titleOf(a).resolve(context.resources), a.namespace, target) }
 
   LaunchedEffect(action, checks) {
     passed = null
@@ -172,15 +174,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetTitle(stringResource(titleOf(action)))
-        OnCluster(target)
-        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(16.dp)) {
-            Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          }
-        }
-        Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
+        Selectable { SheetTitle(titleOf(action).text()) }
+        OnCluster(target, namespace = action.namespace)
+        effectOf(action)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
         // While the request is out the change stays the one that was sent: its answer is about that one.
         when (val a = action) {
           is WriteAction.Scale -> {
@@ -215,28 +211,14 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
           else -> Unit
         }
-        detailOf(action)?.let { Details(listOf(stringResource(it))) }
+        Details(listOfNotNull(detailOf(action), R.string.write_diff_note.takeIf { !request?.diff.isNullOrEmpty() }).map { stringResource(it) })
         managed?.let { NoticeView(it) }
         request?.caution?.let { CheckCaution(it) }
         request?.diff?.let { DiffBlock(it) }
         // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
         // length (a Job's whole template) would leave it out of view.
         AdmissionThroughBlock(admission, action, request)
-        request?.let { sent ->
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  (sent.ahead + sent).forEach { one ->
-                    Text("${one.method} ${one.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                    one.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                  }
-                }
-              }
-            }
-          }
-        }
+        request?.let { RequestBlock(it.ahead + it) }
         if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
       val asks = asksOf(action)
@@ -257,7 +239,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             try {
               steps.send(confirmed)
               scaled(confirmed)
-              onDone(context.getString(R.string.write_done, confirmed.name))
+              onDone(doneOf(confirmed).resolve(context.resources))
             } catch (e: Exception) {
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
               rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, action = confirmed).let { n ->
@@ -273,7 +255,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
+        Text(if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
@@ -371,7 +353,6 @@ private fun DiffBlock(lines: List<DiffLine>) {
         if (lines.isNotEmpty()) CopyButton(stringResource(R.string.write_diff_copy)) { LineDiff.text(lines) }
       }
       if (lines.isEmpty()) Text(stringResource(R.string.write_diff_none), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
-      else Text(stringResource(R.string.write_diff_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
       Selectable { Column { lines.forEach { line ->
         val (sign, background, color) =
           when (line.mark) {
@@ -437,48 +418,17 @@ fun inMenu(a: WriteAction, rollout: Rollout?): Boolean = (a is WriteAction.Rollb
 /** Where the button that starts [a] sits among a page's actions. */
 fun roleOf(a: WriteAction): ActionRole = if (a is WriteAction.Delete || a is WriteAction.DeleteNodeShell || (a is ModuleWrite && a.destructive)) ActionRole.DESTRUCTIVE else ActionRole.CHANGE
 
-internal fun titleOf(a: WriteAction) =
-  when (a) {
-    is ModuleWrite -> a.title
-    is WriteAction.Restart -> R.string.write_restart_title
-    is WriteAction.Scale -> R.string.write_scale_title
-    is WriteAction.AutoscalerRange -> R.string.write_range_title
-    is WriteAction.Delete -> deleteTitle(a)
-    is WriteAction.DeleteNodeShell -> R.string.node_shell_delete_title
-    is WriteAction.Cordon -> if (a.cordon) R.string.write_cordon_title else R.string.write_uncordon_title
-    is WriteAction.Evict -> R.string.write_evict_title
-    is WriteAction.RunCronJob -> R.string.write_run_now_title
-    is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_title else R.string.write_cron_resume_title
-    is WriteAction.Rollback -> R.string.write_rollback_title
-    is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
-    is WriteAction.EditYaml -> R.string.write_yaml_title
-    is WriteAction.Create -> R.string.create_title
-    is WriteAction.Edit ->
-      when (val e = a.edit) {
-        is ObjectEdit.Image -> R.string.write_edit_image_title
-        is ObjectEdit.Size -> R.string.write_edit_size_title
-        is ObjectEdit.Env -> if (e.value == null) R.string.write_edit_env_remove_title else R.string.write_edit_env_title
-        is ObjectEdit.Resources -> if (e.quantity == null) R.string.write_edit_resources_remove_title else R.string.write_edit_resources_title
-        is ObjectEdit.Data -> if (e.value == null) R.string.write_edit_data_remove_title else R.string.write_edit_data_title
-        is ObjectEdit.Field -> if (e.value == null) R.string.write_edit_field_remove_title else R.string.write_edit_field_title
-        is ObjectEdit.Meta ->
-          when {
-            e.annotation -> if (e.value == null) R.string.write_edit_annotation_remove_title else R.string.write_edit_annotation_title
-            else -> if (e.value == null) R.string.write_edit_label_remove_title else R.string.write_edit_label_title
-          }
-      }
-  }
-
 /** What the sheet of [a] keeps folded under its one line, when there is more to say. */
 @StringRes
 private fun detailOf(a: WriteAction): Int? =
   when (a) {
     is ModuleWrite -> a.detail
     is WriteAction.Rollback -> R.string.write_rollback_detail
+    is WriteAction.EditYaml -> R.string.write_yaml_detail
     else -> null
   }
 
-internal fun effectOf(a: WriteAction) =
+internal fun effectOf(a: WriteAction): Int? =
   when (a) {
     is ModuleWrite -> a.effect
     is WriteAction.Restart ->
@@ -504,8 +454,8 @@ internal fun effectOf(a: WriteAction) =
         else -> R.string.write_rollback_effect
       }
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
-    is WriteAction.EditYaml -> R.string.write_yaml_effect
-    is WriteAction.Create -> R.string.create_effect
+    // The diff says it all, and so do the documents of a creation.
+    is WriteAction.EditYaml, is WriteAction.Create -> null
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect

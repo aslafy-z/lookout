@@ -26,6 +26,9 @@ object StorageClassWrites {
     override val title
       get() = R.string.write_class_grow_title
 
+    override val done
+      get() = R.string.write_class_grow_done
+
     override val effect
       get() = R.string.write_class_grow_effect
 

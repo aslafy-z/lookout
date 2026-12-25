@@ -53,7 +53,6 @@ DATA = json.loads((ROOT / "app/src/main/assets/demo/cluster.json").read_text())
 HISTORY = next(a for a in DATA["lists"]["argoproj.io/v1alpha1/applications"] if a["metadata"]["name"] == APP)["status"]["history"]
 BAD, GOOD = HISTORY[-1], HISTORY[-2]
 DRY_RUN = "The API server accepts this change (dry run)."
-CONFIRM = "Confirm with screen lock"
 # The road the README shows.
 README = "revert"
 FORGE = "https://forge.example/homelab/gitops"
@@ -273,9 +272,9 @@ def record(theme, road, pin):
         shots["syncs"] = still()
         shots["on_entry"], _ = tap(f"#{GOOD['id']}", f"Deployment {GOOD['id']}", "Roll back")
         shots["entry"] = still()
-        shots["on_change"], _ = tap("Roll back", "Roll this application back?", DRY_RUN)
+        shots["on_change"], _ = tap("Roll back", f"Roll back {APP}", DRY_RUN)
         shots["change"] = still()
-        shots["on_confirm"] = exact(CONFIRM)
+        shots["on_confirm"] = exact("Unlock and roll back")
         played = unlock(pin)
         # The history is at the foot of the page, its progress at the top.
         time.sleep(2)
@@ -285,9 +284,9 @@ def record(theme, road, pin):
         shots["after"] = refreshed("Argo CD app · OutOfSync")
     else:
         reverted(shots)
-        shots["on_change"], _ = tap("Refresh", "Refresh this application?", DRY_RUN)
+        shots["on_change"], _ = tap("Refresh", f"Refresh {APP}", DRY_RUN)
         shots["change"] = still()
-        shots["on_confirm"] = exact(CONFIRM)
+        shots["on_confirm"] = exact("Unlock and refresh")
         followed(shots, unlock(pin), (("refreshing", 10), ("compared", 10), ("applying", 10), ("waiting", 12)))
         shots["after"] = refreshed("Nothing needs you", "Changed lately")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")

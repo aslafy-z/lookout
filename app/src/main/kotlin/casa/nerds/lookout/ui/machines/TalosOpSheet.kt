@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.text.resolve
@@ -9,7 +10,6 @@ import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,7 +58,6 @@ import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
@@ -69,7 +66,6 @@ import casa.nerds.lookout.ui.objects.DrainBlock
 import casa.nerds.lookout.ui.objects.DrainFar
 import casa.nerds.lookout.ui.objects.Tick
 import casa.nerds.lookout.ui.theme.LookoutTheme
-import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -77,7 +73,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -117,7 +112,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         object : TalosOpDoors {
           override suspend fun unlock(): Proof {
             if ((drain != null && drainFirst) || op is TalosOp.Reboot) askNotifications()
-            return requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
+            return requireUnlock(context, titleOf(op, machine).resolve(context.resources), "", cluster)
           }
 
           override suspend fun confirmed(proof: Proof, operation: suspend (Confirmed) -> Unit) = data.confirmed(proof, operation)
@@ -143,7 +138,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       )
     }
   val attempt by steps.state.collectAsState()
-  val title = stringResource(titleOf(op))
+  val title = titleOf(op, machine).text()
   // The image a reboot installs on its way, when an upgrade waits for one.
   val staged = loaded(if (op is TalosOp.Reboot) remember { data.talosHealth(op.node) } else null).value?.stagedUpgrade
 
@@ -200,17 +195,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SheetTitle(title)
+          Selectable { SheetTitle(title) }
           OnCluster(cluster)
-          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-                Text(listOfNotNull(stringResource(R.string.talos_debug_target), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-              CopyButton(stringResource(R.string.copy_machine_name)) { machine }
-            }
-          }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
           staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
@@ -237,16 +223,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
               Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
-          val shown = TalosOps.shown(op).text()
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-              }
-              CopyButton(stringResource(R.string.copy_request)) { shown }
-            }
-          }
+          RequestBlock(TalosOps.shown(op).text())
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }
@@ -298,13 +275,13 @@ private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): Quo
     QuorumVerdict.Refused(txt(R.string.quorum_unreadable, e.txt()))
   }
 
-private fun titleOf(op: TalosOp) =
+private fun titleOf(op: TalosOp, machine: String): Txt =
   when (op) {
-    is TalosOp.ServiceRestart -> R.string.talos_restart_title
-    is TalosOp.Reboot -> R.string.talos_reboot_title
-    is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_title
-    is TalosOp.EtcdDefragment -> R.string.talos_defrag_title
-    is TalosOp.EtcdAlarmDisarm -> R.string.talos_disarm_title
+    is TalosOp.ServiceRestart -> txt(R.string.talos_restart_title, op.service, machine)
+    is TalosOp.Reboot -> txt(R.string.talos_reboot_title, machine)
+    is TalosOp.ForfeitLeadership -> txt(R.string.talos_forfeit_title, machine)
+    is TalosOp.EtcdDefragment -> txt(R.string.talos_defrag_title, machine)
+    is TalosOp.EtcdAlarmDisarm -> txt(R.string.talos_disarm_title, machine)
   }
 
 private fun effectOf(op: TalosOp) =

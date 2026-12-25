@@ -608,7 +608,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     refresh()
     if (workload)
       viewModelScope.launch {
-        last.sent(key.name, done) {
+        last.sent(done) {
           state.first { it is ObjectUiState.Ready && it.problem == null && it.since?.isBefore(sentAt) == false }
           // A change of its labels leaves the generation as it is: the rollout beside it is not of that change.
           rolling.value && (before == null || specGeneration() != before)

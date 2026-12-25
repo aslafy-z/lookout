@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
@@ -193,6 +194,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
+      Details(listOf(stringResource(R.string.forward_detail)))
       // A failed read of the ports is told in their place; this is the answer of a start.
       if (choices != null) error?.let { AnswerError(it) }
       val title = stringResource(R.string.forward_title)

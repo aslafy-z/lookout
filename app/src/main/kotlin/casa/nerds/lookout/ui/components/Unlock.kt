@@ -66,7 +66,7 @@ private suspend fun showPrompt(activity: FragmentActivity, title: String, subtit
  * shell window and forward is opened with. A phone without a screen lock cannot write at all:
  * anyone holding it would otherwise hold the cluster. The prompt's title is [cluster], the one
  * acted on ("On homelab"), the last thing read before it leaves; [title], what is
- * done, [target], what it is done to, and who the cluster acts as are its subtitle.
+ * done and to what, [target], where when the title does not say, and who the cluster acts as are its subtitle.
  */
 suspend fun requireUnlock(context: Context, title: String, target: String, cluster: StoredCluster?): Unlocked {
   if (!canUnlock(context)) throw UnlockException(txt(R.string.unlock_no_screen_lock))
@@ -85,7 +85,7 @@ private fun unlockTitle(context: Context, cluster: StoredCluster?): String? {
   return context.getString(R.string.unlock_on, name)
 }
 
-/** What is done, what to, and as whom when the cluster acts as another user: "Restart this workload? · shop/web · as alice". */
+/** What is done, what to, and as whom when the cluster acts as another user: "Restart web · shop · as alice". */
 internal fun unlockSubtitle(title: String, target: String, actAs: String? = null): String = listOfNotNull(title, target, actAs).filter { it.isNotEmpty() }.joinToString(" · ")
 
 private fun Context.findActivity(): FragmentActivity? {
