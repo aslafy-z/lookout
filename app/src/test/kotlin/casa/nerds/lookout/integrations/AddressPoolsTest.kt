@@ -264,7 +264,8 @@ class AddressPoolsTest {
     assertEquals("No machine announces 192.0.2.10: node-a did, last 2 h ago", page()?.problem?.en())
     assertEquals(listOf(Triple("node-a", "Last to announce it", "Node")), page().told())
     assertNull("only a machine with one of its pods may announce it", page(service(spec = ""","externalTrafficPolicy":"Local"""")))
-    served[leases] = listOf(old)
+    // The leases of the other programs of the cluster tell its time.
+    served[leases] = listOf(old, json(scheduler.toString().replace("2026-12-25T00:00:00.000000Z", "$time")))
     assertNull("no address of the cluster is announced", page())
     served["/api/v1/configmaps"] = listOf(json("""{"metadata":{"namespace":"kube-system","name":"cilium-config"},"data":{"enable-l2-announcements":"true"}}"""))
     asked.clear()
