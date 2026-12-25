@@ -287,11 +287,12 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   }
 }
 
-/** The namespaces of the cluster by name, as the index of Search knows them; with credentials that may not list them, those of the objects it holds. */
+/** The namespaces to offer for a new object ([FormNames.namespaces]), as the index of Search and the access know them. */
 @Composable
 internal fun namespacesOf(data: ClusterData): List<Offer> {
   val index by data.metadata.state.collectAsStateWithLifecycle()
-  return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted().map { Offer(it) } }
+  val access by data.access.state.collectAsStateWithLifecycle()
+  return remember(index.value, access.value) { FormNames.namespaces(index.value?.objects.orEmpty(), access.value) }
 }
 
 /**

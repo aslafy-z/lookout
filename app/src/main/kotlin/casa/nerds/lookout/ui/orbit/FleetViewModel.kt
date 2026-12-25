@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.integrations.Firing
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
@@ -116,6 +120,10 @@ sealed interface FleetUiState {
     /** The critical alerts about machines that each source of alerts tells ([Firing.machines]), for rows painted after they arrived. */
     val alerts: Map<IntegrationKind, Map<String, List<String>>> = emptyMap(),
   ) : FleetUiState {
+    /** What stands in place of the machines, or over those the Talos API tells, when the credentials may not list the nodes. */
+    val nodesRefused: Notice?
+      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = txt(R.string.read_list_refused, Listed.NODES.resource), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
+
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
 

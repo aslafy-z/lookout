@@ -148,7 +148,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
           s.problem?.takeIf { staleSince == null }?.let { p ->
             item(key = "problem") { NoticeView(p.toNotice(if (machines == null && alone == null) Scope.PAGE else Scope.SECTION), if (pane.compact) gap.padding(horizontal = 8.dp) else gap, fixes = fixes) }
           }
-          if (s.noNodeAccess) item(key = "no-node-access") { Text(stringResource(R.string.fleet_no_node_access), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+          s.nodesRefused?.let { refused -> item(key = "no-node-access") { NoticeView(refused, if (pane.compact) gap.padding(horizontal = 8.dp) else gap, fixes = fixes) } }
           if (alone != null) {
             aloneFleet(alone, rows = compact, narrow = pane.compact, navigate)
           } else if (machines == null) {
