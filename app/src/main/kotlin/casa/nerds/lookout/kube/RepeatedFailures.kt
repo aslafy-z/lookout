@@ -96,6 +96,4 @@ object RepeatedFailures {
     val ran = txt(R.string.now_failing_ran, ObjectFacts.age(failure.ran))
     return said.memory?.let { listOf(it, ran).joined(" · ") } ?: said.run?.let(PodTrouble::ended) ?: ran
   }
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 }

@@ -132,8 +132,6 @@ object Jobs {
   /** `2/3`; a Job without a number of completions prints more (`1/1 of 4`), which does not say that it ended. */
   private val DONE = Regex("([0-9]{1,9})/([0-9]{1,9})")
 
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   @Serializable private class Table(val columnDefinitions: List<Column> = emptyList(), val rows: List<Row> = emptyList(), val items: List<Item> = emptyList())
 
   @Serializable private class Column(val name: String? = null)

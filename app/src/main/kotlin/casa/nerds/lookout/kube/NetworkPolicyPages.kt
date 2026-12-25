@@ -26,21 +26,19 @@ data class PodInfo(val namespace: String, val name: String, val labels: Map<Stri
       (spec?.get("containers") as? JsonArray).orEmpty().forEach { c ->
         ((c as? JsonObject)?.get("ports") as? JsonArray).orEmpty().forEach { port ->
           val o = port as? JsonObject ?: return@forEach
-          val name = o.str("name") ?: return@forEach
-          val number = o.str("containerPort")?.toIntOrNull() ?: return@forEach
+          val name = o.text("name") ?: return@forEach
+          val number = o.text("containerPort")?.toIntOrNull() ?: return@forEach
           ports.getOrPut(name) { mutableListOf() }.let { if (number !in it) it += number }
         }
       }
       return PodInfo(
-        meta.str("namespace") ?: return null,
-        meta.str("name") ?: return null,
+        meta.text("namespace") ?: return null,
+        meta.text("name") ?: return null,
         (meta["labels"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() },
-        spec?.str("serviceAccountName"),
+        spec?.text("serviceAccountName"),
         ports,
       )
     }
-
-    private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
   }
 }
 

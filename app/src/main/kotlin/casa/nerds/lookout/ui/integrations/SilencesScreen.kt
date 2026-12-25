@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.integrations
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.integrations.AlertmanagerModule
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -167,8 +168,8 @@ private fun SilenceCard(silence: AmSilence, state: SilenceState, alerts: List<Am
 /** From when to when [silence] runs, on the phone's clock; null when Alertmanager gives neither. */
 @Composable
 private fun span(silence: AmSilence, now: Instant): String? {
-  val starts = Silences.instant(silence.startsAt) ?: return null
-  val ends = Silences.instant(silence.endsAt) ?: return null
+  val starts = instant(silence.startsAt) ?: return null
+  val ends = instant(silence.endsAt) ?: return null
   return stringResource(R.string.silence_span, clockOf(starts, now).text(), clockOf(ends, now).text())
 }
 
@@ -176,9 +177,9 @@ private fun span(silence: AmSilence, now: Instant): String? {
 @Composable
 private fun timing(silence: AmSilence, state: SilenceState, now: Instant): String? =
   when (state) {
-    SilenceState.ACTIVE -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, lasted(now, it)) }
-    SilenceState.PENDING -> Silences.instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, lasted(now, it)) }
-    SilenceState.EXPIRED -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
+    SilenceState.ACTIVE -> instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, lasted(now, it)) }
+    SilenceState.PENDING -> instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, lasted(now, it)) }
+    SilenceState.EXPIRED -> instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
   }
 
 /** One silence: its state, comment, author, times and matchers, the alerts it covers; Longer and Expire, or the same again once it is over. */
@@ -253,8 +254,8 @@ private enum class SilenceAsk(@StringRes val label: Int) {
 
 @Composable
 private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List<AmAlert>?, now: Instant, navigate: (NavKey) -> Unit) {
-  val starts = Silences.instant(silence.startsAt)
-  val ends = Silences.instant(silence.endsAt)
+  val starts = instant(silence.startsAt)
+  val ends = instant(silence.endsAt)
   val covered = remember(silence, alerts) { alerts?.let { Silences.covered(silence, it, now) } }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {

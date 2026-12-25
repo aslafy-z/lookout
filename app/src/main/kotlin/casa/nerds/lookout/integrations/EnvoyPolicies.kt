@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
@@ -260,6 +261,4 @@ object EnvoyPolicies {
   private const val MERGED = "Merged"
 
   private fun labels(obj: JsonObject): Map<String, String> = (obj.at("metadata", "labels") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
-
-  private fun JsonObject.namespace(): String? = text("metadata", "namespace")
 }
