@@ -28,6 +28,7 @@ import casa.nerds.lookout.ui.logs.crashLogs
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.HostPorts
+import casa.nerds.lookout.kube.ImageKept
 import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodTrouble
@@ -451,7 +452,7 @@ private fun ObjectBody(key: ObjectKey, changes: Changes, onBack: () -> Unit, nav
             },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
-            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { PodTurns.of(key.kind, it) }), false) else null,
+            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { PodTurns.of(key.kind, it) }, d.edits?.obj?.let(ImageKept::of)), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it), false) },

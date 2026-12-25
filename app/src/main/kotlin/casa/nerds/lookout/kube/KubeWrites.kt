@@ -30,8 +30,11 @@ sealed interface WriteAction {
   val namespace: String
   val name: String
 
-  /** Makes the pods of a workload again; [turns] says which and how many at a time ([PodTurns]). */
-  data class Restart(val kind: String, override val namespace: String, override val name: String, val turns: Txt? = null) : WriteAction
+  /**
+   * Makes the pods of a workload again; [turns] says which and how many at a time ([PodTurns]), and
+   * [kept] that they may start from the build a machine already holds ([ImageKept]).
+   */
+  data class Restart(val kind: String, override val namespace: String, override val name: String, val turns: Txt? = null, val kept: Txt? = null) : WriteAction
 
   /**
    * Sets the replicas of a workload from [from] to [to]. [autoscaler] names the
