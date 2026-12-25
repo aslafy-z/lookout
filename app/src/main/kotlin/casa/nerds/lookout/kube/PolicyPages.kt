@@ -388,14 +388,17 @@ object Namespaces {
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
    * and how many of each have a problem ([held], from Search's index), each opening Search on it, the level of
    * Pod Security it asks of its pods, and its limit ranges summed up. The kinds [held] misses are named, and
-   * the count of objects is then a least one ("12+"). A namespace being deleted says what holds it, in the words
-   * of its conditions, and needs a look. [pods] is null when the credentials may not list them: the figures that
+   * the count of objects is then a least one ("12+"). A namespace being deleted lists what is left in it as its
+   * controller counts it, says what holds it ([NamespaceHold]), and needs a look. [pods] is null when the credentials may not list them: the figures that
    * count them are left out, not shown as none.
    */
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val gaps = gaps(held)
+    val hold = if (terminating) NamespaceHold.of(ns) else NamespaceHold()
+    // The controller counts every kind there is, but those of an API that does not answer.
+    val counted = hold.left.isNotEmpty()
+    val gaps = if (counted) null else gaps(held)
     val stats =
       pods?.let {
         val live = it.filter { p -> p.status.phase != "Succeeded" && p.status.phase != "Failed" }
@@ -403,14 +406,15 @@ object Namespaces {
         val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && !p.unready }
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
-          (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
+          (if (counted) hold.left.values.sum() else held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null && hold.silent.isEmpty()) "$all" else "$all+") },
         )
       }.orEmpty()
     val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }, PodSecurity.levels(ns)?.let { txt(R.string.label_pod_security) to it }) + limitRanges.flatMap(::limits)
     val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
     val failing = held.failing + ("Pod" to pods.orEmpty().count { it.problem != null })
     val holds =
-      counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
+      if (counted) hold.held(name, failing)
+      else counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
         HeldKind(kind, n, failing[kind] ?: 0, "ns:$name kind:${Search.short(kind)} ")
       }
     return KindPage(
@@ -418,18 +422,11 @@ object Namespaces {
       rows,
       holds = holds,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = if (terminating) holding(ns)?.let(::raw) else null,
+      problem = hold.why,
+      links = hold.apis.map { raw("api") to it },
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
-
-  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
-  fun holding(ns: JsonObject): String? =
-    ns.list("status", "conditions")
-      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
-      .mapNotNull { it.text("message")?.ifEmpty { null } }
-      .takeIf { it.isNotEmpty() }
-      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
@@ -473,8 +470,6 @@ object Namespaces {
     }
 
   /** The conditions of a namespace being deleted that say what is left in it. */
-  private val HOLDING = setOf("NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NamespaceDeletionContentFailure", "NamespaceDeletionDiscoveryFailure")
-
   private val LIMIT_PARTS =
     listOf("default" to R.string.limit_default, "defaultRequest" to R.string.limit_default_request, "min" to R.string.limit_min, "max" to R.string.limit_max, "maxLimitRequestRatio" to R.string.limit_ratio)
 }

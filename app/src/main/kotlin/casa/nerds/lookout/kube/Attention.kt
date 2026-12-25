@@ -404,9 +404,9 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** The namespace [name], asked to go at [since] and still there, with what holds it in the words of its conditions. */
+  /** The namespace [name], asked to go at [since] and still there, with what holds it. */
   @Serializable
-  data class StuckNamespace(val name: String, val since: String, val holding: String?) : AttentionItem {
+  data class StuckNamespace(val name: String, val since: String, val hold: NamespaceHold = NamespaceHold()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }

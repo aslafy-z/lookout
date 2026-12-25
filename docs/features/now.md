@@ -245,8 +245,8 @@ workloads that ask for a name fail after it, and the newest trouble comes
 first, so they would stand above their cause. It opens that Service. A
 cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
-in amber, the longest first, with how long it has lasted and what holds it
-in the words of its conditions, as on its own page.
+in amber, the longest first, with how long it has lasted, what holds it (a
+finalizer, an API that does not answer) and what is left in it, as on its own page.
 It lists a Service of type LoadBalancer that has no address 10 minutes
 after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes

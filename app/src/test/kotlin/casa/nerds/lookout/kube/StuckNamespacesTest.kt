@@ -22,13 +22,13 @@ class StuckNamespacesTest {
   @Test
   fun aNamespaceWhoseDeletionDoesNotEndIsListedWithWhatHoldsIt() {
     val stuck = StuckNamespaces.of(listOf(old, namespace("shop", null), namespace("just-asked", "2026-12-24T11:55:00Z")).map { Json.parseToJsonElement(it).jsonObject }, now)
-    assertEquals(listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z", "1 challenge is left; 1 finalizer is left")), stuck)
+    assertEquals(listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z", NamespaceHold(said = listOf("1 challenge is left", "1 finalizer is left")))), stuck)
   }
 
   @Test
   fun theLongestStandsFirst() {
     val stuck = StuckNamespaces.of(listOf(namespace("b", "2026-12-24T11:00:00Z"), namespace("a", "2026-12-23T11:00:00Z")).map { Json.parseToJsonElement(it).jsonObject }, now)
-    assertEquals(listOf("a" to null, "b" to null), stuck.map { it.name to it.holding })
+    assertEquals(listOf("a" to NamespaceHold(), "b" to NamespaceHold()), stuck.map { it.name to it.hold })
   }
 
   @Test

@@ -368,7 +368,10 @@ none go the headline says a drain waits, amber, and a row says why: too
 few pods healthy, or a budget that keeps every pod it covers, and whether
 more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
-what holds it in the words of its conditions; pods ready of how many
+what holds it (`kube/NamespaceHold.kt`): the finalizers, the API that does not
+answer, whose APIService is among its links, or its conditions in their own words,
+and what it holds is then what its controller says is left, a kind Lookout does not
+know by its resource, "widgets.example.com"; pods ready of how many
 and failing as tiles, the failing pods, the level of Pod Security its labels
 enforce, "baseline · warns of restricted", the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
