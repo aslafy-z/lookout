@@ -19,6 +19,23 @@ class ClusterPagesTest {
   }
 
   @Test
+  fun aDefinitionTellsTheVersionsAnUpgradeCannotDrop() {
+    fun definition(stored: String) =
+      page(
+        "apiextensions.k8s.io",
+        "CustomResourceDefinition",
+        """{"spec":{"group":"example.com","scope":"Namespaced","names":{"kind":"Widget","plural":"widgets","shortNames":["wd","wdg"]},
+          "versions":[{"name":"v1beta1","served":true,"storage":false},{"name":"v1","served":true,"storage":true}]},"status":{"storedVersions":[$stored]}}""",
+      )
+    val page = definition(""""v1beta1","v1"""")
+    assertEquals(listOf("Defines" to "Widget", "Short names" to "wd, wdg", "Scope" to "In namespaces"), page.rows)
+    val (title, versions) = page.lists.single()
+    assertEquals("Stored versions", title)
+    assertEquals(listOf("v1beta1" to "Maybe objects not written since: an upgrade that drops it is refused", "v1" to "Each object written now"), versions.map { it.title to it.detail })
+    assertEquals("nothing holds an upgrade back", emptyList<String>(), definition(""""v1"""").lists.map { it.first })
+  }
+
+  @Test
   fun aLimitRangeTellsItsBoundsByKind() {
     val range = """{"spec":{"limits":[{"type":"Container","default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"128Mi"},"max":{"memory":"8Gi"}},{"type":"PersistentVolumeClaim","min":{"storage":"1Gi"}}]}}"""
     assertEquals(
