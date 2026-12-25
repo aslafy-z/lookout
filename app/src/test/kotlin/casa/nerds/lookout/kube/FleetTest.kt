@@ -40,6 +40,18 @@ class FleetTest {
   }
 
   @Test
+  fun aPageLeftOpenFollowsItsMachineToANewAddress() {
+    val nodes = listOf(node("wasabi", null, ip = "10.0.0.7"), node("nori", null, ip = "10.0.0.5"), node("bare", null))
+    assertEquals("10.0.0.7", Fleet.addressNow("wasabi", nodes, opened = "10.0.0.5"))
+    assertEquals("10.0.0.7", Fleet.addressNow("wasabi", nodes, opened = null))
+    // Its Node has none, there is no such Node, or no list of them was read.
+    assertEquals("10.0.0.9", Fleet.addressNow("bare", nodes, opened = "10.0.0.9"))
+    assertEquals("10.0.0.9", Fleet.addressNow("gone", nodes, opened = "10.0.0.9"))
+    assertEquals("10.0.0.9", Fleet.addressNow("wasabi", null, opened = "10.0.0.9"))
+    assertNull(Fleet.addressNow("gone", nodes, opened = null))
+  }
+
+  @Test
   fun aMachineIsReachedAtItsInternalAddressElseAtItsExternalOne() {
     val inside = NodeAddress("InternalIP", "10.0.0.5")
     val outside = NodeAddress("ExternalIP", "203.0.113.5")

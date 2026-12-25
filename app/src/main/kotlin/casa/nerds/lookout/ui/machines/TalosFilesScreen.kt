@@ -85,12 +85,13 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   val data = rememberClusterData()
   val path = remember(key.path) { TalosFileGate.normalize(key.path) }
   val refusal = remember(path) { TalosFileGate.refusal(path) }
-  val read = remember(data, key.node, path, refusal) { if (refusal == null) data?.talosPath(key.node, path) else null }
+  val node = rememberMachineAddress(key.machine, key.node)
+  val read = remember(data, node, path, refusal) { if (refusal == null) data?.talosPath(node, path) else null }
   val pull = rememberPull(read)
-  val open: (String) -> Unit = { navigate(TalosFilesKey(key.node, key.machine, TalosFileGate.normalize(it))) }
-  val count = rememberFolderCount(data, key.node, path)
+  val open: (String) -> Unit = { navigate(TalosFilesKey(node, key.machine, TalosFileGate.normalize(it))) }
+  val count = rememberFolderCount(data, node, path)
   // The action bar says what the last of the two came to.
-  val transfer = rememberFileTransfer(data, key.node, key.machine, onStart = count::hush)
+  val transfer = rememberFileTransfer(data, node, key.machine, onStart = count::hush)
   var goTo by rememberSaveable { mutableStateOf(false) }
   // The file whose sheet is open: one of a directory that has no preview.
   var sheet by remember { mutableStateOf<FileTarget?>(null) }
@@ -115,7 +116,7 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       scope.launch {
         try {
           unlockFile(context, key.machine, target.name, target.size, FileUse.SHOW, credentials = true)
-          revealed = data.talosReveal(key.node, path) as? TalosPath.File
+          revealed = data.talosReveal(node, path) as? TalosPath.File
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {

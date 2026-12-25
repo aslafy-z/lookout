@@ -306,6 +306,12 @@ object Fleet {
 
   const val ZONE = "topology.kubernetes.io/zone"
 
+  /**
+   * Where the machine [name] is: at the address its Node has in [nodes], else at [opened], the one its
+   * page was opened with. A network may give a machine another address while a page of it stays open.
+   */
+  fun addressNow(name: String, nodes: List<KubeNode>?, opened: String?): String? = nodes?.firstOrNull { it.metadata.name == name }?.address ?: opened
+
   fun machine(n: KubeNode, now: Instant = Instant.now(), kubeadm: Boolean? = null): FleetMachine {
     val ready = n.isReady
     val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }

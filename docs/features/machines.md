@@ -314,7 +314,10 @@ membership (a control plane etcd does not list is flagged), its Talos
 version and address, its load, unhealthy services and the fleet's health
 findings, and opens the machine's page on its Talos address, which stands
 on Talos alone. A page opened by the machine's name alone (a link, a pin, a
-line of Now) finds that address in the same list, by hostname. Now says "Talos answers. Machines and etcd are still
+line of Now) finds that address in the same list, by hostname. While the
+nodes are read, the page of a machine, its Talos logs, files and resources
+use the address its Node has now, so a page left open follows a machine the
+network gave another address. Now says "Talos answers. Machines and etcd are still
 available." in a gray note under the failure while the Talos API answers,
 which opens Machines, and its etcd tile opens through the talosconfig's endpoint.
 etcd's member list answers only with a leader: without one (quorum lost)
