@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -229,7 +230,7 @@ object EnvoyPolicies {
   private class Named(val listeners: List<String>, val routes: List<String>, val moreRoutes: Int, val rules: List<String>, val more: Int) {
     /** The routes and the rules in words; null when it names none. */
     val others: Txt?
-      get() = (routes + rules).takeIf { it.isNotEmpty() }?.let { names -> raw(names.joinToString()).let { if (more == 0) it else txt(R.string.envoy_and_more, it, more) } }
+      get() = (routes + rules).takeIf { it.isNotEmpty() }?.let { raw(few(it, unnamed = more)) }
   }
 
   /** What a condition [type] of [policy] names, in the answers of [gateway] alone when given. */

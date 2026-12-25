@@ -204,7 +204,7 @@ class EnvoyGatewayModuleTest {
     val later = condition("Overridden", "True", message = "This policy is being overridden by other backendTrafficPolicies for these gateway listeners: [edge/main/http edge/main/https] and these routes: [web/blog web/shop] and 5 more and these route rules: [web/cart/pay]")
     val merged = condition("Merged", "True", message = "This policy is being merged by other backendTrafficPolicies for these routes: [web/news]")
     assertEquals(
-      listOf("Not applied on listener" to "http, https", "Not applied to" to "web/blog, web/shop, web/cart/pay and 5 more", "Merged with that of" to "web/news"),
+      listOf("Not applied on listener" to "http, https", "Not applied to" to "web/blog, web/shop, web/cart/pay +5", "Merged with that of" to "web/news"),
       rows(EnvoyPolicies.page("BackendTrafficPolicy", policy("BackendTrafficPolicy", "edge", "Gateway/main", limit, listOf(accepted, later, merged), namespace = "edge").json)).drop(1),
     )
     assertEquals(listOf("Target" to Ref("Gateway", "edge", "main", GatewayPages.GROUP)), page.links.map { (label, ref) -> label.en() to ref })

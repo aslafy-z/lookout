@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VolumeSnapshots
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.io.IOException
@@ -60,13 +61,10 @@ object Reaches {
     val taking = (known + listed).mapNotNull { (kind, count) -> count.await()?.takeIf { it > 0 }?.let { "${kind.kind} ($it)" } }
     if (unread.isEmpty() && ownUnread.isEmpty() && taking.isEmpty()) return@coroutineScope null
     ModuleDelete(
-      unread = unread + listOfNotNull(ownUnread.takeIf { it.isNotEmpty() }?.let(::named)),
-      warning = if (taking.isEmpty()) null else txt(R.string.delete_reach_namespace, named(taking)),
+      unread = unread + listOfNotNull(ownUnread.takeIf { it.isNotEmpty() }?.let { few(it, NAMED) }),
+      warning = if (taking.isEmpty()) null else txt(R.string.delete_reach_namespace, few(taking, NAMED)),
     )
   }
-
-  /** The first [NAMED] of [names], and how many more there are. */
-  private fun named(names: List<String>): String = names.take(NAMED).joinToString() + if (names.size > NAMED) " +${names.size - NAMED}" else ""
 
   /**
    * For the delete of [kind] of [group], which deletes each of its [objects] first: null when

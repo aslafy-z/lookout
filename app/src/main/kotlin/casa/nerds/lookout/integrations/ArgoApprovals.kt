@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KindName
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -19,7 +20,7 @@ sealed interface ArgoApproval {
   /** The sync that started then stops at its prune: [first], as `pvc/data`, and [more] objects ask for the approval. */
   data class Prune(override val since: String, val first: String, val more: Int = 0) : ArgoApproval {
     val asks: Txt
-      get() = if (more == 0) raw(first) else txt(R.string.now_argo_objects, first, more)
+      get() = raw(few(listOf(first), unnamed = more))
   }
 
   /** The app was deleted then, and stays with what it deployed. */
