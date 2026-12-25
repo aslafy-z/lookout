@@ -1087,6 +1087,7 @@
     <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
     <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
     <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which this device cannot run.</string>
+    <string name="aws_profile_login">Profile %1$s signs in with aws login, whose session stays on the machine that ran it.</string>
     <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
     <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
     <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
@@ -5305,6 +5306,7 @@
     <string name="cloud_field_optional">Optional</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
+    <string name="cloud_aws_not_a_region">%1$s is not an AWS region. Enter one such as eu-west-3.</string>
     <string name="cloud_field_aws_region">Region of the cluster</string>
     <string name="cloud_aws_sso_text">Sign in at IAM Identity Center with a code, as aws sso login does. Lookout then gets the credentials of the role below whenever it needs them.</string>
     <string name="cloud_field_sso_start">Start URL</string>

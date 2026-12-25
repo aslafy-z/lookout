@@ -42,8 +42,8 @@ data class SsoToken(val accessToken: String, val expiresAt: Long, val refreshTok
  */
 class AwsSso(
   private val http: OkHttpClient,
-  private val oidcEndpoint: (String) -> String = { "https://oidc.$it.amazonaws.com" },
-  private val portalEndpoint: (String) -> String = { "https://portal.sso.$it.amazonaws.com" },
+  private val oidcEndpoint: (String) -> String = { AwsHosts.url("oidc", it) },
+  private val portalEndpoint: (String) -> String = { AwsHosts.url("portal.sso", it) },
 ) {
 
   fun register(region: String, now: Long): SsoClient {

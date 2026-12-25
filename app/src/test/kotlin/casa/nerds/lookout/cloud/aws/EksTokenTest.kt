@@ -1,8 +1,11 @@
 package casa.nerds.lookout.cloud.aws
 
+import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import java.util.Base64
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,9 +55,18 @@ class EksTokenTest {
   }
 
   @Test
-  fun usesTheChinaPartitionForChinaRegions() {
+  fun eachPartitionHasItsDomain() {
     assertEquals("https://sts.cn-north-1.amazonaws.com.cn", EksToken.stsEndpoint("cn-north-1"))
+    assertEquals("https://portal.sso.eusc-de-east-1.amazonaws.eu", AwsHosts.url("portal.sso", "eusc-de-east-1"))
     assertEquals("https://sts.us-east-1.amazonaws.com", EksToken.stsEndpoint("us-east-1"))
+  }
+
+  @Test
+  fun aRegionThatWouldChangeTheHostIsRefused() {
+    for (region in listOf("eu west 3", "example.com/", "a@b-c", "EU-WEST-3", "", "x")) {
+      val refused = assertThrows(TxtIOException::class.java) { EksToken.stsEndpoint(region) }
+      assertEquals("$region is not an AWS region. Enter one such as eu-west-3.", refused.txt.en())
+    }
   }
 
   @Test

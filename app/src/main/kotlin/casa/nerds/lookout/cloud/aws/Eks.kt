@@ -22,7 +22,7 @@ object EksToken {
   private const val PRESIGN_SECONDS = 60L
 
   /** The regional STS endpoint of [region], the one both AWS tools use. */
-  fun stsEndpoint(region: String): String = "https://sts.$region.${if (region.startsWith("cn-")) "amazonaws.com.cn" else "amazonaws.com"}"
+  fun stsEndpoint(region: String): String = AwsHosts.url("sts", region)
 
   /** The presigned GetCallerIdentity URL for [clusterId] (the cluster's name, or its id for a local cluster on Outposts). */
   fun url(credentials: AwsCredentials, clusterId: String, region: String, at: Instant, endpoint: String = stsEndpoint(region)): String {
