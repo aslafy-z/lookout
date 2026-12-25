@@ -1,7 +1,9 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -107,7 +109,7 @@ class KindPagesTest {
     val page = tls(90, left, "tv.lab", "*.apps.lab", "192.0.2.7")
     val en = page.en()
     assertEquals(listOf(Stat("2", "keys"), Stat("tls", "type"), Stat("40 d", "to expiry")), en.stats)
-    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to ObjectFacts.moment(today.plus(left), today).en()), en.rows)
+    assertEquals(listOf("Names" to "tv.lab, *.apps.lab, 192.0.2.7", "Not after" to clockOf(today.plus(left), today).en()), en.rows)
     assertNull("all is well: the page says nothing of its state", page.health)
     assertNull(en.headline)
     assertTrue("the values stay hidden", page.values.all { it.hidden })
@@ -121,7 +123,7 @@ class KindPagesTest {
     assertEquals(Stat("13 d", "to expiry", warn = true), soon.en().stats.last())
     val over = tls(90, Duration.ofHours(-(3 * 24 + 12)), "tv.lab")
     assertEquals(PageHealth.FAIL to "Expired 3 d ago", over.health to over.en().headline)
-    assertEquals(Stat("3 d ago", "expired", failed = true), over.en().stats.last())
+    assertEquals("the headline says since when", Stat("tls", "type"), over.en().stats.last())
     // One made for a week is renewed in its last days: it is late only past three quarters of its life.
     assertNull(tls(8, Duration.ofHours(3 * 24 + 12), "tv.lab").health)
     assertEquals(PageHealth.WARN, tls(8, Duration.ofHours(24 + 12), "tv.lab").health)
@@ -261,6 +263,25 @@ class KindPagesTest {
     val byHand = page("""{"storageClassName":""}""")
     assertEquals(listOf("Storage class" to "none"), byHand.en().rows)
     assertEquals(emptyList<Any>(), byHand.links)
+  }
+
+  @Test
+  fun aClaimSaysWhatItAskedForWhenItGotAnotherSize() {
+    fun rows(asked: String) =
+      KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","resources":{"requests":{"storage":"$asked"}}},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}"""), null).en().rows
+    assertEquals(emptyList<Any>(), rows("10Gi"))
+    assertEquals(listOf("Requested" to "20Gi"), rows("20Gi"))
+  }
+
+  @Test
+  fun aRowThatRepeatsAChipIsLeftOut() {
+    val issuer = Ref("ClusterIssuer", null, "letsencrypt", "cert-manager.io")
+    val page =
+      KindPage(
+        rows = listOf(raw("Issuer") to raw("ClusterIssuer/letsencrypt"), raw("Secret") to raw("tv-tls"), raw("Taken from") to raw("tv-tls"), raw("Secret") to raw("another")),
+        links = listOf(raw("issuer") to issuer, raw("secret") to Ref("Secret", "media", "tv-tls")),
+      )
+    assertEquals("another label or another object is a fact of its own", page.rows.drop(2), page.withoutLinked { it.en() }.rows)
   }
 
   @Test

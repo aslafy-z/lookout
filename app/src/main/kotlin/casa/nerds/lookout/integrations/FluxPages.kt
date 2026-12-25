@@ -67,7 +67,6 @@ object FluxPages {
     val needs = spec.list("dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { Ref("Kustomization", d.at("namespace")?.text() ?: ns, it, KUSTOMIZE) } }
     val stats =
       listOfNotNull(
-        stat(txt(if (headline == R.string.state_reconciling) R.string.word_busy else headline), R.string.stat_status, headline != R.string.state_ready),
         // The commit alone fits a tile; the branch is in the row below.
         applied?.let { stat(shortRevision(it).substringAfter('@'), R.string.stat_applied_revision, attempted != null && attempted != it) },
       )
@@ -181,7 +180,6 @@ object FluxPages {
         .mapNotNull { (k, what) -> status.int(k)?.takeIf { it > 0 }?.let { txt(what, it) } }
     val stats =
       listOfNotNull(
-        stat(txt(if (headline == R.string.state_reconciling) R.string.word_busy else headline), R.string.stat_status, headline != R.string.state_ready),
         (version ?: attempted)?.let { stat(it, R.string.stat_chart_version, attempted != null && version != null && attempted != version) },
         current?.at("version")?.text()?.let { stat(it, R.string.stat_release_revision) },
       )

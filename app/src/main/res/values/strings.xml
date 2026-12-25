@@ -3160,7 +3160,6 @@
     <string name="word_off">off</string>
     <string name="word_none">none</string>
     <string name="word_never">never</string>
-    <string name="word_busy">busy</string>
     <string name="word_pending">pending</string>
     <string name="error_no_cluster">No cluster selected</string>
     <string name="error_kind_not_served">This cluster serves no %1$s</string>
@@ -3348,7 +3347,6 @@
     <string name="stat_failed">failed</string>
     <string name="stat_took">took</string>
     <string name="stat_running_for">running for</string>
-    <string name="stat_expired">expired</string>
     <string name="stat_to_expiry">to expiry</string>
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
@@ -3917,7 +3915,6 @@
     <string name="vpa_mode_auto">Auto: evicts pods to give them new requests, as Recreate</string>
     <string name="vpa_mode_in_place_or_recreate">InPlaceOrRecreate: resizes running pods, evicts them when it cannot</string>
     <string name="vpa_mode_in_place">InPlace: resizes running pods, never evicts</string>
-    <string name="vpa_provided">provided</string>
     <string name="vpa_not_yet">not yet</string>
     <string name="vpa_low_confidence">low, too little history yet</string>
     <string name="vpa_none_matched">none</string>
@@ -3926,6 +3923,9 @@
     <string name="vpa_cpu">CPU</string>
     <string name="vpa_memory">memory</string>
     <string name="vpa_gap">%1$s requests %2$s, VPA targets %3$s</string>
+    <string name="vpa_gap_below">%1$s request below its target</string>
+    <string name="vpa_gap_above">%1$s request above its target</string>
+    <string name="vpa_gap_none">%1$s has no request</string>
     <string name="vpa_gap_unset">%1$s has no request, VPA targets %2$s</string>
     <string name="vpa_range">target %1$s, from %2$s to %3$s</string>
     <string name="vpa_requests">requests %1$s</string>
@@ -4947,7 +4947,6 @@
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>
     <string name="list_pods_covered">Pods covered</string>
-    <string name="stat_allowed">allowed</string>
     <string name="stat_healthy">healthy</string>
     <string name="stat_must_stay_healthy">kept healthy</string>
     <plurals name="stat_pods_covered">
@@ -4964,7 +4963,6 @@
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
     <string name="stat_pods_ready">pods ready</string>
-    <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
     <string name="limit_default">default %1$s</string>
     <string name="limit_default_request">default request %1$s</string>

@@ -1547,7 +1547,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */
   private fun ofPage(own: KindPage): Family =
     Family(raw(key.kind)).apply {
-      page = own
+      page = own.withoutLinked(Words::say)
       headline = own.headline ?: headline
       problem = own.problem
       health = own.health
@@ -1613,7 +1613,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
       designedPage?.let {
-        page = it
+        page = it.withoutLinked(Words::say)
         ObjectStates.designed(ObjectState(headline, problem, health), it).let { state ->
           headline = state.headline ?: headline
           problem = state.problem

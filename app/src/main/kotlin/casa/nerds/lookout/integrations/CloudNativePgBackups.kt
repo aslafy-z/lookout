@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
@@ -182,8 +183,8 @@ object CloudNativePgBackups {
       rows =
         listOfNotNull(
           row(R.string.label_velero_cron, listOfNotNull(raw(written), CronSchedule.words(cron(written))).joined(" · ")),
-          next?.takeIf { it.isAfter(now) }?.let { row(R.string.label_velero_next_run, ObjectFacts.moment(it, now)) },
-          last?.let { row(R.string.label_velero_last_backup, ObjectFacts.moment(it, now)) },
+          next?.takeIf { it.isAfter(now) }?.let { row(R.string.label_velero_next_run, clockOf(it, now)) },
+          last?.let { row(R.string.label_velero_last_backup, clockOf(it, now)) },
           obj.text("spec", "target")?.let { row(R.string.label_target, it) },
         ),
       headline = txt(if (suspended) R.string.kopiur_schedule_suspended else if (trouble != null) R.string.velero_schedule_needs_look else R.string.velero_schedule_enabled),

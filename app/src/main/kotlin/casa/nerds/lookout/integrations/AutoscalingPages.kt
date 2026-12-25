@@ -47,7 +47,7 @@ object AutoscalingPages {
         else -> R.string.state_pending
       }
     return KindPage(
-      listOf(countStat(pods, R.plurals.stat_pods), stat(txt(headline), R.string.stat_status, failed || revoked)),
+      listOf(countStat(pods, R.plurals.stat_pods)),
       listOfNotNull(obj.at("spec", "provisioningClassName")?.text()?.let { row(R.string.label_class, it) }),
       txt(R.string.list_pod_sets),
       sets.mapNotNull { set ->

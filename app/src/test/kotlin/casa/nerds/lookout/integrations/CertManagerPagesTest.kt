@@ -4,6 +4,8 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.text.en
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,12 +35,13 @@ class CertManagerPagesTest {
     val page = CertManagerPages.certificate(certificate("2027-02-05T12:00:00Z", "2027-01-06T12:00:00Z"), now).en()
     assertEquals("Ready", page.headline)
     assertNull(page.problem)
-    assertEquals(listOf(Stat("Ready", "status"), Stat("62 d", "to expiry"), Stat("32 d", "to renewal")), page.stats)
+    assertEquals(listOf(Stat("62 d", "to expiry"), Stat("32 d", "to renewal")), page.stats)
     assertEquals(listOf("tv.lab", "*.tv.lab"), page.entries.map { it.title })
     assertEquals(
       listOf("issuer" to Ref("ClusterIssuer", null, "letsencrypt", "cert-manager.io"), "secret" to Ref("Secret", "media", "tv-tls")),
       page.links,
     )
+    assertEquals("a tile says in how long", clockOf(Instant.parse("2027-02-05T12:00:00Z"), now).en(), page.rows.first { it.first == "Not after" }.second)
     assertEquals("90 d · renewed 30 d before the end", page.rows.first { it.first == "Duration" }.second)
   }
 
@@ -48,7 +51,6 @@ class CertManagerPagesTest {
     assertEquals(Trouble("Because: said so", failing = true), CertManagerPages.certificateTrouble(cert, now)?.en())
     val page = CertManagerPages.certificate(cert, now).en()
     assertEquals("Not ready", page.headline)
-    assertEquals(Stat("Not ready", "status", true), page.stats[0])
   }
 
   @Test
@@ -64,8 +66,7 @@ class CertManagerPagesTest {
     assertEquals(Trouble("Expires in 3 d, not renewed: acme: rate limited", failing = false), CertManagerPages.certificateTrouble(cert, now)?.en())
     val page = CertManagerPages.certificate(cert, now).en()
     assertEquals("Expiring", page.headline)
-    assertEquals(Stat("3 d", "to expiry", true), page.stats[1])
-    assertEquals(Stat("27 d ago", "renewal due", true), page.stats[2])
+    assertEquals(listOf(Stat("3 d", "to expiry", true), Stat("27 d ago", "renewal due", true)), page.stats)
   }
 
   @Test
@@ -77,7 +78,8 @@ class CertManagerPagesTest {
   fun anExpiredCertificate() {
     val cert = certificate("2026-12-03T12:00:00Z", "2026-11-03T12:00:00Z")
     assertEquals(Trouble("Expired 2 d ago", failing = true), CertManagerPages.certificateTrouble(cert, now)?.en())
-    assertEquals(Stat("2 d ago", "expired", failed = true), CertManagerPages.certificate(cert, now).en().stats[1])
+    val page = CertManagerPages.certificate(cert, now).en()
+    assertEquals("Expired 2 d ago" to emptyList<Stat>(), page.headline to page.stats)
   }
 
   @Test
@@ -90,7 +92,7 @@ class CertManagerPagesTest {
           "status":{"acme":{"uri":"https://acme/acct/1"},"conditions":[{"type":"Ready","status":"True"}]}}"""
         )
       ).en()
-    assertEquals(listOf(Stat("Ready", "status"), Stat("ACME", "type")), acme.stats)
+    assertEquals(listOf(Stat("ACME", "type")), acme.stats)
     assertEquals("dns01 cloudflare\nhttp01 ingress", acme.rows.first { it.first == "Solvers" }.second)
     assertTrue(acme.links.isEmpty())
     val ca =
