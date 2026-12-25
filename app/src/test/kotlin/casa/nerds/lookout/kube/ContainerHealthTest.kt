@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,6 +50,20 @@ class ContainerHealthTest {
     val c = container(ContainerState(terminated = StateTerminated(exitCode = 0)))
     assertTrue(c.completed)
     assertFalse(c.failing)
+  }
+
+  @Test
+  fun aContainerThatNeverRanSaysNoRestarts() {
+    fun line(status: ContainerStatus?, problem: String? = null) = PodContainer(Entry("main"), status).line(problem?.let(::raw))?.en()
+    val pulling = container(ContainerState(waiting = StateWaiting(reason = "ImagePullBackOff")))
+    assertEquals("Waiting", line(null))
+    assertEquals("ImagePullBackOff", line(pulling))
+    assertNull("the headline says it", line(pulling, "ImagePullBackOff"))
+    assertEquals("Running · 0 restarts", line(container(ContainerState(running = StateRunning("2026-12-25T01:00:00Z")))))
+    assertEquals("Completed · 0 restarts", line(container(ContainerState(terminated = StateTerminated(reason = "Completed")))))
+    val crashing = ContainerStatus(name = "main", restartCount = 6, state = ContainerState(waiting = StateWaiting(reason = "CrashLoopBackOff")))
+    assertEquals("CrashLoopBackOff · 6 restarts", line(crashing))
+    assertEquals("6 restarts", line(crashing, "CrashLoopBackOff"))
   }
 
   @Test
