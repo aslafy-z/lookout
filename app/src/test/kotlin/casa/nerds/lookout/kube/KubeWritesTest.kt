@@ -60,6 +60,24 @@ class KubeWritesTest {
   }
 
   @Test
+  fun theCheckOfAScaleDownSaysWhatGoesWithTheReplicas() = runTest {
+    fun volume(claim: String, policy: String) =
+      """{"spec":{"claimRef":{"namespace":"db","name":"$claim"},"persistentVolumeReclaimPolicy":"$policy"},"status":{"phase":"Bound"}}"""
+    suspend fun said(volumes: MockResponse): String? {
+      server.enqueue(scale(3, "7"))
+      server.enqueue(MockResponse(body = "{}"))
+      server.enqueue(MockResponse(body = """{"metadata":{"name":"pg","namespace":"db"},"spec":{"persistentVolumeClaimRetentionPolicy":{"whenScaled":"Delete"},"volumeClaimTemplates":[{"metadata":{"name":"data"}}]}}"""))
+      server.enqueue(volumes)
+      return writes().apply(WriteAction.Scale("StatefulSet", "db", "pg", from = 3, to = 1), dryRun = true).caution?.en()
+    }
+    fun listed(policy: String) = MockResponse(body = """{"items":[${volume("data-pg-0", policy)},${volume("data-pg-1", policy)},${volume("data-pg-2", policy)}]}""")
+    val goes = "2 claims are deleted with the replicas it stops (whenScaled: Delete)."
+    assertEquals("$goes The data on 2 volumes is lost.", said(listed("Delete")))
+    assertEquals("$goes The data stays: the reclaim policy keeps the volumes.", said(listed("Retain")))
+    assertEquals("$goes Whether the data stays is not known: the volumes were not read.", said(MockResponse(code = 403, body = "{}")))
+  }
+
+  @Test
   fun aScaleFromACountTheClusterNoLongerHasIsRefusedWithTheLiveCount() = runTest {
     // The page showed 3; an autoscaler has since gone to 10: sending 4 would stop six pods.
     server.enqueue(scale(10, "9"))

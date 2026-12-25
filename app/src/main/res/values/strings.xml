@@ -4528,6 +4528,13 @@
     <string name="write_scale_live">%1$d replicas run now; the page showed %2$d.</string>
     <string name="write_scale_kept_moving">The workload kept changing while the scale was sent: nothing was sent.</string>
     <string name="write_scale_moved">The replicas are %1$d on the cluster now, not %2$d: nothing was sent.</string>
+    <plurals name="write_scale_claims">
+        <item quantity="one">%1$d claim is deleted with the replica it stops (whenScaled: Delete).</item>
+        <item quantity="other">%1$d claims are deleted with the replicas it stops (whenScaled: Delete).</item>
+    </plurals>
+    <!-- After the claims a scale down deletes. -->
+    <string name="write_scale_claims_kept">The data stays: the reclaim policy keeps the volumes.</string>
+    <string name="write_scale_claims_unread">Whether the data stays is not known: the volumes were not read.</string>
     <string name="write_scale_owned">A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment</string>
     <string name="object_owned_by">Owned by %1$s %2$s. Scale it, restart it or roll it back there.</string>
     <plurals name="now_tile_helm">

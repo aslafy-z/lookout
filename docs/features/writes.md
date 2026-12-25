@@ -26,6 +26,10 @@ own tool does:
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.
+- A StatefulSet scaled down, from Scale or an edit of its replicas, whose
+  `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`: Kubernetes
+  deletes the claims of the replicas it stops. The check says so in amber,
+  with how many volumes lose their data by their reclaim policy.
 - A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
   the API server takes the change of the workload and refuses its pods
   later, so the check of a scale up, a restart, a rollback, "Run now" and an
