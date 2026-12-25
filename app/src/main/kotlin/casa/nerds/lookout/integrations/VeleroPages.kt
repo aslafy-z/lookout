@@ -70,8 +70,8 @@ object VeleroPages {
   /** The namespaces a page links to. */
   private const val NAMESPACES = 5
 
-  /** The objects of Velero a page lists, read beside the object: see [related]. */
-  data class Related(val volumes: List<JsonObject> = emptyList(), val backups: List<JsonObject> = emptyList())
+  /** The objects of Velero a page lists, read beside the object: see [related]. The [backups] are null when they could not be read. */
+  data class Related(val volumes: List<JsonObject> = emptyList(), val backups: List<JsonObject>? = emptyList())
 
   /**
    * The page of [kind], or null when Lookout has none for it. [related] holds what [related] asked
@@ -356,8 +356,9 @@ object VeleroPages {
       }
       .sortedWith(compareBy({ it.at }, { it.namespace }, { it.name }))
 
-  /** A Schedule: its cron in words, when it runs next, its last backup and how it went, what its backups take, and the backups it made, the worst first. */
-  fun schedule(obj: JsonObject, backups: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
+  /** A Schedule: its cron in words, when it runs next, its last backup and how it went, what its backups take, and the backups it made, the worst first, without their count when they could not be [read] (null). */
+  fun schedule(obj: JsonObject, read: List<JsonObject>? = emptyList(), now: Instant = Instant.now()): KindPage {
+    val backups = read.orEmpty()
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val template = spec?.at("template")
@@ -387,7 +388,7 @@ object VeleroPages {
           else -> null
         },
         stat(lastAt?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_velero_last_backup, trouble != null && !invalid),
-        countStat(backups.size, R.plurals.stat_velero_backups),
+        read?.let { countStat(it.size, R.plurals.stat_velero_backups) },
         template.text("ttl")?.let { ttl -> stat(durationSaid(ttl), R.string.stat_velero_ttl) },
       )
     val rows =

@@ -195,7 +195,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
     val selector = KopiurPages.snapshotsOf(of.kind, of.name) ?: return KopiurPages.Related()
     return coroutineScope {
       val gone = async { of.kind == "SnapshotSchedule" && KopiurPages.policyOf(obj)?.let { isGone(it, kube, versionOf) } == true }
-      KopiurPages.Related(snapshots = IntegrationReads.labelled(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector), policyGone = gone.await())
+      KopiurPages.Related(snapshots = IntegrationReads.within(kube, versionOf, KopiurPages.GROUP, "Snapshot", "snapshots", namespace, selector), policyGone = gone.await())
     }
   }
 

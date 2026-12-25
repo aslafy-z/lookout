@@ -64,16 +64,16 @@ object IntegrationReads {
   /** The same, each with its [kind], which the items of a list may come without and a row needs to open them. */
   internal fun items(list: JsonObject, kind: String): List<JsonObject> = items(list).map { JsonObject(it + ("kind" to JsonPrimitive(kind))) }
 
-  /** The objects of [kind] in [namespace], none when the cluster does not serve it; null when they could not be read. */
-  suspend fun within(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespace: String): List<JsonObject>? {
-    val version = versionOf(group, kind) ?: return emptyList()
-    return runCatching { gone404 { items(kube.raw(KubeClient.collection("/apis/$group/$version", plural, namespace)), kind) } }.getOrNull()
+  /** The objects of [kind] the label [selector] picks, all without one, in [namespace] or across the cluster: none when it does not serve the kind, null when they could not be read. */
+  suspend fun within(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespace: String?, selector: String? = null): List<JsonObject>? {
+    return runCatching {
+      val version = versionOf(group, kind) ?: return emptyList()
+      val path = KubeClient.collection("/apis/$group/$version", plural, namespace) + selector?.let { "?labelSelector=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
+      gone404 { items(kube.raw(path), kind) }
+    }.getOrNull()
   }
 
-  /** The objects of [kind] the label [selector] picks, all without one, in [namespace] or across the cluster, for the page of the object they belong to; none when they cannot be read. */
-  suspend fun labelled(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespace: String?, selector: String? = null): List<JsonObject> {
-    val version = versionOf(group, kind) ?: return emptyList()
-    val path = KubeClient.collection("/apis/$group/$version", plural, namespace) + selector?.let { "?labelSelector=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
-    return runCatching { kube.raw(path) }.getOrNull()?.let { items(it, kind) }.orEmpty()
-  }
+  /** The same for the page of an object that says nothing of them when they cannot be read: none then. */
+  suspend fun labelled(kube: KubeClient, versionOf: VersionOf, group: String, kind: String, plural: String, namespace: String?, selector: String? = null): List<JsonObject> =
+    within(kube, versionOf, group, kind, plural, namespace, selector).orEmpty()
 }

@@ -47,9 +47,9 @@ object PodRooms {
     return pod.isUnschedulable && pod.status.nominatedNodeName.isNullOrEmpty() && NO_ROOM.any { it in said }
   }
 
-  /** What each machine of [nodes] that takes [pod], its room aside, has for its pods, by name and resource. */
-  fun open(pod: JsonObject, nodes: List<JsonObject>, volumes: List<JsonObject>): Map<String, Map<String, Double>> {
-    val takers = Drain.takers(pod, nodes, volumes).toSet()
+  /** What each machine of [nodes] that takes [pod], its room aside, has for its pods, by name and resource; none when the [volumes] that may hold it to some of them were not read (null). */
+  fun open(pod: JsonObject, nodes: List<JsonObject>, volumes: List<JsonObject>?): Map<String, Map<String, Double>> {
+    val takers = Drain.takers(pod, nodes, volumes ?: return emptyMap()).toSet()
     return nodes.filter { it.text("metadata", "name") in takers }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
   }
 

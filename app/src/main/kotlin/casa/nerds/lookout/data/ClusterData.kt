@@ -400,7 +400,7 @@ class ClusterData(
       val kube = kube()
       val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
       val nodes = items(kube.raw("/api/v1/nodes"))
-      val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull().orEmpty() else emptyList()
+      val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else emptyList()
       val open = withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
       val asked = PodRooms.toRead(pod, open).associateWith { NodeResources.asks(items(kube.raw(podsOn(it)))) }
       PodRooms.of(pod, open, asked)

@@ -125,10 +125,10 @@ object VeleroModule : IntegrationModule<VeleroLists> {
    */
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
     if (of.group != VeleroPages.GROUP) return@coroutineScope null
-    val lists = of.namespace?.let { ns -> VeleroPages.related(of.kind, of.name).map { (kind, plural, selector) -> async { IntegrationReads.labelled(kube, versionOf, VeleroPages.GROUP, kind, plural, ns, selector) } } }.orEmpty()
+    val lists = of.namespace?.let { ns -> VeleroPages.related(of.kind, of.name).map { (kind, plural, selector) -> async { IntegrationReads.within(kube, versionOf, VeleroPages.GROUP, kind, plural, ns, selector) } } }.orEmpty()
     val obj = of.json()
-    val beside = lists.awaitAll().flatten()
-    VeleroPages.of(of.kind, obj, Instant.now(), if (of.kind == "Schedule") VeleroPages.Related(backups = beside) else VeleroPages.Related(volumes = beside))
+    val beside = lists.awaitAll()
+    VeleroPages.of(of.kind, obj, Instant.now(), if (of.kind == "Schedule") VeleroPages.Related(backups = beside.singleOrNull()) else VeleroPages.Related(volumes = beside.flatMap { it.orEmpty() }))
   }
 
   override fun groupTitle(trouble: String): Int =

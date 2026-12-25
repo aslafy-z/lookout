@@ -208,6 +208,22 @@ class MonitoringPagesTest {
   }
 
   @Test
+  fun whatCouldNotBeReadIsNotTakenForNoneSelected() {
+    val o = json("prometheus-main")
+    val candidates = items("selectable").groupBy(::kindOf) + ("Probe" to null)
+    val page = MonitoringPages.server(o, "Prometheus", MonitoringContext(selections = MonitoringPages.selections("Prometheus", o, candidates, null))).en()
+    val told = page.entries.associate { it.title to it.detail }
+    assertEquals("its namespaces are picked by their labels, which were not read", "not read", told["ServiceMonitor"])
+    assertEquals("1 selected", told["PodMonitor"])
+    assertEquals("not read", told["Probe"])
+    assertEquals("none", told["PrometheusRule"])
+    val auth = json("vmauth-main")
+    val users = MonitoringPages.vmAuth(auth, MonitoringContext(selections = listOf(MonitoringPages.vmAuthSelection(auth, null, null)))).en()
+    assertEquals(listOf(EntryEn("VMUser", "not read")), users.entries)
+    assertTrue(users.stats.isEmpty())
+  }
+
+  @Test
   fun anAgentThatSelectsNothingAndAServerWithoutStorage() {
     val o = json("prometheusagent-edge")
     val selections = MonitoringPages.selections("PrometheusAgent", o, items("selectable").groupBy(::kindOf), null)

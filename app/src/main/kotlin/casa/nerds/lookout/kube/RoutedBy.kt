@@ -20,13 +20,18 @@ object RoutedBy {
   private const val INGRESSES = "/apis/networking.k8s.io/v1"
   private const val ANY = "*"
 
-  /** The list of the Service [of], the Ingresses of its namespace first, then what each integration sends it; null without any. A kind that could not be read is left out. */
+  /** The list of the Service [of], the Ingresses of its namespace first, then what each integration sends it, with the kinds that could not be read; null when all were and none does. */
   suspend fun read(client: KubeClient, of: PageObject, versionOf: VersionOf): EntryList? = coroutineScope {
     if (of.kind != "Service" || of.group.isNotEmpty() || of.namespace == null) return@coroutineScope null
-    val ingresses = async { runCatching { IntegrationReads.items(client.raw(KubeClient.collection(INGRESSES, "ingresses", of.namespace))) }.getOrDefault(emptyList()) }
+    val ingresses = async { fromIngresses(client, of.namespace, of.name) }
     val routes = async { IntegrationModules.routes(of, client, versionOf) }
-    val entries = ingresses.await().mapNotNull { ingress(it, of.name) } + routes.await()
-    EntryList("routed-by", txt(R.string.service_routed_by), entries).takeIf { entries.isNotEmpty() }
+    val found = ingresses.await() + routes.await()
+    if (found.nobody) null else EntryList("routed-by", txt(R.string.service_routed_by), found.entries, unread = found.unread)
+  }
+
+  private suspend fun fromIngresses(client: KubeClient, namespace: String, service: String): NamedBy.Found {
+    val read = runCatching { IntegrationReads.items(client.raw(KubeClient.collection(INGRESSES, "ingresses", namespace))) }.getOrNull()
+    return if (read == null) NamedBy.Found(unread = listOf("Ingress")) else NamedBy.Found(read.mapNotNull { ingress(it, service) })
   }
 
   /** The line of the Ingress [obj], with the first address a browser opens; null when it sends nothing to [service], of its namespace. */

@@ -241,9 +241,9 @@ class TraefikTest {
   fun aServiceAsksForTheRoutesOfItsNamespaceWhereTraefikIs() {
     served["/apis/traefik.io/v1alpha1/namespaces/shop/ingressroutes"] = """{"items":[${route(rule("""{"name":"web","port":80}"""))}]}"""
     fun routes(vararg found: Integration) = runBlocking { withTimeout(10_000) { TraefikModule.routes(PageObject("", "Service", "shop", "web", found.toList()) { json("{}") }, kube) { group, k -> KnownVersions.of(group, k)?.versions?.first() } } }
-    assertEquals(emptyList<Any>(), routes())
+    assertTrue(routes().nobody)
     assertEquals(0, asked.size)
-    assertEquals(listOf("shop"), routes(Integration(IntegrationKind.TRAEFIK, raw(GROUP))).map { it.title })
+    assertEquals(listOf("shop"), routes(Integration(IntegrationKind.TRAEFIK, raw(GROUP))).entries.map { it.title })
     assertEquals(4, asked.size)
   }
 

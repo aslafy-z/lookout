@@ -765,7 +765,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           servedKind = known
           val at = KnownVersions.pageRead(known.type, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
-          val found = app.integrations.found.value.orEmpty()
+          val found = app.integrations.found.value
           val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) data.policyTypes() else emptyList()
           // The policies of a pod read the catalog right before.
           val resizes = key.builtIn == "Pod" && data.catalog.last.value.value?.find("Pod", "")?.resizes == true
@@ -974,7 +974,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /**
    * [designed] is false for a kind of an integration served at no version its designed page
    * knows: it gets the generic page and no action. [index] is Search's, for a namespace's counts.
-   * [found] are the integrations of the cluster.
+   * [found] are the integrations of the cluster, null until they were read.
    * [policyTypes] are the kinds of network policy a pod's or a namespace's page asks for.
    */
   /** The page of [o], an owner of the object: in its namespace, unless its kind is of the whole cluster. */
@@ -1005,7 +1005,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       override suspend fun pageOf(owner: ObjectFacts.Owner) = ownerKey(owner)
     }
 
-  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>, policyTypes: List<ResourceType>, resizes: Boolean): Read = coroutineScope {
+  private suspend fun load(client: KubeClient, type: ResourceType, designed: Boolean, versionOf: VersionOf, index: MetadataIndex?, found: List<Integration>?, policyTypes: List<ResourceType>, resizes: Boolean): Read = coroutineScope {
     val ns = key.namespace
     // The policies that could pick a pod: of its namespace, and those of the whole cluster. A namespace's page lists its own.
     val ofNamespace = key.kind == "Namespace" && type.group.isEmpty()
@@ -1071,7 +1071,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     val namespacePods = async { if (key.builtIn in LISTS_USERS && ns != null) WorkloadPods.readOrFailure { client.listPods(ns).items } else null }
     val readerPods = async { if (key.builtIn in READ_BY_PODS && ns != null) Readers.pods { items(client.raw("/api/v1/namespaces/$ns/pods")) } else null }
-    val pageObject = PageObject(type.group, key.kind, ns, key.name, found) { objectRead.await() }
+    val pageObject = PageObject(type.group, key.kind, ns, key.name, found.orEmpty(), discovered = found != null) { objectRead.await() }
     // A kind of an integration has the page of its module, and so has a ConfigMap one keeps its state in: each module says
     // by the group and the kind whether the object is its own. A built-in kind links what an integration made of it, and a
     // workload lists what one does to its pods.

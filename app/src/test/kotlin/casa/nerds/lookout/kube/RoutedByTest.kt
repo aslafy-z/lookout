@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.PageObject
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
+import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
@@ -77,15 +78,18 @@ class RoutedByTest {
   private val asked = CopyOnWriteArrayList<String>()
   private val served = mutableMapOf<String, String>()
 
-  private fun read(vararg found: Integration): EntryList? {
+  /** The answer for what is not [served]: the kind is not there (404), or is refused (403). */
+  private var missing = 404
+
+  private fun read(vararg found: Integration, discovered: Boolean = true, versionOf: VersionOf = { group, kind -> KnownVersions.of(group, kind)?.versions?.first() }): EntryList? {
     val server = FakeServer()
     server.dispatcher = { request ->
       asked += request.url.encodedPath
-      served[request.url.encodedPath]?.let { MockResponse(body = """{"items":[$it]}""") } ?: MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden","message":"forbidden"}""")
+      served[request.url.encodedPath]?.let { MockResponse(body = """{"items":[$it]}""") } ?: MockResponse(code = missing, body = """{"kind":"Status","code":$missing}""")
     }
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
-    val of = PageObject("", "Service", "shop", "web", found.toList()) { json("{}") }
-    return runBlocking { withTimeout(10_000) { RoutedBy.read(kube, of) { group, kind -> KnownVersions.of(group, kind)?.versions?.first() } } }
+    val of = PageObject("", "Service", "shop", "web", found.toList(), discovered) { json("{}") }
+    return runBlocking { withTimeout(10_000) { RoutedBy.read(kube, of, versionOf) } }
   }
 
   /** A route of another namespace is asked for only where a grant lets it in. */
@@ -105,6 +109,34 @@ class RoutedByTest {
     served["$gateways/shop/referencegrants"] = """{"metadata":{"namespace":"shop","name":"all"},"spec":{$from,"to":[{"group":"","kind":"Service"}]}}"""
     assertEquals(listOf("Ingress · old.example.com", "HTTPRoute · shop.example.com", "HTTPRoute · edge · shop.example.com"), read(gateway)?.entries?.map { it.detail?.en() })
     served.clear()
-    assertNull("nothing could be read", read(gateway))
+    served["/apis/networking.k8s.io/v1/namespaces/shop/ingresses"] = ""
+    assertNull("nothing sends it traffic", read(gateway))
+  }
+
+  @Test
+  fun aKindThatCouldNotBeReadIsToldAndNotTakenForNone() {
+    missing = 403
+    val gateway = Integration(IntegrationKind.GATEWAY_API, raw(GatewayPages.GROUP))
+    assertEquals(listOf("Ingress"), read()?.unread)
+    served["/apis/networking.k8s.io/v1/namespaces/shop/ingresses"] = ingress(""""rules":[{"host":"old.example.com","http":{"paths":[${path("/", "web")}]}}]""").toString()
+    val list = read(gateway)!!
+    assertEquals(listOf("Ingress · old.example.com"), list.entries.map { it.detail?.en() })
+    assertEquals(GatewayPages.ROUTE_KINDS + "ReferenceGrant", list.unread)
+  }
+
+  @Test
+  fun theRoutesAreAskedForBeforeTheIntegrationsAreKnown() {
+    val gateways = "/apis/gateway.networking.k8s.io/v1/namespaces/shop"
+    served["/apis/networking.k8s.io/v1/namespaces/shop/ingresses"] = ""
+    assertNull("the cluster serves none of these kinds", read(discovered = false, versionOf = { _, _ -> null }))
+    assertEquals(1, asked.size)
+    served["$gateways/httproutes"] = route("""{"name":"web","port":80}""").json.toString()
+    assertEquals(listOf("HTTPRoute · shop.example.com"), read(discovered = false)?.entries?.map { it.detail?.en() })
+    var tries = 0
+    val list = read(discovered = false) { _, _ -> tries += 1; throw IOException("no answer") }!!
+    assertEquals(GatewayPages.ROUTE_KINDS + listOf("IngressRoute", "IngressRouteTCP", "IngressRouteUDP", "TraefikService"), list.unread)
+    assertEquals("once for each integration", 2, tries)
+    val newer = Integration(IntegrationKind.GATEWAY_API, raw("v2"), unread = true)
+    assertEquals("served at no version known here", GatewayPages.ROUTE_KINDS, read(newer)?.unread)
   }
 }

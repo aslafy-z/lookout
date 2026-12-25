@@ -165,6 +165,14 @@ class KopiurPagesTest {
   }
 
   @Test
+  fun snapshotsThatCouldNotBeReadAreNotCounted() {
+    val untold = Json.parseToJsonElement("""{"metadata":{"name":"new","namespace":"media"},"spec":{}}""").jsonObject
+    fun kept(read: List<JsonObject>?) = KopiurPages.policy(untold, read, now).en().stats.firstOrNull { it.label == "kept" }?.value
+    assertEquals("0", kept(emptyList()))
+    assertNull(kept(null))
+  }
+
+  @Test
   fun aRestoreThatCompletedAndOneThatFailed() {
     val done = KopiurPages.restore(named("restores", "photos-copy"), now).en()
     assertEquals("Completed", done.headline)
