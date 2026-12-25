@@ -59,23 +59,24 @@ class SparsePagesTest {
   private val versions: VersionOf = { group, kind -> KnownVersions.of(group, kind)?.versions?.first() }
   private val now = Instant.parse("2026-12-25T00:00:00Z")
 
-  /** Objects that say next to nothing; the last is what tells a resource a provider of Crossplane manages. */
-  private val bare =
-    listOf(
+  /** Objects of [group] that say next to nothing. */
+  private fun bare(group: String): List<JsonObject> =
+    listOfNotNull(
         "{}",
         """{"spec":{},"status":{}}""",
         """{"spec":null,"status":null}""",
         """{"status":{"conditions":[]}}""",
         """{"status":{"conditions":[{}]}}""",
         """{"status":{"conditions":null}}""",
-        """{"spec":{"forProvider":{},"providerConfigRef":{}}}""",
+        // What tells a resource a provider of Crossplane manages, whatever its kind.
+        """{"spec":{"forProvider":{},"providerConfigRef":{}}}""".takeIf { group.endsWith("crossplane.io") },
       )
       .map { JsonObject(parsed(it) + ("metadata" to parsed("""{"namespace":"shop","name":"web"}"""))) }
 
   @Test
   fun aBareObjectOfEachKindOpens() {
     val broken = Broken()
-    for (known in KnownVersions.all) for (obj in bare) open(known.group, known.kind, obj)?.let { broken.add(it, "${known.kind}.${known.group} $obj") }
+    for (known in KnownVersions.all) for (obj in bare(known.group)) open(known.group, known.kind, obj)?.let { broken.add(it, "${known.kind}.${known.group} $obj") }
     assertEquals("", broken.toString())
   }
 
@@ -83,7 +84,7 @@ class SparsePagesTest {
   @Test
   fun eachKnownKindIsDrawnHere() {
     val objects = samples()
-    val undrawn = KnownVersions.all.filterNot { known -> (listOfNotNull(objects[known.group to known.kind]) + bare).any { draw(known.group, known.kind, it) } }.map { it.kind }
+    val undrawn = KnownVersions.all.filterNot { known -> (listOfNotNull(objects[known.group to known.kind]) + bare(known.group)).any { draw(known.group, known.kind, it) } }.map { it.kind }
     assertEquals(PLAIN, undrawn.toSet())
   }
 
