@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -145,22 +146,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           enabled = !busy,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
         )
-        request?.let { sent ->
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Selectable {
-                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                    sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                  }
-                }
-              }
-              CopyButton(stringResource(R.string.copy_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
-            }
-          }
-        }
+        request?.let { RequestBlock(listOf(it)) }
       }
       val status =
         when {

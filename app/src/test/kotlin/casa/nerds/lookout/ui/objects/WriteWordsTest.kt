@@ -1,11 +1,13 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.text.MainSources
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WriteWordsTest {
@@ -28,6 +30,15 @@ class WriteWordsTest {
     fun title(force: Boolean) = titleOf(WriteAction.Delete("/api/v1/namespaces/shop/pods/web-0", "Pod", null, "shop", "web-0", "u", force)).en()
     assertEquals("Delete Pod web-0", title(force = false))
     assertEquals("Force delete Pod web-0", title(force = true))
+  }
+
+  @Test
+  fun aDeleteLeavesItsEffectToTheListOfWhatGoesWithIt() {
+    fun effect(kind: String, uncounted: Boolean = false) = deleteEffect(WriteAction.Delete("/x", kind, null, "shop", "web", "u"), uncounted)
+    assertNull(effect("ConfigMap"))
+    assertNull(effect("PersistentVolumeClaim"))
+    assertEquals(R.string.delete_effect_claim, effect("PersistentVolumeClaim", uncounted = true))
+    assertEquals(R.string.delete_effect_namespace, effect("Namespace"))
   }
 
   @Test

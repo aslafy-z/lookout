@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.text.resolve
@@ -9,7 +10,6 @@ import casa.nerds.lookout.ui.components.text
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.rememberSheetState
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,7 +58,6 @@ import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.text.Txt
-import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
@@ -69,7 +66,6 @@ import casa.nerds.lookout.ui.objects.DrainBlock
 import casa.nerds.lookout.ui.objects.DrainFar
 import casa.nerds.lookout.ui.objects.Tick
 import casa.nerds.lookout.ui.theme.LookoutTheme
-import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -77,7 +73,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.OnCluster
 
 /**
@@ -228,16 +223,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
               Text(stringResource(R.string.talos_op_no_drain), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }
-          val shown = TalosOps.shown(op).text()
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-              Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Selectable { Text(shown, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-              }
-              CopyButton(stringResource(R.string.copy_request)) { shown }
-            }
-          }
+          RequestBlock(TalosOps.shown(op).text())
           Text(stringResource(R.string.talos_op_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
       }

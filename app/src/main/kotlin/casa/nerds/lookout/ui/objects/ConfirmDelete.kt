@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import casa.nerds.lookout.text.raw
@@ -170,7 +171,8 @@ fun ConfirmDelete(
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Selectable { SheetTitle(titleOf(action).text()) }
         OnCluster(target, namespace = action.namespace)
-        Text(next ?: stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
+        val effect = next ?: deleteEffect(action, uncounted = goesFailed != null)?.let { stringResource(it) }
+        effect?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         goes?.volumes?.lost?.takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.delete_volumes_lost, it, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -183,19 +185,7 @@ fun ConfirmDelete(
         managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
         AdmissionThroughBlock(admission, action, request)
-        request?.let { sent ->
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                }
-              }
-            }
-          }
-        }
+        request?.let { RequestBlock(listOf(it)) }
         if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
       if (error == null && (checkNotice == null || !failureScrolls)) {
@@ -306,15 +296,15 @@ private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): S
 
 /** The one line that says what a delete of [a] does. */
 @StringRes
-internal fun deleteEffect(a: WriteAction.Delete): Int {
+internal fun deleteEffect(a: WriteAction.Delete, uncounted: Boolean = false): Int? {
   val builtIn = a.group.isNullOrEmpty()
   return when {
     a.force -> R.string.delete_force_effect
     a.kind == "Pod" && builtIn -> a.after.effect
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
-    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
+    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim.takeIf { uncounted }
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
-    else -> IntegrationModules.deletes(a.kind, a.group)?.effect ?: R.string.delete_effect
+    else -> IntegrationModules.deletes(a.kind, a.group)?.effect
   }
 }
 

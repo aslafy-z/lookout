@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -175,7 +176,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Selectable { SheetTitle(titleOf(action).text()) }
         OnCluster(target, namespace = action.namespace)
-        Text(stringResource(effectOf(action)), style = MaterialTheme.typography.bodyMedium)
+        effectOf(action)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
         // While the request is out the change stays the one that was sent: its answer is about that one.
         when (val a = action) {
           is WriteAction.Scale -> {
@@ -210,28 +211,14 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           }
           else -> Unit
         }
-        detailOf(action)?.let { Details(listOf(stringResource(it))) }
+        Details(listOfNotNull(detailOf(action), R.string.write_diff_note.takeIf { !request?.diff.isNullOrEmpty() }).map { stringResource(it) })
         managed?.let { NoticeView(it) }
         request?.caution?.let { CheckCaution(it) }
         request?.diff?.let { DiffBlock(it) }
         // The webhooks and policies the change goes through, the one down when the check fails on it: over the request, whose
         // length (a Job's whole template) would leave it out of view.
         AdmissionThroughBlock(admission, action, request)
-        request?.let { sent ->
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  (sent.ahead + sent).forEach { one ->
-                    Text("${one.method} ${one.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                    one.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                  }
-                }
-              }
-            }
-          }
-        }
+        request?.let { RequestBlock(it.ahead + it) }
         if (failureScrolls) failure?.let { ScrolledFailure(it) }
       }
       val asks = asksOf(action)
@@ -366,7 +353,6 @@ private fun DiffBlock(lines: List<DiffLine>) {
         if (lines.isNotEmpty()) CopyButton(stringResource(R.string.write_diff_copy)) { LineDiff.text(lines) }
       }
       if (lines.isEmpty()) Text(stringResource(R.string.write_diff_none), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
-      else Text(stringResource(R.string.write_diff_note), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp))
       Selectable { Column { lines.forEach { line ->
         val (sign, background, color) =
           when (line.mark) {
@@ -438,10 +424,11 @@ private fun detailOf(a: WriteAction): Int? =
   when (a) {
     is ModuleWrite -> a.detail
     is WriteAction.Rollback -> R.string.write_rollback_detail
+    is WriteAction.EditYaml -> R.string.write_yaml_detail
     else -> null
   }
 
-internal fun effectOf(a: WriteAction) =
+internal fun effectOf(a: WriteAction): Int? =
   when (a) {
     is ModuleWrite -> a.effect
     is WriteAction.Restart ->
@@ -467,8 +454,8 @@ internal fun effectOf(a: WriteAction) =
         else -> R.string.write_rollback_effect
       }
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
-    is WriteAction.EditYaml -> R.string.write_yaml_effect
-    is WriteAction.Create -> R.string.create_effect
+    // The diff says it all, and so do the documents of a creation.
+    is WriteAction.EditYaml, is WriteAction.Create -> null
     is WriteAction.Edit ->
       when (val e = a.edit) {
         is ObjectEdit.Meta -> if (e.annotation) R.string.write_edit_annotation_effect else R.string.write_edit_label_effect

@@ -2238,7 +2238,7 @@
     <string name="write_restart_done">Restart asked</string>
     <string name="write_scale_title">Scale %1$s</string>
     <string name="write_scale_done">Scaled %1$d → %2$d</string>
-    <string name="write_restart_effect">Replaces its pods as its update strategy says, as kubectl rollout restart does.</string>
+    <string name="write_restart_effect">Replaces its pods as its update strategy says.</string>
     <string name="write_restart_recreate_effect">Its strategy is Recreate: all its pods stop before new ones start. Nothing answers until one is ready.</string>
     <string name="write_restart_partition_effect">Its update strategy has a partition: only the pods from that ordinal up are replaced, none if it has fewer. The others stay as they are.</string>
     <string name="write_restart_on_delete_effect">Its update strategy is OnDelete: this replaces no pod. Each is made again once you delete it.</string>
@@ -2274,7 +2274,6 @@
     <string name="delete_force">Force delete</string>
     <string name="delete_title">Delete %1$s %2$s</string>
     <string name="delete_force_title">Force delete Pod %1$s</string>
-    <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
     <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
     <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
     <!-- The delete of a PushSecret; %2$s is a store. -->
@@ -2518,7 +2517,7 @@
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change %1$s</string>
     <string name="write_yaml_done">Changed</string>
-    <string name="write_yaml_effect">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_detail">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
     <string name="create_kind_title">Create</string>
     <string name="create_kind_search">Kind, short name or group</string>
@@ -2572,9 +2571,9 @@
         <item quantity="one">Create %d object</item>
         <item quantity="other">Create %d objects</item>
     </plurals>
-    <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
-    <string name="create_effect_many">Each is checked with a dry run, and all must pass. They are created in this order: the first that fails stops the rest, and what was created stays.</string>
-    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
+    <string name="create_effect_many">Created in this order. The first that fails stops the rest.</string>
+    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. Create first what it needs: its dry run fails without it. A Secret\'s values show as dots.</string>
+    <string name="create_detail_many">Nothing is sent unless every dry run passes. What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. What was created before a failure stays. A Secret\'s values show as dots.</string>
     <string name="create_document">Document %1$d · line %2$d</string>
     <!-- %1$s is the name of a Service, or several. -->
     <plurals name="create_shares_traffic">
@@ -2660,7 +2659,7 @@
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
-    <string name="write_diff_note">The dry run result against the object now, without generation and resourceVersion.</string>
+    <string name="write_diff_note">What changes is the dry run result against the object now, without generation and resourceVersion.</string>
     <string name="write_diff_copy">the diff</string>
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
@@ -2695,7 +2694,8 @@
     <string name="forward_to_pod">To pod %1$s, port %2$d</string>
     <string name="forward_browser">Opens in a browser as</string>
     <string name="forward_browser_none">Not a web page</string>
-    <string name="forward_warning">Opens a port on 127.0.0.1 of this device that leads into the cluster: any app on it can connect. It stays open when you leave Lookout, with a notification, until you stop it.</string>
+    <string name="forward_warning">Any app on this device can connect, until you stop it.</string>
+    <string name="forward_detail">The port opens on 127.0.0.1 of this device and leads into the cluster. It stays open when you leave Lookout, with a notification.</string>
     <string name="forward_unlock_start">Unlock and forward</string>
     <string name="forwards_title">Port forwards</string>
     <plurals name="forwards_running">
@@ -2783,7 +2783,7 @@
     <string name="talos_reboot">Reboot</string>
     <string name="talos_reboot_title">Reboot %1$s</string>
     <string name="talos_reboot_staged">An upgrade is staged: this reboot installs %1$s, and takes longer.</string>
-    <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
+    <string name="talos_reboot_effect">Everything on the machine stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
     <string name="talos_forfeit_title">Hand off the etcd leadership of %1$s</string>
@@ -2880,6 +2880,10 @@
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
     <string name="write_request">The request</string>
+    <plurals name="request_body">
+        <item quantity="one">Body, %1$d line</item>
+        <item quantity="other">Body, %1$d lines</item>
+    </plurals>
     <string name="write_option_prune">Prune</string>
     <string name="write_option_preview">Dry run</string>
     <string name="write_option_out_of_sync">Only out-of-sync</string>
@@ -2991,7 +2995,7 @@
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew %1$s</string>
     <string name="write_renew_done">Renewal asked</string>
-    <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>
+    <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret.</string>
     <string name="write_renew_failed">The last try failed. Mend its cause first: a public authority refuses for a while after a few failures.</string>
     <string name="write_renew_going">Issuing…</string>
     <string name="write_renew_late">Asked, but cert-manager has not taken it yet. Its controller may be busy or stopped.</string>
@@ -3029,12 +3033,12 @@
     <string name="snapshot_claim_size">Set its size: the snapshot does not tell it.</string>
     <string name="write_lift_fence_title">Lift the fence of %1$s</string>
     <string name="write_lift_fence_done">Fence lifted</string>
-    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances, as kubectl cnpg fencing off does.</string>
+    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances.</string>
     <string name="write_lift_fence_names">Fenced now: %1$s</string>
     <string name="write_lift_fence_changed">The fenced instances changed; open the page again</string>
     <string name="write_promote_title">Switch the primary of %1$s</string>
     <string name="write_promote_done">Switch asked</string>
-    <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
+    <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
     <string name="write_promote_lag">%1$s is %2$s: what it has not received is lost if the primary cannot hand it over.</string>
     <string name="write_promote_not_streaming">%1$s does not stream from the primary: what it has not received is lost.</string>
@@ -3176,7 +3180,7 @@
     <string name="drain_reboot_stopped">Stopped, reboot not sent</string>
     <string name="drain_reboot_stopped_next">The machine was not rebooted: reboot again, with or without the drain.</string>
     <string name="drain_reboot_next">The machine was not rebooted: reboot again with the drain to finish it, or without the drain.</string>
-    <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
+    <string name="write_uncordon_effect">Pods can be scheduled on it again.</string>
     <string name="write_run_now">Run now</string>
     <string name="write_run_now_title">Run %1$s now</string>
     <string name="write_run_now_effect">Creates a Job from its template now, outside its schedule. The CronJob owns it.</string>

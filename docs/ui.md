@@ -2277,7 +2277,12 @@ What stays out of the bar:
   to know before confirming (what changes, what it reaches, whether it
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
-  reach without scrolling.
+  reach without scrolling. No line is there for what a figure or a list of
+  the sheet says already, and how Lookout checks and sends is under Details.
+- **The request** a sheet sends is one block (`RequestBlock`,
+  `ui/components/RequestBlock.kt`): its method and path always in view, a
+  body of more than 120 characters folded under them ("Body, 14 lines"), and
+  Copy, which takes it whole.
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
   the unfolded row of a running container, Logs on

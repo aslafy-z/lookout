@@ -747,9 +747,10 @@ own tool does:
   /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
   `fieldValidation=Strict`, as kubectl creates. Every document is checked
   with a server-side dry run first, one after the other, each with its line
-  (accepted, or refused in the API server's words) and its request (the
-  body under Details when there are several); Confirm stays off until all of
-  them pass. For a Pod or a workload whose labels a Service of its namespace
+  (accepted, or refused in the API server's words) and its request, a long
+  body folded under it; the button stays off until all of them pass. An only
+  document is named by the title of the sheet and has no line of its own
+  before the API server's answer. For a Pod or a workload whose labels a Service of its namespace
   selects while other pods run behind that Service, as a duplicate has those of
   its original, the check names the Service in amber: the new pods get a share
   of its traffic. One screen lock, then the requests go in the order of the

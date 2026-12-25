@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import kotlinx.coroutines.CancellationException
 import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.background
@@ -342,19 +343,7 @@ private fun AlertWriteSheet(
         }
       }
       content()
-      shown?.let { sent ->
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-              }
-            }
-          }
-        }
-      }
+      shown?.let { RequestBlock(listOf(it)) }
       Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       error?.let { NoticeView(it) }
