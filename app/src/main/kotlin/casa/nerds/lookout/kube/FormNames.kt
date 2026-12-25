@@ -41,6 +41,9 @@ object FormNames {
   /** What [field] of a new [type] names; empty when it is not the name of an object. */
   fun of(type: ResourceType, field: Field): List<Named> = if (field.isKey || field.type != ValueType.TEXT) emptyList() else FormCustoms.of(type).names(field).ifEmpty { shared(type, field) }
 
+  /** What to offer for [field] of a [type] when it is a list of words, by the [kinds] the cluster serves. */
+  fun words(type: ResourceType, field: Field, kinds: List<ApiKind>): List<Offer> = if (field.type == ValueType.LIST) FormCustoms.of(type).words(field, kinds) else emptyList()
+
   private fun shared(type: ResourceType, field: Field): List<Named> {
     val key = field.keys.last()
     if (key == "namespace") return NAMESPACES
@@ -81,7 +84,7 @@ object FormNames {
     val new =
       kept.keys.filter { it !in held }.map { path ->
         val label = (field.label.substringBeforeLast('.', "") + "." + path.last()).trimStart('.')
-        Field(path, label, ValueType.TEXT, optional = true, group = field.group ?: Group(path.joinToString("."), label))
+        Field(path, label, if (field.type == ValueType.LIST) ValueType.LIST else ValueType.TEXT, optional = true, group = field.group ?: Group(path.joinToString("."), label))
       }
     return kept.mapKeys { it.key.joinToString(".") } + (field.id to offer.text) to new
   }

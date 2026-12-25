@@ -193,7 +193,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
       offers = { f ->
         val into = start.namespace ?: form[CreateForm.NAMESPACE].trim().ifEmpty { DEFAULT_NAMESPACE }
         val port = FormNames.port(type, f, form::text)
-        if (f == CreateForm.NAMESPACE) namespacesOf(d) else if (port != null) portsOf(d, port, into) else namesOf(d, catalog.value, FormNames.of(type, f), into)
+        if (f == CreateForm.NAMESPACE) namespacesOf(d) else if (port != null) portsOf(d, port, into) else namesOf(d, catalog.value, FormNames.of(type, f), into) + wordsOf(catalog.value, type, f)
       },
     )
     made?.let { list ->
@@ -313,6 +313,10 @@ internal fun namesOf(data: ClusterData, catalog: ApiCatalog?, named: List<Named>
       remember(found, namespace) { FormNames.offers(n, found.orEmpty(), namespace) }
     }
   }
+
+/** The words the list [field] of a [type] may hold; those that are kinds of the cluster are there once its [catalog] is read. */
+@Composable
+internal fun wordsOf(catalog: ApiCatalog?, type: ResourceType, field: CreateForm.Field): List<Offer> = remember(catalog, type, field.id) { FormNames.words(type, field, catalog?.kinds.orEmpty()) }
 
 /** The ports of the Service [port] names, for an object in [namespace]; none until its name is one the index of Search knows. */
 @Composable

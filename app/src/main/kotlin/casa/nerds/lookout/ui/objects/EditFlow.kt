@@ -304,7 +304,7 @@ private fun EditFormWindow(
     schema = schema,
     offers = { f ->
       val port = FormNames.port(type, f, state::text)
-      if (data == null) emptyList() else if (port != null) portsOf(data, port, namespace) else namesOf(data, catalog, FormNames.of(type, f), namespace)
+      if (data == null) emptyList() else if (port != null) portsOf(data, port, namespace) else namesOf(data, catalog, FormNames.of(type, f), namespace) + wordsOf(catalog, type, f)
     },
     notice =
       if (from.obj == live.obj) null

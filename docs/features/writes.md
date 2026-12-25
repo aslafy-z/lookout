@@ -522,7 +522,7 @@ own tool does:
   What a kind has beyond its schema is its `FormCustom`
   (`kube/FormCustoms.kt`), each part optional: the fields shown from the
   start (`replicas`, the `app` a Service selects, the storage class of a
-  claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
+  claim, the first rule of a role), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
   from a claim, a ConfigMap or a Secret and `args` on a workload, for the
   first container the form still has; any other
   kind offers its first optional fields), and another control for a field
@@ -540,7 +540,9 @@ own tool does:
   picking one then fills the fields beside it (`namespace`, `kind`). The
   names come from the index of Search, or are read by name when the field
   shows. Any other text can be typed, and nothing is offered when the list
-  cannot be read. The port of a backend, by name or by number, is offered
+  cannot be read. The rules of a role offer the verbs, the resources and
+  the API groups the cluster serves, one after the other on the same line
+  (`kube/FormWords.kt`): a resource adds its group beside it. The port of a backend, by name or by number, is offered
   from the Service named beside it; one of the two is enough.
   Each field is checked while it is typed (`kube/FormChecks.kt`): against
   the bounds, length, pattern and format of the schema, and against the rules
