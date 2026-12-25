@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ServicesTest {
@@ -71,6 +72,25 @@ class ServicesTest {
     val rows = ObjectFacts.service(service("""{"type":"NodePort","externalTrafficPolicy":"Local","internalTrafficPolicy":"Local"}""")).en()
     assertEquals(listOf("Type" to "NodePort", "From outside" to "only to pods of the machine it reaches", "From inside" to "only to pods of the same machine"), rows)
     assertEquals(listOf("Type" to "NodePort"), ObjectFacts.service(service("""{"type":"NodePort","externalTrafficPolicy":"Cluster","internalTrafficPolicy":"Cluster"}""")).en())
+  }
+
+  @Test
+  fun thePodsTrafficGoesToFirstAreSaidWhereItIsNotKeptToAMachine() {
+    fun traffic(spec: String) = ObjectFacts.service(service("{$spec}")).en().toMap()["Traffic"]
+    assertEquals("to pods of the same zone first", traffic(""""trafficDistribution":"PreferSameZone""""))
+    assertEquals("its first name", "to pods of the same zone first", traffic(""""trafficDistribution":"PreferClose""""))
+    assertEquals("to pods of the same machine first", traffic(""""trafficDistribution":"PreferSameNode","internalTrafficPolicy":"Cluster""""))
+    assertNull(traffic(""""trafficDistribution":"PreferSameZone","internalTrafficPolicy":"Local""""))
+    assertNull(traffic(""""trafficDistribution":"PreferSameZone","internalTrafficPolicy":"Local","externalTrafficPolicy":"Local""""))
+    assertEquals("from outside", "to pods of the same zone first", traffic(""""trafficDistribution":"PreferSameZone","internalTrafficPolicy":"Local","externalTrafficPolicy":"Cluster""""))
+    assertNull(traffic(""""trafficDistribution":"PreferNext""""))
+  }
+
+  @Test
+  fun aServiceThatSendsTrafficToPodsNotReadySaysSo() {
+    fun row(value: String) = ObjectFacts.service(service("""{"clusterIP":"None","publishNotReadyAddresses":$value}""")).en().toMap()["Pods not ready"]
+    assertEquals("get traffic too", row("true"))
+    assertNull(row("false"))
   }
 
   @Test

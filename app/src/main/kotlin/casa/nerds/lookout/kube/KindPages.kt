@@ -372,6 +372,7 @@ object KindPages {
       )
     val rows =
       listOfNotNull(
+        Jobs.runBy(obj)?.let { row(R.string.label_job_run_by, it) },
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         JobRules.tries(obj)?.let { row(R.string.label_retries_allowed, it) },
         obj.text("spec", "backoffLimitPerIndex")?.let { row(R.string.label_retries_per_index, it) },
