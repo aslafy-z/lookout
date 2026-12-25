@@ -16,6 +16,22 @@ data class EventLine(val key: String, val rows: List<EventRow>) {
   /** The namespaces of its objects. */
   val namespaces: Set<String>
     get() = rows.mapNotNullTo(LinkedHashSet()) { it.namespace }
+
+  /** How many objects it is of: a pod made again under its name is the one it was. */
+  val objects: Int
+    get() = named(rows)
+
+  /** From the first said to the last, when that is more than a moment. */
+  val span: Duration?
+    get() {
+      val from = rows.last().lastSeen ?: return null
+      val to = rows.first().lastSeen ?: return null
+      return Duration.between(from, to).takeIf { it > EventBursts.APART }
+    }
+
+  companion object {
+    internal fun named(rows: List<EventRow>): Int = rows.mapTo(HashSet()) { it.namespace to it.objectName }.size
+  }
 }
 
 /**
@@ -29,7 +45,7 @@ object EventBursts {
   const val LEAST = 3
 
   /** Two events of one burst are at most this far from each other. */
-  private val APART = Duration.ofMinutes(5)
+  internal val APART: Duration = Duration.ofMinutes(5)
 
   private data class Sentence(val kind: String?, val group: String?, val reason: String, val warning: Boolean, val message: String)
 
@@ -38,6 +54,8 @@ object EventBursts {
 
     /** Its place among the bursts of its sentence, the oldest 0: a new one leaves the others theirs. */
     var nth = 0
+
+    val objects by lazy(LazyThreadSafetyMode.NONE) { EventLine.named(rows) }
   }
 
   /** The lines of [rows], which are newest first; each row its own line without [fold]. */
@@ -56,7 +74,7 @@ object EventBursts {
     return rows.mapIndexedNotNull { i, row ->
       val burst = burstOf[i]
       when {
-        burst.rows.size < LEAST -> alone(row)
+        burst.objects < LEAST -> alone(row)
         burst.rows.first() === row -> EventLine("burst|${burst.sentence}|${burst.nth}", burst.rows)
         else -> null
       }

@@ -1,7 +1,9 @@
 package casa.nerds.lookout.kube
 
+import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class EventBurstsTest {
@@ -43,7 +45,18 @@ class EventBurstsTest {
   @Test
   fun aBurstGoesOnWhileEachIsNearTheNext() {
     val rows = (12 downTo 0 step 4).map { row("p$it", it) }
-    assertEquals(1, EventBursts.lines(rows, fold = true).size)
+    val line = EventBursts.lines(rows, fold = true).single()
+    assertEquals("its length is told", Duration.ofMinutes(12), line.span)
+    assertNull("a moment is not", EventBursts.lines(listOf(row("a", 5), row("b", 3), row("c", 0)), fold = true).single().span)
+  }
+
+  @Test
+  fun aPodMadeAgainUnderItsNameIsOneObject() {
+    val again = listOf(row("db-0", 9), row("db-0", 8), row("db-0", 7))
+    assertEquals(3, EventBursts.lines(again, fold = true).size)
+    val line = EventBursts.lines(again + row("db-1", 6) + row("db-0", 5, namespace = "media"), fold = true).single()
+    assertEquals(3, line.objects)
+    assertEquals(5, line.rows.size)
   }
 
   @Test

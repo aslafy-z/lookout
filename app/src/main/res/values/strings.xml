@@ -398,6 +398,7 @@
         <item quantity="one">%1$s · %2$d object</item>
         <item quantity="other">%1$s · %2$d objects</item>
     </plurals>
+    <string name="events_burst_over">%1$s · over %2$s</string>
     <plurals name="events_burst_namespaces">
         <item quantity="one">%1$d namespace</item>
         <item quantity="other">%1$d namespaces</item>

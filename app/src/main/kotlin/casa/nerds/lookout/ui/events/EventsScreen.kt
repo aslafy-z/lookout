@@ -86,6 +86,7 @@ import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventLine
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.data.TalosEventsState
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.ObjectKey
@@ -430,10 +431,12 @@ private fun EventCard(entry: EventEntry, now: Instant, selected: Boolean, first:
   }
 }
 
-/** The kind of the objects of [burst] and how many they are. */
+/** The kind of the objects of [burst], how many they are, and how long it took to say it of them all. */
 @Composable
-private fun objects(burst: EventLine): String =
-  pluralStringResource(R.plurals.events_burst, burst.rows.size, burst.newest.objectKind ?: stringResource(R.string.events_object), burst.rows.size)
+private fun objects(burst: EventLine): String {
+  val many = pluralStringResource(R.plurals.events_burst, burst.objects, burst.newest.objectKind ?: stringResource(R.string.events_object), burst.objects)
+  return burst.span?.let { stringResource(R.string.events_burst_over, many, ObjectFacts.age(it)) } ?: many
+}
 
 /** An object of an open line, which says the reason and the message: its name, age and count, and its namespace where the line has several. */
 @Composable
