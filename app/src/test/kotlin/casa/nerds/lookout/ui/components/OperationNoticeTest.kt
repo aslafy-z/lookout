@@ -46,6 +46,7 @@ class OperationNoticeTest {
     assertEquals(Tone.NEUTRAL, n.tone)
     assertEquals(listOf(Fix.SEE_ACCESS), n.fixes)
     assertEquals("Access denied", n.title.en())
+    assertEquals("These credentials may not patch deployments in shop.", n.body?.en())
   }
 
   @Test

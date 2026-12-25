@@ -162,16 +162,16 @@ fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null, full: Mem
   if (failing == null) {
     // Without a pod to tell why, the run of a CronJob is told by its Job; only its controller's own words are the cluster's.
     if (crashed != null) {
-      // The probe is that of the container the log of the pod opens on.
-      val probe = probeStops[crashed.pod.metadata.name]?.takeIf { PodLogs.target(crashed.pod, preferPrevious = true).container == crashed.container }
-      val cause = PodTrouble.cause(crashed, log, probe)
+      // What stopped it is told of the container the log of the pod opens on.
+      val stop = kubeletStops[crashed.pod.metadata.name]?.takeIf { PodLogs.target(crashed.pod, preferPrevious = true).container == crashed.container }
+      val cause = PodTrouble.cause(crashed, log, stop)
       return PageProblem.card(named, joined("\n", problem, cause), health, since, joined("\n", full?.said, found), said = cause)
     }
     val why = runFailure.takeIf { problem != null && health == PageHealth.FAIL }
     return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since, joined("\n", full?.said, found))
   }
   val words = PodTrouble.words(failing.problem, failing.restarts)
-  val cause = PodTrouble.cause(failing, log, logins, probeStops[failing.metadata.name])
+  val cause = PodTrouble.cause(failing, log, logins, kubeletStops[failing.metadata.name])
   val run = trouble
   // The page of the pod is titled by what happens to it, that of a CronJob by the run that failed, that of a workload by how many of its pods are ready.
   val (title, rest) =

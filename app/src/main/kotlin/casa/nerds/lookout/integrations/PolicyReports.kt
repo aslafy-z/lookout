@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -131,7 +132,7 @@ object PolicyReports {
     val state = result.text("result")
     val detail: List<Txt> =
       listOfNotNull(
-        of.objects.ifEmpty { null }?.let { raw(it.take(NAMED).joinToString() + if (it.size > NAMED) "…" else "") },
+        of.objects.ifEmpty { null }?.let { raw(few(it, NAMED)) },
         txt(R.string.policy_not_evaluated).takeIf { state == ERROR },
         result.text("severity")?.ifEmpty { null }?.let { txt(R.string.policy_severity, it) },
         said.ifEmpty { null }?.let(::raw),

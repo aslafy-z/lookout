@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -413,10 +414,7 @@ object ArgoWrites {
   }
 
   /** The first of [resources] by name, and how many more there are. */
-  private fun named(resources: List<JsonElement>): Txt {
-    val told = resources.take(NAMED).joinToString { spelled(it) }
-    return if (resources.size > NAMED) txt(R.string.now_argo_objects, told, resources.size - NAMED) else raw(told)
-  }
+  private fun named(resources: List<JsonElement>): Txt = raw(few(resources.map(::spelled), NAMED))
 
   private fun spelled(resource: JsonElement): String = KindName(resource.text("kind"), resource.text("name").orEmpty()).text
 

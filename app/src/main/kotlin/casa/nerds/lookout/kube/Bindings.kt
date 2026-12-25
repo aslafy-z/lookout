@@ -2,12 +2,13 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -29,6 +30,9 @@ object Bindings {
 
   /** Every ServiceAccount is in this group, and in the one of its namespace, named after it. */
   private const val ACCOUNTS = "system:serviceaccounts"
+
+  /** The most roles the page of an account reads for what they allow: a request each. */
+  private const val ROLES_READ = 10
 
   /** The most namespaces a row names. */
   private const val NAMED = 3
@@ -106,33 +110,69 @@ object Bindings {
       .sortedWith(compareBy({ (_, by) -> by.none { it.namespace == null } }, { (role, _) -> role.second }))
       .map { (role, by) -> Entry(role.second, listOfNotNull(raw(role.first), place(by), why).joined(" · "), target = Ref(role.first, role.third, role.second, GROUP)) }
 
+  /** The [roles] of an account as they were read, null for one the cluster does not have; [unread] are the others. */
+  class Allowed(val roles: Map<Ref, JsonObject?> = emptyMap(), val unread: List<Ref> = emptyList()) {
+    /** Whether the cluster does not have the role [ref] names, though a binding gives it. */
+    fun lacks(ref: Ref?): Boolean = ref != null && ref in roles.keys && roles[ref] == null
+  }
+
+  /** The roles that [bindings] give the ServiceAccount [name] of [namespace], [ROLES_READ] of them at most. */
+  suspend fun allowed(client: KubeClient, namespace: String, name: String, bindings: List<Binding>): Allowed = coroutineScope {
+    val roles = given(namespace, name, bindings).mapNotNull { it.target }.distinct()
+    val read = roles.take(ROLES_READ).map { ref -> async { ref to role(client, ref) } }.awaitAll()
+    Allowed(read.mapNotNull { (ref, role) -> role?.let { ref to it.obj } }.toMap(), read.filter { it.second == null }.map { it.first } + roles.drop(ROLES_READ))
+  }
+
+  private class Role(val obj: JsonObject?)
+
+  /** The role [ref] names, without an object when it is not there; null when it could not be read. */
+  private suspend fun role(client: KubeClient, ref: Ref): Role? =
+    try {
+      Role(client.raw(KubeClient.collection(PATH, if (ref.namespace == null) "clusterroles" else "roles", ref.namespace) + "/" + ref.name))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if ((e as? KubeApiException)?.code == 404) Role(null) else null
+    }
+
+  /** What the roles of an account let it do, those that hold a `*` first; each rule names its role where several were read. Null when it has none. */
+  private fun rules(allowed: Allowed): EntryList? {
+    val read = allowed.roles.mapNotNull { (ref, role) -> role?.let { ref.name to it } }
+    val entries =
+      read
+        .flatMap { (name, role) -> role.list("rules").map { it to name } }
+        .groupBy({ it.first }, { it.second })
+        .toList()
+        .sortedByDescending { (rule, _) -> ClusterPages.wide(rule) }
+        .map { (rule, roles) -> ClusterPages.rule(rule).let { if (read.size > 1) it.copy(detail = listOfNotNull(it.detail, raw(roles.distinct().joinToString())).joined(" · ")) else it } }
+    val unread = allowed.unread.map { it.name }.takeIf { it.isNotEmpty() }?.let { listOf(few(it, NAMED)) }.orEmpty()
+    return EntryList("rules", txt(R.string.list_rules), entries, unread = unread).takeIf { entries.isNotEmpty() || unread.isNotEmpty() }
+  }
+
   /** Where [bindings] of one role give it. */
   private fun place(bindings: List<Binding>): Txt {
     if (bindings.any { it.namespace == null }) return txt(R.string.binding_everywhere)
-    val names = bindings.mapNotNull { it.namespace }.distinct().sorted()
-    val named = names.take(NAMED).joinToString()
-    val more = names.size - NAMED
-    return if (more > 0) plural(R.plurals.binding_in_more, more, named, more) else txt(R.string.binding_in, named)
+    return txt(R.string.binding_in, few(bindings.mapNotNull { it.namespace }.distinct().sorted(), NAMED))
   }
 
   private val Binding.ref: Ref
     get() = Ref(if (namespace == null) "ClusterRoleBinding" else "RoleBinding", namespace, name, GROUP)
 
   /**
-   * The page of the ServiceAccount [obj]: its roles, the [pods] of its namespace that run as it
+   * The page of the ServiceAccount [obj]: its roles and what they allow, the [pods] of its namespace that run as it
    * (null when they were not read), the secrets it pulls images with, and whether its pods get a
    * token. [unread] is why some bindings are missing.
    */
-  fun account(obj: JsonObject, read: Read, pods: List<KubePod>?, unread: Txt? = null): KindPage {
+  fun account(obj: JsonObject, read: Read, pods: List<KubePod>?, unread: Txt? = null, allowed: Allowed = Allowed()): KindPage {
     val namespace = obj.text("metadata", "namespace").orEmpty()
     val name = obj.text("metadata", "name").orEmpty()
     val running = pods?.filter { (it.spec.serviceAccountName ?: TemplateRefs.DEFAULT_ACCOUNT) == name }?.sortedBy { it.metadata.name }?.map(::podEntry)
     return KindPage(
       rows = listOfNotNull(row(R.string.label_token_mounted, txt(R.string.word_no)).takeIf { obj.text("automountServiceAccountToken") == "false" }, unread?.let(::missing)),
       listTitle = txt(R.string.list_roles),
-      entries = given(namespace, name, read.bindings),
+      entries = given(namespace, name, read.bindings).map { role -> if (allowed.lacks(role.target)) role.copy(detail = joined(" · ", txt(R.string.role_gone), role.detail), ok = false) else role },
       links = obj.list("imagePullSecrets").mapNotNull { it.text("name") }.map { txt(R.string.link_secret) to Ref("Secret", namespace, it) },
-      lists = listOfNotNull(running?.let { EntryList("pods", txt(R.string.list_run_as_it), it, txt(R.string.account_no_pod)) }),
+      lists = listOfNotNull(rules(allowed), running?.let { EntryList("pods", txt(R.string.list_run_as_it), it, txt(R.string.account_no_pod)) }),
       empty = txt(R.string.account_no_role).takeIf { unread == null },
     )
   }

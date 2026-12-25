@@ -97,11 +97,11 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   }
 }
 
-/** Asks for the first namespace to read of [cluster], which its credentials may not list across and whose context names none that can be read. */
+/** Asks for the first namespace to read of [cluster], which its credentials may not list across and whose context names none that can be read; those of [access] were tried, so they are not offered. */
 @Composable
-internal fun FirstNamespace(app: LookoutApplication, cluster: StoredCluster) {
+internal fun FirstNamespace(app: LookoutApplication, cluster: StoredCluster, access: AccessView) {
   val data = remember(cluster.key) { app.data(cluster) }
-  Column { AddNamespace(taken = emptyList(), offered = namedNamespaces(app, cluster), mayRead = data::mayRead) { keepNamespaces(app, cluster, app.clusters.namespaces.value[cluster.key].orEmpty() + it) } }
+  Column { AddNamespace(taken = emptyList(), offered = namedNamespaces(app, cluster) - access.namespaces.toSet(), mayRead = data::mayRead) { keepNamespaces(app, cluster, app.clusters.namespaces.value[cluster.key].orEmpty() + it) } }
 }
 
 /** The namespaces its kubeconfig names for [cluster]: in the file as it is kept, and in those imported for it. */

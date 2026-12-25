@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.machines
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DiskParts
 import casa.nerds.lookout.kube.NodeRoom
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
@@ -46,6 +47,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -96,6 +98,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.data.ReadFailure
+import java.time.Instant
 
 /**
  * What the page says of the machine first ([state]), the machine now, then its Node. CPU and memory come from the metrics store in use where it
@@ -104,10 +107,10 @@ import casa.nerds.lookout.data.ReadFailure
  * cluster serves it. The store and metrics-server are read for all machines at once, the read
  * the Machines list shares. The Node ([detail], null for a machine without one) gives what
  * Kubernetes knows of it, its conditions apart from Ready, which is the headline of the page,
- * its taints and labels.
+ * its taints and labels. [started] is when it last did, unless [state] says that it restarted lately.
  */
 @Composable
-fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null, started: Instant? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -128,9 +131,10 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
       MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), disks, measured?.waits, navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
     }
   }
+  val now = rememberNow()
   val facts: LazyListScope.() -> Unit = {
     val page = detail?.page
-    val facts = page?.rows.orEmpty() + detail?.facts.orEmpty()
+    val facts = page?.rows.orEmpty() + listOfNotNull(started?.let { txt(R.string.label_started) to ObjectFacts.moment(it, now) }) + detail?.facts.orEmpty()
     if (facts.isNotEmpty()) {
       item(key = "kubernetes-title") { SectionTitle(stringResource(R.string.machine_kubernetes)) }
       item(key = "kubernetes") { Facts(facts) }
@@ -293,7 +297,7 @@ private fun DiskUse(parts: DiskParts, files: (() -> Unit)?) {
           }
           ProgressBar({ parts.share(bytes) })
           if (label == R.string.disk_rest && parts.claims.isNotEmpty())
-            Text(stringResource(R.string.disk_rest_claims, parts.claims.joinToString(limit = 3, truncated = "…")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.disk_rest_claims, few(parts.claims, 3)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (open != null) OpensChevron()
       }

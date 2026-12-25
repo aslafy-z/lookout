@@ -1037,8 +1037,8 @@ included: one line says it is hidden, and Show sits on its section title.
 The machines of a large cluster (more than 12, `FleetLayout`) are such rows
 too, in place of the cards (`ui/orbit/CompactFleet.kt`), as are the machines
 beside a page, those read from the Talos API alone included: the glyph, the name
-in Mono, and at the end of the row the one thing to know of the machine,
-only when there is one. The words of a machine that is down take the
+in Mono, cut in its middle, and at the end of the row the one thing to know of the machine,
+only when there is one, under the name when the two do not fit on the line. The words of a machine that is down take the
 failing color, a critical alert's name and what makes it need a look the first text color, a usage that
 nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
@@ -1367,7 +1367,9 @@ in or Talos settings and no Retry, but for what no setting of Lookout
 mends: the clock of the device has Date settings and Retry, a server
 certificate that expired and a failed handshake have Retry alone; a role
 that may not read something is **gray**, a fact of the credentials rather
-than a fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
+than a fault, with See access. What it may not do is told in one form, for a
+read as for a change, with the thing in it: "These credentials may not list
+events." (`RoleRefusal`). A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the
@@ -2590,7 +2592,7 @@ gets none:
   when it is down or out.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
-  "as of 14:02, updating").
+  "as of 14:02, updating", with its day once it is not today).
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
   when it has one. Being listed is what says it was found; one added by

@@ -61,6 +61,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayoutChoice
+import casa.nerds.lookout.kube.FleetList
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
@@ -84,6 +85,7 @@ import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.ui.components.StaleStrip
+import casa.nerds.lookout.ui.now.PressureWords
 import casa.nerds.lookout.ui.settings.PoolLabelSheet
 
 /**
@@ -139,7 +141,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     StaleStrip(staleSince?.let { since -> s.problem?.toNotice()?.stale(Instant.ofEpochMilli(since)) }, fixes)
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = gridColumns(maxWidth - 32.dp)
+        val columns = gridColumns(maxWidth - side * 2)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
           if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::layout) { labeling = true } }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
@@ -206,7 +208,10 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrou
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
     )
-    ViewMenu(compact, grouping, s.view.layout, onGroup, onLayout, onLabel)
+    // Beside a page there are no cards: the menu offers what the list may be there.
+    val beside = LocalPane.current.beside
+    val layouts = if (beside) listOf(FleetLayoutChoice.ROWS, FleetLayoutChoice.GRID) else FleetLayoutChoice.entries
+    ViewMenu(compact, grouping, layouts, if (beside) FleetLayoutChoice.of(FleetList.ROWS, s.view.grid) else s.view.layout, onGroup, onLayout, onLabel)
   }
 }
 
@@ -353,14 +358,15 @@ private fun LoadLine(m: FleetMachine) {
 }
 
 /**
- * What the metrics store says the machine runs short of, a line each: tasks waiting on memory
- * from [NodeUsage.PRESSURE_WARN], a filesystem from [NodeUsage.FULL_WARN] full. Nothing while both are
- * fine; the machine's Metrics tab holds them over time.
+ * What the machine runs short of, a line each: its disk as Now tells it, and by the metrics store
+ * tasks waiting on memory from [NodeUsage.PRESSURE_WARN] and another filesystem from
+ * [NodeUsage.FULL_WARN] full. Nothing while all are fine; the machine's Metrics tab holds them over time.
  */
 @Composable
 private fun ShortLines(m: FleetMachine) {
+  m.disk?.let { Text(PressureWords.fill(it).text(), style = MaterialTheme.typography.bodySmall) }
   m.usage?.memoryPressure?.takeIf { it >= NodeUsage.PRESSURE_WARN }?.let { Text(stringResource(R.string.fleet_memory_pressure, it.roundToInt()), style = MaterialTheme.typography.bodySmall) }
-  m.usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN }?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall) }
+  m.otherFull?.let { Text(stringResource(R.string.fleet_disk_full, it.roundToInt()), style = MaterialTheme.typography.bodySmall) }
 }
 
 /** Pods against the machine's room, the troubled counted apart; then its capacity. */

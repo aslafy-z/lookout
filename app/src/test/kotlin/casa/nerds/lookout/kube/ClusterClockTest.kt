@@ -16,11 +16,20 @@ import org.junit.Test
 
 class ClusterClockTest {
   /** What is told of a server whose answers are dated [offset] from now, none without it. */
-  private fun read(offset: Duration?): List<AttentionItem> {
+  private fun read(offset: Duration?): List<AttentionItem> = asking(offset) { ClusterClock.read(it) }
+
+  private fun <T> asking(offset: Duration?, ask: suspend (KubeClient) -> T): T {
     val server = FakeServer()
     val date = offset?.let { headersOf("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format((Instant.now() + it).atOffset(ZoneOffset.UTC))) } ?: headersOf()
     server.dispatcher = { MockResponse(code = 403, headers = date, body = "{}") }
-    return runBlocking { ClusterClock.read(KubeClient(server.url("").toString().trimEnd('/'), server.client)) }
+    return runBlocking { ask(KubeClient(server.url("").toString().trimEnd('/'), server.client)) }
+  }
+
+  @Test
+  fun theTimeOfTheClusterIsThatOfItsServer() {
+    fun behind(offset: Duration?) = Duration.between(asking(offset) { ClusterClock.now(it) }, Instant.now()).toMinutes()
+    assertEquals("a device ahead of it", 12L, behind(Duration.ofSeconds(-12 * 60 - 30)))
+    assertEquals("a server that gives no date", 0L, behind(null))
   }
 
   @Test

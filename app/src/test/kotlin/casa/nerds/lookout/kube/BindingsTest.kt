@@ -22,12 +22,14 @@ import org.junit.Test
 class BindingsTest {
   private val server = MockWebServer()
   private val answers = mutableMapOf<String, String>()
+  private val missing = mutableSetOf<String>()
 
   @Before
   fun start() {
     server.dispatcher =
       object : Dispatcher() {
-        override fun dispatch(request: RecordedRequest): MockResponse = answers[request.target]?.let { MockResponse(body = it) } ?: MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          answers[request.target]?.let { MockResponse(body = it) } ?: MockResponse(code = if (request.target in missing) 404 else 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
       }
     server.start()
   }
@@ -74,7 +76,7 @@ class BindingsTest {
   @Test
   fun aRowNamesThreeNamespacesAndCountsTheOthers() {
     val bindings = listOf("e", "d", "c", "b", "a").map { bound("view", it, account("ci", "reader")) }
-    assertEquals(listOf("ServiceAccount · ci · in a, b, c and 2 more"), Bindings.holders("ClusterRole", null, "view", bindings).map { it.en().detail })
+    assertEquals(listOf("ServiceAccount · ci · in a, b, c +2"), Bindings.holders("ClusterRole", null, "view", bindings).map { it.en().detail })
   }
 
   @Test
@@ -132,6 +134,26 @@ class BindingsTest {
     val bare = Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList()), null).en()
     assertEquals("No role given to it", bare.empty)
     assertEquals(emptyList<Pair<String, String>>(), bare.rows)
+  }
+
+  @Test
+  fun theAccountPageTellsWhatItsRolesAllowAndWhichAreNotThere() = runTest {
+    answers["$rbac/clusterroles/view"] = """{"rules":[{"apiGroups":[""],"resources":["pods"],"verbs":["get","list"]},{"apiGroups":[""],"resources":["services"],"verbs":["get"]}]}"""
+    answers["$rbac/namespaces/media/roles/config"] = """{"rules":[{"apiGroups":[""],"resources":["pods"],"verbs":["get","list"]},{"apiGroups":[""],"resources":["configmaps"],"verbs":["*"]}]}"""
+    val web = account("media", "web")
+    val obj = json("""{"metadata":{"namespace":"media","name":"web"}}""")
+    suspend fun page(vararg bindings: Binding) = Bindings.account(obj, Bindings.Read(bindings.toList()), null, allowed = Bindings.allowed(kube(), "media", "web", bindings.toList())).en()
+    val both = page(bound("view", null, web), bound("config", "media", web, kind = "Role"), bound("secret", "media", web, kind = "Role"))
+    assertEquals(
+      SectionEn("Rules", listOf(EntryEn("configmaps", "every verb · config"), EntryEn("pods", "get, list · view, config"), EntryEn("services", "get · view"))),
+      both.sections.single(),
+    )
+    assertEquals("a role that may not be read is not said to be missing", listOf(null, null, null), both.entries.map { it.ok })
+    assertEquals("its one role goes without saying", listOf("get, list", "get"), page(bound("view", null, web)).sections.single().entries.map { it.detail })
+    missing += "$rbac/clusterroles/old"
+    val gone = page(bound("old", null, web))
+    assertEquals(listOf(EntryEn("old", "not in this cluster · ClusterRole · in every namespace", ok = false, target = Ref("ClusterRole", null, "old", group))), gone.entries)
+    assertEquals(emptyList<SectionEn>(), gone.sections)
   }
 
   @Test

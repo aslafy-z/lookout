@@ -79,9 +79,19 @@ data class Entry(
  * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
  * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
  * when it has no entry; [search] lists the same objects in Search for "See all", where Search
- * can name them. [unread] are the kinds that belong in it and could not be read.
+ * can name them. [unread] are the kinds that belong in it and could not be read. [problem] is what
+ * is wrong with the object of the page by what was read for the list: the head of the page says it,
+ * for the lists a module adds to the page of an object that is not its own.
  */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null, val unread: List<String> = emptyList())
+data class EntryList(
+  val key: String,
+  val title: Txt,
+  val entries: List<Entry>,
+  val empty: Txt? = null,
+  val search: String? = null,
+  val unread: List<String> = emptyList(),
+  val problem: Txt? = null,
+)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -183,6 +193,7 @@ object KindPages {
         rolling?.at("maxSurge")?.text()?.let { txt(R.string.page_max_surge, it) },
         rolling?.at("maxUnavailable")?.text()?.let { txt(R.string.page_max_unavailable, it) },
         rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { txt(R.string.page_partition, it) },
+        spec.int("minReadySeconds").takeIf { it > 0 }?.let { txt(R.string.page_min_ready, ObjectFacts.age(Duration.ofSeconds(it.toLong()))) },
       ).joined(" · ")
     val (updated, want) =
       if (kind == "DaemonSet") status.int("updatedNumberScheduled") to status.int("desiredNumberScheduled") else status.int("updatedReplicas") to spec.int("replicas", 1)
@@ -213,13 +224,13 @@ object KindPages {
     return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = placement(template))
   }
 
-  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine. */
+  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine and how long they have to stop. */
   private fun placement(template: JsonElement?): List<Pair<Txt, Txt>> {
     val rules = PodPlacement.rules(template)
     return listOfNotNull(
       NodeFit.asked(template?.at("spec"))?.let { row(R.string.label_only_on, it) },
       if (rules.isEmpty()) null else row(R.string.label_placement, rules.joined(" · ")),
-    ) + PodNetwork.rows(template?.at("spec"))
+    ) + PodNetwork.rows(template?.at("spec")) + listOfNotNull(ContainerHooks.timeToStop(template?.at("spec")))
   }
 
   /**
@@ -324,7 +335,7 @@ object KindPages {
   fun secret(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
-    val certificate = data["tls.crt"]?.let { ServedCertificate.of(it.decodeToString()) }
+    val certificate = ServedCertificate.ofSecret(obj)
     val end = certificate?.let { Instant.ofEpochSecond(it.end.expires) }
     val left = certificate?.end?.left(now.epochSecond)
     val over = left == CertificateEnd.Left.Over
@@ -464,7 +475,7 @@ object KindPages {
         more =
           listOfNotNull(
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
-          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c),
+          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c) + ContainerHooks.rows(c, podSpec),
       )
     }
 

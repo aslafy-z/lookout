@@ -71,6 +71,8 @@ data class TalosNodeInfo(
   /** The 1 minute load and the CPUs that share it; null and 0 when the machine did not tell. */
   val load1: Double? = null,
   val cpus: Int = 0,
+  /** When it last started; null when it did not tell. */
+  val started: Instant? = null,
 ) {
   /** The services that report themselves unhealthy, or that neither run nor finished. */
   val unhealthyServices: List<String>
@@ -127,6 +129,7 @@ class TalosClient(private val grpc: Grpc) {
         },
       load1 = loadCall.await()?.load1,
       cpus = statCall.await()?.cpuCount ?: 0,
+      started = statCall.await()?.bootTime?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
     )
   }
 

@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -341,10 +342,7 @@ object Argo {
   private const val REFUSED = " is invalid: "
 
   /** The first of [objects], each a kind and a name, and how many more there are. */
-  private fun named(objects: List<Pair<String, String>>): Txt? {
-    val first = objects.firstOrNull()?.let { (kind, name) -> raw("$kind $name") } ?: return null
-    return if (objects.size == 1) first else txt(R.string.now_argo_objects, first, objects.size - 1)
-  }
+  private fun named(objects: List<Pair<String, String>>): Txt? = objects.takeIf { it.isNotEmpty() }?.let { all -> raw(few(all.map { (kind, name) -> "$kind $name" }, 1)) }
 
   /**
    * The namespace [app] deploys to when it deploys to the cluster that holds it (`in-cluster`);

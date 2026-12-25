@@ -1,7 +1,9 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.WorkloadRef
+import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -35,6 +37,25 @@ class ForwardReadsTest {
     ready.joinToString(",", """{"items":[""", "]}") { (name, ok) ->
       """{"metadata":{"name":"$name","namespace":"media","labels":{"pod-template-hash":"5d8"},"ownerReferences":[{"kind":"ReplicaSet","name":"$of-5d8","uid":"u1","controller":true}]},"spec":{"containers":[{"ports":[{"name":"web","containerPort":8080}]}]},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"${if (ok) "True" else "False"}"}]}}"""
     }
+
+  @Test
+  fun theMembersOfAStatefulSetAndOfADaemonSetDoNotStandInForOneAnother() {
+    fun pod(name: String, node: String, ready: Boolean = true, startedAt: String = "2026-12-04T13:00:00Z") =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"$name"},"spec":{"nodeName":"$node","containers":[{"name":"app"}]},"status":{"phase":"Running","startTime":"$startedAt",
+          "conditions":[{"type":"Ready","status":"${if (ready) "True" else "False"}"}],"containerStatuses":[{"name":"app","state":{"running":{}}}]}}""",
+      )
+    val now = Instant.parse("2026-12-04T13:10:00Z")
+    fun next(kind: String, node: String? = null, vararg pods: KubePod) = ForwardReads.next(pods.toList(), ForwardTarget("media", "db-0", 5432, workload = WorkloadRef(kind, "media", "db"), node = node), now)?.metadata?.name
+    assertNull("db-0 restarts", next("StatefulSet", null, pod("db-1", "b"), pod("db-2", "c")))
+    assertEquals("db-0", next("StatefulSet", null, pod("db-1", "b"), pod("db-0", "c")))
+    assertEquals("db-xyz", next("DaemonSet", "b", pod("db-abc", "a"), pod("db-xyz", "b")))
+    assertNull("no pod on its node", next("DaemonSet", "b", pod("db-abc", "a")))
+    assertEquals("one of an app that is never ready", "db-9", next("Deployment", null, pod("db-9", "a", ready = false)))
+    assertNull("one that starts", next("Deployment", null, pod("db-9", "a", ready = false, startedAt = "2026-12-04T13:09:30Z")))
+    assertEquals("a ready one first", "db-9", next("Deployment", null, pod("db-8", "a", ready = false), pod("db-9", "a")))
+  }
 
   @Test
   fun aServiceLeadsToItsFirstReadyPodAndThePortItHasThere() = runTest {

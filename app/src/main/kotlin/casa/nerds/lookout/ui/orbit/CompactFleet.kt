@@ -8,13 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.DropdownMenu
@@ -66,6 +66,7 @@ import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.kube.NodeUsage
 import kotlin.math.roundToInt
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.now.PressureWords
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -92,12 +93,12 @@ internal fun gridColumns(width: Dp): Int = ((width + CELL_GAP) / (CELL + CELL_GA
 
 /**
  * The menu at the end of the summary line: while the machines are rows ([compact]), what they
- * are grouped by; how they are drawn (by their number, cards, rows or a grid); and the label
+ * are grouped by; how they are drawn, among [layouts]; and the label
  * that names the cluster's pools, which [onLabel] asks for. The choices in use are checked, and
  * all are kept for the cluster.
  */
 @Composable
-internal fun ViewMenu(compact: Boolean, grouping: FleetGrouping, layout: FleetLayoutChoice, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
+internal fun ViewMenu(compact: Boolean, grouping: FleetGrouping, layouts: List<FleetLayoutChoice>, layout: FleetLayoutChoice, onGroup: (FleetGrouping) -> Unit, onLayout: (FleetLayoutChoice) -> Unit, onLabel: () -> Unit) {
   var open by remember { mutableStateOf(false) }
   Box {
     IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
@@ -122,7 +123,7 @@ internal fun ViewMenu(compact: Boolean, grouping: FleetGrouping, layout: FleetLa
         HorizontalDivider()
       }
       MenuTitle(stringResource(R.string.fleet_show_as))
-      FleetLayoutChoice.entries.forEach { c ->
+      layouts.forEach { c ->
         val name =
           when (c) {
             FleetLayoutChoice.AUTOMATIC -> R.string.fleet_layout_automatic
@@ -191,7 +192,7 @@ internal fun LazyListScope.compactFleet(
     val open: (FleetMachine) -> Unit = { m -> navigate(target(m)) }
     val shown = FleetLayout.shown(group, if (grid && fold == Fold.TROUBLE) Fold.OPEN else fold)
     if (grid) {
-      itemsIndexed(shown.chunked(columns), key = { i, _ -> "c-${group.key}-$i" }, contentType = { _, _ -> "cells" }) { _, cells -> CellRow(cells, open) }
+      itemsIndexed(shown.chunked(columns), key = { i, _ -> "c-${group.key}-$i" }, contentType = { _, _ -> "cells" }) { _, cells -> CellRow(cells, { isSelected(target(it)) }, open) }
     } else {
       itemsIndexed(shown, key = { _, m -> "m-" + m.name }, contentType = { _, _ -> "machine" }) { i, m ->
         Column {
@@ -276,34 +277,34 @@ private fun RestRow(count: Int, onClick: () -> Unit) {
 }
 
 /**
- * One machine in one line: its glyph, its [name], and the one thing to know of it when there is
- * one ([why]). A tap opens its page, which has the rest.
+ * One machine: its glyph, its [name], cut in its middle as the machines of a cloud differ by their
+ * end, and the one thing to know of it when there is one ([why]): at the end of the line, or under
+ * the name when the two do not fit. A tap opens its page, which has the rest.
  */
 @Composable
 internal fun MachineLine(name: String, health: Health, why: Why?, selected: Boolean, onClick: () -> Unit) {
-  // In a narrow pane the one thing to know goes under the name, which keeps the width.
+  // In a narrow pane the one thing to know is always under the name, which keeps the width.
   val narrow = LocalPane.current.compact
-  ListRow(
-    onClick = onClick,
-    selected = selected,
-    edge = listEdge(),
-    leading = { HealthGlyph(health) },
-    trailing = {
-      if (why != null && !narrow) {
+  ListRow(onClick = onClick, selected = selected, edge = listEdge(), leading = { HealthGlyph(health) }) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically, maxItemsInEachRow = if (narrow) 1 else Int.MAX_VALUE) {
+      Text(
+        name,
+        fontFamily = Mono,
+        style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.MiddleEllipsis,
+        modifier = Modifier.padding(end = 12.dp),
+      )
+      if (why != null)
         Text(
           why.text,
-          style = MaterialTheme.typography.labelMedium,
-          color = if (why.failing) MaterialTheme.colorScheme.error else if (why.look) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+          style = if (narrow) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium,
+          color = if (why.failing) MaterialTheme.colorScheme.error else if (why.look && !narrow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
+          softWrap = false,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.widthIn(max = 200.dp).padding(end = 8.dp),
         )
-      }
-    },
-  ) {
-    Text(name, fontFamily = Mono, style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
-    if (why != null && narrow) {
-      Text(why.text, style = MaterialTheme.typography.bodySmall, color = if (why.failing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -347,10 +348,11 @@ internal fun why(m: FleetMachine): Why? {
     m.closed != null -> Why(stringResource(R.string.now_node_closed, ObjectFacts.age(Duration.between(m.closed.since, Instant.now())), m.closed.taint))
     m.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, m.unhealthyServices.joinToString(", ")), services = true)
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
+    m.disk != null -> Why(PressureWords.fill(m.disk).text())
     finding != null -> Why(finding.line(Instant.now()).text(), finding = finding)
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
     (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
-    (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
+    m.otherFull != null -> Why(stringResource(R.string.fleet_disk_full, m.otherFull!!.roundToInt()))
     // Its pods are told, quietly: they do not make the machine need a look ([MachineRank]).
     m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing), look = false)
     m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded), look = false)
@@ -361,15 +363,23 @@ internal fun why(m: FleetMachine): Why? {
   }
 }
 
-/** One line of the grid: a cell per machine, its glyph on a square. A tap on a cell opens its machine. */
+/** One line of the grid: a cell per machine, its glyph on a square. A tap on a cell opens its machine; the one whose page [shows] beside the list is marked, as its row is. */
 @Composable
-private fun CellRow(cells: List<FleetMachine>, open: (FleetMachine) -> Unit) {
+private fun CellRow(cells: List<FleetMachine>, shows: @Composable (FleetMachine) -> Boolean, open: (FleetMachine) -> Unit) {
   Row(Modifier.padding(bottom = CELL_GAP), horizontalArrangement = Arrangement.spacedBy(CELL_GAP)) {
     cells.forEach { m ->
       val health = m.rank.health
       val described = m.name + ", " + stringResource(health.label)
+      val shown = shows(m)
       Box(
-        Modifier.size(CELL).clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainer).clickable { open(m) }.clearAndSetSemantics { contentDescription = described },
+        Modifier.size(CELL)
+          .clip(Corners.inset)
+          .background(if (shown) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+          .clickable { open(m) }
+          .clearAndSetSemantics {
+            contentDescription = described
+            if (shown) selected = true
+          },
         contentAlignment = Alignment.Center,
       ) {
         HealthGlyph(health, describe = false)

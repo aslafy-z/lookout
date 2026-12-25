@@ -83,4 +83,14 @@ class TemplateRefsTest {
     val ended = """{"spec": {}, "status": {"conditions": [{"type": "Complete", "status": "True"}]}}"""
     assertEquals(listOf(true, false, false), listOf("""{"spec": {}}""", """{"spec": {"suspend": true}}""", ended).map { makes("Job", it) })
   }
+
+  @Test
+  fun theClassesAPodNamesAreObjectsOfTheCluster() {
+    assertEquals(
+      listOf(Ref("PriorityClass", null, "platform-high", "scheduling.k8s.io"), Ref("RuntimeClass", null, "gvisor", "node.k8s.io")),
+      TemplateRefs.classes(json("""{"priorityClassName":"platform-high","runtimeClassName":"gvisor","containers":[]}""")),
+    )
+    assertEquals(emptyList<Ref>(), TemplateRefs.classes(json("""{"priorityClassName":"","containers":[]}""")))
+    assertEquals(emptyList<Ref>(), TemplateRefs.classes(null))
+  }
 }

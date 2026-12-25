@@ -205,6 +205,17 @@ class FleetTest {
     assertEquals(MachineRank.FINE, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 3.0, fullest = 60.0)).rank)
   }
 
+  @Test
+  fun aFilesystemOfTheStoreIsToldOnceBesideTheDiskOfTheKubelet() {
+    val disk = DiskFill(87, 13)
+    fun other(fullest: Double, told: DiskFill?) = Fleet.machine(node("jupiter", "space"), now).copy(disk = told, usage = NodeUsage(1.0, 2.0, fullest = fullest)).otherFull
+    assertEquals(88.0, other(88.0, null))
+    assertNull("the same one", other(88.0, disk))
+    assertNull("the same one, that filled between the two reads", other(92.0, disk))
+    assertEquals("another one", 95.0, other(95.0, disk))
+    assertNull(other(70.0, null))
+  }
+
   // Credentials held to some namespaces get a list that is short, not refused: a machine is switched off on this word.
   @Test
   fun aCordonedMachineWhosePodsAreNotAllReadIsNeverSaidToBeEmpty() {

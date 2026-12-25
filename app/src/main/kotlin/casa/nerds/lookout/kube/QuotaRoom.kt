@@ -5,7 +5,6 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -37,16 +36,12 @@ object QuotaRoom {
 
   /**
    * Whether a rollout of [deployment] starts a new pod before it may stop an old one, as its
-   * controller counts them: a share of the replicas is rounded down for the pods that may be
-   * missing and up for those on top, and with none of either one may be missing.
+   * controller counts them ([PodTurns.step]).
    */
   fun startsFirst(deployment: JsonObject): Boolean {
     if (deployment.text("spec", "paused") == "true" || deployment.text("spec", "strategy", "type") == "Recreate") return false
     val replicas = replicas(deployment)
-    val rolling = deployment.at("spec", "strategy", "rollingUpdate")
-    val missing = share(rolling.text("maxUnavailable") ?: SHARE, replicas, ::floor)
-    val onTop = share(rolling.text("maxSurge") ?: SHARE, replicas, ::ceil)
-    return replicas > 0 && missing == 0 && onTop != 0
+    return replicas > 0 && PodTurns.step("Deployment", deployment, replicas)?.missing == 0
   }
 
   /** How many pods [workload] wants: one when it does not say. */

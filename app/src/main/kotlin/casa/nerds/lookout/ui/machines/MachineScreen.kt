@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.machines
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.MachineStart
 import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.page.PageProblem
@@ -81,6 +82,7 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -215,7 +217,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // The machine as its row in Machines judges it, from the same reads.
   val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
   val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
-  val findings = remember(key.name, address, talosHealth) { FleetHealth.of(key.name, address, talosHealth) }
+  // Its Talos API reads when it started live; its kubelet, asked for its disks too, has it for a machine without one, or whose own does not answer.
+  val kubelet = if (detail?.room != null) loaded(rememberMachineUse(key.name)).value else null
+  val started = remember(info.value, kubelet) { MachineStart.past(info.value?.started ?: kubelet?.started, Instant.now()) }
+  val restarted = remember(started, kubeNode?.metadata?.creationTimestamp) { MachineStart.restarted(started, instant(kubeNode?.metadata?.creationTimestamp), Instant.now()) }
+  val findings = remember(key.name, address, talosHealth, restarted) { FleetHealth.of(key.name, address, talosHealth, restarted) }
   val machine =
     remember(kubeNode, pods, usage, info.value, info.error, talosHealth) {
       val told = info.value
@@ -404,7 +410,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
-              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats)
+              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats, started.takeIf { restarted == null })
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, machine?.pressures.orEmpty(), detail?.room, navigate, files = if (talos && talosReads) ({ navigate(TalosFilesKey(address, key.name, "/var")) }) else null, retry = retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }
