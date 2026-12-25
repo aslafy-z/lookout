@@ -250,6 +250,17 @@ class EditFormTest {
     assertTrue(to, "\"imagePullSecrets\":[{\"name\":\"new\"}]" in to)
   }
 
+  @Test
+  fun aListThatHoldsACredentialIsLeftOutAndTakesMore() {
+    val private = Json.parseToJsonElement(web.toString().replace("[\"--set=a,b\",\"-v\"]", "[\"--password\",\"made-up-1\",\"-v\"]")).jsonObject
+    val form = EditForm.of(type, schema, private)!!
+    assertTrue(form.typed.toString(), form.typed.none { (id, text) -> id.startsWith("$containers.[0].args") || "made-up" in text })
+    val draft = FormDraft(type, schema, SchemaSkeleton.nodeOf(private) as SchemaSkeleton.Node.Fields, form.all, form.added)
+    val arg = FormFields.shortcuts(draft).first { it.label == "args" }.add(draft).single()
+    val to = EditForm.edited(form, form.all + arg, form.typed + (arg.id to "--fast")).toString()
+    assertTrue(to, """"args":["--password","made-up-1","-v","--fast"]""" in to)
+  }
+
   private fun parts(vararg paths: String) =
     EditForm.parts(paths.map { CreateForm.Field(it.split('.'), it.substringAfterLast('.'), ValueType.TEXT) }).map { p -> p.under to p.fields.map { it.label } }
 

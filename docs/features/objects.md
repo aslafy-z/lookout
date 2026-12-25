@@ -171,7 +171,12 @@ Secret, or its `value`, all that is under `stringData` or the `data` of a Secret
 under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
 same way, and so are comments. A line may set several: the arguments of a command, a connection
 string, the query of an address. Each value named as a credential is hidden alone. What names where
-it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
+it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The command of a container, its arguments,
+those of its probes and hooks, and the values of its variables follow one rule on the page and in the
+YAML: `--password=x`, `--password x` on a line or as two items of the list, `-e API_TOKEN=x`, a field of a
+JSON text and an `Authorization` header read `<hidden>`, and `$DB_PASSWORD` or `$(cat /run/password)` stays.
+The variables a Flux Kustomization puts in its manifests (`substitute`) and the options an operator adds
+to a command (`extraArgs`) are hidden by their names too. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is
