@@ -398,8 +398,8 @@ live and, when it once stored them in another version, the versions they may
 still be kept in, as a definition that drops one is refused), a
 ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and of its claims when it caps them, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
-StorageClass (provisioner, reclaim policy, volume binding, whether its
-volumes can grow, whether it is the default class, a field left out as the
+StorageClass (provisioner, reclaim policy and volume binding with what each
+does, whether its volumes can grow, whether it is the default class, a field left out as the
 API server takes it), an IngressClass (its controller, its parameters, whether
 it is the default class), a PriorityClass (its number, whether its pods evict
 those of a lower one, whether it is the default class), a PersistentVolume (its capacity, its claim and its

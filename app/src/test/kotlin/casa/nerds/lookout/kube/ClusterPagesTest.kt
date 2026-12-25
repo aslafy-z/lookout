@@ -50,12 +50,14 @@ class ClusterPagesTest {
       """{"metadata":{"name":"fast","annotations":{"storageclass.kubernetes.io/is-default-class":"true"}},"provisioner":"rbd.csi.example.com",
         "reclaimPolicy":"Retain","volumeBindingMode":"WaitForFirstConsumer","allowVolumeExpansion":true}"""
     assertEquals(
-      listOf("Provisioner" to "rbd.csi.example.com", "Reclaim policy" to "Retain", "Volume binding" to "WaitForFirstConsumer", "Volumes can grow" to "yes", "Default class" to "yes"),
+      listOf("Provisioner" to "rbd.csi.example.com", "Reclaim policy" to "Retain: the files of a volume stay when its claim is deleted",
+        "Volume binding" to "WaitForFirstConsumer: a claim gets its volume once a pod uses it, where that pod can run", "Volumes can grow" to "yes", "Default class" to "yes"),
       page("storage.k8s.io", "StorageClass", written).rows,
     )
     assertEquals(
       "what the API server takes a field left out for",
-      listOf("Provisioner" to "nfs.example.com", "Reclaim policy" to "Delete", "Volume binding" to "Immediate", "Volumes can grow" to "no", "Default class" to "no"),
+      listOf("Provisioner" to "nfs.example.com", "Reclaim policy" to "Delete: the files of a volume go with its claim",
+        "Volume binding" to "Immediate: a claim gets its volume at once, before a pod uses it", "Volumes can grow" to "no", "Default class" to "no"),
       page("storage.k8s.io", "StorageClass", """{"metadata":{"name":"slow"},"provisioner":"nfs.example.com"}""").rows,
     )
   }

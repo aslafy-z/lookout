@@ -77,13 +77,27 @@ object ClusterPages {
       rows =
         listOfNotNull(
           obj.text("provisioner")?.let { row(R.string.label_provisioner, it) },
-          row(R.string.label_reclaim_policy, obj.text("reclaimPolicy") ?: "Delete"),
-          row(R.string.label_volume_binding, obj.text("volumeBindingMode") ?: "Immediate"),
+          row(R.string.label_reclaim_policy, reclaim(obj.text("reclaimPolicy") ?: "Delete")),
+          row(R.string.label_volume_binding, binding(obj.text("volumeBindingMode") ?: "Immediate")),
           row(R.string.label_volumes_grow, yesNo(obj.text("allowVolumeExpansion") == "true")),
           row(R.string.label_default_class, yesNo(isDefaultClass(obj))),
         )
     )
   }
+
+  private fun reclaim(policy: String): Txt =
+    when (policy) {
+      "Delete" -> txt(R.string.class_reclaim_delete)
+      "Retain" -> txt(R.string.class_reclaim_retain)
+      else -> raw(policy)
+    }
+
+  private fun binding(mode: String): Txt =
+    when (mode) {
+      "Immediate" -> txt(R.string.class_binding_now)
+      Attention.WAIT_FOR_CONSUMER -> txt(R.string.class_binding_waits)
+      else -> raw(mode)
+    }
 
   /** Which controller serves the Ingresses of an IngressClass, and whether it takes those that name no class. */
   private fun ingressClass(obj: JsonObject): KindPage {
