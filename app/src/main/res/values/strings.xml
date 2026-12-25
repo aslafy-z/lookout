@@ -461,6 +461,7 @@
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
     <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>
+    <string name="drain_nowhere_apart">The other nodes that can run it are taken by pods it stays away from</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -639,6 +640,9 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig</item>
     </plurals>
+    <string name="now_clock_title">Clocks differ</string>
+    <string name="now_clock_ahead">This device is %1$s ahead of the cluster</string>
+    <string name="now_clock_behind">This device is %1$s behind the cluster</string>
     <string name="now_server_certificate_title">Server certificate</string>
     <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail</string>
     <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect</string>
@@ -752,6 +756,7 @@
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_unpack">Unpack</string>
+    <string name="object_add_config">Add to Lookout</string>
     <string name="object_pack">Fold</string>
     <string name="object_unpack_copy">Copy the unpacked text</string>
     <string name="object_unpack_failed">Its gzip bytes hold no text to show, or are broken.</string>
@@ -2480,7 +2485,7 @@
     <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
     <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
-    <string name="yaml_bad_hidden">Line %1$d: this word stands for a value that is not in the object. Type the value.</string>
+    <string name="yaml_bad_hidden">Line %1$d: this word stands for no value here. Type the value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
     <string name="yaml_key_indent">Indent</string>
@@ -3962,6 +3967,7 @@
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
+    <string name="link_attributes_class">attributes class</string>
     <string name="link_quota">quota</string>
     <string name="link_gateway">gateway</string>
     <string name="link_older_route">older route</string>
@@ -4135,6 +4141,11 @@
     <string name="label_pods">Pods</string>
     <string name="label_requested">Requested</string>
     <string name="label_storage_class">Storage class</string>
+    <!-- A VolumeAttributesClass: how fast a volume is, say. Its value is one of the three claim_class texts; %1$s is the class asked for. -->
+    <string name="label_attributes_class">Attributes class</string>
+    <string name="claim_class_waits">%1$s asked, not applied yet</string>
+    <string name="claim_class_changing">changing to %1$s</string>
+    <string name="claim_class_refused">%1$s refused by its driver</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
     <string name="label_class">Class</string>
@@ -4149,6 +4160,8 @@
     <string name="label_retries_per_index">Retries per index</string>
     <string name="label_failed_indexes">Failed indexes</string>
     <string name="label_failed_indexes_allowed">Failed indexes allowed</string>
+    <!-- Before the name of a controller, "kueue.x-k8s.io/multikueue". -->
+    <string name="label_job_run_by">Run by</string>
     <string name="label_job_on_failure">When a pod fails</string>
     <string name="label_job_enough">Enough to succeed</string>
     <string name="label_time_limit">Time limit</string>
@@ -4203,6 +4216,8 @@
     <string name="label_session_affinity">Session affinity</string>
     <string name="label_traffic_inside">From inside</string>
     <string name="label_traffic_outside">From outside</string>
+    <string name="label_traffic">Traffic</string>
+    <string name="label_not_ready_pods">Pods not ready</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -4443,6 +4458,9 @@
     <string name="fact_port_undeclared">no container declares it</string>
     <string name="fact_traffic_inside_local">only to pods of the same machine</string>
     <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
+    <string name="fact_traffic_zone_first">to pods of the same zone first</string>
+    <string name="fact_traffic_machine_first">to pods of the same machine first</string>
+    <string name="fact_not_ready_reached">get traffic too</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
@@ -4552,6 +4570,20 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <!-- What the policies of the cluster say of an object, on its page: "Policy checks · 8 pass", then those it does not follow. -->
+    <string name="list_policy_checks">Policy checks</string>
+    <plurals name="policy_checks_pass">
+        <item quantity="one">%1$d passes</item>
+        <item quantity="other">%1$d pass</item>
+    </plurals>
+    <!-- Policies the engine could not run, which it does not name. -->
+    <string name="policy_checks_unnamed">%1$d not evaluated</string>
+    <!-- %1$s is "40 min ago": when the policies were tried on the object. -->
+    <string name="policy_checks_tried">checked %1$s</string>
+    <string name="policy_checks_none">No policy applies</string>
+    <string name="policy_not_evaluated">Not evaluated</string>
+    <!-- %1$s is a word of the policy: critical, high, medium, low, info. -->
+    <string name="policy_severity">Severity %1$s</string>
     <string name="envoy_policies">Policies</string>
     <string name="envoy_on_gateway">from Gateway %1$s</string>
     <string name="envoy_only_for">only %1$s</string>
@@ -5121,7 +5153,14 @@
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
     <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
+    <!-- %1$s is the name of a scheduler: default-scheduler. -->
+    <string name="pod_unseen">Its scheduler, %1$s, has written nothing on it yet</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
+    <!-- %1$s is the type of a condition the pod waits for, target-health.elbv2.k8s.aws/web, %2$s what the cluster says of it. -->
+    <string name="pod_gate_says">Readiness gate %1$s: %2$s</string>
+    <!-- Follows "3 are not among those it asks for"; %1$s is disktype=ssd, or the names of nodes. -->
+    <string name="pod_asks_node">It asks for %1$s</string>
+    <string name="pod_gate_closed">Readiness gate %1$s not met</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
@@ -5923,6 +5962,23 @@
     <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
+    <string name="label_only_on">Only on</string>
+    <!-- Where the pods of a workload may run by the pods that run there already. Its value is one or more of the placed_ texts. -->
+    <string name="label_placement">Placement</string>
+    <!-- %1$s is node, zone, region or the name of a label; %2$s picks pods by their labels: app=web. -->
+    <string name="placed_one_per">One per %1$s (%2$s)</string>
+    <string name="placed_apart">No %1$s shared with %2$s</string>
+    <string name="placed_beside">Same %1$s as %2$s</string>
+    <!-- %2$s is maxSkew: by how many pods two nodes, or two zones, may differ. -->
+    <string name="placed_spread">Spread by %1$s, max skew %2$s</string>
+    <!-- %3$s is minDomains: how many zones, at least, the pods are to spread over. -->
+    <string name="placed_spread_over">Spread by %1$s, max skew %2$s, min domains %3$s</string>
+    <string name="placed_any_pod">any pod</string>
+    <string name="placed_node">node</string>
+    <string name="placed_zone">zone</string>
+    <string name="placed_region">region</string>
+    <!-- Two ways to pick nodes, disktype=ssd or zone in (a, b). -->
+    <string name="one_or_other">%1$s or %2$s</string>
     <string name="class_reclaim_delete">Delete: the files of a volume go with its claim</string>
     <string name="class_reclaim_retain">Retain: the files of a volume stay when its claim is deleted</string>
     <string name="label_volume_binding">Volume binding</string>
@@ -6766,6 +6822,8 @@
     <string name="adm_policy_bindings_unread">Bindings not read</string>
     <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
     <string name="adm_list_bindings">Bindings</string>
+    <!-- The expressions of a policy the API server found a fault in. -->
+    <string name="adm_list_type_check">Expressions with a fault</string>
     <string name="adm_label_failure">If it cannot run</string>
     <string name="adm_label_params">Settings from</string>
     <string name="adm_label_conditions">Conditions</string>

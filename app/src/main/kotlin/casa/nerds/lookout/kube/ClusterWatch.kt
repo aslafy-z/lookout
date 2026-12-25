@@ -30,6 +30,8 @@ enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient, Be
   RUNS("batch/cronjobs", { kube, _ -> MissedRuns.read(kube) }),
   /** The certificate of the server itself, near its end. */
   CERTIFICATE(null, { kube, _ -> ServerCertificates.read(kube) }),
+  /** The clock of the server, when it is not that of this device. */
+  CLOCK(null, { kube, _ -> ClusterClock.read(kube) }, ReadPace.SLOW),
   /** The objects of kinds no module tells of that say themselves they are not ready. */
   OTHER_KINDS(null, { kube, beside -> OtherKinds.read(kube, beside.kinds(), beside.before) }, ReadPace.SLOW);
 

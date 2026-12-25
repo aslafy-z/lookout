@@ -266,6 +266,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       http.newCall(request("/version")).await().use { response -> response.handshake?.peerCertificates?.firstOrNull()?.let { ServedCertificate.of(X509CertificateHolder(it.encoded)) } }
     }
 
+  /** The date the server puts on its answer to a small request, whatever it is, between those of this device when it asked and when it had the answer; null without a date on it. */
+  suspend fun dated(): ClusterClock.Answer? =
+    withContext(Dispatchers.IO) {
+      val sent = System.currentTimeMillis()
+      http.newCall(request("/version")).await().use { response -> response.headers.getDate("Date")?.let { ClusterClock.Answer(sent, it.time, System.currentTimeMillis()) } }
+    }
+
   /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */
   private val prober by lazy {
     http.newBuilder().dispatcher(Dispatcher()).connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).connectTimeout(PROBE_S, TimeUnit.SECONDS).readTimeout(PROBE_S, TimeUnit.SECONDS).callTimeout(PROBE_S * 2, TimeUnit.SECONDS).build()

@@ -158,7 +158,9 @@ PriorityClass), its conditions, labels, events and YAML. A field is a row,
 as on the page of a Talos resource: what is nested folds and says how much
 it holds, and one named as a credential (`password`, `apiToken`) is hidden
 until Show. In a sentence, a condition or an event of any object, the login of an
-address reads `<hidden>`: `https://<hidden>@git.example.com/web`. The rest of its status is in the YAML. When its status tells an
+address reads `<hidden>`: `https://<hidden>@git.example.com/web`. It does in the
+YAML too until Show, and a value that holds one (of a ConfigMap, a label, an
+annotation) is hidden until Show. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is
@@ -187,7 +189,12 @@ does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
-updated while a partition or OnDelete holds some back; on how many
+updated while a partition or OnDelete holds some back; the nodes its pods
+ask for, by a node selector or a required affinity, "Only on
+disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
+so are the rules its pods keep to among themselves and by others, "Placement
+One per node (app=web)", from their required affinity and the spread they
+insist on, never what they only prefer; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -198,8 +205,14 @@ Kubernetes counts them, "2 of 2 containers ready", and plain init
 containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
-`kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) and the node Kubernetes plans to run it on (one
+`kube/Scheduling.kt`, and when some are not among those it asks for, which
+those are, "It asks for disktype=ssd"; when some run a pod it keeps from,
+lack the one it stays by or would break its spread, that rule, "One per node
+(app=web)"; the scheduler's message is whole in its conditions), or past 2 min that the scheduler it asks for wrote nothing
+on it ("Its scheduler, volcano, has written nothing on it yet": it is
+down, none has that name, or a volume is being made), or the readiness
+gate that keeps it out of its Services ("Readiness gate
+target-health.example.com/web: Health checks failed"), and the node Kubernetes plans to run it on (one
 that waits for room lists the machines the closest to have it, those short
 of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
@@ -250,7 +263,11 @@ they were not read, its EndpointSlices one row each, an endpoint not ready that 
 these pods; ports, with "no container declares it" on one whose number is
 none of those its pods declare, where each of their containers declares some; the workloads of
 its pods as chips, two when they share its requests; traffic kept to the
-pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local.
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local, or
+sent to those of the same zone or machine first, `trafficDistribution`; that its
+pods get traffic before they are ready, `publishNotReadyAddresses`, as all its
+endpoints then count as ready; the only addresses that may reach a
+LoadBalancer, `loadBalancerSourceRanges`.
 With no ready endpoint it says why: "No pod has app=web" with the workload that
 is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
 otherwise; none is named when several are as close, when all it has right is a
@@ -285,7 +302,8 @@ form of its size, or the object to change when an operator made the claim
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
 get there, and that it waits for a pod, offers "Ask for another size"
 under its bar, is read every 10 s meanwhile, and its fill anew once it has
-grown,
+grown, its VolumeAttributesClass as a chip and, while another is asked, how
+that goes ("changing to gold", "gold refused by its driver"),
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
@@ -300,7 +318,9 @@ Prometheus operator writes its configuration) unpacks to the text it
 holds, and a very long one shows its start), Secrets (keys and sizes; a value shows on Show and copies
 as sensitive content, a selection of it included; while one shows, here,
 in a YAML, in a field or among a chart's values, the system takes no
-screenshot and Recents shows no picture; one with a `tls.crt` says the names
+screenshot and Recents shows no picture; one that keeps a kubeconfig has
+**Add to Lookout** under its key, which opens the import without showing the
+value; one with a `tls.crt` says the names
 that certificate holds for and when it ends, amber in its last 14 days, or
 the last quarter of a shorter life, and red once over), Ingresses (each
 route to its Service, the default backend last; a line per TLS host, which
@@ -319,7 +339,8 @@ left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
 and when the cluster removes it on its own; the indexes that failed; what it
-does when a pod fails, "Fails at once: exit code 42 of app", and what is
+does when a pod fails, "Fails at once: exit code 42 of app", the controller
+that runs it when Kubernetes leaves it to another, `managedBy`, and what is
 enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
 `successPolicy`),
 HorizontalPodAutoscalers (min and max replicas as tiles,
@@ -888,7 +909,8 @@ so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a pol
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
 ValidatingWebhookConfiguration at admissionregistration.k8s.io/v1,
 ValidatingAdmissionPolicy and MutatingAdmissionPolicy with their
-bindings, v1 down to their beta and alpha versions) are matched to every
+bindings, v1 down to their beta and alpha versions; the page of a policy
+lists its expressions the API server found a fault in, `typeChecking`) are matched to every
 object as the API server matches them: rules (operations, groups,
 versions, resources and subresources, scope), the labels of the object's
 namespace and of the object, a policy's binding, and the exemption of the
@@ -1184,6 +1206,22 @@ integer or a string, a list keyed by its items' names), and its own
 fields under it. A schema read once, or shown in a definition's Schema
 tab, is kept on the device and opens offline. Not yet: the doc of a key
 from the YAML tab.
+
+## Policy checks
+
+Where Kyverno or Kubewarden writes policy reports, the page of a built-in
+object, of a route or of a Gateway ends with "Policy checks · 8 pass · checked 40 min ago"
+(the engines go round at intervals: what was put right since is still told), then a line for each
+policy the object does not follow (`PolicyReports`): its name, its severity and
+what the engine said, the failed ones first in red, then those the engine
+could not evaluate and the warnings in amber, the most severe of each first. The
+rule is named when the message does not name it. A tap opens the policy.
+An object that follows them all says "8 pass · checked 40 min ago" alone, and one no engine
+reported on has no such section. It is one read by the uid of the object, which
+is the name of its report, in each of the two API groups the cluster serves. A
+report that may not be read is named. Now lists none of it: an audit is no
+incident. The page of a report opens the object it is about and lists the
+same lines; one on several objects names them on each line.
 
 ## Made by Crossplane
 

@@ -45,6 +45,21 @@ class KindPagesTest {
   }
 
   @Test
+  fun whereThePodsOfAWorkloadMayRunIsAmongItsDetails() {
+    val template =
+      """{"metadata":{"labels":{"app":"web"}},"spec":{"nodeSelector":{"disktype":"ssd"},
+      "affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"app":"web"}}}]}},
+      "topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule"}]}}"""
+    val said = listOf("Only on" to "disktype=ssd", "Placement" to "One per node (app=web) · Spread by zone, max skew 1")
+    val spec = json("""{"spec":{"template":$template}}""")
+    assertEquals(said, KindPages.workload(spec, "StatefulSet").details.en().drop(1))
+    assertEquals(said, KindPages.replicaSet(spec).details.en())
+    assertEquals(said, KindPages.job(spec).details.en())
+    assertEquals(said, KindPages.cronJob(json("""{"spec":{"jobTemplate":{"spec":{"template":$template}}}}"""), emptyList()).details.en())
+    assertEquals(emptyList<Pair<String, String>>(), KindPages.replicaSet(json("""{"spec":{"template":{"spec":{"containers":[]}}}}""")).details.en())
+  }
+
+  @Test
   fun aStrategyThatHoldsPodsBackComesFirst() {
     fun page(kind: String, spec: String, status: String) = KindPages.workload(json("""{"spec":$spec,"status":$status}"""), kind)
     val partition = """{"replicas":3,"serviceName":"db","updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":2}}}"""
@@ -272,6 +287,18 @@ class KindPagesTest {
     val byHand = page("""{"storageClassName":""}""")
     assertEquals(listOf("Storage class" to "none"), byHand.en().rows)
     assertEquals(emptyList<Any>(), byHand.links)
+  }
+
+  @Test
+  fun aClaimSaysHowTheChangeOfItsAttributesClassGoes() {
+    fun page(status: String) =
+      KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","volumeAttributesClassName":"gold"},"status":{"phase":"Bound"$status}}"""), emptyList())
+    fun of(page: KindPage) = page.links.last().second.name to page.en().rows
+    val change = ""","currentVolumeAttributesClassName":"silver","modifyVolumeStatus":{"targetVolumeAttributesClassName":"gold","status":"""
+    assertEquals("silver" to listOf("Attributes class" to "changing to gold"), of(page("""$change"InProgress"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold asked, not applied yet"), of(page("""$change"Pending"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold refused by its driver"), of(page("""$change"Infeasible"}""")))
+    assertEquals("the chip names it", "gold" to emptyList<Any>(), of(page("")))
   }
 
   @Test

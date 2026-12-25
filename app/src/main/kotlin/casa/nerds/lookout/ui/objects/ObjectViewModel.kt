@@ -165,7 +165,6 @@ import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.RoutedBy
 import casa.nerds.lookout.kube.ServedWith
 import casa.nerds.lookout.kube.YamlView
-import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.Owner
@@ -438,7 +437,7 @@ internal fun ObjectUiState.goneWith(gone: ObjectUiState.Gone): ObjectUiState = i
 internal val ObjectKey.holdable: Boolean
   get() = !(kind == "Secret" && group.isNullOrEmpty())
 
-/** Whether this page is held for a page opened again: not a Secret's, nor one of a kind holding a credential in clear ([maskedYaml], `InlineCredentials`). */
+/** Whether this page is held for a page opened again: not a Secret's, nor one of an object holding a credential in clear ([maskedYaml], [YamlView.hides]). */
 internal val ObjectDetail.holdable: Boolean
   get() = key.holdable && maskedYaml == null
 
@@ -1186,9 +1185,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       remake = family.remake,
       events = told.rows,
       eventsFailure = told.failure,
-      // The credentials a kind holds in clear are masked until a person asks for the whole YAML.
-      yaml = YamlView.render(raw, redact = !InlineCredentials.holds(raw)),
-      maskedYaml = if (InlineCredentials.holds(raw)) YamlView.render(raw) else null,
+      // The credentials an object holds in clear are masked until a person asks for the whole YAML.
+      yaml = YamlView.render(raw, redact = !YamlView.hides(raw)),
+      maskedYaml = if (YamlView.hides(raw)) YamlView.render(raw) else null,
       facts = family.facts + ObjectFacts.general(raw, headline = headline, containerRows = family.containers.any { it.status != null }, phaseTold = page?.phaseTold == true && deleting == null, linked = links.mapNotNullTo(HashSet()) { l -> (l.target as? ObjectKey)?.let { "${it.kind}/${it.name}" } }),
       conditions = conditions,
       toldConditions = ConditionReadings.told(conditions, problem?.let(Words::say), headline = health != null || underWay, rollout = rollout?.said != null, pod = key.builtIn == "Pod"),
@@ -1291,7 +1290,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
-      if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      if ((p.starting != null || p.notReadySince != null || p.unseenBy != null) && state.health == PageHealth.WARN) problem = state.problem
       if (p.metadata.deletionTimestamp != null) problem = PodDeletion.refused(p, about)
       // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()

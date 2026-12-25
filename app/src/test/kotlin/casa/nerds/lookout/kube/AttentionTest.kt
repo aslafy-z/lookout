@@ -92,6 +92,27 @@ class AttentionTest {
   }
 
   @Test
+  fun aPodItsSchedulerWroteNothingOnIsToldPastTheGrace() {
+    fun unseen(name: String, created: String = "2026-12-04T13:00:00Z", spec: PodSpec = PodSpec(schedulerName = "volcano")) =
+      pod(name, rs = null, hash = null, created = created).let { it.copy(spec = spec, status = PodStatus(phase = "Pending")) }
+    val gated = PodCondition("PodScheduled", "False", "SchedulingGated")
+    val pods =
+      listOf(
+        unseen("a"),
+        unseen("fresh", created = "2026-12-04T14:05:30Z"),
+        unseen("placed", spec = PodSpec(nodeName = "wasabi", schedulerName = "volcano")),
+        unseen("planned").let { it.copy(status = it.status.copy(nominatedNodeName = "wasabi")) },
+        unseen("held", spec = PodSpec(schedulingGates = listOf(NamedRef("queue")), schedulerName = "volcano")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+        unseen("let-in", spec = PodSpec(schedulerName = "default-scheduler")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+      )
+    val items = Attention.items(pods, emptyList(), now).filterIsInstance<AttentionItem.Unschedulable>()
+    assertEquals(listOf("a" to "volcano", "let-in" to "default-scheduler"), items.map { it.workload.name to it.unseen })
+    val failed = unseen("a").let { it.copy(status = it.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "SchedulerError", "running Bind plugin: refused")))) }
+    val item = Attention.items(listOf(failed), emptyList(), now).single() as AttentionItem.Unschedulable
+    assertEquals("a scheduler that failed on it did look", "running Bind plugin: refused" to null, item.message to item.unseen)
+  }
+
+  @Test
   fun failuresComeBeforeNodesAndScheduling() {
     val node = KubeNode(NodeMeta("wasabi"), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "Unknown"))))
     val items =
@@ -474,6 +495,30 @@ class AttentionTest {
       items,
     )
     assertEquals("Deployment|media|web|pods-not-ready", items.single().id.key)
+  }
+
+  @Test
+  fun podsAReadinessGateKeepsOutAreListedWithWhatItSays() {
+    val target = "target-health.example.com/web"
+    val whole =
+      unready("web-a", "2026-12-04T13:00:00Z").let { pod ->
+        val conditions = pod.status.conditions + PodCondition(target, "False", "Target.ResponseCodeMismatch", "Health checks failed with these codes: [503]")
+        pod.copy(
+          metadata = pod.metadata.copy(uid = "a"),
+          spec = PodSpec(readinessGates = listOf(ReadinessGate(target))),
+          status = pod.status.copy(conditions = conditions, containerStatuses = listOf(ContainerStatus(name = "app", ready = true, state = ContainerState(running = StateRunning())))),
+        )
+      }
+    fun gate(pod: KubePod) = (Attention.items(listOf(pod), emptyList(), now).singleOrNull() as? AttentionItem.NotReadyWorkload)?.gate
+    assertEquals(ClosedGate(target, "Health checks failed with these codes: [503]"), gate(whole))
+    val probed = unready("web-b", "2026-12-04T12:00:00Z")
+    val both = Attention.items(listOf(whole, probed), emptyList(), now, warnings = mapOf(("media" to "web-b") to "Unhealthy: Readiness probe failed")).single() as AttentionItem.NotReadyWorkload
+    assertEquals("the pod out for the longest is told", "Unhealthy: Readiness probe failed" to null, both.warning to both.gate)
+    assertEquals("nothing said of it yet", ClosedGate(target), gate(whole.copy(status = whole.status.copy(conditions = whole.status.conditions.take(1)))))
+    val line = PodSummary("media", "web-a", "wasabi", "Running", 1, 1, 0, meta = whole.metadata, gateClosed = true)
+    assertEquals("its line alone does not say since when", null, gate(line.asPod()))
+    assertEquals("the next line keeps what was read", gate(whole), gate(Attention.withTimesOf(listOf(line.asPod()), listOf(whole), now).single()))
+    assertEquals("let in since", null, gate(Attention.withTimesOf(listOf(line.copy(gateClosed = false).asPod()), listOf(whole), now).single()))
   }
 
   @Test

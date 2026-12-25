@@ -77,8 +77,22 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return ready.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     }
 
+  /** Whether its scheduler found no node for it, or failed as it looked for one. */
   val isUnschedulable: Boolean
-    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
+    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason != GATED }
+
+  /**
+   * The scheduler this pod waits for, which wrote nothing on it: none of that name runs, or it has
+   * not come to it yet, or it chose a node and waits for a volume to be made there. Null once the
+   * pod has a node, planned or not, or a word on why it has none, while [gates] hold it, and for a
+   * pod that is not read whole, which names no scheduler.
+   */
+  val unseenBy: String?
+    get() =
+      spec.schedulerName.takeIf {
+        status.phase == "Pending" && spec.nodeName == null && status.nominatedNodeName.isNullOrEmpty() && metadata.deletionTimestamp == null && spec.schedulingGates.isEmpty() &&
+          status.conditions.none { it.type == "PodScheduled" && it.reason != GATED }
+      }
 
   /** The scheduling gates that keep the scheduler from this pod until who set them takes them off (a queue lets it in); empty once it may look for a node. */
   val gates: List<String>
@@ -86,6 +100,28 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
   val unschedulableMessage: String?
     get() = status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message
+
+  /**
+   * Running with its containers ready, yet not ready itself: a readiness gate keeps it out of its
+   * Services, as a cloud load balancer that does not find it healthy ([closedGate] says which one),
+   * or its machine stopped answering, which leaves its containers as they were last told.
+   */
+  val heldOut: Boolean
+    get() = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "False" } && readyContainers.let { (ready, of) -> of > 0 && ready == of }
+
+  /** The first readiness gate not met of a pod that is [heldOut]; null when none is, and for a pod made of its line of the pod table, which does not name it. */
+  val closedGate: ClosedGate?
+    get() =
+      if (!heldOut) null
+      else
+        spec.readinessGates.firstNotNullOfOrNull { gate ->
+          val condition = status.conditions.firstOrNull { it.type == gate.conditionType }
+          if (condition?.status == "True") null else ClosedGate(gate.conditionType, condition?.message?.trim()?.ifEmpty { null } ?: condition?.reason?.ifEmpty { null })
+        }
+
+  /** Whether a container of it is not ready, or a readiness gate not met. */
+  val unready: Boolean
+    get() = status.containerStatuses.any { !it.ready } || heldOut
 
   /** The workload that owns this pod: a Deployment through its ReplicaSet, or the direct owner. */
   val workload: WorkloadRef
@@ -144,6 +180,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
     /** Why a pod its node stopped as it shut down ended, as its status says it: its line of the pod table says how its containers did. */
     const val SHUTDOWN = "Terminated"
+
+    /** Why a pod has no node while its scheduling gates keep it from the scheduler, until a queue lets it go: it waits as planned. */
+    const val GATED = "SchedulingGated"
 
     val FAILING_WAIT_REASONS =
       setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS
@@ -209,11 +248,23 @@ data class PodSpec(
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
   val schedulingGates: List<NamedRef> = emptyList(),
+  val readinessGates: List<ReadinessGate> = emptyList(),
+  /** The API server writes it on every pod: null on one made of its line of the pod table. */
+  val schedulerName: String? = null,
+  val nodeSelector: Map<String, String> = emptyMap(),
+  val affinity: JsonObject? = null,
+  val topologySpreadConstraints: List<JsonObject> = emptyList(),
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>
     get() = initContainers.filter { it.restartPolicy == "Always" }.map { it.name }
 }
+
+/** A condition that must be True, next to the containers, for the pod to be ready. */
+@Serializable data class ReadinessGate(val conditionType: String = "")
+
+/** A [ReadinessGate] that is not met, by the [type] of its condition, and what that condition [says]. */
+@Serializable data class ClosedGate(val type: String, val says: String? = null)
 
 @Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 

@@ -745,7 +745,7 @@ first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
-node keeps the scheduler's message of the same pod until it is read whole
+node keeps the scheduler's message of the same pod, or the scheduler that wrote none, until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
 headline that says a snapshot's time ("As of 14:02 · checking…") keeps
 its room once the cluster answers and fades out, so the list does not move
@@ -1185,7 +1185,9 @@ writes them as `<hidden>` and sends them back as they were unless one is
 typed over (the last-applied annotation of any object too: the word is
 never sent, and one pasted from another object is dropped), and the Edit sheet shows such a field as dots until its Show, as
 it does a Secret's value. A copy of such an object leaves them out, and the
-editor names them for the person to set.
+editor names them for the person to set. The login of an address in an object
+of any kind is one too (`kube/LoginWords.kt`): only the login is replaced, so
+the host stays to be read and changed.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.

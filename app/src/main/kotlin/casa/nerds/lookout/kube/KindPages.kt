@@ -198,9 +198,9 @@ object KindPages {
         revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }, r.by?.let { txt(R.string.revision_by, it) }).joined(" · ")) },
         changed?.let { row(R.string.label_revision_changed, Revisions.told(it)) },
       )
-    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
-    val template = spec?.at("template", "spec")
-    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template), details = details)
+    val template = spec?.at("template")
+    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) }) + placement(template)
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = details)
   }
 
   /**
@@ -209,8 +209,17 @@ object KindPages {
    */
   fun replicaSet(obj: JsonObject): KindPage {
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
-    val template = obj.at("spec", "template", "spec")
-    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template))
+    val template = obj.at("spec", "template")
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = placement(template))
+  }
+
+  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler. */
+  private fun placement(template: JsonElement?): List<Pair<Txt, Txt>> {
+    val rules = PodPlacement.rules(template)
+    return listOfNotNull(
+      NodeFit.asked(template?.at("spec"))?.let { row(R.string.label_only_on, it) },
+      if (rules.isEmpty()) null else row(R.string.label_placement, rules.joined(" · ")),
+    )
   }
 
   /**
@@ -272,16 +281,28 @@ object KindPages {
         if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
+        classChange(obj)?.let { row(R.string.label_attributes_class, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
     val links =
       listOfNotNull(
         storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
+        (obj.at("status", "currentVolumeAttributesClassName") ?: obj.at("spec", "volumeAttributesClassName"))?.text()?.ifEmpty { null }?.let { txt(R.string.link_attributes_class) to Ref("VolumeAttributesClass", null, it, "storage.k8s.io") },
       )
     if (named != null && mountedBy.isNullOrEmpty())
       return KindPage(stats, rows, txt(R.string.list_named_by), named.entries, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
+  }
+
+  /** The VolumeAttributesClass a [claim] asks for in place of the one its volume has, and how far that is; null while none is asked. */
+  private fun classChange(claim: JsonObject): Txt? {
+    val asked = claim.at("status", "modifyVolumeStatus", "targetVolumeAttributesClassName")?.text()?.ifEmpty { null } ?: return null
+    return when (claim.at("status", "modifyVolumeStatus", "status")?.text()) {
+      "InProgress" -> txt(R.string.claim_class_changing, asked)
+      "Infeasible" -> txt(R.string.claim_class_refused, asked)
+      else -> txt(R.string.claim_class_waits, asked)
+    }
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */
@@ -355,7 +376,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed)
+    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed, details = placement(obj.at("spec", "jobTemplate", "spec", "template")))
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -372,6 +393,7 @@ object KindPages {
       )
     val rows =
       listOfNotNull(
+        Jobs.runBy(obj)?.let { row(R.string.label_job_run_by, it) },
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         JobRules.tries(obj)?.let { row(R.string.label_retries_allowed, it) },
         obj.text("spec", "backoffLimitPerIndex")?.let { row(R.string.label_retries_per_index, it) },
@@ -384,8 +406,8 @@ object KindPages {
         end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
         obj.at("spec", "ttlSecondsAfterFinished")?.text()?.toLongOrNull()?.let { ttl -> row(R.string.label_job_removed, if (end != null) ObjectFacts.moment(end.plusSeconds(ttl), now) else txt(R.string.job_removed_after, ObjectFacts.age(Duration.ofSeconds(ttl)))) },
       )
-    val template = obj.at("spec", "template", "spec")
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
+    val template = obj.at("spec", "template")
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template?.at("spec")), details = placement(template))
   }
 
   /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */

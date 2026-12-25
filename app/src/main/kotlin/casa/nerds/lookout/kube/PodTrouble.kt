@@ -15,7 +15,7 @@ object PodTrouble {
    * The reason a container of [pod] fails. Of a pod that was [stopped], what was said of it: how
    * its containers ended then says nothing. A pod with nothing failing
    * that does not start or is not ready says why no node takes it ([Scheduling]), what holds it
-   * before any is looked for ([gated]) or in its last
+   * before any is looked for ([gated]), the readiness gate that is not met ([gate]) or in its last
    * warning among [events], the events about it. A pod asked to go has none: its headline says
    * so ([PodDeletion.said]), as that of one that was replaced does ([ending]).
    */
@@ -102,6 +102,9 @@ object PodTrouble {
       }
     }
 
+  /** A readiness gate that keeps a pod out of its Services, with what is said of it ("Health checks failed with these codes: [503]"). */
+  fun gate(closed: ClosedGate): Txt = closed.says?.let { txt(R.string.pod_gate_says, closed.type, it) } ?: txt(R.string.pod_gate_closed, closed.type)
+
   /** What holds [pod] before the scheduler looks for a node; null when nothing does. */
   fun gated(pod: KubePod): Txt? = pod.gates.takeIf { it.isNotEmpty() }?.let { txt(R.string.pod_gated, it.joinToString()) }
 
@@ -109,12 +112,28 @@ object PodTrouble {
   fun noNode(pod: KubePod): Txt? {
     if (!pod.isUnschedulable) return null
     val room = pod.status.nominatedNodeName?.ifEmpty { null }?.let { txt(R.string.pod_room_made, it) }
-    return listOfNotNull(pod.unschedulableMessage?.let(Scheduling::said), room).takeIf { it.isNotEmpty() }?.joined("\n")
+    return joined("\n", pod.unschedulableMessage?.let { refused(it, asked(pod)) }, room)
   }
+
+  /** The rules of [pod] that the scheduler left nodes out for, a line each: the nodes it asks for, the pods it keeps from or stays by, its spread. */
+  fun asked(pod: KubePod): Txt? {
+    val message = pod.unschedulableMessage ?: return null
+    val nodes = if (Scheduling.asksOthers(message)) NodeFit.asked(pod.spec.nodeSelector, pod.spec.affinity)?.let { txt(R.string.pod_asks_node, it) } else null
+    val rules =
+      listOfNotNull(nodes) +
+        (if (Scheduling.keepsApart(message)) PodPlacement.apart(pod.spec.affinity, pod.metadata.labels) else emptyList()) +
+        (if (Scheduling.staysBeside(message)) PodPlacement.beside(pod.spec.affinity) else emptyList()) +
+        (if (Scheduling.spreads(message)) PodPlacement.spread(pod.spec.topologySpreadConstraints) else emptyList())
+    return if (rules.isEmpty()) null else rules.joined("\n")
+  }
+
+  /** What the scheduler wrote in [message], then what the pod [asked] for. */
+  fun refused(message: String, asked: Txt?): Txt = listOfNotNull(Scheduling.said(message), asked).joined("\n")
 
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     gated(pod)?.let { return it }
     if (pod.isUnschedulable) return noNode(pod)
+    pod.closedGate?.let { return gate(it) }
     if (pod.starting == null && pod.notReadySince == null) return null
     // A warning from before the pod got its node (FailedScheduling) is over once it has one.
     val scheduled = pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
