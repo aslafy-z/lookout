@@ -25,7 +25,7 @@ data class KindCount(val kind: String, val count: Int)
  * it owns, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
  * same kinds; [custom] the objects of the kind a CustomResourceDefinition defines, [customExact]
  * false when there are more than were counted. A claim has the pods that still mount it
- * ([mountedBy]) and the volume it is bound to with its reclaim policy. [module] is what an
+ * ([mountedBy]), or without any the workloads that still name it ([namedBy]), and the volume it is bound to with its reclaim policy. [module] is what an
  * integration says goes with an object of its own.
  */
 data class DeleteScope(
@@ -37,6 +37,9 @@ data class DeleteScope(
   val mountedBy: List<String>? = null,
   /** Why [mountedBy] is not known: the credentials may not list the pods of the claim's namespace. */
   val mountedByRefused: ReadFailure? = null,
+  val namedBy: List<Ref> = emptyList(),
+  /** What made a claim no pod mounts and may start again with it, as `kind/name`. */
+  val owners: List<String> = emptyList(),
   val volume: String? = null,
   val reclaimPolicy: String? = null,
   val module: ModuleDelete? = null,
@@ -80,6 +83,7 @@ enum class Fate(@StringRes val title: Int) {
   STAYS(R.string.delete_fate_stays),
   POLICY(R.string.delete_fate_policy),
   HOLDS(R.string.delete_fate_holds),
+  NAMED(R.string.delete_fate_named),
   NOT_COUNTED(R.string.delete_fate_not_counted),
 }
 
@@ -215,6 +219,8 @@ object Deletes {
       if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
       if (scope.volumes?.unread == true) put(Fate.POLICY, listOf(FateRow(raw(VOLUME), txt(R.string.delete_policy_unread))))
       scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
+      val named = scope.owners.map { FateRow(raw(it), txt(R.string.delete_named_owner)) } + scope.namedBy.map { "${it.kind.lowercase()}/${it.name}" }.filter { it !in scope.owners }.map { FateRow(raw(it)) }
+      if (named.isNotEmpty()) put(Fate.NAMED, named)
       if (!crd && counted) {
         val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + (scope.module?.unread.orEmpty() + scope.unread).map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
         put(Fate.NOT_COUNTED, gaps + FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))

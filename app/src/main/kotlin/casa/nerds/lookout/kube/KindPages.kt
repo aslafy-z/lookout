@@ -240,7 +240,7 @@ object KindPages {
   }
 
   /** A PersistentVolumeClaim, and the pods of its namespace that mount it: null when the credentials may not list them. */
-  fun pvc(obj: JsonObject, mountedBy: List<String>?): KindPage {
+  fun pvc(obj: JsonObject, mountedBy: List<String>?, named: NamedBy.Found? = null): KindPage {
     val phase = obj.at("status", "phase")?.text() ?: "Unknown"
     // Null for the default class, empty for a volume made by hand.
     val storageClass = obj.at("spec", "storageClassName")?.text()
@@ -264,6 +264,8 @@ object KindPages {
         storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
       )
+    if (named != null && mountedBy.isNullOrEmpty())
+      return KindPage(stats, rows, txt(R.string.list_named_by), named.workloads, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
   }
 

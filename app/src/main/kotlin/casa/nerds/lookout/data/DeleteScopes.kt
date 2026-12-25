@@ -6,11 +6,14 @@ import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SetClaims
 import casa.nerds.lookout.kube.VolumesGone
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +39,13 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
       if (!(kind == "PersistentVolumeClaim" && builtIn && namespace != null)) return@async null
       runCatching {
           call(Priority.USER) { kube ->
-            val volume = ((kube.raw(path)["spec"] as? JsonObject)?.get("volumeName") as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
-            ClaimScope(volume, ClaimReads.policy(kube, volume), claimUsers(name) { kube.listPods(namespace).items })
+            val made = kube.raw(path)
+            val volume = ((made["spec"] as? JsonObject)?.get("volumeName") as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
+            val users = claimUsers(name) { kube.listPods(namespace).items }
+            val unused = users.pods?.isEmpty() == true
+            val named = if (unused) NamedBy.read(kube, Ref("PersistentVolumeClaim", namespace, name)).workloads.mapNotNull { it.target } else emptyList()
+            val owners = if (unused) made.list("metadata", "ownerReferences").map { "${it.text("kind")?.lowercase()}/${it.text("name")}" } else emptyList()
+            ClaimScope(volume, ClaimReads.policy(kube, volume), users, named, owners)
           }
         }
         .getOrNull()
@@ -82,6 +90,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     customExact = count?.second ?: true,
     mountedBy = read?.users?.pods,
     mountedByRefused = read?.users?.refused,
+    namedBy = read?.named.orEmpty(),
+    owners = read?.owners.orEmpty(),
     volume = read?.volume,
     reclaimPolicy = read?.policy,
     module = module.await(),
@@ -93,8 +103,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   )
 }
 
-/** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, and the pods that mount it. */
-private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers)
+/** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, the pods that mount it, and without any the workloads that name it and its owners. */
+private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers, val named: List<Ref>, val owners: List<String>)
 
 /** The names of the pods that mount a claim and are not being deleted, or why they are not known: [refused] when the credentials may not list them. */
 internal data class ClaimUsers(val pods: List<String>?, val refused: ReadFailure?)

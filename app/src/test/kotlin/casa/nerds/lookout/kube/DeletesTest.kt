@@ -137,6 +137,10 @@ class DeletesTest {
     assertEquals(mapOf(Fate.DELETED to listOf("pv/pv-1 reclaimPolicy: Delete"), Fate.HOLDS to listOf("pod/db-0", "pod/db-1")), claim("Delete", "db-0", "db-1"))
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.STAYS to listOf("pv/pv-1 reclaimPolicy: Retain")), claim("Retain"))
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy: Recycle")), claim("Recycle"))
+    val named = DeleteScope(mountedBy = emptyList(), namedBy = listOf(Ref("Deployment", "shop", "web")), volume = "pv-1", reclaimPolicy = "Delete")
+    assertEquals(mapOf(Fate.DELETED to listOf("pv/pv-1 reclaimPolicy: Delete"), Fate.NAMED to listOf("deployment/web")), said("PersistentVolumeClaim", null, named) - Fate.NOT_COUNTED)
+    val owned = named.copy(namedBy = listOf(Ref("StatefulSet", "shop", "db")), owners = listOf("cluster/pg", "statefulset/db"))
+    assertEquals(listOf("cluster/pg its owner", "statefulset/db its owner"), said("PersistentVolumeClaim", null, owned)[Fate.NAMED])
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy not read")), claim(null))
   }
 
