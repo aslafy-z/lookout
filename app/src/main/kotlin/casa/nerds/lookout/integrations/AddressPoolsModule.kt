@@ -88,11 +88,11 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
       null
     }
 
-  /** Without one lease of an announcement in the cluster, Cilium does not announce at all, whatever its policies ask for. */
+  /** Without one lease of an announcement renewed lately in the cluster, Cilium does not announce at all, whatever its policies ask for: that was turned off, or MetalLB does it now. */
   override fun problems(read: AddressLists, now: Instant): List<AttentionItem.OfModule> {
     val leases = read.leases.orEmpty().associateBy { it.text("metadata", "name").orEmpty() }
     val unreached =
-      if (leases.keys.none { it.startsWith(LEASE) }) emptyList()
+      if (leases.none { (name, lease) -> name.startsWith(LEASE) && AddressPools.fresh(lease, now) }) emptyList()
       else read.services.mapNotNull { s -> AddressPools.unreached(s, read.policies, leases, now)?.let { item("Service", "", s, it, failing = true, Reason.DOWN) } }
     val overlaps = read.pools.mapNotNull { p -> AddressPools.overlap(p)?.let { item(CILIUM_POOL, CILIUM, p, it, failing = false, Reason.BLOCKED) } }
     return (unreached + overlaps).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))

@@ -122,15 +122,22 @@ object AddressPools {
   /** The machine that answers for an address, or last did: it is [silent] since then. */
   data class Announcer(val node: String, val silent: Instant? = null)
 
-  /** Who holds the first of [leases] that somebody holds; null when none is held. */
-  fun announcer(leases: List<JsonObject>, now: Instant): Announcer? =
-    leases.firstNotNullOfOrNull { lease ->
-      Leases.holder(lease)?.let { node ->
-        val renewed = time(lease.at("spec", "renewTime"))
-        val lasts = Duration.ofSeconds((lease.text("spec", "leaseDurationSeconds")?.toLongOrNull() ?: 0).coerceIn(0, A_DAY))
-        Announcer(node, renewed?.takeIf { now.isAfter(it + lasts + SILENT) })
-      }
-    }
+  /** Who holds the one of [leases] that was renewed last: that of a machine that died before an upgrade changed the name stays held. Null when none is held. */
+  fun announcer(leases: List<JsonObject>, now: Instant): Announcer? {
+    val (lease, node) = leases.mapNotNull { l -> Leases.holder(l)?.let { l to it } }.maxByOrNull { (l, _) -> renewed(l) ?: Instant.MIN } ?: return null
+    return Announcer(node, renewed(lease).takeUnless { it == null || fresh(lease, now) })
+  }
+
+  private fun renewed(lease: JsonObject): Instant? = time(lease.at("spec", "renewTime"))
+
+  /** Whether [lease] was renewed lately, or given up: the machine that stops cleanly writes when, and another takes it in the minutes that follow. */
+  fun fresh(lease: JsonObject, now: Instant): Boolean {
+    val lasts = Duration.ofSeconds((lease.text("spec", "leaseDurationSeconds")?.toLongOrNull() ?: 0).coerceIn(0, A_DAY))
+    return renewed(lease)?.let { !now.isAfter(it + lasts + SILENT) } ?: false
+  }
+
+  /** Whether a policy among [policies] has [service] announced, and had the time to. */
+  private fun asked(policies: List<JsonObject>, service: JsonObject, now: Instant): Boolean = policies.any { announces(it, service) && !Conditions.settingUp(it, now) }
 
   /**
    * What to say of [service] when a policy among [policies] has its address announced and no
@@ -140,9 +147,10 @@ object AddressPools {
   fun unreached(service: JsonObject, policies: List<JsonObject>, leases: Map<String, JsonObject>, now: Instant): Txt? {
     val address = addresses(service).firstOrNull() ?: return null
     if (service.text("metadata", "deletionTimestamp") != null || Conditions.settingUp(service, now) || service.text("spec", "externalTrafficPolicy") == "Local") return null
-    if (policies.none { announces(it, service) }) return null
+    if (!asked(policies, service, now)) return null
     val (namespace, name) = Attention.named(service)
-    val by = announcer(leases(namespace, name).mapNotNull { leases[it] }, now) ?: return txt(R.string.ap_unreached, address)
+    val held = leases(namespace, name).mapNotNull { leases[it] }
+    val by = announcer(held, now) ?: return if (held.any { fresh(it, now) }) null else txt(R.string.ap_unreached, address)
     return by.silent?.let { txt(R.string.ap_unreached_since, address, by.node, ObjectFacts.ago(it, now)) }
   }
 
@@ -158,12 +166,14 @@ object AddressPools {
         val gives = if (addresses.size == 1) txt(R.string.ap_gave_it) else txt(R.string.ap_gave, given.joinToString())
         Entry(pool.text("metadata", "name").orEmpty(), listOfNotNull(gives, free(pool)?.let { txt(R.string.ap_left, it) }).joined(" · "), target = ref(pool))
       }
-    return pools + byCilium(service, around, addresses, now) + byMetal(service, around.statuses)
+    val metal = byMetal(service, around.statuses)
+    // A cluster that went from Cilium's announcements to MetalLB may keep the policies and the leases of the first.
+    return pools + byCilium(service, around, addresses, now).filter { it.ok != false || metal.isEmpty() } + metal
   }
 
   private fun byCilium(service: JsonObject, around: Around, addresses: List<String>, now: Instant): List<Entry> {
     if (around.leases == null || addresses.isEmpty()) return emptyList()
-    val by = announcer(around.leases, now) ?: return if (around.policies.any { announces(it, service) }) listOf(Entry(addresses.joinToString(), txt(R.string.ap_nobody), ok = false)) else emptyList()
+    val by = announcer(around.leases, now) ?: return if (asked(around.policies, service, now) && around.leases.none { fresh(it, now) }) listOf(Entry(addresses.joinToString(), txt(R.string.ap_nobody), ok = false)) else emptyList()
     val said = by.silent?.let { txt(R.string.ap_silent, ObjectFacts.ago(it, now)) } ?: txt(R.string.ap_answers)
     return listOf(Entry(by.node, said, ok = false.takeIf { by.silent != null }, target = Ref("Node", null, by.node)))
   }

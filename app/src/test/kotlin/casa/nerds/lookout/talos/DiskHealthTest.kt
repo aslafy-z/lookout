@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The specs are as Talos 1.15 writes them: a figure that is zero is left out. */
@@ -102,6 +103,20 @@ class DiskHealthTest {
     val hotter = read(sata.replace("temperature: 41", "temperature: 52").replace("raw_value: 1987", "raw_value: 2044")).fault!!
     assertEquals(before.key, hotter.key)
     assertNotEquals(before.key, read(sata.replace("- id: 197", "- failing: true\n          id: 197")).fault!!.key)
+  }
+
+  @Test
+  fun aTemperatureThatComesAndGoesMakesNoOtherFault() {
+    val cool = read(sata).fault!!
+    val warm = read(sata + "    - id: 194\n          name: Temperature_Celsius\n          failing: true\n")
+    assertEquals(cool, warm.fault)
+    assertTrue("it is still a fact", "Temperature_Celsius at its limit" in warm.facts().map { it.en() })
+    val alone = SmartSpec(devPath = "/dev/sda", healthy = false, attributes = listOf(SmartAttribute(id = 194, name = "Temperature_Celsius", failing = true)))
+    assertEquals(listOf("Temperature_Celsius"), alone.fault?.attributes)
+    fun key(warning: Int) = DiskFault("nvme0n1", warning).key
+    assertEquals(key(4), key(4 or 2))
+    assertNotEquals(key(4), key(2))
+    assertNotEquals(key(0), key(2))
   }
 
   @Test
