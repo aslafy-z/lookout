@@ -169,6 +169,12 @@ OOMKilled in the last hour whose memory limit, or else request, is below
 the target of the VPA that sizes it: one item per workload, naming the
 container, what it had and the target, opening the VPA (a workload
 without a VPA has no such item).
+With KEDA found, over 5 min after it was created: a ScaledJob that cannot create
+its Jobs (red); a ScaledObject or a ScaledJob KEDA cannot scale, or with a
+trigger that cannot be read while none asks for replicas, and a ScaledObject on
+its fallback, with the triggers that fail (amber). A trigger its autoscaler
+cannot read either is told by the item of that autoscaler only, and a paused
+object is no item.
 With Karpenter found, a tile counts its NodePools that can launch (Ready
 and under their limits) of all, amber while a pool or a NodeClaim has an
 item; it opens that pool when one alone is flagged, else the NodePools in

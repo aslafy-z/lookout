@@ -389,7 +389,7 @@ object KindPages {
   }
 
   /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */
-  private fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
+  internal fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
     val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =

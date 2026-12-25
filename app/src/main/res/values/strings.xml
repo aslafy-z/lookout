@@ -351,6 +351,10 @@
     <string name="now_group_lh_short">%1$d Longhorn volumes short of copies</string>
     <string name="now_group_lh_disks">%1$d machines with a disk Longhorn cannot use</string>
     <string name="now_group_lh_stores">%1$d Longhorn backup stores that do not answer</string>
+    <string name="now_group_keda_jobs">%1$d ScaledJobs that cannot create their Jobs</string>
+    <string name="now_group_keda_unread">%1$d objects of KEDA with a trigger that cannot be read</string>
+    <string name="now_group_keda_fallback">%1$d ScaledObjects on their fallback</string>
+    <string name="now_group_keda_stuck">%1$d objects of KEDA that cannot scale</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
@@ -3653,6 +3657,68 @@
     <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
     <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
     <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
+
+    <!-- KEDA: workloads that follow what waits for them. A trigger is what it looks at: a queue, a query, the hour -->
+    <string name="keda_active">Active</string>
+    <!-- Its triggers ask for nothing any more, and it waits before it takes the last replicas away -->
+    <string name="keda_cooling">Cooling down</string>
+    <string name="keda_rest">No trigger is active</string>
+    <!-- Stopped by a person, and held at this many replicas -->
+    <plurals name="keda_paused_at">
+        <item quantity="one">Paused at %1$d replica</item>
+        <item quantity="other">Paused at %1$d replicas</item>
+    </plurals>
+    <string name="keda_unread">A trigger cannot be read</string>
+    <string name="keda_some_unread">Some triggers cannot be read</string>
+    <!-- KEDAScalerFailed is the reason of an event -->
+    <string name="keda_unread_why">Its KEDAScalerFailed events say which one and why</string>
+    <string name="keda_metrics_unread">Its autoscaler cannot read its metrics</string>
+    <string name="keda_no_job">Cannot create its Jobs</string>
+    <string name="keda_fallback">On its fallback</string>
+    <!-- %1$s names one or several triggers -->
+    <string name="keda_fallback_why">Cannot be read: %1$s</string>
+    <string name="list_keda_triggers">Triggers</string>
+    <string name="list_keda_jobs">Jobs</string>
+    <string name="keda_no_jobs">It has no Job now.</string>
+    <!-- What a workload goes down to once nothing waits for it: 0 replicas after 5 min -->
+    <string name="label_keda_rest">With no work</string>
+    <string name="keda_after">%1$s after %2$s</string>
+    <string name="label_keda_polled">Triggers read</string>
+    <string name="label_keda_last">Last active</string>
+    <string name="label_keda_fallback">Fallback</string>
+    <plurals name="keda_fallback_after">
+        <item quantity="one">after more than %1$d failed read in a row</item>
+        <item quantity="other">after more than %1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_fallback_stays">stays at the replicas it has</string>
+    <string name="keda_fallback_least">the replicas it has, at least %1$d</string>
+    <string name="keda_fallback_most">the replicas it has, at most %1$d</string>
+    <string name="keda_fallback_formula">what its formula says</string>
+    <string name="label_keda_held">Held</string>
+    <string name="keda_not_down">not scaled down, by an annotation</string>
+    <string name="keda_not_up">not scaled up, by an annotation</string>
+    <string name="label_keda_activation">Activation</string>
+    <string name="keda_forced">forced by an annotation</string>
+    <!-- What a trigger says in its row, beside what it looks at -->
+    <string name="keda_trigger_active">active</string>
+    <string name="keda_trigger_rest">not active</string>
+    <plurals name="keda_failures">
+        <item quantity="one">%1$d failed read</item>
+        <item quantity="other">%1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_target">target %1$s</string>
+    <string name="label_keda_from">From</string>
+    <string name="label_keda_until">Until</string>
+    <string name="label_keda_query">Query</string>
+    <!-- The first replica starts once the figure of the trigger is over this one -->
+    <string name="label_keda_wakes">Starts above</string>
+    <string name="link_keda_auth">authentication</string>
+    <string name="label_keda_identity">Pod identity</string>
+    <string name="label_keda_vault">Vault</string>
+    <!-- %1$s is the name of an environment variable of the workload -->
+    <string name="keda_variable">variable %1$s of the workload</string>
+    <!-- %1$s is the name of a ServiceAccount -->
+    <string name="keda_token_of">token of ServiceAccount %1$s</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>

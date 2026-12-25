@@ -230,7 +230,7 @@ ones that add screens can be turned off per cluster.
 | Job queues | Kueue |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
-| Autoscaling | Vertical Pod Autoscaler |
+| Autoscaling | Vertical Pod Autoscaler, KEDA |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
@@ -421,7 +421,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, Longhorn, cert-manager,
-  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
+  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, KEDA, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
