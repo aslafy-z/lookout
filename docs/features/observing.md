@@ -194,7 +194,12 @@ opens the machine. A failed service, a sequence that ended with an error,
 a configuration that does not load or validate and a running machine that
 is not ready are warnings; the rest shows with Warnings off. Fold repeats
 makes one row of the events of one type about one service, task or
-sequence of one machine. They come from one `Events` stream per machine
+sequence of one machine. It also makes one row of what is said in the same
+words of three objects of a kind or more, each at most 5 minutes from the
+next (`EventBursts`): every pod of a machine that went, every route a
+controller read again. The row says the kind and how many, and a tap
+unfolds the objects under it, each opening its page; the same words later
+are a row of their own. They come from one `Events` stream per machine
 (the first 12 machines; a line says so beyond), open only while the tab
 shows and the chip is on: each starts with the last 200 events the machine
 kept, and one that breaks is told in Events' notice of the machines that

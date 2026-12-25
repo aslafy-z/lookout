@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.events
 
+import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.GlyphRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.ListRow
@@ -82,6 +83,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.EventChip
 import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventIndex
+import casa.nerds.lookout.kube.EventLine
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.data.TalosEventsState
@@ -307,8 +309,11 @@ private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () ->
   // on the way back from an object, when they are the rows that were left.
   val narrowedBy by rememberUpdatedState(state.query)
   LaunchedEffect(list) { snapshotFlow { narrowedBy }.drop(1).collect { list.scrollToItem(0) } }
+  // The lines of many objects that show them, by key.
+  var unfolded by rememberSaveable { mutableStateOf(listOf<String>()) }
+  val entries = remember(state.lines, unfolded) { state.lines.flatMap { entriesOf(it, open = it.key in unfolded) } }
   // An event seen again goes back to the top: the list keeps what it showed rather than follow it there.
-  val keys = remember(state.talos != null, state.query.isEmpty, state.rows) { listOfNotNull("talos-state".takeIf { state.talos != null }, "narrowed".takeIf { !state.query.isEmpty }) + state.rows.map { "row|" + it.key } }
+  val keys = remember(state.talos != null, state.query.isEmpty, entries) { listOfNotNull("talos-state".takeIf { state.talos != null }, "narrowed".takeIf { !state.query.isEmpty }) + entries.map { it.key } }
   val placed = remember { Ref<List<String>>() }
   SideEffect {
     val before = placed.value
@@ -337,14 +342,34 @@ private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () ->
         }
       }
     }
-    itemsIndexed(state.rows, key = { _, it -> "row|" + it.key }) { i, row ->
-      EventCard(row, now, selected = row.key == marked, first = i == 0, whole = row.key in expanded, onWhole = { expanded = if (row.key in expanded) expanded - row.key else expanded + row.key }) { target ->
-        onTap(row.key)
-        navigate(target)
-      }
+    itemsIndexed(entries, key = { _, it -> it.key }) { i, entry ->
+      val row = entry.row
+      val burst = entry.burst
+      // A row out of sight marks the line it is folded in.
+      val selected = if (burst == null) row.key == marked else !entry.open && burst.rows.any { it.key == marked }
+      val press: (() -> Unit)? =
+        if (burst != null) ({ unfolded = if (entry.open) unfolded - burst.key else unfolded + burst.key })
+        else
+          target(row)?.let { target ->
+            {
+              onTap(row.key)
+              navigate(target)
+            }
+          }
+      EventCard(entry, now, selected = selected, first = i == 0, whole = entry.key in expanded, onWhole = { expanded = if (entry.key in expanded) expanded - entry.key else expanded + entry.key }, onClick = press)
     }
   }
 }
+
+/** An item of the list: a [row]; the head of a [burst], which unfolds; or a row [under] an open one. */
+private data class EventEntry(val key: String, val row: EventRow, val burst: EventLine? = null, val open: Boolean = false, val under: EventLine? = null)
+
+private fun entriesOf(line: EventLine, open: Boolean): List<EventEntry> =
+  when {
+    !line.ofMany -> listOf(EventEntry("row|" + line.key, line.newest))
+    open -> listOf(EventEntry(line.key, line.newest, burst = line, open = true)) + line.rows.map { EventEntry("row|" + it.key, it, under = line) }
+    else -> listOf(EventEntry(line.key, line.newest, burst = line))
+  }
 
 /**
  * The row marked beside the page [shown] ([casa.nerds.lookout.navigation.PaneInfo.selected]): the
@@ -365,42 +390,73 @@ internal fun target(row: EventRow): NavKey? {
 }
 
 @Composable
-private fun EventCard(row: EventRow, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, navigate: (NavKey) -> Unit) {
-  val target = target(row)
+private fun EventCard(entry: EventEntry, now: Instant, selected: Boolean, first: Boolean, whole: Boolean, onWhole: () -> Unit, onClick: (() -> Unit)?) {
+  val row = entry.row
   if (LocalPane.current.compact) {
-    ListRow(onClick = { target?.let(navigate) }, enabled = target != null, selected = selected, edge = 4.dp, leading = { if (row.isWarning) HealthGlyph(Health.WARN) else GlyphRoom() }) {
-      Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+    ListRow(
+      onClick = onClick,
+      enabled = onClick != null,
+      selected = selected,
+      edge = 4.dp,
+      leading = { if (row.isWarning && entry.under == null) HealthGlyph(Health.WARN) else GlyphRoom() },
+      trailing = if (entry.burst == null) null else ({ FoldChevron(entry.open) }),
+    ) {
+      if (entry.under == null) Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+      if (entry.burst != null) Text(objects(entry.burst), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      else row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
     return
   }
+  val lines: @Composable (Boolean) -> Unit = { marked -> if (entry.under == null) EventLines(entry, now, whole, onWhole, marked) else EventUnder(row, now, entry.under.namespaces.size > 1, marked) }
   // Larger than a phone a list's rows lie flat, its whole line pressed and marked, as in Search and on Now.
   if (LocalPane.current.large) {
     val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
     Column {
-      if (!first) Hairline()
-      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, mark.clickable(enabled = target != null) { target?.let(navigate) }).padding(horizontal = 8.dp, vertical = 12.dp)) {
-        EventLines(row, now, whole, onWhole, marked = selected)
-      }
+      if (!first && entry.under == null) Hairline()
+      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, mark.clickable(enabled = onClick != null) { onClick?.invoke() }).padding(horizontal = 8.dp, vertical = 12.dp)) { lines(selected) }
     }
     return
   }
   Surface(
-    onClick = { target?.let(navigate) },
-    enabled = target != null,
-    color = if (row.isWarning) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+    onClick = { onClick?.invoke() },
+    enabled = onClick != null,
+    color = if (row.isWarning && entry.under == null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
     shape = Corners.card,
     // The events of the object that shows beside the list are marked.
     border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Box(Modifier.padding(12.dp)) { EventLines(row, now, whole, onWhole, marked = false) }
+    Box(Modifier.padding(12.dp)) { lines(false) }
   }
 }
 
-/** What an event says: its reason and age, its object, its message, its count and namespace; all in [onPrimaryContainer] when [marked]. */
+/** The kind of the objects of [burst] and how many they are. */
 @Composable
-private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () -> Unit, marked: Boolean) {
+private fun objects(burst: EventLine): String =
+  pluralStringResource(R.plurals.events_burst, burst.rows.size, burst.newest.objectKind ?: stringResource(R.string.events_object), burst.rows.size)
+
+/** An object of an open line, which says the reason and the message: its name, age and count, and its namespace where the line has several. */
+@Composable
+private fun EventUnder(row: EventRow, now: Instant, inNamespace: Boolean, marked: Boolean) {
+  val tint = { c: Color -> if (marked) Color.Unspecified else c }
+  CompositionLocalProvider(LocalContentColor provides if (marked) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current) {
+    Row(Modifier.heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+      GlyphRoom()
+      Column(Modifier.weight(1f)) {
+        Text(row.objectName.orEmpty(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = tint(MaterialTheme.colorScheme.primary), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis)
+        val more = listOfNotNull(row.namespace.takeIf { inNamespace }, "×${row.occurrences}".takeIf { row.occurrences > 1 })
+        if (more.isNotEmpty()) Text(more.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = tint(LookoutTheme.colors.textTertiary))
+      }
+      Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
+    }
+  }
+}
+
+/** What an event says: its reason and age, its object or how many, its message, its count and namespace; all in [onPrimaryContainer] when [marked]. */
+@Composable
+private fun EventLines(entry: EventEntry, now: Instant, whole: Boolean, onWhole: () -> Unit, marked: Boolean) {
+  val row = entry.row
+  val burst = entry.burst
   val on = MaterialTheme.colorScheme.onPrimaryContainer
   val tint = { c: Color -> if (marked) on else c }
   CompositionLocalProvider(LocalContentColor provides tint(LocalContentColor.current)) {
@@ -411,7 +467,8 @@ private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () 
           Text(row.reason, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
           Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
         }
-        if (row.objectName != null) {
+        if (burst != null) Text(objects(burst), style = MaterialTheme.typography.bodySmall, color = tint(MaterialTheme.colorScheme.onSurface))
+        else if (row.objectName != null) {
           Text(
             "${row.objectKind?.lowercase() ?: stringResource(R.string.events_object)}/${row.objectName}",
             fontFamily = Mono,
@@ -422,14 +479,18 @@ private fun EventLines(row: EventRow, now: Instant, whole: Boolean, onWhole: () 
         }
         if (row.message.isNotEmpty()) EventMessage(row.message, whole, onWhole, tint)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (row.occurrences > 1) {
+          // Each object of a line of many has its own count.
+          if (row.occurrences > 1 && burst == null) {
             Surface(shape = Corners.pill, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
               Text("×${row.occurrences}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
             }
           }
-          row.namespace?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tint(LookoutTheme.colors.textTertiary)) }
+          val spread = burst?.namespaces?.size ?: 1
+          val where = if (spread > 1) pluralStringResource(R.plurals.events_burst_namespaces, spread, spread) else row.namespace
+          where?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = tint(LookoutTheme.colors.textTertiary)) }
         }
       }
+      if (burst != null) FoldChevron(entry.open, Modifier.align(Alignment.CenterVertically), tint = tint(MaterialTheme.colorScheme.onSurfaceVariant))
     }
   }
 }

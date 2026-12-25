@@ -394,6 +394,14 @@
         <item quantity="one">%1$d event</item>
         <item quantity="other">%1$d events</item>
     </plurals>
+    <plurals name="events_burst">
+        <item quantity="one">%1$s · %2$d object</item>
+        <item quantity="other">%1$s · %2$d objects</item>
+    </plurals>
+    <plurals name="events_burst_namespaces">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
     <string name="events_as_of">as of %1$s, updating</string>
     <string name="events_updating">updating</string>
     <string name="events_reconnecting">reconnecting</string>
