@@ -180,6 +180,13 @@ trigger that cannot be read while none asks for replicas, and a ScaledObject on
 its fallback, with the triggers that fail (amber). A trigger its autoscaler
 cannot read either is told by the item of that autoscaler only, and a paused
 object is no item.
+With Argo Rollouts found, over 5 min after it was created: a Rollout whose
+update waits for a person to promote it, with its step and what the new version
+gets (amber); one whose update was aborted, whose new version made no progress
+within its deadline, or whose spec the controller refuses, with the reason, red
+when none of its pods serves, else amber, as the version before goes on serving.
+An update that goes on by itself is under way, and one that ended is in "Changed
+lately". One paused in its spec is no item.
 With Karpenter found, a tile counts its NodePools that can launch (Ready
 and under their limits) of all, amber while a pool or a NodeClaim has an
 item; it opens that pool when one alone is flagged, else the NodePools in

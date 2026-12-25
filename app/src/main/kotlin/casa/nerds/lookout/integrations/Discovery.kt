@@ -17,6 +17,7 @@ enum class IntegrationKind(val title: String) {
   ALERTMANAGER("Alertmanager"),
   VMALERT("vmalert"),
   ARGO_CD("Argo CD"),
+  ARGO_ROLLOUTS("Argo Rollouts"),
   FLUX("Flux"),
   HELM("Helm"),
   ROOK_CEPH("Rook Ceph"),
@@ -98,7 +99,8 @@ object Discovery {
   /** Integrations told apart by the API groups the cluster serves. */
   private val groups =
     listOf(
-      "argoproj.io" to IntegrationKind.ARGO_CD,
+      Argo.GROUP to IntegrationKind.ARGO_CD,
+      Argo.GROUP to IntegrationKind.ARGO_ROLLOUTS,
       "kustomize.toolkit.fluxcd.io" to IntegrationKind.FLUX,
       "ceph.rook.io" to IntegrationKind.ROOK_CEPH,
       Longhorn.GROUP to IntegrationKind.LONGHORN,
@@ -160,12 +162,13 @@ object Discovery {
   /**
    * Integrations told by the API groups the cluster serves. One whose groups serve none of its
    * kinds at a version Lookout knows ([KnownVersions], by the [versions] each group serves) is
-   * listed as unread, with what the cluster serves: it adds nothing to the app. Argo Rollouts,
-   * Workflows and Events share the group of Argo CD: [argoApps] says whether the group serves
-   * its Application, null when that was not read.
+   * listed as unread, with what the cluster serves: it adds nothing to the app. The projects of
+   * Argo share one group: [argoApps] says whether it serves the Application of Argo CD, and
+   * [argoRollouts] the Rollout of Argo Rollouts, null when that was not read. The group is then
+   * taken as Argo CD's.
    */
-  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null, argoApps: Boolean? = null): List<Integration> =
-    groups.filter { it.first in served && (it.second != IntegrationKind.ARGO_CD || argoApps != false) }.map { (group, kind) ->
+  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null, argoApps: Boolean? = null, argoRollouts: Boolean? = null): List<Integration> =
+    groups.filter { (group, kind) -> group in served && (kind != IntegrationKind.ARGO_CD || argoApps != false) && (kind != IntegrationKind.ARGO_ROLLOUTS || argoRollouts == true) }.map { (group, kind) ->
       if (versions == null || KnownVersions.servesAny(listOf(group) + alsoReads[kind].orEmpty().filter { it in served }, versions)) Integration(kind, raw(group))
       else Integration(kind, txt(R.string.integration_version_unknown, group, versions[group].orEmpty().joinToString()), unread = true)
     }

@@ -346,6 +346,11 @@
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
     <string name="now_group_apps_approval">%1$d Argo CD apps waiting for approval</string>
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
+    <string name="now_group_rollouts_refused">%1$d Rollouts with a spec their controller refuses</string>
+    <string name="now_group_rollouts_aborted">%1$d Rollouts with an aborted update</string>
+    <string name="now_group_rollouts_failed">%1$d Rollouts that failed</string>
+    <string name="now_group_rollouts_waits">%1$d Rollouts waiting to be promoted</string>
+    <string name="now_group_rollouts_moving">%1$d Rollouts under way</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
@@ -656,6 +661,7 @@
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
     <string name="now_change_flux">Flux Kustomization · new manifests</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
+    <string name="now_change_rollout">Rollout · new version in place</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>
         <item quantity="other">and %1$d more</item>
@@ -1939,6 +1945,62 @@
     <string name="argo_set_waits">waits</string>
     <string name="argo_set_next">Next step waits for</string>
     <string name="argo_set_up_to_date">Apps up to date</string>
+    <!-- Argo Rollouts: a workload whose new version gets the traffic step by step. The stable version is the one before, kept until the update is done -->
+    <string name="rollouts_refused">Its controller refuses its spec</string>
+    <string name="rollouts_aborted">Update aborted</string>
+    <!-- To promote is the word of Argo Rollouts: let the update go on -->
+    <string name="rollouts_waits">Waits to be promoted</string>
+    <string name="rollouts_inconclusive">An analysis could not say whether the new version is good</string>
+    <!-- %1$d is a share of the traffic -->
+    <string name="rollouts_weight">%1$s%% to the new version</string>
+    <string name="stat_rollouts_step">step</string>
+    <string name="stat_rollouts_weight">to the new version</string>
+    <string name="label_rollouts_until">Goes on</string>
+    <string name="label_rollouts_promote">To go on</string>
+    <string name="label_rollouts_retry">To try again</string>
+    <string name="list_rollouts_versions">Versions</string>
+    <string name="list_rollouts_analyses">Analyses</string>
+    <string name="rollouts_no_version">It has no ReplicaSet now.</string>
+    <!-- What a version is, in its row -->
+    <string name="rollouts_new">new</string>
+    <string name="rollouts_stable">stable</string>
+    <string name="rollouts_old">old</string>
+    <string name="rollouts_revision">revision %1$s</string>
+    <string name="rollouts_ready">%1$d of %2$d ready</string>
+    <string name="rollouts_no_pod">no pod</string>
+    <!-- Where a step is, in its row; the text after it says since when -->
+    <string name="rollouts_step_done">done</string>
+    <string name="rollouts_step_now">now</string>
+    <!-- What an analysis is for, in its row, after how it went -->
+    <string name="rollouts_run_step">for this step</string>
+    <string name="rollouts_run_background">all along the update</string>
+    <string name="rollouts_run_before">before the switch</string>
+    <string name="rollouts_run_after">after the switch</string>
+    <plurals name="rollouts_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <!-- When a blue-green Rollout gives the traffic to its new version -->
+    <string name="rollouts_switch_person">switched by a person</string>
+    <string name="rollouts_switch_after">switched after %1$s</string>
+    <string name="rollouts_switch_ready">switched once ready</string>
+    <!-- Service is a kind of Kubernetes -->
+    <string name="link_rollouts_stable">stable Service</string>
+    <string name="link_rollouts_canary">canary Service</string>
+    <string name="link_rollouts_active">active Service</string>
+    <string name="link_rollouts_preview">preview Service</string>
+    <string name="link_rollouts_template">template</string>
+    <string name="label_rollouts_args">Arguments</string>
+    <!-- How many measures of a metric went well, failed, proved nothing or could not be made -->
+    <string name="rollouts_good">%1$d good</string>
+    <string name="rollouts_failed">%1$d failed</string>
+    <string name="rollouts_unproved">%1$d inconclusive</string>
+    <string name="rollouts_errors">%1$d in error</string>
+    <string name="rollouts_dry_run">dry run</string>
+    <string name="label_rollouts_value">Last value</string>
+    <string name="label_rollouts_success">Good when</string>
+    <string name="label_rollouts_failure">Failed when</string>
+    <string name="label_rollouts_interval">Measured every</string>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
