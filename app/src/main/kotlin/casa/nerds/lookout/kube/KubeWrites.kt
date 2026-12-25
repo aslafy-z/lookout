@@ -30,7 +30,8 @@ sealed interface WriteAction {
   val namespace: String
   val name: String
 
-  data class Restart(val kind: String, override val namespace: String, override val name: String, val reach: TemplateReach = TemplateReach.ROLLOUT) : WriteAction
+  /** Makes the pods of a workload again; [turns] says which and how many at a time ([PodTurns]). */
+  data class Restart(val kind: String, override val namespace: String, override val name: String, val turns: Txt? = null) : WriteAction
 
   /**
    * Sets the replicas of a workload from [from] to [to]. [autoscaler] names the
@@ -84,22 +85,21 @@ sealed interface WriteAction {
   data class CronSuspend(override val namespace: String, override val name: String, val suspend: Boolean) : WriteAction
 
   /**
-   * Takes a workload of [kind] (a Deployment, a StatefulSet or a DaemonSet) from revision [from],
-   * running [fromImages], back to [revision], running [images] and kept by [holder]: a
-   * ReplicaSet of a Deployment, a ControllerRevision of the others. [history] are the revisions
-   * it can go back to, newest first, for the sheet to pick from.
+   * Takes a workload of [kind] (a Deployment, a StatefulSet or a DaemonSet) from revision [from]
+   * back to [revision], running [images] and kept by [holder]: a ReplicaSet of a Deployment, a
+   * ControllerRevision of the others. [history] are the revisions it can go back to, newest first,
+   * for the sheet to pick from; [turns] as for a [Restart].
    */
   data class Rollback(
     override val namespace: String,
     override val name: String,
     val holder: String,
     val from: Long,
-    val fromImages: List<String>,
     val revision: Long,
     val images: List<String>,
     val kind: String = "Deployment",
     val history: List<RollbackTarget> = emptyList(),
-    val reach: TemplateReach = TemplateReach.ROLLOUT,
+    val turns: Txt? = null,
   ) : WriteAction
 
   /** Holds the rollout of a Deployment where it is, or lets it go on (`spec.paused`). */
@@ -108,7 +108,7 @@ sealed interface WriteAction {
   /**
    * One targeted [edit] of the object at [path]. It is refused when what it changes is not what
    * the page read any more, whose [ObjectEdits.mark] is [held]: a status that moved or a change
-   * elsewhere in the object is no conflict.
+   * elsewhere in the object is no conflict. [turns] as for a [Restart], when it reaches the pods.
    */
   data class Edit(
     val path: String,
@@ -116,7 +116,7 @@ sealed interface WriteAction {
     override val name: String,
     val held: String,
     val edit: ObjectEdit,
-    val reach: TemplateReach = TemplateReach.ROLLOUT,
+    val turns: Txt? = null,
   ) : WriteAction {
     /** Whether it changes what the containers of a running pod get. A pod takes nothing else of its `spec`, and this through its `resize`. */
     val resizes: Boolean
@@ -126,9 +126,10 @@ sealed interface WriteAction {
   /**
    * The object at [path] changed into [edited], written as YAML from [base]: both without the
    * fields the API server owns ([YamlEdit.clean]). Only what differs is sent, and it is refused
-   * if what can be edited of the object is not [base] any more.
+   * if what can be edited of the object is not [base] any more. [turns] as for a [Restart], when
+   * the pod template changes.
    */
-  data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject) : WriteAction {
+  data class EditYaml(val path: String, override val namespace: String, override val name: String, val base: JsonObject, val edited: JsonObject, val turns: Txt? = null) : WriteAction {
     /** Without the objects, which may hold a Secret's values. */
     override fun toString() = "EditYaml($path)"
   }
@@ -191,8 +192,15 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         when {
           !dryRun -> sent
           action.to > action.from -> sent.copy(caution = scaleRoom(action.namespace, path, action.from, action.to))
-          action.kind == "StatefulSet" -> sent.copy(caution = dropped(path, action.from, action.to))
-          else -> sent
+          else ->
+            sent.copy(
+              caution =
+                joined(
+                  "\n",
+                  if (action.to == 0 && action.from > 0) stopped(action.namespace, action.kind, path) else null,
+                  if (action.kind == "StatefulSet") dropped(path, action.from, action.to) else null,
+                )
+            )
         }
       }
       is WriteAction.AutoscalerRange -> {
@@ -386,6 +394,43 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         .mapNotNull { it.text("metadata", "name") }
         .sorted()
     return if (beside.isEmpty()) null else plural(R.plurals.create_shares_traffic, beside.size, beside.joinToString())
+  }
+
+  /** That the workload of [kind] at [path] has no pod left, with the Services of [namespace] that then lead to none. */
+  private suspend fun stopped(namespace: String, kind: String, path: String): Txt {
+    val services = silenced(namespace, kind, path)
+    return if (services.isEmpty()) txt(R.string.write_scale_none) else plural(R.plurals.write_scale_silent, services.size, services.joinToString())
+  }
+
+  /** The Services of [namespace] that lead to the pods of the workload at [path] alone; none when that cannot be told. */
+  private suspend fun silenced(namespace: String, kind: String, path: String): List<String> {
+    val workload =
+      try {
+        get(path)
+      } catch (_: IOException) {
+        return emptyList()
+      }
+    val selector = workload.at("spec", "selector")
+    val own = (selector.at("matchLabels") as? JsonObject).orEmpty().mapValues { (_, value) -> value.text().orEmpty() }
+    // What the expressions of a selector leave out has no selector of its own to ask for.
+    if (own.isEmpty() || selector.list("matchExpressions").isNotEmpty()) return emptyList()
+    val labels = Services.podLabels(workload, kind)
+    return listed(namespace, "services").filter { Services.picks(it, labels) && !leadsElsewhere(namespace, Services.selector(it), own) }.mapNotNull { it.text("metadata", "name") }.sorted()
+  }
+
+  /** Whether a Service of [selector] leads to a pod that runs and lacks one of the labels [own]; true when the pods cannot be read. */
+  private suspend fun leadsElsewhere(namespace: String, selector: Map<String, String>, own: Map<String, String>): Boolean {
+    val picked = selector.map { (key, value) -> "$key=$value" }
+    return own.any { (key, value) ->
+      // The Service asks for that label too: it picks no pod without it.
+      if (selector[key] == value) return@any false
+      val query = (picked + "$key!=$value").joinToString(",")
+      try {
+        get("/api/v1/namespaces/$namespace/pods?limit=1&fieldSelector=status.phase%3DRunning&labelSelector=" + URLEncoder.encode(query, "UTF-8")).list("items").isNotEmpty()
+      } catch (_: IOException) {
+        true
+      }
+    }
   }
 
   /** What the quotas of [namespace] have no room for when the workload at [path] goes [from] so many pods [to] more, those it is still short of included. */

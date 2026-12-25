@@ -44,12 +44,13 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.Sent
-import casa.nerds.lookout.kube.TemplateReach
+import casa.nerds.lookout.kube.PodTurns
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.KeptDraft
@@ -236,7 +237,7 @@ fun EditFlow(
         onDone(null)
       },
     ) { edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(draft.base), SecretText.close(edited))
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(draft.base), SecretText.close(edited), PodTurns.ofEdit(key.builtIn.orEmpty(), source.obj, edited))
     }
   } else if (form && opened != null && type != null && whole != null) {
     EditFormWindow(
@@ -251,11 +252,11 @@ fun EditFlow(
       },
       onClose = { onDone(null) },
     ) { base, edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited))
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited), PodTurns.ofEdit(key.builtIn.orEmpty(), source.obj, edited))
     }
   } else {
     EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, opensOn = opensOn) { edit ->
-      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit, TemplateReach.of(source.obj))
+      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit, PodTurns.of(key.builtIn.orEmpty(), source.obj))
     }
   }
   review?.takeIf { !gone }?.let { action ->

@@ -120,7 +120,7 @@ class QuotaRoomTest {
   fun aRollBackIsCountedByThePodsOfItsRevision() = runTest {
     val revision =
       """{"metadata":{"name":"web-1","namespace":"shop","annotations":{"deployment.kubernetes.io/revision":"1"},"ownerReferences":[{"uid":"d-1"}]},"spec":{"template":{"metadata":{},"spec":${pod("2Gi")}}}}"""
-    val back = WriteAction.Rollback("shop", "web", "web-1", 2, emptyList(), 1, emptyList())
+    val back = WriteAction.Rollback("shop", "web", "web-1", 2, 1, emptyList())
     assertEquals(
       "Quota compute has no room for a new pod: limits.memory, 15Gi of 16Gi used. This rollout starts a new pod before it stops an old one: it waits until there is room.",
       check(back, quota("compute", "limits.memory", "15Gi", "16Gi"), "/web-1" to revision, "/web" to web(2)),
