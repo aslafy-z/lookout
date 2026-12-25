@@ -469,7 +469,6 @@ object Namespaces {
       if (parts.isEmpty()) null else txt(R.string.label_limits_for, type) to parts.joined(" · ")
     }
 
-  /** The conditions of a namespace being deleted that say what is left in it. */
   private val LIMIT_PARTS =
     listOf("default" to R.string.limit_default, "defaultRequest" to R.string.limit_default_request, "min" to R.string.limit_min, "max" to R.string.limit_max, "maxLimitRequestRatio" to R.string.limit_ratio)
 }

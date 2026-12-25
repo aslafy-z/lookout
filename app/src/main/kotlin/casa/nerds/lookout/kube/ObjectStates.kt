@@ -11,8 +11,8 @@ import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. */
-data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?)
+/** What a page says of its object at a glance: its [headline], what is wrong ([problem], which is that no machine takes a pod when it [waits] for one) and its [health]. */
+data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?, val waits: Boolean = false)
 
 /**
  * The states of objects whose page would otherwise judge them apart from the lists that show
@@ -109,7 +109,7 @@ object ObjectStates {
     val waiting = pods.filter { it.isUnschedulable }
     val said = waiting.firstNotNullOfOrNull(PodTrouble::noNode) ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
-    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING)
+    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING, waits = true)
   }
 
   /**
@@ -133,7 +133,7 @@ object ObjectStates {
         is AttentionItem.RestartsAgain -> RepeatedFailures.said(worst, now)
         else -> return null
       }
-    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
+    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN, waits = worst is AttentionItem.Unschedulable)
   }
 
   /**

@@ -3930,6 +3930,8 @@
     <string name="link_member_of">member of</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
+    <!-- The machine that evicted the last pod of a workload. -->
+    <string name="link_evicted_from">evicted from</string>
     <string name="link_pvc">pvc</string>
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>

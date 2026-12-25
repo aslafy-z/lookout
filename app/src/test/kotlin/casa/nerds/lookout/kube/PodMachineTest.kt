@@ -47,6 +47,12 @@ class PodMachineTest {
     assertEquals("On n1, which Karpenter is taking away", PodMachine.said(kube, pod(), now)?.en())
     val starting = pod().copy(status = PodStatus(phase = "Pending"))
     assertEquals("On n1, which Karpenter is taking away", PodMachine.said(kube, starting, now)?.en())
+    // Its instance is gone and its Node stays: the pod asked to go still needs its way out.
+    serve("Unknown", taint = "karpenter.sh/disrupted")
+    assertEquals(
+      "On n1, which Karpenter is taking away\nn1 has not answered for 12 min\nThe pod goes once n1 answers. Force delete only once that machine is off.",
+      PodMachine.said(kube, pod(deleted = "2026-12-04T13:06:00Z"), now)?.en(),
+    )
   }
 
   @Test
