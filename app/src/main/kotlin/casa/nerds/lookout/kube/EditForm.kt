@@ -107,7 +107,7 @@ object EditForm {
     val typed = mutableMapOf<String, String>()
     val once = mutableSetOf<String>()
 
-    /** [at] is the place in the form, [raw] the same with the keys of maps as the object has them. */
+    /** [at] is the place in the form, [raw] the same with the keys of maps as the object has them, and the index of an item. */
     fun read(value: JsonElement, at: List<String>, raw: List<String>, group: Group?) {
       if (value is JsonNull) return
       val entry = KindSchemas.at(schema, at.filterNot { it.startsWith('[') })
@@ -129,7 +129,7 @@ object EditForm {
         value is JsonArray && entry.opens && entry.steps == "[]" && value.all { it is JsonObject } ->
           value.forEachIndexed { i, held ->
             val place = at + "[$i]"
-            children(held as JsonObject, place, raw + "[$i]", Group(place.joinToString("."), entry.name, place))
+            children(held as JsonObject, place, raw + "$i", Group(place.joinToString("."), entry.name, place))
           }
         else -> leaf(entry, value, at, raw, group)
       }

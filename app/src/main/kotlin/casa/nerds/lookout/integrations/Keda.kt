@@ -83,6 +83,27 @@ object Keda {
 
   private val QUERIES = setOf("query", "nrql", "metricSelector", "expression")
 
+  /** Other fields of the triggers KEDA has that say how to read a figure, or as whom, never with what credential. */
+  private val HOW =
+    setOf(
+      "timezone", "start", "end", "desiredReplicas", "namespace", "region", "awsRegion", "identityOwner", "cloud", "accountName", "storageAccountName", "blobContainer", "tenantId", "clientId", "subscriptionId",
+      "resourceGroupName", "resourceURI", "projectID", "projectId", "account", "username", "userName", "database", "dbName", "databaseName", "databaseIndex", "port", "sslmode", "scheme", "protocol", "vhostName",
+      "authMode", "authModes", "sasl", "saslTokenProvider", "tls", "enableTLS", "unsafeSsl", "useHttps", "timeout", "mode", "operation", "useRegex", "excludeUnacknowledged", "version", "offsetResetPolicy",
+      "allowIdleConsumers", "scaleToZeroOnInvalidOffset", "excludePersistentLag", "limitToPartitionsWithLag", "ensureEvenDistributionOfPartitions", "partitionLimitation", "consumer", "sentinelMaster",
+      "scaleOnInFlight", "scaleOnDelayed", "containerName", "checkpointStrategy", "metricNamespace", "metricAggregationType", "metricAggregationInterval", "dimensionName", "dimensionValue", "metricStat",
+      "metricStatPeriod", "metricCollectionTime", "metricUnit", "minMetricValue", "metricUnavailableValue", "queryAggregator", "age", "ignoreNullValues", "format", "valueLocation", "owner", "org", "repo", "repos",
+      "runnerScope", "labels", "applicationID", "installationID", "poolID", "poolName", "parent", "demands",
+    )
+
+  /** The fields that hold where a trigger reads: an address alone tells nothing, one with a user or a question may hold a credential. */
+  private val WHERE =
+    setOf(
+      "address", "addresses", "host", "hosts", "endpoint", "endpoints", "serverAddress", "serverURL", "bootstrapServers", "managementEndpoint", "brokerAddress", "prometheusAddress", "metricsURL",
+      "natsServerMonitoringEndpoint", "scalerAddress", "adminURL", "organizationURL", "githubApiURL", "awsEndpoint",
+    )
+
+  private val ADDRESS = Regex("""([a-z]+://)?[\w.:\[\]-]+(/[\w./%-]*)?""")
+
   /** How an object scales, and [why] when it does not as asked; [trouble] is a [Reason] once a person should look. */
   data class Standing(val said: Txt?, val why: Txt? = null, val health: PageHealth? = null, val trouble: String? = null, val paused: Boolean = false)
 
@@ -269,6 +290,23 @@ object Keda {
       )
     }
   }
+
+  /**
+   * The paths of the fields of the triggers of [obj] that may hold a credential: all but those
+   * known to hold none, as a scaler outside KEDA has fields of its own.
+   */
+  fun credentials(obj: JsonObject): List<List<String>> =
+    obj.list("spec", "triggers").flatMapIndexed { i, trigger ->
+      (trigger.at("metadata") as? JsonObject).orEmpty().filter { (key, value) -> !value.text().isNullOrEmpty() && !harmless(key, value.text().orEmpty()) }.keys.map { listOf("spec", "triggers", "$i", "metadata", it) }
+    }
+
+  /** A field that ends in `FromEnv` holds the name of a variable of the workload. */
+  private fun harmless(key: String, value: String): Boolean =
+    when {
+      key in LOOKS_AT || key in TARGETS || key in QUERIES || key in HOW || key.endsWith("FromEnv") || key.endsWith("FromEnvFile") -> true
+      key.startsWith("activation") -> value.toDoubleOrNull() != null
+      else -> key in WHERE && value.split(',').all { ADDRESS.matches(it.trim()) }
+    }
 
   private fun hour(of: JsonObject?, key: String): Txt? = of.text(key)?.let { CronSchedule.words(it, of.text("timezone")) ?: listOfNotNull(raw(it), of.text("timezone")?.let(::raw)).joined(" · ") }
 

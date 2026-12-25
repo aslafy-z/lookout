@@ -132,6 +132,7 @@ object YamlCreate {
       seen[key]?.let { first -> return bad("metadata.name", CreateProblem.Twice(first)) }
       seen[key] = document
     }
+    InlineCredentials.onlyWord(obj)?.let { return bad(it.joinToString("."), CreateProblem.Yaml(YamlProblem.Hidden)) }
     val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
     made += NewObject(document, start, type, ns, name ?: generateName!!, name == null, collection(type, ns), YamlView.withoutHiddenApplied(JsonObject(obj + ("metadata" to meta))))
     return null

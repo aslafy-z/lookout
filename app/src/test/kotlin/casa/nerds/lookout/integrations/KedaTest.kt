@@ -137,6 +137,22 @@ class KedaTest {
   }
 
   @Test
+  fun aFieldOfATriggerIsACredentialUnlessItIsKnownToBeNone() {
+    fun hidden(vararg fields: Pair<String, String>) =
+      Keda.credentials(json("""{"spec":{"triggers":[{"type":"cpu"},{"type":"any","metadata":{${fields.joinToString { (key, value) -> "\"$key\":\"$value\"" }}}}]}}""")).map { it.joinToString(".").removePrefix("spec.triggers.1.metadata.") }
+    val secret = listOf("password", "connection", "connectionString", "apiKey", "clientSecret", "credentials", "personalAccessToken", "key", "customHeaders", "licence", "activationCode")
+    assertEquals(secret, hidden(*secret.map { it to "example" }.toTypedArray()))
+    val plain = listOf("queueName" to "orders", "value" to "20", "query" to "up", "activationValue" to "5", "username" to "shop", "timezone" to "Europe/Paris", "passwordFromEnv" to "BROKER", "password" to "")
+    assertEquals(emptyList<String>(), hidden(*plain.toTypedArray()))
+    for (address in listOf("broker.shop:5672", "http://metrics.monitoring:9090/prometheus", "a:6379,b:6379", "http://broker:15672/%2F")) assertEquals(address, emptyList<String>(), hidden("host" to address))
+    for (address in listOf("amqp://shop:example@broker", "https://metrics.shop/api?token=example", "<hidden, item 2>")) assertEquals(address, listOf("host"), hidden("host" to address))
+    for (kind in listOf("ScaledObject", "ScaledJob")) {
+      assertEquals("$kind that signs in by reference", emptyList<List<String>>(), InlineCredentials.paths(samples.getValue(kind)))
+      assertTrue(InlineCredentials.named("kind: $kind"))
+    }
+  }
+
+  @Test
   fun anAuthenticationSaysWhereEachParameterIsRead() {
     val page = Keda.authentication(samples.getValue("TriggerAuthentication"))
     assertEquals(listOf("Pod identity" to "aws"), page.en().rows)

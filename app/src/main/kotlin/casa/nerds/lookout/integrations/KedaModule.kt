@@ -46,7 +46,7 @@ object KedaModule : IntegrationModule<KedaLists> {
 
   override val reasonClass = "scaler"
 
-  override val sensitive = setOf(AUTH, CLUSTER_AUTH)
+  override val sensitive = setOf(OBJECT, JOB, AUTH, CLUSTER_AUTH)
 
   /** The kinds of workload whose page looks for what scales it. */
   private val SCALED = setOf("Deployment", "StatefulSet", "ReplicaSet")
@@ -104,9 +104,17 @@ object KedaModule : IntegrationModule<KedaLists> {
     return WorkloadGuard { _, _ -> Keda.row(scaler) }
   }
 
-  /** The token of a HashiCorp Vault may be typed in the object itself. */
+  /** What a trigger signs in with, and the token of a HashiCorp Vault, may be typed in the object itself. */
   override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> =
-    if (group == GROUP && kind in sensitive) listOf(listOf("spec", "hashiCorpVault", "credential", "token")) else emptyList()
+    if (group != GROUP) emptyList()
+    else
+      when (kind) {
+        OBJECT,
+        JOB -> Keda.credentials(obj)
+        AUTH,
+        CLUSTER_AUTH -> listOf(listOf("spec", "hashiCorpVault", "credential", "token"))
+        else -> emptyList()
+      }
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

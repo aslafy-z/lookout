@@ -152,6 +152,10 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
   var base by mutableStateOf(base)
     private set
 
+  /** The object the text was written from, also once it is held against a newer one: its words for credentials are of that one. */
+  var written: JsonObject = base
+    private set
+
   var value by mutableStateOf(TextFieldValue(typed))
     private set
 
@@ -205,6 +209,7 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
   fun rebase(live: JsonObject, keepText: Boolean) {
     base = live
     if (!keepText) {
+      written = live
       value = TextFieldValue(YamlEdit.write(live))
       opened = value.text
       history = EditHistory(typed())
@@ -242,7 +247,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, gone: Boolean =
   LaunchedEffect(text, base) {
     // Typing in a row is read once it pauses.
     delay(READ_AFTER_MS)
-    read = text to withContext(Dispatchers.Default) { YamlEdit.read(text, base) }
+    read = text to withContext(Dispatchers.Default) { YamlEdit.read(text, base, draft.written) }
   }
   // A read of an earlier text says nothing about this one.
   val current = read?.takeIf { it.first == text }?.second
@@ -288,6 +293,7 @@ internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
     YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
     YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, line ?: 1)
     is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, line ?: 1, p.field, p.expected)
+    YamlProblem.Hidden -> stringResource(R.string.yaml_bad_hidden, line ?: 1)
   }
 
 /**

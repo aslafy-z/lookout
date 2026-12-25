@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -16,11 +17,10 @@ import kotlinx.serialization.json.contentOrNull
  */
 object InlineCredentials {
 
-  /** The paths, as keys from the object's root, of the fields of [obj] that may hold a credential; empty for most kinds. */
+  /** The paths, as keys from the object's root and the index of an item in a list, of the fields of [obj] that may hold a credential; empty for most kinds. */
   fun paths(obj: JsonObject): List<List<String>> {
-    val group = (obj["apiVersion"] as? JsonPrimitive)?.contentOrNull.orEmpty().substringBefore('/', "")
-    val kind = (obj["kind"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-    return IntegrationModules.credentials(group, kind, obj)
+    val group = obj.text("apiVersion").orEmpty().substringBefore('/', "")
+    return IntegrationModules.credentials(group, obj.text("kind").orEmpty(), obj)
   }
 
   /** Whether [obj] is of a kind whose fields may hold a credential in clear. */
@@ -33,7 +33,7 @@ object InlineCredentials {
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
 
   /** [obj] without the credentials it sets ([held]). */
-  fun without(obj: JsonObject): JsonObject = held(obj).fold(obj) { o, path -> removed(o, path) }
+  fun without(obj: JsonObject): JsonObject = held(obj).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
 
   /** Whether the field `spec.<field>` of [obj] may hold a credential. */
   fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj)
@@ -44,31 +44,92 @@ object InlineCredentials {
 
   /** [obj] with each credential that is set replaced by what [word] gives for it, the last-applied annotation included. */
   fun replaced(obj: JsonObject, word: (path: List<String>, value: JsonElement) -> JsonElement): JsonObject =
-    (paths(obj) + listOf(APPLIED)).fold(obj) { o, path -> at(o, path)?.takeIf { it is JsonPrimitive && it != JsonNull }?.let { with(o, path, word(path, it)) } ?: o }
+    (paths(obj) + listOf(APPLIED)).fold(obj) { o, path -> at(o, path)?.takeIf { it is JsonPrimitive && it != JsonNull }?.let { changed(o, path, word(path, it)) as JsonObject } ?: o }
 
   /** What [obj] holds at [path]; null when it holds nothing there. */
   fun at(obj: JsonObject, path: List<String>): JsonElement? {
     var current: JsonElement = obj
-    for (key in path) current = (current as? JsonObject)?.get(key) ?: return null
+    for (key in path) current = inside(current, key) ?: return null
     return current
   }
 
-  private fun removed(obj: JsonObject, path: List<String>): JsonObject {
-    val key = path.first()
-    if (path.size == 1) return JsonObject(obj - key)
-    val inner = obj[key] as? JsonObject ?: return obj
-    return JsonObject(obj + (key to removed(inner, path.drop(1))))
+  /** [path] as a person reads it: `spec.triggers[0].metadata.password`. */
+  fun text(path: List<String>): String = path.joinToString(".").replace(INDEX, "[$1]")
+
+  /**
+   * The word that stands for [value], at [path] of a text, when [obj] holds it: [YamlView.HIDDEN],
+   * with the place of its item when it is in a list, so [meant] finds it again once items were
+   * moved, added or removed. Null when [obj] holds no such value there, nor in another item.
+   */
+  fun word(obj: JsonObject, path: List<String>, value: JsonElement): String? {
+    val depth = listDepth(obj, path) ?: return YamlView.HIDDEN.takeIf { at(obj, path) == value }
+    val places = listOfNotNull(path[depth].toIntOrNull()) + (at(obj, path.take(depth)) as JsonArray).indices
+    val holder = places.firstOrNull { at(obj, ofItem(path, depth, it)) == value } ?: return null
+    return "<hidden, item ${holder + 1}>"
   }
 
-  /** [obj] with [value] at [path], whose objects exist already. */
-  private fun with(obj: JsonObject, path: List<String>, value: JsonElement): JsonObject {
+  /**
+   * What the word [value] stands for at [path] of a text written from [obj], sent to change [now];
+   * null when it is no such word, or for a value [now] does not hold. The place of an item is the
+   * one it had in [obj]: in a newer object another may have taken it.
+   */
+  fun meant(obj: JsonObject, now: JsonObject, path: List<String>, value: JsonElement): JsonElement? {
+    val place = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
+    val depth = listDepth(obj, path) ?: return if (place.isEmpty()) at(now, path) else null
+    val own = if (place.isEmpty()) path else ofItem(path, depth, place.toInt() - 1)
+    return if (own in paths(obj)) at(obj, own)?.takeIf { word(now, path, it) != null } else null
+  }
+
+  /** Whether [text] is the word a text shown here has in place of a credential. */
+  fun isWord(text: String): Boolean = WORD.matches(text)
+
+  /**
+   * The path of the first field of [obj] left with the word for a credential, when its kind may
+   * hold one: copied from another text, or put under another key. Not where [before] holds that
+   * word itself.
+   */
+  fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? =
+    if (obj.text("kind") !in IntegrationModules.sensitive && !holds(obj)) null else words(obj, emptyList()).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
+
+  /** The paths under [path] whose value is the word for a credential. */
+  private fun words(value: JsonElement, path: List<String>): List<List<String>> =
+    when (value) {
+      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key) }
+      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i") }
+      is JsonPrimitive -> if (isWord(value.contentOrNull.orEmpty())) listOf(path) else emptyList()
+    }
+
+  /** Which of the keys of [path] is the place of an item in a list of [obj]; null for none. */
+  private fun listDepth(obj: JsonObject, path: List<String>): Int? = path.indices.firstOrNull { at(obj, path.take(it)) is JsonArray }
+
+  /** [path] in the item at [place] of the list it goes through at [depth]. */
+  private fun ofItem(path: List<String>, depth: Int, place: Int): List<String> = path.mapIndexed { i, key -> if (i == depth) "$place" else key }
+
+  private fun inside(value: JsonElement, key: String): JsonElement? =
+    when (value) {
+      is JsonObject -> value[key]
+      is JsonArray -> key.toIntOrNull()?.let { value.getOrNull(it) }
+      else -> null
+    }
+
+  /** [value] with [to] in the field at [path], or without that field when it is null; unchanged where the path does not lead. */
+  private fun changed(value: JsonElement, path: List<String>, to: JsonElement?): JsonElement {
     val key = path.first()
-    if (path.size == 1) return JsonObject(obj + (key to value))
-    val inner = obj[key] as? JsonObject ?: return obj
-    return JsonObject(obj + (key to with(inner, path.drop(1), value)))
+    val new = if (path.size == 1) to else changed(inside(value, key) ?: return value, path.drop(1), to)
+    return when (value) {
+      is JsonObject -> JsonObject(if (new == null) value - key else value + (key to new))
+      is JsonArray -> JsonArray(value.mapIndexed { i, item -> if ("$i" == key && new != null) new else item })
+      else -> value
+    }
   }
 
   private val NAMED by lazy { Regex("""\bkind["']?\s*:\s*["']?(${(IntegrationModules.sensitive + "Secret").joinToString("|")})\b""") }
+
+  /** The word an editor writes for a credential, and the place of the item that holds it. */
+  private val WORD = Regex("<hidden(?:, item (\\d{1,6}))?>")
+
+  /** The index of an item within a path. */
+  private val INDEX = Regex("\\.(\\d+)(?=\\.|$)")
 
   private val APPLIED = listOf("metadata", "annotations", YamlView.LAST_APPLIED)
 }

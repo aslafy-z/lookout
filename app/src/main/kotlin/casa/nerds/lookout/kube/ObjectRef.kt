@@ -79,7 +79,7 @@ object YamlView {
       when {
         !redact -> obj
         kind == "Secret" -> redactSecret(obj)
-        InlineCredentials.holds(obj) -> InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(HIDDEN) }
+        InlineCredentials.holds(obj) -> InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(obj, path, value) ?: HIDDEN) }
         else -> obj
       }
     val metadata = shown["metadata"] as? JsonObject
