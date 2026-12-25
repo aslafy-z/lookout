@@ -1,9 +1,9 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.namespace
-import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.time
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.ObjectFacts
@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -60,7 +61,7 @@ object FluxSources {
         spec?.at("chart")?.text()?.let { row(R.string.label_chart, it) },
         spec?.at("version")?.text()?.let { row(R.string.label_version, it) },
         source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
-        url?.let { row(R.string.label_address, shown(it)) },
+        url?.let { row(R.string.label_address, Logins.hidden(it)) },
         spec?.at("bucketName")?.text()?.let { row(R.string.label_flux_bucket, it) },
         spec?.at("endpoint")?.text()?.let { row(R.string.label_endpoint, it) },
         followed(kind, spec?.at("ref")),
@@ -69,7 +70,7 @@ object FluxSources {
       )
     val urls =
       if (kind != GIT || url == null) emptyMap()
-      else listOfNotNull(Argo.web(ArgoSource(repoURL = url))?.let { raw(shown(url)) to it }, revision?.let { r -> Argo.commit(url, r.substringAfterLast(':'))?.let { raw(r) to it } }).toMap()
+      else listOfNotNull(Argo.web(ArgoSource(repoURL = url))?.let { raw(Logins.hidden(url)) to it }, revision?.let { r -> Argo.commit(url, r.substringAfterLast(':'))?.let { raw(r) to it } }).toMap()
     val made = users.filter { reads(it.obj, kind, ns, obj.at("metadata", "name")?.text()) }.map { userRow(it, ns) }.sortedWith(compareBy({ it.ok != false }, { it.title }))
     return KindPage(
       stats,
@@ -111,9 +112,4 @@ object FluxSources {
       target = Ref(user.kind, namespace, name, FluxPages.fluxGroup(user.kind)),
     )
   }
-
-  /** An address without the password it may hold: `https://user:password@host/path`. */
-  private fun shown(url: String): String = url.replace(PASSWORD, "://")
-
-  private val PASSWORD = Regex("""://[^/@]*:[^/@]*@""")
 }

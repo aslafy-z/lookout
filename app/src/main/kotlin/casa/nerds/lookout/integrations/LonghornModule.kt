@@ -1,8 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.SETUP_GRACE
-import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.integrations.Longhorn.BACKUP
 import casa.nerds.lookout.integrations.Longhorn.BACKUP_VOLUME
@@ -16,6 +14,8 @@ import casa.nerds.lookout.integrations.Longhorn.VOLUME
 import casa.nerds.lookout.integrations.Longhorn.VOLUMES
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Conditions.SETUP_GRACE
+import casa.nerds.lookout.kube.Conditions.time
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known

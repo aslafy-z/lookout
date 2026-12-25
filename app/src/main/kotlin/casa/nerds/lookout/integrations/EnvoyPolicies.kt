@@ -1,7 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
@@ -150,7 +151,7 @@ object EnvoyPolicies {
   /** Who may enter is not checked as asked when a SecurityPolicy is refused; one in conflict leaves another in force. */
   private fun failing(kind: String, refused: Answer): Boolean = kind == SECURITY && refused.unmet.text("reason") != "Conflicted"
 
-  private fun refusal(answer: Answer): Txt = raw("${answer.at}: ") + (GatewayPages.why(answer.unmet)?.let(::raw) ?: txt(R.string.intg_parent_not_accepted))
+  private fun refusal(answer: Answer): Txt = raw("${answer.at}: ") + (why(answer.unmet)?.let(::raw) ?: txt(R.string.intg_parent_not_accepted))
 
   /** The row of [policy] on the page of what it applies to: [on] is the Gateway it comes from for a route, [part] the rules or the listeners it is for alone, and [note] what more there is to say. */
   private fun entry(policy: Obj, answers: List<Answer>, on: String? = null, part: String? = null, note: Txt? = null, applies: Boolean = true): Entry {

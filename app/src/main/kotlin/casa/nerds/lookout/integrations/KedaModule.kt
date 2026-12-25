@@ -1,7 +1,6 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.integrations.Keda.AUTH
 import casa.nerds.lookout.integrations.Keda.CLUSTER_AUTH
@@ -10,6 +9,8 @@ import casa.nerds.lookout.integrations.Keda.JOB
 import casa.nerds.lookout.integrations.Keda.OBJECT
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Conditions
+import casa.nerds.lookout.kube.Conditions.int
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage

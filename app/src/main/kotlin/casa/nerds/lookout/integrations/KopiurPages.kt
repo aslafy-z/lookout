@@ -1,10 +1,10 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.int
-import casa.nerds.lookout.integrations.Conditions.long
-import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Conditions.int
+import casa.nerds.lookout.kube.Conditions.long
+import casa.nerds.lookout.kube.Conditions.namespace
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage

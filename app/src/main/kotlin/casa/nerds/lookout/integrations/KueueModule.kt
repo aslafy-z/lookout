@@ -2,8 +2,6 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.integrations.Kueue.CLUSTER_QUEUE
 import casa.nerds.lookout.integrations.Kueue.CLUSTER_QUEUES
@@ -14,6 +12,8 @@ import casa.nerds.lookout.integrations.Kueue.WORKLOAD
 import casa.nerds.lookout.integrations.Kueue.WORKLOADS
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.time
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
