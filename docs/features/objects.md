@@ -250,7 +250,11 @@ otherwise; none is named when several are as close, when all it has right is a
 label the whole release shares, or when a kind of workload could not be read), or a named port that no pod
 has, whose slices Kubernetes writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the
-last warning about it tell),
+last warning about it tell; under "Routed by" the Ingresses of its namespace and
+the routes of the Gateway API that send it traffic, from other namespaces too
+where a ReferenceGrant lets them in, each with the addresses it takes for it, a
+weight of 0, or why its gateway does not serve it: each integration lists its
+own there, `IntegrationModule.routes`),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still
@@ -523,6 +527,18 @@ key in the store, the one that fails marked, with the cause its last event
 gives), SecretStores and ClusterSecretStores (what is behind them, how they sign
 in, the namespaces served, and the ExternalSecrets that read from them); a
 Secret filled by an ExternalSecret that does not own it links to it;
+the pools of load balancer addresses, CiliumLoadBalancerIPPool and MetalLB's
+IPAddressPool (how many addresses are given and left, its ranges, which
+Services may have one, and those that do; a Cilium pool that overlaps another
+says which, as it gives no address), and on a LoadBalancer Service the pool its
+address is from and the machine that announces it on the network, by the lease
+of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
+Kueue's ClusterQueues (what is reserved of each quota, borrowed included, who
+may use it, the LocalQueues that feed it), LocalQueues (what waits or runs in
+it, those that wait first with why) and Workloads (where it is in the queue, why,
+what its pods ask for, how often it was put back); a Job that asks for a queue
+says there whether it waits, and why, or how long it waited, and that it can
+never be let in when it asks for more than the queue has in all;
 CloudNativePG Clusters
 (primary, instances with the fenced ones, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy
