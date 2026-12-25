@@ -543,6 +543,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     override suspend fun get(path: String): JsonObject = this@KubeWrites.get(path)
 
+    override suspend fun clusterNow(): Instant = runCatching { KubeClient(server, http).dated() }.getOrNull()?.let { Instant.ofEpochMilli(it.dated) } ?: super.clusterNow()
+
     override suspend fun patch(path: String, body: String): Sent = send("PATCH", path, body, MERGE, dryRun)
 
     override suspend fun wouldBe(path: String, body: String): JsonObject = KubeClient.json.decodeFromString(JsonObject.serializer(), exchange("PATCH", path, body, MERGE, dryRun = true))

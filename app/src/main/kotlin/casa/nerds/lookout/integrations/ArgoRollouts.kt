@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.QuotaRoom
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.SaidAddresses
@@ -33,6 +34,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.floor
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -149,7 +151,20 @@ object ArgoRollouts {
     return status.text("currentPodHash")?.ifEmpty { null }.let { it != null && it == status.text("stableRS") } && updated >= wanted(obj) && (status.int("availableReplicas") ?: 0) >= updated
   }
 
-  private fun wanted(obj: JsonObject): Int = obj.at("spec").int("replicas") ?: 1
+  fun wanted(obj: JsonObject): Int = obj.at("spec").int("replicas") ?: 1
+
+  /** How many of its pods [obj] can miss: what a restart stops at once, one at least. */
+  fun atOnce(obj: JsonObject): Int {
+    val strategy = obj.at("spec", "strategy")
+    val most = strategy.text("blueGreen", "maxUnavailable") ?: strategy.text("canary", "maxUnavailable") ?: QuotaRoom.SHARE
+    return (QuotaRoom.share(most, wanted(obj), ::floor) ?: 1).coerceAtMost(wanted(obj)).coerceAtLeast(1)
+  }
+
+  /** Whether too few pods of [obj] are there for its controller to restart any. */
+  fun short(obj: JsonObject): Boolean = (obj.at("status").int("availableReplicas") ?: 0) <= wanted(obj) - atOnce(obj)
+
+  /** The restart [obj] is asked for and has not finished, by the time it was asked for or is planned at. */
+  fun restart(obj: JsonObject): Instant? = time(obj.at("spec", "restartAt"))?.takeIf { it != time(obj.at("status", "restartedAt")) }
 
   /** Whether [obj] is on its way from one version to another, not only making or scaling the one it has. */
   fun updating(obj: JsonObject): Boolean {
@@ -230,6 +245,7 @@ object ArgoRollouts {
       ),
       listOfNotNull(
         where.until?.takeIf { it.isAfter(now) }?.let { row(R.string.label_rollouts_until, ObjectFacts.moment(it, now)) },
+        restart(obj)?.let { row(R.string.label_rollouts_restart, if (it.isAfter(now)) ObjectFacts.moment(it, now) else txt(R.string.rollouts_restart_on, ObjectFacts.ago(it, now))) },
         obj.text("metadata", "annotations", REVISION)?.let { row(R.string.label_revision, it) },
       ),
       txt(R.string.list_rollouts_versions).takeIf { read },
@@ -247,7 +263,11 @@ object ArgoRollouts {
       empty = txt(R.string.rollouts_no_version).takeIf { sets != null && unread == null },
       failed = unread,
       phaseTold = true,
-      details = listOfNotNull(strategy(obj)?.let { row(R.string.label_strategy, it) }),
+      details =
+        listOfNotNull(
+          strategy(obj)?.let { row(R.string.label_strategy, it) },
+          time(obj.at("status", "restartedAt"))?.let { row(R.string.label_rollouts_restarted, ObjectFacts.moment(it, now)) },
+        ),
       stopped = txt(R.string.rollout_paused).takeIf { where.phase == Phase.STOPPED },
     )
   }

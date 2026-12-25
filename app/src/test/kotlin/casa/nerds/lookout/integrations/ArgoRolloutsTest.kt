@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.integrations.ArgoRollouts.Phase
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
@@ -175,6 +176,17 @@ class ArgoRolloutsTest {
     val page = read(samples.getValue("Rollout"))
     assertTrue(page?.failed != null && page.podsRefused != null)
     assertEquals(listOf(null, 0), listOf(page?.empty, page?.entries?.size))
+  }
+
+  @Test
+  fun aRestartIsToldUntilItIsOver() {
+    fun page(at: String, done: String? = null) =
+      ArgoRollouts.rollout(rollout(status = ""","phase":"Healthy"""" + done?.let { ""","restartedAt":"$it"""" }.orEmpty(), spec = ""","restartAt":"$at"""", stable = "new"), now)
+    fun KindPage.restarts() = listOf(rows, details).map { side -> side.en().filter { "estart" in it.first }.map { "${it.first}: ${it.second.substringBefore(" · ")}" } }
+    assertEquals(listOf(listOf("Restart: Asked 3 min ago, under way"), emptyList()), page("2026-12-24T23:57:00Z").restarts())
+    assertEquals(listOf(listOf("Restart: Asked 3 min ago, under way"), listOf("Last restart: 4 d ago")), page("2026-12-24T23:57:00Z", done = "2026-12-21T00:00:00Z").restarts())
+    assertEquals(listOf(emptyList(), listOf("Last restart: 3 min ago")), page("2026-12-24T23:57:00Z", done = "2026-12-24T23:57:00Z").restarts())
+    assertEquals("planned", listOf(listOf("Restart: in 2 h"), emptyList()), page("2026-12-25T02:00:00Z").restarts())
   }
 
   @Test

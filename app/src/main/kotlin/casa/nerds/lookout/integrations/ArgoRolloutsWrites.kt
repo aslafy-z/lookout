@@ -12,14 +12,17 @@ import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.lock
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
-/** The changes Lookout asks of Argo Rollouts, written as its plugin of kubectl writes them: in the status of a Rollout, or as the `paused` of its spec. */
+/** The changes Lookout asks of Argo Rollouts, written as its plugin of kubectl writes them: in the status of a Rollout, or as the `paused` or the `restartAt` of its spec. */
 object ArgoRolloutsWrites {
 
   /** Where the update of a Rollout waits: its version, its step and its pauses. */
@@ -159,6 +162,57 @@ object ArgoRolloutsWrites {
     override suspend fun send(api: WriteApi): Sent = api.patch(path, ArgoRolloutsWrites.pause(pause))
   }
 
+  /** What a restart does to the pods of a Rollout. */
+  enum class Reach {
+    /** It stops them in turns. */
+    TURNS,
+    /** It may stop them all at once. */
+    ALL,
+    /** None of them, before more are ready. */
+    NONE,
+  }
+
+  /** Has the pods of a Rollout made again, at most [atOnce] at a time. [seldom] during an update, which brings new ones itself. */
+  data class Restart(
+    val path: String,
+    override val namespace: String,
+    override val name: String,
+    val reach: Reach,
+    val atOnce: Int,
+    override val seldom: Boolean = false,
+  ) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_ROLLOUTS
+
+    override val label
+      get() = R.string.write_restart
+
+    override val title
+      get() = R.string.write_restart_title
+
+    override val effect
+      get() =
+        when (reach) {
+          Reach.TURNS -> R.string.write_rollouts_restart_effect
+          Reach.ALL -> R.string.write_rollouts_restart_all_effect
+          Reach.NONE -> R.string.write_rollouts_restart_none_effect
+        }
+
+    override val detail
+      get() = R.string.write_rollouts_restart_detail.takeIf { reach != Reach.NONE }
+
+    override val parts
+      get() = listOfNotNull(if (reach == Reach.TURNS) WritePart.Names(plural(R.plurals.write_rollouts_restart_at_once, atOnce, atOnce)) else null)
+
+    override val movesPods
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, restart(api.clusterNow()))
+  }
+
   /**
    * What a person can do to the Rollout [obj] served at [path], given where its update is. One paused
    * in its spec is not aborted: the update of a canary stands still until it is resumed.
@@ -170,16 +224,26 @@ object ArgoRolloutsWrites {
     val phase = ArgoRollouts.standing(obj).phase
     val abort = Abort(path, namespace, name, asked(obj), retry = phase == Phase.ABORTED).takeIf { ArgoRollouts.updating(obj) && aborted(obj) == it.retry }
     val pause = Pause(path, namespace, name, pause = phase != Phase.STOPPED, green = obj.at("spec", "strategy", "blueGreen") != null)
+    val again = restart(obj, path, namespace, name)
     return when (phase) {
       Phase.REFUSED -> emptyList()
       Phase.ABORTED,
-      Phase.FAILED -> listOfNotNull(abort)
+      Phase.FAILED -> listOfNotNull(abort, again)
       Phase.STOPPED -> listOf(pause)
-      Phase.WAITS -> listOfNotNull(promotion(obj, path, namespace, name), abort)
-      Phase.PAUSED -> listOfNotNull(promotion(obj, path, namespace, name), abort, pause)
+      Phase.WAITS -> listOfNotNull(promotion(obj, path, namespace, name), abort, again)
+      Phase.PAUSED -> listOfNotNull(promotion(obj, path, namespace, name), abort, pause, again)
       Phase.MOVING,
-      Phase.DONE -> listOfNotNull(abort, pause)
+      Phase.DONE -> listOfNotNull(abort, pause, again)
     }
+  }
+
+  /** None without pods, nor while the one before is not over: its controller would start again with the pods it has just replaced. */
+  private fun restart(obj: JsonObject, path: String, namespace: String, name: String): Restart? {
+    val wanted = ArgoRollouts.wanted(obj)
+    if (wanted == 0 || ArgoRollouts.restart(obj) != null) return null
+    val atOnce = ArgoRollouts.atOnce(obj)
+    val reach = if (ArgoRollouts.short(obj)) Reach.NONE else if (atOnce >= wanted) Reach.ALL else Reach.TURNS
+    return Restart(path, namespace, name, reach, atOnce, seldom = ArgoRollouts.updating(obj))
   }
 
   private fun promotion(obj: JsonObject, path: String, namespace: String, name: String): Promote? {
@@ -233,6 +297,9 @@ object ArgoRolloutsWrites {
       .toString()
 
   fun abort(abort: Boolean): String = buildJsonObject { putJsonObject("status") { put("abort", abort) } }.toString()
+
+  /** Asks for the pods made before [now] to be replaced. */
+  fun restart(now: Instant): String = buildJsonObject { putJsonObject("spec") { put("restartAt", now.truncatedTo(ChronoUnit.SECONDS).toString()) } }.toString()
 
   fun pause(pause: Boolean): String = buildJsonObject { putJsonObject("spec") { put("paused", pause) } }.toString()
 }
