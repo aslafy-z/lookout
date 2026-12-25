@@ -39,8 +39,8 @@ import kotlinx.serialization.json.putJsonObject
 /** The changes Lookout asks of CloudNativePG, each as its kubectl plugin makes it where it does. */
 object CloudNativePgWrites {
 
-  /** A rolling restart of the Cluster at [path]. */
-  data class Restart(val path: String, override val namespace: String, override val name: String) : ModuleWrite {
+  /** A rolling restart of the Cluster at [path]; under a [supervised] update the operator leaves the primary until a person switches it. */
+  data class Restart(val path: String, override val namespace: String, override val name: String, val supervised: Boolean = false) : ModuleWrite {
     override val module
       get() = IntegrationKind.CLOUDNATIVE_PG
 
@@ -54,7 +54,7 @@ object CloudNativePgWrites {
       get() = R.string.write_database_restart_title
 
     override val effect
-      get() = R.string.write_database_restart_effect
+      get() = if (supervised) R.string.write_database_restart_supervised_effect else R.string.write_database_restart_effect
 
     override val admission
       get() = AdmissionOp("UPDATE")
@@ -253,7 +253,7 @@ object CloudNativePgWrites {
     val fenced = CloudNativePgPages.fenced(obj)
     val sizes = Volume.entries.mapNotNull { v -> obj.text("spec", v.field, "size")?.takeIf { larger(it).isNotEmpty() }?.let { v to it } }.toMap()
     return listOfNotNull(
-      Restart(path, namespace, name),
+      Restart(path, namespace, name, supervised = obj.text("spec", "primaryUpdateStrategy") == "supervised"),
       candidates.firstOrNull()?.let { Promote(path, namespace, name, primary, candidates, it) },
       if (fenced.isEmpty()) null else LiftFence(path, namespace, name, fenced),
       // A schedule may back it up by a way its own fields do not tell: one that succeeded shows there is one.

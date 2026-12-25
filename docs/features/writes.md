@@ -796,7 +796,9 @@ own tool does:
 - Helm releases take no write: a rollback, an uninstall or an upgrade runs
   hooks and rewrites release records in ways only Helm does safely. Use
   `helm`, or the Flux HelmRelease when there is one.
-- CloudNativePG Clusters: Restart, as `kubectl cnpg restart`, and Switch
+- CloudNativePG Clusters: Restart, as `kubectl cnpg restart` (its sheet says
+  that the primary waits to be switched under `primaryUpdateStrategy:
+  supervised`), and Switch
   primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
   risky; its sheet says how far the chosen replica is behind once it is more
   than the traffic of the moment, or that it does not stream or cannot be

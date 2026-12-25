@@ -2645,6 +2645,7 @@
     <string name="write_renew_not_issued">Not issued</string>
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
+    <string name="write_database_restart_supervised_effect">The operator restarts the replicas one at a time, then waits: the primary restarts once you switch it, as its primaryUpdateStrategy is supervised.</string>
     <string name="write_promote">Switch primary</string>
     <string name="write_lift_fence">Lift fence</string>
     <string name="cnpg_applied">Applied</string>
@@ -3841,6 +3842,9 @@
     <string name="intg_replica">replica</string>
     <string name="intg_fenced_word">fenced</string>
     <string name="intg_fenced">Fenced, stopped by hand: %1$s</string>
+    <string name="intg_primary_awaited">Its update waits for a person to switch the primary</string>
+    <!-- %1$s is the reason in the words of the operator. -->
+    <string name="intg_operator_stopped">Its operator stopped working on it: %1$s</string>
     <string name="intg_primary_fenced">No primary: %1$s is fenced, stopped by hand</string>
     <string name="label_fence">Fence</string>
     <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>

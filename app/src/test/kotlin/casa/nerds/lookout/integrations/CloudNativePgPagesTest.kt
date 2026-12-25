@@ -130,6 +130,29 @@ class CloudNativePgPagesTest {
   }
 
   @Test
+  fun aDatabaseItsOperatorStoppedWorkingOn() {
+    fun stopped(phase: String, since: Instant, reason: String = "Unknown plugin: 'barman-cloud'") =
+      running(""""phase":"$phase","phaseReason":"$reason","conditions":[{"type":"Ready","status":"False","lastTransitionTime":"$since"}]""")
+    val plugin = "Cluster cannot proceed to reconciliation due to an unknown plugin being required"
+    val hour = now.minusSeconds(3600)
+    val long = stopped(plugin, hour)
+    assertEquals(Trouble("Its operator stopped working on it: Unknown plugin: 'barman-cloud'", failing = false), CloudNativePgPages.databaseTrouble(long, now)?.en())
+    val page = CloudNativePgPages.database(long, now).en()
+    assertEquals("Degraded", page.headline)
+    assertEquals("the reason is told once", plugin, page.rows.single { it.first == "Phase" }.second)
+    assertNull("a plugin may restart", CloudNativePgPages.databaseTrouble(stopped(plugin, now.minusSeconds(60)), now))
+    val lost = "Cluster is unrecoverable and needs manual intervention"
+    assertEquals(Trouble("Its operator stopped working on it: $lost", failing = true), CloudNativePgPages.databaseTrouble(stopped(lost, hour, reason = ""), now)?.en())
+    assertNull("at work", CloudNativePgPages.databaseTrouble(stopped("Upgrading cluster", hour), now))
+  }
+
+  @Test
+  fun aDatabaseWhoseUpdateWaitsForAPerson() {
+    val waits = running(""""phase":"Waiting for user action","phaseReason":"User must issue a supervised switchover"""")
+    assertEquals(Trouble("Its update waits for a person to switch the primary", failing = false), CloudNativePgPages.databaseTrouble(waits, now)?.en())
+  }
+
+  @Test
   fun aDatabaseWhoseLastBackupFailed() {
     val failed = running(""""lastSuccessfulBackup":"2026-12-04T02:00:00Z","lastFailedBackup":"2026-12-05T02:00:00Z"""")
     assertEquals(Trouble("The last backup failed 10 h ago", failing = false), CloudNativePgPages.databaseTrouble(failed, now)?.en())
