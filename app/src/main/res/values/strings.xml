@@ -2289,6 +2289,8 @@
     <string name="write_turns_paused">Replaces no pod until its rollouts are resumed</string>
     <string name="write_turns_none">Replaces no pod: none runs</string>
     <string name="write_turns_unread">Replaces its pods as its update strategy says</string>
+    <!-- 1: IfNotPresent or Never, 2: images, "web:latest, proxy:stable +1" -->
+    <string name="write_restart_kept">imagePullPolicy %1$s: a machine that has %2$s keeps its build</string>
     <string name="write_scale_none">No pod left: the app stops</string>
     <plurals name="write_scale_silent">
         <item quantity="one">No pod left: the Service %1$s answers nothing</item>

@@ -70,6 +70,7 @@ class WriteWordsTest {
       )
     assertEquals(List(6) { "Replaces 3 pods, 1 at a time" }, told)
     assertEquals("Replaces its pods as its update strategy says", effectOf(WriteAction.Restart("DaemonSet", "shop", "web"))?.en())
+    assertEquals("Replaces 3 pods, 1 at a time\nimagePullPolicy Never: a machine that has web keeps its build", effectOf(WriteAction.Restart("Deployment", "shop", "web", three, txt(R.string.write_restart_kept, "Never", "web")))?.en())
     assertEquals("a pod resized stays", txt(R.string.write_edit_resize_effect).en(), effect(memory, path = "/api/v1/namespaces/shop/pods/web-1"))
     assertNull("the figures say it", effectOf(WriteAction.Scale("Deployment", "shop", "web", 3, 1)))
     assertNull(effectOf(WriteAction.EditYaml("/x", "shop", "web", JsonObject(emptyMap()), JsonObject(emptyMap()))))
