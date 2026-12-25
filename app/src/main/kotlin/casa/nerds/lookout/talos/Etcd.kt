@@ -22,7 +22,16 @@ data class EtcdMemberStatus(
 ) {
   /** What is wrong with this member itself: etcd repeats every alarm raised, whichever member did, among the errors of each. */
   val troubles: List<String>
-    get() = errors.filterNot { "alarm:" in it }
+    get() = errors.filterNot { ALARM.containsMatchIn(it) }
+
+  /** The alarms among its errors, told as well when the call for their list fails: that one takes a leader, a status does not. */
+  val alarms: List<EtcdAlarm>
+    get() = errors.mapNotNull { ALARM.find(it) }.map { EtcdAlarm(it.groupValues[1].toULongOrNull()?.toLong() ?: 0, it.groupValues[2]) }
+
+  private companion object {
+    /** An alarm as etcd writes it: `memberID:10276657743932975437 alarm:NOSPACE`. */
+    val ALARM = Regex("(?:memberID:(\\d+)\\s+)?alarm:(\\w+)")
+  }
 }
 
 /** One member as the screen shows it: its list entry, and its status and alarms when it answered. */
@@ -71,9 +80,13 @@ object Etcd {
   /** The alarm of a database over its quota: etcd takes no write from then on. */
   const val NOSPACE = "NOSPACE"
 
-  /** [views] with the [alarms] their members were read with: etcd keeps one list, which each member tells whole, so each alarm goes to the member that raised it. */
+  /**
+   * [views] with the alarms their members were read with, those of [alarms] and those of their
+   * statuses: etcd keeps one list, which each member tells whole, so each alarm goes to the
+   * member that raised it.
+   */
   fun members(views: List<EtcdMemberView>, alarms: List<EtcdAlarm>, listed: Boolean): EtcdMembers {
-    val raised = alarms.distinct()
+    val raised = (alarms + views.flatMap { it.status?.alarms.orEmpty() }).distinct()
     val ids = views.map { it.member.id }.toSet()
     return EtcdMembers(views.map { v -> v.copy(alarms = raised.filter { it.member == v.member.id }.map { it.name }) }, listed, raised.filter { it.member !in ids }.map { it.name }.distinct())
   }
@@ -82,9 +95,10 @@ object Etcd {
   fun defragments(read: EtcdReading, v: EtcdMemberView): Boolean = v.status != null && (fragmented(v.status) || NOSPACE in read.alarms)
 
   /**
-   * What defragmenting the member [v] does to etcd, as it answers nothing meanwhile; null is one
-   * that was not found. Refused when it would take the quorum while another one can be brought
-   * back, unless etcd is over its quota: it takes no write then, and this is what gives it room.
+   * What defragmenting the member [v] does to etcd; null is one that was not found. It goes on
+   * voting, and answers no read and no write meanwhile, so what counts is how many others are left
+   * to answer. Refused when they are fewer than a quorum and one can be brought back, unless etcd
+   * is over its quota: it takes no write then, and this is what gives it room.
    */
   fun defragmenting(read: EtcdReading, v: EtcdMemberView?): QuorumVerdict {
     if (v == null) return QuorumVerdict.Refused(txt(R.string.quorum_member_unknown))
@@ -94,11 +108,12 @@ object Etcd {
     val left = others.size - away.size
     return when {
       others.isEmpty() -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_alone))
-      left < read.quorum && away.isNotEmpty() && NOSPACE !in read.alarms ->
-        QuorumVerdict.Refused(listOf(txt(R.string.quorum_would_lose, left, others.size + 1, read.quorum), Quorum.bringBack(away)).joined(" "))
-      left < read.quorum -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_short))
-      away.isNotEmpty() -> QuorumVerdict.NoMargin(Quorum.bringBack(away))
+      away.isNotEmpty() -> {
+        val said = listOf(txt(R.string.talos_defrag_few, left, others.size + 1), Quorum.bringBack(away)).joined(" ")
+        if (left < read.quorum && NOSPACE !in read.alarms) QuorumVerdict.Refused(said) else QuorumVerdict.NoMargin(said)
+      }
       v.member.hostname == read.leader -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_leader))
+      left == 1 -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_one))
       else -> QuorumVerdict.Safe(txt(R.string.talos_defrag_kept))
     }
   }
@@ -108,12 +123,13 @@ object Etcd {
 
   /**
    * What clearing the alarms does: refused beside another alarm than [NOSPACE], as Talos clears
-   * all of them. etcd holds the size of the whole file against the quota, so each member with
+   * all of them, and when no alarm is told any more. etcd holds the size of the whole file against the quota, so each member with
    * space to give back is named, whatever share of its database that is.
    */
   fun disarming(read: EtcdReading): QuorumVerdict {
     val others = read.alarms - NOSPACE
     if (others.isNotEmpty()) return QuorumVerdict.Refused(txt(R.string.talos_disarm_other, others.joinToString()))
+    if (NOSPACE !in read.alarms) return QuorumVerdict.Refused(txt(R.string.talos_disarm_none))
     val full = read.members.filter { v -> v.status?.let(::roomy) == true }
     val silent = read.members.filter { it.status == null }
     val first =
@@ -168,8 +184,7 @@ object Etcd {
         if (fragmented(s)) {
           add(txt(R.string.etcd_fragmented, m.member.hostname, percent(1 - s.dbSizeInUse.toDouble() / s.dbSize)))
         }
-        // The alarms are said above; its errors tell them when the list of alarms could not be read.
-        (if (alarms.isEmpty()) s.errors else s.troubles).forEach { e -> add(raw("${m.member.hostname}: $e")) }
+        s.troubles.forEach { e -> add(raw("${m.member.hostname}: $e")) }
       }
       if (voters > 1 && voters % 2 == 0) add(txt(R.string.etcd_even_voters, voters, voters - 1))
     }

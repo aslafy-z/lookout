@@ -9,7 +9,9 @@ import casa.nerds.lookout.text.Txt
 import dev.talos.api.machine.Machine
 import java.io.IOException
 import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 /**
  * A change Lookout asks of a Talos machine, reached through [node] (null for the endpoint
@@ -121,7 +123,7 @@ object TalosOps {
     op.patient &&
       when (e) {
         is GrpcException -> e.code in UNANSWERED
-        is ConnectException, is UnknownHostException -> false
+        is ConnectException, is NoRouteToHostException, is UnknownHostException, is SSLHandshakeException -> false
         else -> e is IOException
       }
 

@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.en
 import dev.talos.api.machine.Machine
 import java.io.IOException
 import java.net.ConnectException
+import java.net.NoRouteToHostException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,6 +68,7 @@ class TalosOpsTest {
     assertTrue(TalosOps.unanswered(defragment, GrpcException(14, "error reading from server: EOF")))
     assertFalse("the machine said no", TalosOps.unanswered(defragment, GrpcException(7, "not authorized")))
     assertFalse("nothing was sent", TalosOps.unanswered(defragment, ConnectException("refused")))
+    assertFalse("nothing was sent", TalosOps.unanswered(defragment, NoRouteToHostException("No route to host")))
     assertFalse("answers at once", TalosOps.unanswered(TalosOp.Reboot("10.5.0.2"), IOException("unexpected end of stream")))
   }
 

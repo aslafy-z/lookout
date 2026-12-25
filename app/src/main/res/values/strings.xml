@@ -2440,9 +2440,10 @@
     <string name="talos_defrag_effect">Writes its database again without the free pages. The member answers nothing meanwhile, nor does the API server of its machine: seconds, minutes for a large database on a slow disk. One member at a time, the leader last.</string>
     <string name="talos_defrag_unlock">Unlock and defragment</string>
     <string name="talos_defrag_alone">It is the only voting member: the Kubernetes API does not answer until it is done.</string>
-    <string name="talos_defrag_leader">It is the leader: hand off the leadership first, or writes wait until it is done.</string>
-    <string name="talos_defrag_short">etcd is below quorum until it is done: the Kubernetes API takes no write meanwhile.</string>
-    <string name="talos_defrag_kept">The other members keep the quorum meanwhile.</string>
+    <string name="talos_defrag_leader">It is the leader: hand off the leadership first, or writes may wait until it is done.</string>
+    <string name="talos_defrag_few">%1$d of %2$d members would be left to answer meanwhile.</string>
+    <string name="talos_defrag_one">One other member is left to answer until it is done.</string>
+    <string name="talos_defrag_kept">The other members answer meanwhile.</string>
     <string name="talos_disarm">Disarm alarm</string>
     <string name="talos_disarm_title">Disarm the alarm of etcd?</string>
     <string name="talos_disarm_effect">Clears NOSPACE for every member: etcd takes writes again. A database still over its quota raises it again at the next write.</string>
@@ -2450,6 +2451,7 @@
     <string name="talos_disarm_first">Defragment first: %1$s.</string>
     <string name="talos_disarm_silent">No answer from %1$s: whether it has room to give back is not known.</string>
     <string name="talos_disarm_ready">No member has room left to give back.</string>
+    <string name="talos_disarm_none">No member tells an alarm any more: there is nothing to clear.</string>
     <string name="talos_disarm_other">etcd raises %1$s too, which this would clear as well: a member whose data differs would no longer be told.</string>
     <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
     <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
