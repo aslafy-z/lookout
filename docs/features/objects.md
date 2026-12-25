@@ -165,7 +165,10 @@ value of an item whose name says a credential: a variable of a container, a para
 a chart, a header of a route or a probe. The values of a chart typed in an object, as fields or
 as a text (`values`, `valuesObject`, `valuesContent`, `set`), are read whole but for the fields
 named as a credential, whose value alone is hidden: so are the items of a list named so
-(`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a Secret, all that is under `stringData`, and a private key under any name. What names where
+(`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a
+Secret, or its `value`, all that is under `stringData` or the `data` of a Secret, and a private key
+under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
+same way, and so are comments. What names where
 it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says

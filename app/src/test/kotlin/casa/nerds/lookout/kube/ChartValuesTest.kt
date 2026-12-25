@@ -263,6 +263,133 @@ class ChartValuesTest {
   }
 
   @Test
+  fun aLineThatSetsOneIsReadInAnyFile() {
+    val values =
+      """
+      app.properties: |
+        user = admin
+        db.password=made-up-1
+        token => "made-up-2" ; of the shop
+      run.sh: |
+        export API_TOKEN="made-up-3"
+        PASSWORD=$(cat /run/password)
+        SECRET=${'$'}SECRET
+        [ "${'$'}TOKEN" = "x" ] || exit
+      args:
+      - DB_PASSWORD=made-up-4
+      - "API_TOKEN=made-up-5"
+      - LOG_LEVEL=info
+      more: [DB_PASSWORD=made-up-6, "API_TOKEN=made-up-7", LOG_LEVEL=info]
+      """
+        .trimIndent()
+    val shown =
+      """
+      app.properties: |
+        user = admin
+        db.password=<hidden, value 1>
+        token => "<hidden, value 2>" ; of the shop
+      run.sh: |
+        export API_TOKEN="<hidden, value 3>"
+        PASSWORD=$(cat /run/password)
+        SECRET=${'$'}SECRET
+        [ "${'$'}TOKEN" = "x" ] || exit
+      args:
+      - DB_PASSWORD=<hidden, value 4>
+      - "API_TOKEN=<hidden, value 5>"
+      - LOG_LEVEL=info
+      more: ["<hidden, value 6>", "API_TOKEN=<hidden, value 7>", LOG_LEVEL=info]
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
+  fun aCommentIsReadLikeTheRest() {
+    val values =
+      """
+      user: admin # password: made-up-1
+      host: "db" # token: made-up-2
+      db: {port: 5432} # token: made-up-3
+      password: # of the shop
+        made-up-4
+      # tls.key: |
+      #   made-up-5
+      #
+      #     and more
+      # level: info
+      # DB_PASSWORD=made-up-6
+      # - name: API_TOKEN
+      #   value: made-up-7
+      """
+        .trimIndent()
+    val shown =
+      """
+      user: admin # password: <hidden, value 1>
+      host: "db" # token: <hidden, value 2>
+      db: {port: 5432} # token: <hidden, value 3>
+      password: # of the shop
+        <hidden, value 4>
+      # tls.key: |
+      #   <hidden, value 5>
+      # level: info
+      # DB_PASSWORD=<hidden, value 6>
+      # - name: API_TOKEN
+      #   value: <hidden, value 7>
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
+  fun aTextBetweenQuotesIsReadThroughItsEscapes() {
+    assertEquals("""a: "{\"password\":\"<hidden, value 1>\",\"level\":\"info\",\"token\": \"<hidden, value 2>\"}"""", hidden("""a: "{\"password\":\"made-up\",\"level\":\"info\",\"token\": 123}""""))
+    assertEquals("""a: "password: <hidden, value 1>\nuser: admin\ntls.key: |\n  <hidden, value 2>\nhost: db\n"""", hidden("""a: "password: made-up\nuser: admin\ntls.key: |\n  made\n  up\nhost: db\n""""))
+    assertEquals("""a: '{password: ''<hidden, value 1>'', token: "<hidden, value 2>"}'""", hidden("""a: '{password: ''made-up'', token: made-up}'"""))
+    assertEquals("""{"a": "{\"b\": \"{\\\"token\\\": \\\"<hidden>\\\"}\"}"}""", hidden("""{"a": "{\"b\": \"{\\\"token\\\": \\\"made-up\\\"}\"}"}"""))
+    assertEquals("a line that is folded", "a: \"host: db\\n-\nname: API_TOKEN\\n  value: <hidden>\"", hidden("a: \"host: db\\n-\nname: API_TOKEN\\n  value: made-up\""))
+    assertEquals("a blank line is one", "a: 'host: db\n\n  password: <hidden>\n\n  '", hidden("a: 'host: db\n\n  password: made-up\n\n  '"))
+  }
+
+  @Test
+  fun theDataOfASecretIsOne() {
+    val values =
+      """
+      objects:
+      - kind: Secret
+        data:
+          user: made-up-1
+      - data: {user: made-up-2}
+        kind: Secret
+      - {kind: ConfigMap, data: {user: admin}}
+      - {data: {user: made-up-3}, kind: Secret}
+      tokens:
+        ci:
+          value: made-up-4
+          role: read
+        shop: {value: made-up-5}
+      """
+        .trimIndent()
+    val shown =
+      """
+      objects:
+      - kind: Secret
+        data:
+          user: <hidden, value 1>
+      - data: {user: "<hidden, value 2>"}
+        kind: Secret
+      - {kind: ConfigMap, data: {user: admin}}
+      - {data: {user: "<hidden, value 3>"}, kind: Secret}
+      tokens:
+        ci:
+          value: <hidden, value 4>
+          role: read
+        shop: {value: "<hidden, value 5>"}
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
   fun aValueBetweenQuotesEndsWithThem() {
     assertEquals("password: \"<hidden>\" # of the shop\nhost: db", hidden("password: \"made\nup\" # of the shop\nhost: db"))
     assertEquals("password:\n  '<hidden>'\nhost: db", hidden("password:\n  'made\nup'\nhost: db"))
@@ -392,6 +519,25 @@ class ChartValuesTest {
     assertFalse(patch.shown, "made-up" in patch.shown)
   }
 
+  @Test
+  fun aFileHeldAsAFieldIsReadLikeTheValues() {
+    val live =
+      release(
+        """{"files":{"app.yaml":"db:\n  password: made-up-1\n  host: db\n","app.json":"{\"token\":\"made-up-2\"}"},"args":["DB_PASSWORD=made-up-3","LOG_LEVEL=info"],
+           "objects":[{"kind":"Secret","data":{"user":"made-up-4"}},{"kind":"ConfigMap","data":{"user":"admin"}}],"tokens":{"ci":{"value":"made-up-5","role":"read"}},"password":"token: made-up-6"}"""
+      )
+    assertEquals(listOf("objects[0].data.user", "tokens.ci.value", "password").map { "spec.values.$it" }, InlineCredentials.paths(live).map { InlineCredentials.text(it) })
+    assertEquals(listOf("files.app.yaml", "files.app.json", "args[0]").map { "spec.values.$it" }, ChartValues.textPaths(live).map { InlineCredentials.text(it) })
+    val base = YamlEdit.clean(live)
+    val typed = YamlEdit.write(base)
+    assertTrue(typed, listOf("password: <hidden, value 1>", "host: db", "DB_PASSWORD=<hidden, value 3>", "LOG_LEVEL=info", "user: admin", "role: read").all { it in typed } && "made-up" !in typed)
+    assertEquals(base, ok(YamlEdit.read(typed, base)))
+    refused(typed.replace("DB_PASSWORD=<hidden, value 3>", "LEVEL=<hidden, value 3>"), base)
+    val patch = ObjectEdits.change(live, ok(YamlEdit.read(typed.replace("host: db", "host: other"), base)))
+    assertTrue(patch.body, "host: other" in patch.body && "made-up-1" in patch.body)
+    assertFalse(patch.shown, "made-up" in patch.shown)
+  }
+
   /** Whatever the tree and the way it is written: each credential is hidden, nothing else is, and the text comes back as it was. */
   @Test
   fun anyTreeHidesItsCredentialsOnly() {
@@ -401,8 +547,11 @@ class ChartValuesTest {
     val plain = listOf("host", "config", "passwordKey", "existingSecret", "secretName", "key", "imagePullSecrets")
     var count = 0
     fun value(kind: String, texts: List<String> = said): JsonElement = JsonPrimitive(texts.random(random).format("$kind${count++}x"))
+    fun file(values: JsonObject): JsonElement = JsonPrimitive(if (random.nextBoolean()) YamlWrite.text(values) else values.toString())
     fun held(): JsonElement =
-      when (random.nextInt(5)) {
+      when (random.nextInt(7)) {
+        6 -> JsonObject(mapOf("file" to file(JsonObject(mapOf("host" to value("show"), "password" to value("hide"), "file" to file(JsonObject(mapOf("token" to value("hide"), "level" to value("show")))))))))
+        5 -> JsonObject(listOf("data" to JsonObject(mapOf("user" to value("hide"))), "kind" to JsonPrimitive("Secret")).shuffled(random).toMap())
         4 -> JsonObject(mapOf("tokens" to JsonObject(mapOf("ci" to value("hide"), "secretName" to value("show"), "of" to JsonObject(mapOf("note" to value("show")))))))
         0 -> JsonObject(mapOf("passwords" to JsonArray(List(random.nextInt(1, 4)) { value("hide") }), "level" to value("show")))
         1 -> JsonObject(mapOf("API_TOKEN" to JsonObject(mapOf("value" to value("hide"), "note" to value("show")))))
