@@ -539,12 +539,12 @@ class AttentionTest {
       TalosItems.fold(
         listOf(
           AttentionItem.NodeNotReady(node),
-          TalosItem.Services("wasabi", "10.0.0.5", listOf("etcd", "kubelet")),
+          TalosItem.Services("wasabi", "10.0.0.5", listOf("etcd", "kubelet"), "etcd: Failed to run"),
           TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet")),
         )
       )
     assertEquals(
-      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
+      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet"), talosWhy = "etcd: Failed to run"), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
       folded,
     )
   }
