@@ -3,7 +3,6 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ModuleTile
-import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.kube.TalosRead
 import casa.nerds.lookout.ui.logs.crashLine
@@ -682,7 +681,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
             // What an earlier run showed stays until every machine answered, or failed.
             .filter { all -> all.none { it.third.value == null && it.third.error == null } }
-            .map { all -> TalosItems.services(all.map { (name, address, read) -> TalosItem.Services(name, address, read.value?.unhealthyServices.orEmpty(), read.value?.cause) }) }
+            .map { all -> TalosItems.services(all.map { (name, address, read) -> TalosItems.answered(name, address, read.value) }) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .collect { items -> update { it.copy(talos = items).read(NowPart.OfTalos(TalosRead.SERVICES)) } }

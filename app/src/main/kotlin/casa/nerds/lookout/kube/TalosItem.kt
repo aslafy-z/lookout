@@ -9,6 +9,7 @@ import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.talos.DiskFault
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.talos.TalosNodeInfo
 import casa.nerds.lookout.talos.VolumeFault
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -249,6 +250,9 @@ object TalosItems {
   /** [services] that are not healthy, and [why] the first to look at is not, which names it: once when it is the only one. */
   fun told(services: List<String>, why: String?): Txt =
     if (why != null && services.size == 1) txt(R.string.now_talos_service_why, why) else listOfNotNull(plural(R.plurals.now_talos_services, services.size, services.joinToString()), why?.let(::raw)).joined("\n")
+
+  /** The services of [machine] that are not healthy in its last answer, and why; none while it has not answered. */
+  fun answered(machine: String, address: String?, info: TalosNodeInfo?): TalosItem.Services = TalosItem.Services(machine, address, info?.unhealthyServices.orEmpty(), info?.cause)
 
   /** Those of [machines], one item for each that answered, with a service that is not healthy. */
   fun services(machines: List<TalosItem.Services>): List<AttentionItem> = machines.filter { it.services.isNotEmpty() }.sortedBy { it.machine }.map { it.copy(services = it.services.sorted()) }
