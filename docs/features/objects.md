@@ -549,7 +549,9 @@ erase it when they go), SecretStores and ClusterSecretStores (what is behind the
 in, the namespaces served, the ExternalSecrets that read from them, the
 PushSecrets that write to them, and why
 their last check gave no answer; a URL without its login and its query, where a
-credential may be); a
+credential may be), ClusterExternalSecrets and ClusterPushSecrets (what they
+make, the namespaces they pick, and each namespace with the object made there
+or why it was not); a
 Secret filled by an ExternalSecret that does not own it links to it, and lists
 the PushSecrets that copy it under "Used by";
 Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule

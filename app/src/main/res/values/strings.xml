@@ -346,6 +346,8 @@
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
     <string name="now_group_ps_failing">%1$d PushSecrets never pushed</string>
     <string name="now_group_ps_stale">%1$d PushSecrets not pushed again</string>
+    <!-- What makes the same ExternalSecret or PushSecret in every namespace it picks. -->
+    <string name="now_group_ess">%1$d cluster-wide secrets missing in a namespace</string>
     <string name="now_group_gateways">%1$d Gateways not programmed</string>
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
@@ -2152,6 +2154,15 @@
     <string name="delete_ps_forgotten">What the PushSecret %1$s pushed from it stays in %2$s, and is not erased with the PushSecret either: it forgets it with the last Secret it picks.</string>
     <!-- %1$s lists the names of secrets in a store. -->
     <string name="delete_ps_places">Erased there: %1$s</string>
+    <!-- The delete of a ClusterPushSecret; %2$s is a store. -->
+    <plurals name="delete_ess_erased">
+        <item quantity="one">Its PushSecret in %1$d namespace goes with it, and External Secrets erases from %2$s what it pushed.</item>
+        <item quantity="other">Its PushSecrets in %1$d namespaces go with it, and External Secrets erases from %2$s what they pushed.</item>
+    </plurals>
+    <plurals name="delete_ess_kept">
+        <item quantity="one">Its PushSecret in %1$d namespace goes with it. What it pushed stays in the store.</item>
+        <item quantity="other">Its PushSecrets in %1$d namespaces go with it. What they pushed stays in the store.</item>
+    </plurals>
     <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->
     <string name="delete_reach_namespace">What these hold outside of the namespace may go with them: %1$s.</string>
     <plurals name="delete_reach_kind">
@@ -6502,6 +6513,30 @@
         <item quantity="other">ExternalSecrets</item>
     </plurals>
     <string name="es_no_readers">No ExternalSecret reads from it</string>
+
+    <!-- External Secrets: a ClusterExternalSecret or a ClusterPushSecret makes the same object in every namespace it picks. -->
+    <string name="ess_everywhere">In every namespace it picks</string>
+    <string name="ess_not_everywhere">Not in every namespace</string>
+    <string name="ess_spreading">In progress</string>
+    <!-- %1$s is a kind, ExternalSecret; %3$s are the namespaces, before why. -->
+    <plurals name="ess_failed">
+        <item quantity="one">No %1$s made or updated in %3$s</item>
+        <item quantity="other">No %1$s made or updated in %2$d namespaces: %3$s</item>
+    </plurals>
+    <string name="ess_no_namespaces">The namespaces could not be read: %1$s</string>
+    <string name="ess_none_picked">No namespace matches</string>
+    <string name="ess_every_namespace">every namespace</string>
+    <plurals name="stat_ess_namespaces">
+        <item quantity="one">namespace</item>
+        <item quantity="other">namespaces</item>
+    </plurals>
+    <!-- What it makes in each namespace, "ExternalSecret/registry". -->
+    <string name="label_ess_makes">Makes</string>
+    <!-- The labels and the names of the namespaces. -->
+    <string name="label_ess_picks">Picks</string>
+    <string name="label_ess_looks">Looks again</string>
+    <!-- Where a store would be named, "erases from its stores". -->
+    <string name="ess_its_stores">its stores</string>
 
     <!-- External Secrets: a PushSecret copies a Secret of the cluster into a store, again at each interval. -->
     <string name="ps_pushed">Pushed</string>
