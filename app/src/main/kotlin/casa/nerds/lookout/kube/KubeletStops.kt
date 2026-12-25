@@ -43,9 +43,9 @@ object KubeletStops {
   fun of(pod: KubePod, about: List<KubeEvent>): Txt? {
     val name = PodLogs.target(pod, preferPrevious = true).container
     val status = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name } ?: return null
-    val ended = status.state.terminated ?: status.lastState.terminated
-    val started = ended?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-    val over = ended.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val ended = status.state.terminated ?: status.lastState.terminated ?: return null
+    val started = instant(ended.startedAt) ?: return null
+    val over = instant(ended.finishedAt)
     // An event of another run, the one before or the one a probe stops now, says nothing of how this one ended.
     val recent = about.filter { e -> e.lastSeen?.let { !it.isBefore(started) && over?.isBefore(it) != true } == true }.sortedByDescending { it.lastSeen }
     return probe(recent, status.name) ?: hook(recent, status, ended.exitCode, over)
