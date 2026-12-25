@@ -1159,7 +1159,7 @@ class ClusterData(
   suspend fun policyPath(a: PathApp, b: PathApp): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, a, b) }
 
   /** The same, from [app] to an address outside the cluster. */
-  suspend fun policyPath(app: PathApp, to: Outside): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, app, to) }
+  suspend fun policyPath(app: PathApp, to: Outside): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, app, to, ::versionOf) }
 
   private suspend fun underPolicies(read: suspend (KubeClient, List<ResourceType>, List<ResourceType>) -> PathReport): PathReport {
     val types = policyTypes(certain = true)
