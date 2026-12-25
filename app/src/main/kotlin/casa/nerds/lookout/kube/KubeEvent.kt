@@ -143,20 +143,21 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
    * The taint that keeps new pods off this node until something of its own has started: the cloud that sets it up, the
    * network, a storage driver, whatever a cluster autoscaler is told of. That one takes it away itself. Null without one.
    */
-  val startupTaint: String?
-    get() = closing?.key
-
-  private val closing: NodeTaint?
+  private val startupTaint: NodeTaint?
     get() = spec.taints.firstOrNull { it.effect in CLOSING && (it.key in STARTUP_TAINTS || it.key.endsWith(AGENT_TAINT) || STARTUP_PREFIXES.any(it.key::startsWith)) }
 
-  /** Since when, at the least, [startupTaint] closes this node though it is ready. Null when none does, or when the cluster does not date it. */
-  val closedSince: Instant?
-    get() {
-      val taint = closing ?: return null
-      val put = instant(taint.timeAdded ?: metadata.writes.taints) ?: return null
-      val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
-      return maxOf(put, instant(ready.lastTransitionTime) ?: put)
-    }
+  /**
+   * What still closes this ready node to new pods past [Attention.TAINT_GRACE]: a startup taint that nothing took away.
+   * Null when none does, when the cluster does not date it, and for a cordoned node, which is closed anyway.
+   */
+  fun leftClosed(now: Instant): LeftClosed? {
+    val taint = startupTaint?.takeIf { !spec.unschedulable } ?: return null
+    val put = instant(taint.timeAdded ?: metadata.writes.taints) ?: return null
+    val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
+    // At the least: it may have closed the node before it was ready.
+    val since = maxOf(put, instant(ready.lastTransitionTime) ?: put)
+    return LeftClosed(taint.key, since).takeIf { Duration.between(since, now) > Attention.TAINT_GRACE }
+  }
 
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
@@ -191,6 +192,9 @@ data class NodeMeta(
 )
 
 @Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")
+
+/** The startup [taint] that closes a ready node to new pods [since] then, at the least. */
+data class LeftClosed(val taint: String, val since: Instant)
 
 @Serializable
 data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null, val value: String = "") {

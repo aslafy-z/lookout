@@ -620,8 +620,8 @@ object Attention {
         .sortedBy { it.node }
     val closed =
       nodes
-        .filter { it.isReady && it.pressures.isEmpty() && !it.spec.unschedulable }
-        .mapNotNull { n -> n.closedSince?.takeIf { Duration.between(it, now) > TAINT_GRACE }?.let { AttentionItem.NodeClosed(n.metadata.name, n.startupTaint.orEmpty(), it.toString()) } }
+        .filter { it.pressures.isEmpty() }
+        .mapNotNull { n -> n.leftClosed(now)?.let { AttentionItem.NodeClosed(n.metadata.name, it.taint, it.since.toString()) } }
         .sortedBy { it.node }
     // Each run of a CronJob is refused as the one before it.
     val shortOfPods =

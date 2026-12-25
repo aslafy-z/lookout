@@ -4335,6 +4335,8 @@
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_closed">closed to new pods</string>
+    <string name="page_closed_by">Startup taint %1$s for %2$s</string>
     <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">

@@ -189,6 +189,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.StoredCluster
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1556,10 +1557,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
       val isReady = ready?.path("status")?.str() == "True"
       val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
-      val joins = KubeClient.json.decodeFromJsonElement(KubeNode.serializer(), raw).joiningSince(Instant.now()) != null
-      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_joining).takeIf { joins }, txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
+      val now = Instant.now()
+      val node = KubeClient.json.decodeFromJsonElement(KubeNode.serializer(), raw)
+      val joins = node.joiningSince(now) != null
+      val closed = node.leftClosed(now)
+      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_joining).takeIf { joins }, txt(R.string.page_cordoned).takeIf { cordoned }, txt(R.string.page_closed).takeIf { closed != null }).joined(" · ")
       if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-      health = if (joins) PageHealth.PENDING else if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
+      if (closed != null) problem = txt(R.string.page_closed_by, closed.taint, ObjectFacts.age(Duration.between(closed.since, now)))
+      health = if (joins) PageHealth.PENDING else if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned || closed != null }
     }
 
   /** An autoscaler, a budget over pods, or a namespace. */
