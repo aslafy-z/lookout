@@ -132,18 +132,20 @@ object Autoscalers {
         behavior(spec?.at("behavior", "scaleDown"))?.let { row(R.string.label_scale_down, it) },
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of), look = state.held && m.over) }
-    val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
-    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held })
+    val said = stop(hpa)?.let { words(it.condition) }
+    val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it }) + said?.let { AutoscalerWords.links(it, hpa.text("metadata", "namespace"), hpa.text("metadata", "name").orEmpty()) }.orEmpty()
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held }, found = state.why)
   }
 
   /**
    * What [hpa] says of itself, the one place its words are decided: its page's headline and
-   * problem line, and the line of its row on the page of the workload it scales, which adds the
+   * problem line, what that comes to in plain words ([why], null when Lookout does not know it),
+   * and the line of its row on the page of the workload it scales, which adds the
    * range and the metric its own page shows under its headline. [trouble]: it
    * cannot scale, its metrics are not read, or it is held at its maximum while it asks for more;
    * [held] is the last alone, the look of its page (the other two have a problem line).
    */
-  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt)
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt, val why: Txt? = null)
 
   /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
   fun row(hpa: JsonObject): Entry {
@@ -172,13 +174,15 @@ object Autoscalers {
         else -> plural(R.plurals.hpa_steady, current, current)
       }
     val trouble = stop != null || held
+    val said = stop?.let { words(it.condition) }
+    val why = said?.let(AutoscalerWords::of)
     val line =
       when {
-        stop != null || off -> headline
+        stop != null || off -> listOfNotNull(headline, why).joined(" · ")
         held -> metrics.firstOrNull { it.over }?.let { txt(R.string.hpa_at_max_over, current, max, shortName(it.name), it.current.orEmpty(), it.target) } ?: txt(R.string.hpa_at_max, current, max)
         else -> plural(R.plurals.hpa_row_sets, current, current, min, max)
       }
-    return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, held, line)
+    return State(headline, said?.let(::raw), trouble, held, line, why)
   }
 
   /**
@@ -242,7 +246,7 @@ object Autoscalers {
   private fun condition(hpa: JsonObject, type: String): JsonElement? = hpa.list("status", "conditions").lastOrNull { it.text("type") == type }
 
   /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
-  private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
+  internal fun shortName(name: String): String = if (name == "cpu") "CPU" else name
 
   private fun nameOf(body: JsonElement, type: String): String? = (if (type == "Resource" || type == "ContainerResource") body.at("name") else body.at("metric", "name"))?.text()
 

@@ -61,6 +61,9 @@ object Causes {
         // The diagnostics come as {severity text path}: a warning (1) before the first error (0) is not the cause.
         """\[(\{[1-9][\s\S]*?(?=\{0 ))?\{\d+\s+""",
         """error sending [A-Z]+ request to \S+:\s+""",
+        // The autoscaler controller: the reason of its condition, what it was computing, the call it made.
+        """(FailedGet\w*|FailedUpdateScale|FailedComputeMetricsReplicas):\s*""",
+        """the HPA (controller )?was unable to (compute the replica count|get the target's current scale|update the target scale):\s*(failed to get .*?(utilization|usage|metric value|metric|metric \S+):\s+)?""",
         // Helm: the release, and the object it was at, which the API server names again. Flux writes the same before the words of Helm.
         """Helm (install|upgrade) failed for release \S+( with chart \S+)?:\s*""",
         """(Release|Upgrade|Rollback) "[^"]*" failed:\s*""",

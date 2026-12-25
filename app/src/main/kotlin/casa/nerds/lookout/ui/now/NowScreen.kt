@@ -128,6 +128,7 @@ import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.AutoscalerWords
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
@@ -945,7 +946,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       val said =
         if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
         else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
-      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message?.let { AutoscalerWords.say(it).text() }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }

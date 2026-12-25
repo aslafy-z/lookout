@@ -234,8 +234,8 @@ after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes
 1.31, which does not pick Services by type.
 It lists an autoscaler that has not read its metrics, or could not scale,
-for 10 minutes, in amber, the oldest first, with what the cluster says of
-it; not one that is off while its workload is at 0 replicas. One that has
+for 10 minutes, in amber, the oldest first, with why, in the words of its
+page; not one that is off while its workload is at 0 replicas. One that has
 been at its maximum for 15 minutes and asks for more is listed too, with
 the metric that asks ("CPU 92 % / 70 %"): the controller says so
 (`ScalingLimited`, `TooManyReplicas`), so not one whose metric is a little

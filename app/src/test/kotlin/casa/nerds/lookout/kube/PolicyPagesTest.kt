@@ -37,6 +37,7 @@ class PolicyPagesTest {
     val page = Autoscalers.page(hpa, now).en()
     assertEquals("2 replicas, metrics not read", page.headline)
     assertTrue(page.problem!!.startsWith("FailedGetResourceMetric: the HPA was unable to compute the replica count"))
+    assertEquals("No metrics-server in this cluster (metrics.k8s.io)", Autoscalers.page(hpa, now).found!!.en())
     assertEquals(listOf(Stat("2", "min"), Stat("4", "max")), page.stats)
     assertEquals(
       listOf(
@@ -146,7 +147,7 @@ class PolicyPagesTest {
     assertEquals(Ref("HorizontalPodAutoscaler", "hp-lab", "web"), held.target)
     // Metrics not read: amber too, with the page's words.
     assertTrue(Autoscalers.row(json("hpa-unread.json")).look)
-    assertEquals("autoscaler · 2 replicas, metrics not read", Autoscalers.row(json("hpa-unread.json")).detail!!.en())
+    assertEquals("autoscaler · 2 replicas, metrics not read · No metrics-server in this cluster (metrics.k8s.io)", Autoscalers.row(json("hpa-unread.json")).detail!!.en())
     // Its workload put at 0 by a person: off, and nothing to look at.
     val off = Json.parseToJsonElement(json("hpa-unread.json").toString().replace(Regex("\"reason\":\"FailedGet[A-Za-z]*\""), "\"reason\":\"ScalingDisabled\"")).jsonObject
     assertFalse(Autoscalers.row(off).look)
