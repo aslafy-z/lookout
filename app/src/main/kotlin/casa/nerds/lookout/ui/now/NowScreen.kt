@@ -940,6 +940,10 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NoAddress -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.service_no_address), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.NotReadyObject -> {
+      val lasts = item.since?.let { stringResource(R.string.object_not_ready_for, ago(instant(it), now)) } ?: stringResource(R.string.state_not_ready)
+      SimpleRow(health, nested, where, item.name, listOfNotNull(lasts, item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val lasts = ago(instant(item.since), now)
       val said =
@@ -1104,6 +1108,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
     ReasonClass.ADDRESS -> stringResource(R.string.now_group_no_address, n)
+    ReasonClass.OBJECT -> stringResource(R.string.now_group_objects_not_ready, group.trouble.substringBefore('.'), n)
     ReasonClass.AUTOSCALER ->
       stringResource(
         when (group.trouble) {

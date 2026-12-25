@@ -233,6 +233,13 @@ It lists a Service of type LoadBalancer that has no address 10 minutes
 after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes
 1.31, which does not pick Services by type.
+It lists an object of a kind Lookout has no page for (a tunnel, an identity
+realm, a cluster of machines) once its own `Ready` condition, or the one that
+stands for it, has been false for 10 minutes, in amber, with how long and
+what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
+done, nor one that another object made, whose maker says it. The objects are
+read every 5 minutes, 80 kinds at most; a kind with more than 500 objects is
+left out, and so are the resources of Crossplane's providers.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with what the cluster says of
 it; not one that is off while its workload is at 0 replicas. One that has

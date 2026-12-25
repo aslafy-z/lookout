@@ -46,6 +46,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val ADDRESS = "address"
   const val SIGNING_REQUEST = "signing-request"
+  const val OBJECT = "object"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -142,6 +143,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
+      is AttentionItem.NotReadyObject -> ItemId(kind, namespace, name, ReasonClass.OBJECT, group)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
@@ -203,6 +205,8 @@ val AttentionItem.trouble: String
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
       is AttentionItem.NoAddress -> Reason.PENDING
+      // Objects of one kind go together.
+      is AttentionItem.NotReadyObject -> "$kind.$group"
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
