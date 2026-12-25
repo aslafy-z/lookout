@@ -26,7 +26,8 @@ asks "Switch to X?" first and reads nothing from that cluster before the
 answer. When it names no stored cluster, Now opens with a line saying so.
 Without it, the link opens in the cluster in use. Where two stored clusters
 have the same context name, `&server=<address>` beside it says which one;
-without it, the one in use is taken.
+without it, the one in use is taken. A cluster given another address on the
+device is known by that one and by its kubeconfig's.
 
 Rules of writing:
 

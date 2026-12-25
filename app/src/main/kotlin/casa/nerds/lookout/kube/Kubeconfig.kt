@@ -108,6 +108,10 @@ data class Kubeconfig(
     return sibling?.let { RancherRoute.Direct(it.rancher, it.clusterId) }
   }
 
+  /** How each context has its cluster reached, by its name; null for one that cannot be opened. */
+  val ways: Map<String, KubeWay?>
+    get() = contexts.associate { c -> c.name to runCatching { KubeWay.of(resolve(c.name)) }.getOrNull() }
+
   /** How the user [name] signs in, or the failure that says why Lookout cannot sign in as it. */
   private fun auth(name: String, user: User, server: String): Auth {
     val entry = ConfigYaml.entry(node, "users", name)
@@ -116,7 +120,7 @@ data class Kubeconfig(
     val credentials = txt(R.string.kubeconfig_fix_credentials)
     val flatten = txt(R.string.kubeconfig_fix_flatten)
     // As for kubectl, a token or a certificate in the file is used, and the plugin beside it is not run.
-    val embedded = !user.token.isNullOrBlank() || (user.clientCertificateData != null && user.clientKeyData != null)
+    val embedded = !user.token.isNullOrBlank() || (!user.clientCertificateData.isNullOrBlank() && !user.clientKeyData.isNullOrBlank())
     val exec = user.exec?.takeUnless { embedded }
     val provider = user.authProvider
     return when {
@@ -297,7 +301,12 @@ data class ResolvedContext(
   val rancher: RancherRoute? = null,
   /** Who every call of the Kubernetes API acts as: the user's `as` fields, or the Act as setting of the cluster in their place. */
   val impersonation: Impersonation = Impersonation.NONE,
-)
+  /** The host the kubeconfig names, when the person gave [server] in its place: the certificate may name either. */
+  val writtenHost: String? = null,
+) {
+  /** The same context, reached at [address]. */
+  fun movedTo(address: String): ResolvedContext = copy(server = address, writtenHost = ServerAddress.host(server))
+}
 
 sealed interface Auth {
   data class ClientCertificate(val certificatePem: String, val keyPem: String) : Auth {

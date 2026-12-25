@@ -127,6 +127,7 @@ class KubeconfigTest {
     assertEquals(Auth.Token("abc123"), auth("token: abc123, exec: {command: tsh}"))
     assertTrue(auth("client-certificate-data: ${b64(certPem)}, client-key-data: ${b64(keyPem)}, exec: {command: tsh}") is Auth.ClientCertificate)
     assertTrue(runCatching { auth("token: '', exec: {command: tsh}") }.exceptionOrNull() is ExecPluginException)
+    assertTrue(runCatching { auth("client-certificate-data: '', client-key-data: '', exec: {command: tsh}") }.exceptionOrNull() is ExecPluginException)
   }
 
   @Test
