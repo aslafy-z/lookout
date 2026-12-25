@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.Packing
 import casa.nerds.lookout.text.Expressions
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -75,9 +76,9 @@ object ObjectEdits {
   /**
    * A patch body and what it is: a strategic merge patch, a JSON Patch ([json]), or a JSON merge
    * patch otherwise. [shown] is the body as the confirmation shows it: the same, but for the
-   * values of a Secret.
+   * values of a Secret and the credentials of any object.
    */
-  data class Patch(val body: String, val strategic: Boolean, val json: Boolean = false, val shown: String = body)
+  data class Patch(val body: String, val strategic: Boolean, val json: Boolean = false, val shown: String = Logins.hidden(body))
 
   /**
    * What the page read to edit from: the object [obj] at [path] and the
@@ -221,9 +222,10 @@ object ObjectEdits {
 
   /**
    * The annotations a form starts from. The copy of its last applied manifest that a Secret, or a
-   * kind with credentials in clear ([InlineCredentials]), keeps holds them too and is left out.
+   * kind with credentials in clear ([InlineCredentials]), keeps holds them too and is left out, as is
+   * one with the login of an address.
    */
-  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations")).let { if (secret(obj) || InlineCredentials.holds(obj)) it - YamlView.LAST_APPLIED else it }
+  fun annotations(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "annotations")).let { if (secret(obj) || InlineCredentials.holds(obj) || it[YamlView.LAST_APPLIED]?.let(Logins::isIn) == true) it - YamlView.LAST_APPLIED else it }
 
   /** Why [edit] is not made on [obj], in words for the person; null when it can be sent. */
   fun refusal(obj: JsonObject, edit: ObjectEdit): Txt? =
@@ -430,7 +432,7 @@ object ObjectEdits {
         InlineCredentials.holds(now) || InlineCredentials.holds(edited) -> JsonPatch.body(JsonPatch.masked(all, InlineCredentials.pointers(now) + InlineCredentials.pointers(edited)))
         else -> body
       }
-    return Patch(body, strategic = false, json = true, shown = shown)
+    return Patch(body, strategic = false, json = true, shown = Logins.hidden(shown))
   }
 
   private fun version(obj: JsonObject): String = obj.text("metadata", "resourceVersion") ?: throw TxtException(txt(R.string.yaml_no_resource_version))
@@ -464,7 +466,7 @@ object ObjectEdits {
    */
   fun diff(before: JsonObject, after: JsonObject): List<DiffLine> =
     if (secret(before)) LineDiff.of(YamlView.render(settled(hidden(before, before)), redact = false), YamlView.render(settled(hidden(after, before)), redact = false))
-    else LineDiff.of(YamlView.render(settled(before)), YamlView.render(settled(after)))
+    else LineDiff.of(YamlView.render(settled(before)), YamlView.render(settled(after), before = settled(before)))
 
   /** The Secret [obj] with every value replaced by a word: [HIDDEN], or where it is not the value [before] holds [HIDDEN_NEW], [HIDDEN_EMPTY] for one with nothing in it. */
   private fun hidden(obj: JsonObject, before: JsonObject): JsonObject =
@@ -527,7 +529,7 @@ object ObjectEdits {
   private val COUNTERS = setOf("generation", "resourceVersion")
   private val SECRET_VALUES = setOf("data", "stringData")
   private const val HIDDEN = YamlView.HIDDEN
-  private const val HIDDEN_NEW = "<hidden, new value>"
+  private const val HIDDEN_NEW = YamlView.HIDDEN_NEW
   private const val HIDDEN_EMPTY = "<empty>"
   private val WITH_DATA = setOf("ConfigMap", "Secret")
   private val BOOLEANS = setOf("true", "false")

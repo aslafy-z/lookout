@@ -158,7 +158,9 @@ PriorityClass), its conditions, labels, events and YAML. A field is a row,
 as on the page of a Talos resource: what is nested folds and says how much
 it holds, and one named as a credential (`password`, `apiToken`) is hidden
 until Show. In a sentence, a condition or an event of any object, the login of an
-address reads `<hidden>`: `https://<hidden>@git.example.com/web`. The rest of its status is in the YAML. When its status tells an
+address reads `<hidden>`: `https://<hidden>@git.example.com/web`. It does in the
+YAML too until Show, and a value that holds one (of a ConfigMap, a label, an
+annotation) is hidden until Show. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is
