@@ -183,6 +183,22 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aPodHeldByAnInitContainerThatRunsNamesIt() {
+    fun held(started: String, restartPolicy: String? = null) =
+      web("Pending").let { pod ->
+        val init = listOf(ContainerStatus("fetch", state = ContainerState(terminated = StateTerminated("Completed"))), ContainerStatus("wait-db", state = ContainerState(running = StateRunning(started))))
+        val app = listOf(ContainerStatus("web", state = ContainerState(waiting = StateWaiting("PodInitializing"))))
+        val spec = pod.spec.copy(initContainers = listOf(ContainerSpec("fetch"), ContainerSpec("wait-db", restartPolicy = restartPolicy)))
+        pod.copy(spec = spec, status = pod.status.copy(initContainerStatuses = init, containerStatuses = app))
+      }
+    val said = "Init container wait-db has run for 1 h: the others start once it ends"
+    assertEquals(said to PageHealth.WARN, lasting(held("2026-12-22T07:00:00Z")))
+    assertEquals(said, ObjectStates.pod(held("2026-12-22T07:00:00Z"), emptyList(), now).problem?.en())
+    assertEquals("it has only begun", "Starting for 2 h" to PageHealth.WARN, lasting(held("2026-12-22T07:55:00Z")))
+    assertEquals("a sidecar never ends", "Starting for 2 h" to PageHealth.WARN, lasting(held("2026-12-22T07:00:00Z", restartPolicy = "Always")))
+  }
+
+  @Test
   fun aWorkloadShortOfPodsWithACauseHasTheSeverityOfNow() {
     fun deployment(available: Int) =
       Replicas.of("Deployment", json("""{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":3},"status":{"availableReplicas":$available,"updatedReplicas":0,"conditions":[{"type":"ReplicaFailure","status":"True","reason":"FailedCreate","message":"exceeded quota: small","lastTransitionTime":"2026-12-22T07:00:00Z"}]}}"""))

@@ -220,7 +220,9 @@ shutdown, nothing brings it back"), and its page tells how to make it again
 0: the phase of such pods is asked for, and those that failed are read
 whole); an init
 container or a sidecar that fails is the pod's problem as a regular
-container is, here and on every list of pods; its containers, init containers and sidecars
+container is, here and on every list of pods; an init container that runs for
+over 10 min without ending is named on the page of the pod and of its workload,
+with for how long, as nothing after it starts (`PodTrouble.atInit`); its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
 (a container that ended in error because its pod was asked to go reads
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
