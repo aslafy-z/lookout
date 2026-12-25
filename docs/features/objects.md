@@ -195,8 +195,9 @@ container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
 conditions) and the node Kubernetes plans to run it on (one
-that waits for room lists the three machines the closest to have it, with
-what it asks and what is left there, "cpu: asks 2, 1.5 left", or what they
+that waits for room lists the machines the closest to have it, those short
+of the same on one row, with what it asks and what is left there, "cpu:
+asks 2, 1.5 left", or what they
 have in all when none is large enough; `kube/PodRooms.kt`, for a pod open
 to 10 machines at most, as the pods of each are read), the
 scheduling gates that hold it before that ("Held before

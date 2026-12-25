@@ -45,6 +45,16 @@ class PodRoomsTest {
   }
 
   @Test
+  fun machinesShortOfTheSameShareARow() {
+    val big = pod("16", "1Gi")
+    fun all(count: Int) = (1..count).map { node("n$it") }
+    assertEquals(listOf("n1, n2, n3: cpu: asks 16, 4 in all"), rows(big, all(3), emptyMap()))
+    assertEquals(listOf("n9: cpu: asks 16, 8 in all", "n1, n2, n3 +2: cpu: asks 16, 4 in all"), rows(big, all(5) + node("n9", cpu = "8"), emptyMap()))
+    val row = PodRooms.of(big, PodRooms.open(big, all(3), emptyList()), emptyMap())?.rows?.single()
+    assertEquals("it names no one machine to open", null, row?.target)
+  }
+
+  @Test
   fun aMachineClosedToThePodIsLeftOut() {
     val tainted = node("n2", spec = """{"taints":[{"key":"dedicated","value":"db","effect":"NoSchedule"}]}""")
     val cordoned = node("n3", spec = """{"unschedulable":true}""")
