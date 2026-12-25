@@ -100,13 +100,14 @@ change sheet, the target of each shell and forward, and the title of
 each unlock. The cluster page keeps the context name in a line
 under its title. Links still name the context, which is what other
 devices know. Removing the kubeconfig forgets the names of its contexts.
-Change address, in the same menu (and in sight when the address is the
-device itself), has the cluster reached elsewhere than its kubeconfig says:
-an address with or without `https://`, kept on the device and never written
-into the kubeconfig, whose own then stands under Connection. The
-certificate may name either address, or the `tls-server-name` when there is
-one. Saving forgets what was read, as Act as does; the same file imported
-again keeps the address, and a link names the cluster by either.
+Change address, in the same menu (in sight when the address is the device
+itself, and under a cluster just added that does not answer), has the
+cluster reached elsewhere than its kubeconfig says: an address with or
+without `https://`, kept on the device and never written into the
+kubeconfig, whose own then stands under Connection. The certificate may name
+either address, or the `tls-server-name` when there is one. Saving forgets
+what was read, as Act as does; the same file imported again keeps the
+address, and a link names the cluster by either.
 Act as, right after the sign-in, sets who every call to the cluster acts
 as (`kubectl --as`): a user and its groups, a UID and extra fields under
 Details, from the kubeconfig's `as` fields until changed, kept on the

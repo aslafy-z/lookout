@@ -74,7 +74,6 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.RescanSummary
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.NodeShellPod
-import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
@@ -93,7 +92,6 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ClusterColorRow
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
-import casa.nerds.lookout.ui.components.AddressField
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
@@ -295,7 +293,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   if (renaming && cluster != null) RenameDialog(cluster, name.orEmpty(), onRename = { app.clusters.setName(cluster.key, it) }) { renaming = false }
 
-  if (moving && cluster != null) AddressDialog(cluster, onMove = { app.appScope.launch { app.setServer(cluster, it) } }) { moving = false }
+  if (moving && cluster != null) AddressDialog(app, cluster) { moving = false }
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
@@ -356,36 +354,6 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
   )
   LaunchedEffect(Unit) { focus.requestFocus() }
-}
-
-/**
- * Has [cluster] reached at another address than the one of its kubeconfig, which is not changed:
- * that of the computer it runs on, when the kubeconfig was written there, or the one of another
- * network.
- */
-@Composable
-private fun AddressDialog(cluster: StoredCluster, onMove: (String) -> Unit, onDismiss: () -> Unit) {
-  var text by rememberSaveable(cluster.key) { mutableStateOf(cluster.server.orEmpty()) }
-  val typed = ServerAddress.typed(text)
-  val save = {
-    if (typed != null) {
-      if (typed != cluster.server) onMove(typed)
-      onDismiss()
-    }
-  }
-  PaneDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.cluster_address_change)) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.cluster_address_text, cluster.address.orEmpty()), style = MaterialTheme.typography.bodyMedium)
-        AddressField(text, { text = it }) { save() }
-        cluster.address?.let { written -> TextButton(onClick = { text = written }, enabled = typed != written, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_reset)) } }
-      }
-    },
-    confirmButton = { TextButton(onClick = save, enabled = typed != null) { Text(stringResource(R.string.cluster_address_save)) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
-  )
 }
 
 /**

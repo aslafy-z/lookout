@@ -570,7 +570,7 @@
     <string name="read_no_name_no_vpn">The server\'s name does not resolve and Lookout is on no VPN: turn yours on, or check the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
     <string name="read_refused_no_vpn">Nothing answers at the server\'s address and Lookout is on no VPN: check that the server runs and its port, or turn your VPN on.</string>
-    <string name="read_here">%1$s is this device itself, where no cluster answers: change the address on the cluster page.</string>
+    <string name="read_here">%1$s is this device itself, where no cluster answers: change the address of the cluster.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
     <string name="read_no_answer_no_vpn">The server does not answer in time and Lookout is on no VPN: turn yours on, or check the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
