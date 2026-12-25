@@ -267,6 +267,11 @@ object Budgets {
     return Entry(name, txt(R.string.guard_row, txt(R.string.guard_budget), headline(pdb)), ok = true.takeUnless { blocked }, look = blocked, target = Ref("PodDisruptionBudget", pdb.at("metadata", "namespace")?.text(), name))
   }
 
+  /** The rows of the budgets [covering] the pods of a workload; when there are several, each says what that comes to: the API server evicts no pod that more than one covers. */
+  fun rows(covering: List<JsonObject>): List<Entry> =
+    if (covering.size < 2) covering.map { row(it) }
+    else covering.map { row(it).copy(detail = txt(R.string.guard_row, txt(R.string.guard_budget), txt(R.string.pdb_overlap)), ok = null, look = true) }
+
   /** What [pdb] says of itself, the one place its words are decided: its page's headline and the line of its row on a workload's page. */
   fun headline(pdb: JsonObject): Txt {
     val allowed = pdb.at("status").int("disruptionsAllowed")

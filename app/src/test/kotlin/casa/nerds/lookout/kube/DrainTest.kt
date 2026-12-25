@@ -131,6 +131,14 @@ class DrainTest {
   }
 
   @Test
+  fun aPodThatSeveralBudgetsCoverIsKeptWhateverTheyAllow() {
+    val pods = listOf(pod("api-1", labels = """{"app":"api","tier":"back"}"""))
+    val held = plan(pods, listOf(pdb("api", """{"matchLabels":{"app":"api"}}""", 1), pdb("back", """{"matchLabels":{"tier":"back"}}""", 2))).pods.single()
+    assertEquals(BudgetKeeps.SEVERAL, held.kept)
+    assertEquals(listOf("api", "back"), held.blockedBy)
+  }
+
+  @Test
   fun aBudgetOfAnotherNamespaceBlocksNothing() {
     val p = plan(listOf(pod("api-1", labels = """{"app":"api"}""")), listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0, namespace = "other")))
     assertEquals(emptyList<String>(), p.pods.single().blockedBy)

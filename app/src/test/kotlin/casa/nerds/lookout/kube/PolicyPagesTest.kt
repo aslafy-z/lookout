@@ -146,6 +146,15 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun severalBudgetsOnAWorkloadSayThatNoEvictionPasses() {
+    val rows = Budgets.rows(listOf(json("pdb-allowed.json"), json("pdb-blocked.json")))
+    assertEquals(List(2) { "disruption budget · Several cover these pods: no eviction passes" }, rows.map { it.detail!!.en() })
+    assertTrue(rows.all { it.look })
+    assertEquals(Ref("PodDisruptionBudget", "hp-lab", "api"), rows.first().target)
+    assertEquals("one alone says what its page says", listOf(Budgets.row(json("pdb-allowed.json"))), Budgets.rows(listOf(json("pdb-allowed.json"))))
+  }
+
+  @Test
   fun aWorkloadsRowOfABudgetSaysWhatItsPageSays() {
     val blocked = Budgets.row(json("pdb-blocked.json"))
     assertTrue(blocked.look)
