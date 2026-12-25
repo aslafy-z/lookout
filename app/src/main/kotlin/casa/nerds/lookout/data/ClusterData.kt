@@ -70,7 +70,6 @@ import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -755,7 +754,7 @@ class ClusterData(
         }
       }
       .flowOn(Dispatchers.Default)
-      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
+      .stateIn(scope, whileShown(resource.last), Loaded())
   }
 
   /** How this read went, with [value] for what it read. */
@@ -1144,7 +1143,9 @@ class ClusterData(
       catalog.state.value.let { it.value ?: it.error?.let { failure -> throw ReadFailedException(failure) } }
     }
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
-    return known?.find(kind, group) ?: known?.resolve(kind, group)
+    fun served(by: ApiCatalog): ApiKind? = by.find(kind, group) ?: by.resolve(kind, group)
+    // One the catalog does not hold may have been installed since it was read.
+    return known?.let(::served) ?: servedKinds.find("$group/$kind", ::served)
   }
 
   /**
