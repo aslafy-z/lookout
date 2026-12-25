@@ -193,7 +193,7 @@ so are the rules its pods keep to among themselves and by others, "Placement
 One per node (app=web)", from their required affinity and the spread they
 insist on, never what they only prefer; what they share with their machine
 (its network, processes or IPC), whom they ask for names when it is not the
-DNS of the cluster alone, "the machine's: names of Services do not resolve"
+DNS of the cluster alone, "the machine's, not the cluster's"
 with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
 they add to their hosts file, as on a pod (`PodNetwork`); on how many
 machines and zones its copies run, from two of them on, is under Details

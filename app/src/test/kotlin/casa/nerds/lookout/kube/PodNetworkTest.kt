@@ -18,7 +18,7 @@ class PodNetworkTest {
   @Test
   fun aPodOnTheNetworkOfItsMachineAsksTheDnsOfTheMachine() {
     val shared = "Shares with its machine" to "network"
-    val machine = "DNS" to "the machine's: names of Services do not resolve"
+    val machine = "DNS" to "the machine's, not the cluster's"
     assertEquals(listOf(shared, machine), rows(""""hostNetwork":true"""))
     assertEquals(listOf(shared, machine), rows(""""hostNetwork":true,"dnsPolicy":"ClusterFirst""""))
     assertEquals(listOf(shared), rows(""""hostNetwork":true,"dnsPolicy":"ClusterFirstWithHostNet""""))
@@ -31,7 +31,7 @@ class PodNetworkTest {
     val config = """"dnsConfig":{"nameservers":["192.0.2.53","192.0.2.54"],"searches":["lab.example"],"options":[{"name":"ndots","value":"2"},{"name":"edns0"}]}"""
     val added = "192.0.2.53 192.0.2.54 · search lab.example · options ndots:2 edns0"
     assertEquals(listOf("DNS" to added), rows(""""dnsPolicy":"None",$config"""))
-    assertEquals(listOf("DNS" to "the machine's: names of Services do not resolve · $added"), rows(""""dnsPolicy":"Default",$config"""))
+    assertEquals(listOf("DNS" to "the machine's, not the cluster's · $added"), rows(""""dnsPolicy":"Default",$config"""))
     assertEquals(listOf("Hosts file" to "192.0.2.4 db.lab.example db, 192.0.2.5 cache"), rows(""""hostAliases":[{"ip":"192.0.2.4","hostnames":["db.lab.example","db"]},{"ip":"192.0.2.5","hostnames":["cache"]}]"""))
   }
 }
