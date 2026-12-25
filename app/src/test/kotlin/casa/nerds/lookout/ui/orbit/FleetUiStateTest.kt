@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Integration
@@ -21,6 +22,11 @@ import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -60,6 +66,24 @@ class FleetUiStateTest {
     assertEquals(listOf(null, null), state.withKubelets(VolumeUse(), now).machines!!.take(2).map { it.disk })
     val pressed = state.withRows(rows("w-3").map { it.copy(pressures = listOf("DiskPressure")) }).machines!!.single()
     assertEquals("room is back, the pressure not yet lifted", true, pressed.disk?.back)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun aDiskReadTooLongAgoIsNotTold() = runTest {
+    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(NodeDisk(100, 18))), starts = mapOf("w-1" to now))
+    val reads = MutableStateFlow(Loaded<VolumeUse>())
+    val told = mutableListOf<Pair<Long, Boolean>>()
+    val job = launch { kubeletsTold(reads) { testScheduler.currentTime }.collect { told += testScheduler.currentTime / 60_000 to it.disks.isNotEmpty() } }
+    delay(60_000)
+    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime)
+    delay(8 * 60_000)
+    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime)
+    delay(60 * 60_000)
+    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime - 11 * 60_000)
+    delay(1)
+    assertEquals("ten minutes after the last read that answered", listOf(1L to true, 9L to true, 19L to false, 69L to false), told)
+    job.cancel()
   }
 
   @Test

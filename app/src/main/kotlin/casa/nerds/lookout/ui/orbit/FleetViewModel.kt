@@ -13,6 +13,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
@@ -57,6 +58,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.runningFold
@@ -64,6 +66,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -155,7 +158,7 @@ sealed interface FleetUiState {
     /** What the Talos API told about the machine [name], changed by [change]: on its row, and kept for the rows made later. */
     fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
       val told = change(talosByMachine[name] ?: FleetTalos())
-      return copy(talosByMachine = talosByMachine + (name to told)).let { s -> s.copy(machines = machines?.map { if (it.name == name) it.told(told).dated(s) else it }) }
+      return copy(talosByMachine = talosByMachine + (name to told)).let { s -> s.copy(machines = machines?.map { if (it.name == name) it.told(told).measured(s) else it }) }
     }
 
     /** The rows without what the Talos API told, once no talosconfig is paired. */
@@ -250,6 +253,21 @@ private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
+/** How long a disk is told on its row after its kubelet measured it: two polls of the read. */
+private const val DISK_HOLD_MS = 2 * ClusterData.SLOW_POLL
+
+/** What the kubelets told in the last of [reads], without the disks from [DISK_HOLD_MS] on: a disk may have room again since, and no poll says so here. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun kubeletsTold(reads: Flow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis): Flow<VolumeUse> =
+  reads.mapNotNull { read -> read.value?.let { read.fetchedAt to it } }.distinctUntilChangedBy { it.first }.transformLatest { (at, use) ->
+    val left = at + DISK_HOLD_MS - clock()
+    if (left > 0) {
+      emit(use)
+      delay(left)
+    }
+    emit(use.copy(disks = emptyMap()))
+  }
+
 /**
  * With its start and its disk as [s] has them: the start from its Talos API, which reads it live,
  * else from its kubelet; a disk with room again only while the pressure it ended is still reported.
@@ -330,8 +348,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             launch { data.rebooting.collect { reboots -> update { it.withReboots(reboots) } } }
-            // Now asks every kubelet: the list takes what the last answers told, and asks none itself.
-            launch { data.volumeUse.last.mapNotNull { it.value }.distinctUntilChanged().collect { use -> update { it.withKubelets(use, Instant.now()) } } }
+            // Now asks every kubelet: the list takes what the last answers told, and asks them only when a row that tells a disk is pulled.
+            launch { kubeletsTold(data.volumeUse.last).collect { use -> update { it.withKubelets(use, Instant.now()) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             followAlerts(data, followed, ::update)
             val talos = data.hasTalos()
@@ -351,7 +369,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             }
             while (true) {
               refreshRequests.receive()
-              data.refresh(*followed.toTypedArray())
+              val disks = data.volumeUse.takeIf { current.machines.orEmpty().any { it.disk != null } }
+              data.refresh(*(followed + listOfNotNull(disks)).toTypedArray())
             }
           }
       }

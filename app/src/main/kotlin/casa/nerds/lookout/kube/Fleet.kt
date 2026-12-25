@@ -96,8 +96,8 @@ data class FleetMachine(
     get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
 
   private companion object {
-    /** What two measures of one filesystem may differ by, in percent. */
-    const val SAME_DISK = 2
+    /** What two measures of one filesystem may differ by, in percent, as they are read minutes apart while it fills. */
+    const val SAME_DISK = 5
   }
 
   val load: LoadLevel
