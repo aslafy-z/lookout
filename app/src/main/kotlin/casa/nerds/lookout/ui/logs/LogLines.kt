@@ -532,6 +532,7 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
           HoleLook.Open, HoleLook.Reading, null -> stringResource(R.string.logs_marker_skipped, name)
         }
       is LogMarker.FromStore -> pluralStringResource(R.plurals.logs_marker_from_store, marker.count, name, marker.count, marker.store)
+      is LogMarker.StoreEnds -> stringResource(R.string.logs_marker_store_ends, name, marker.store)
     }
   val described =
     when (marker) {
@@ -554,6 +555,7 @@ private fun MarkerLine(line: LogLine, marker: LogMarker, sources: LogSources?, f
           HoleLook.Open, null -> stringResource(R.string.logs_marker_skipped_described, pod, line.time.orEmpty())
         }
       is LogMarker.FromStore -> pluralStringResource(R.plurals.logs_marker_from_store_described, marker.count, pod, marker.count, marker.store, line.time.orEmpty())
+      is LogMarker.StoreEnds -> stringResource(R.string.logs_marker_store_ends_described, marker.store, pod, line.time.orEmpty())
     }
   val fills = onFill.takeIf { hole == HoleLook.Open || hole is HoleLook.Failed || hole is HoleLook.Stored }
   val onTap: (() -> Unit)? =

@@ -139,6 +139,11 @@ then.
   show the same way. A line of another day carries its date. A workload's
   history covers every pod it had in the window, the ones that are gone
   included, each line tagged with its pod.
+  A marker says where the store stops for a pod that runs ("⋯ web-0 · not in
+  Loki from here on"), when the pod's own log has a line past the newest one
+  kept and older than 5 minutes: its collector is stopped or late, or leaves
+  those lines out. The node is asked only for a container the store has
+  nothing recent of, 6 at most, in a window that ends now (`StoreLag`).
 - **What is asked.** The namespace and the pod name, by the fields the
   collector sets. Loki: the labels `namespace`, `pod` and `container`
   (promtail's and Alloy's Kubernetes defaults); where they find no line,

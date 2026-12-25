@@ -315,9 +315,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** Whether [e] is a connection lost, not an answer of the server nor its silence. */
   private fun lost(e: Throwable): Boolean = e is CancellationException || (e is IOException && e !is KubeApiException && e !is SocketTimeoutException)
 
-  suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String =
+  suspend fun logs(namespace: String, pod: String, container: String?, previous: Boolean, tailLines: Int): String = log(logPath(namespace, pod, container, previous, tailLines, follow = false))
+
+  /** The first [bytes] of the log of [container] from [since] on, to the second. */
+  suspend fun logsFrom(namespace: String, pod: String, container: String?, since: java.time.Instant, bytes: Int): String =
+    log(logPath(namespace, pod, container, previous = false, tailLines = 0, follow = false, since = since) + "&limitBytes=$bytes")
+
+  private suspend fun log(path: String): String =
     withContext(Dispatchers.IO) {
-      http.newCall(request(logPath(namespace, pod, container, previous, tailLines, follow = false))).await().use { response ->
+      http.newCall(request(path)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()
       }
