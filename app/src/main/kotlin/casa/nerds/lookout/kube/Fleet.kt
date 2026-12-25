@@ -70,6 +70,8 @@ data class FleetMachine(
   val criticalAlerts: List<String> = emptyList(),
   /** When a reboot was sent to it from here, while it is on its way back. */
   val rebooting: Instant? = null,
+  /** When its Node was made, while it joins the cluster ([KubeNode.joiningSince]). */
+  val joining: Instant? = null,
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -79,7 +81,7 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = !ready || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -92,7 +94,12 @@ data class FleetMachine(
     get() = down || criticalAlerts.isNotEmpty() || load != LoadLevel.OK
 
   val rank: MachineRank
-    get() = if (rebooting != null) MachineRank.REBOOTING else MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
+    get() =
+      when {
+        rebooting != null -> MachineRank.REBOOTING
+        joining != null -> MachineRank.JOINING
+        else -> MachineRank.of(ready, talosError != null, criticalAlerts.isNotEmpty(), down, load)
+      }
 }
 
 /**
@@ -111,6 +118,9 @@ enum class MachineRank {
 
   /** It is on its way back from a reboot asked here: whatever else is said of it is expected. */
   REBOOTING,
+
+  /** Its Node was made minutes ago and has not been ready yet: its network starts first. */
+  JOINING,
   FINE;
 
   companion object {
@@ -294,6 +304,7 @@ object Fleet {
       kubelet = n.status.nodeInfo.kubeletVersion,
       runsTalos = n.runsTalos,
       origin = NodeOrigin.of(n, kubeadm),
+      joining = n.joiningSince(now),
     )
   }
 

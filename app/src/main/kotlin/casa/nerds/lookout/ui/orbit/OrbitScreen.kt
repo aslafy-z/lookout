@@ -242,7 +242,7 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
         HealthGlyph(m.rank.health)
         Text(m.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         // "NotReady 5 d" is the status sentence of a machine that is down: it alone takes the failing color.
-        val notReady = if (m.ready || m.rebooting != null) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?")
+        val notReady = if (m.ready || m.rebooting != null || m.joining != null) null else stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?")
         val rest = listOfNotNull(stringResource(R.string.fleet_cordoned).takeIf { m.cordoned }, stringResource(if (m.controlPlane) R.string.fleet_control_plane else R.string.fleet_worker)).joinToString(" · ")
         val failColor = MaterialTheme.colorScheme.error
         Text(
@@ -281,6 +281,8 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       if (m.rebooting != null) {
         // It explains why the machine is not ready, its silence and its services.
         Text(rebooting(m.rebooting).text, style = MaterialTheme.typography.bodySmall)
+      } else if (m.joining != null) {
+        Text(joining(m.joining).text, style = MaterialTheme.typography.bodySmall)
       } else {
         // A machine that is not ready already says so in red: one status sentence a row.
         m.talosError?.let { TalosSilent(it, standsAlone = m.ready) }

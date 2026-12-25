@@ -2990,6 +2990,8 @@
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
     <string name="fleet_group_rebooting">%1$d rebooting</string>
+    <string name="fleet_group_joining">%1$d joining</string>
+    <string name="fleet_joining">Joining the cluster for %1$s</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
@@ -3607,6 +3609,7 @@
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">
         <item quantity="one">%1$d B · %2$d line</item>

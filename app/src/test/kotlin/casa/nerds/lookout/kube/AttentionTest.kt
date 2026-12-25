@@ -5,6 +5,7 @@ import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CloudNativePgModule
 import casa.nerds.lookout.integrations.Databases
 import casa.nerds.lookout.text.raw
+import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -218,6 +219,15 @@ class AttentionTest {
     val items = Attention.items(emptyList(), listOf(node("fine"), node("full", pressures = listOf("PIDPressure", "DiskPressure")), node("tight", pressures = listOf("MemoryPressure"))), now)
     assertEquals(listOf(AttentionItem.NodePressure("full", listOf("DiskPressure", "PIDPressure")), AttentionItem.NodePressure("tight", listOf("MemoryPressure"))), items)
     assertEquals(listOf(Severity.WARN, Severity.WARN), items.map { it.severity })
+  }
+
+  @Test
+  fun aNodeThatJustJoinedIsNoItemWhileItsNetworkStarts() {
+    fun joined(ago: Duration) =
+      (now - ago).toString().let { made -> KubeNode(NodeMeta("new", creationTimestamp = made), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "False", made)))) }
+    assertEquals(emptyList<AttentionItem>(), Attention.items(emptyList(), listOf(joined(Duration.ofMinutes(2))), now))
+    val late = joined(Duration.ofMinutes(6))
+    assertEquals(listOf(AttentionItem.NodeNotReady(late)), Attention.items(emptyList(), listOf(late), now))
   }
 
   @Test
