@@ -481,7 +481,7 @@ class ChartValuesTest {
   @Test
   fun aYamlBeingTypedShowsOne() {
     for (text in listOf("helm:\n  values: |\n    password: abc", "values:\n  password: abc", "set:\n  db.password: abc", "valuesObject: {password: abc")) assertTrue(text, InlineCredentials.mayShow(text))
-    for (text in listOf("helm:\n  values: |\n    password: <hidden>", "values:\n  password: \"\"", "values:\n  level: info", "password: abc")) assertFalse(text, InlineCredentials.mayShow(text))
+    for (text in listOf("helm:\n  values: |\n    password: <hidden>", "values:\n  password: \"\"", "values:\n  level: info", "apiVersion: v1\nkind: ConfigMap\ndata:\n  password: abc")) assertFalse(text, InlineCredentials.mayShow(text))
   }
 
   @Test

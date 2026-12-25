@@ -1189,7 +1189,8 @@ written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
 out, and a Secret's values are replaced by `<hidden>`. The credentials other
 kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
 token, the license key of the VictoriaMetrics servers, the values of a Secret
-a Crossplane Object writes, and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
+a Crossplane Object writes, in a kind without designed code any field named as one
+(`NamedCredentials.isUnknown`), and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
 typed over (the last-applied annotation of any object too: the word is

@@ -15,7 +15,7 @@ import kotlinx.serialization.json.contentOrNull
  * object rather than kept in a Secret it names, as the module of each integration tells them
  * ([IntegrationModules.credentials]), whether it is found or turned off or not. The status of
  * those kinds may repeat one, in the address of a request that failed. In any kind, the values
- * whose name says that they are one ([NamedCredentials]). The copy of the object
+ * whose name says that they are one ([NamedCredentials]), at any depth in a kind it does not know. The copy of the object
  * `kubectl apply` keeps in an annotation holds them too. Those within a longer text, the values of
  * a chart ([ChartValues]) or an address ([LoginWords]), have a word of their own.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
@@ -27,7 +27,7 @@ object InlineCredentials {
     val group = obj.text("apiVersion").orEmpty().substringBefore('/', "")
     val kind = obj.text("kind").orEmpty()
     val told = if (kind in IntegrationModules.sensitive) SaidAddresses.paths(obj.at("status"), listOf("status")) else emptyList()
-    return (IntegrationModules.credentials(group, kind, obj) + told + NamedCredentials.paths(obj)).distinct()
+    return (IntegrationModules.credentials(group, kind, obj) + told + NamedCredentials.of(obj)).distinct()
   }
 
   /** Whether a field of [obj] may hold a credential in clear, or one of the copy of it `kubectl apply` keeps, which may be of an earlier time. */
@@ -52,7 +52,7 @@ object InlineCredentials {
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
 
   /** [obj] without the credentials it sets ([held]), but those of a name ([NamedCredentials]): the API server takes a variable without its value as an empty one. */
-  fun without(obj: JsonObject): JsonObject = (held(obj) - NamedCredentials.paths(obj).toSet()).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
+  fun without(obj: JsonObject): JsonObject = (held(obj) - NamedCredentials.of(obj).toSet()).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
 
   /** Whether the field `spec.<field>` of [obj] may hold a credential, or holds a text with one: the values of a chart, or an address with a login. */
   fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj) + ChartValues.textPaths(obj) || obj.text("spec", field)?.let(Logins::isIn) == true
@@ -111,13 +111,13 @@ object InlineCredentials {
    * key or name. Not where [before] holds that word itself.
    */
   fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? =
-    words(obj, emptyList()).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
+    words(obj, emptyList(), ChartValues.textsOf(obj)).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
 
-  private fun words(value: JsonElement, path: List<String>): List<List<String>> =
+  private fun words(value: JsonElement, path: List<String>, reads: (List<String>) -> Boolean): List<List<String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key) }
-      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i") }
-      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if (isWord(it) || LoginWords.isIn(it) || ChartValues.hasWord(path, it)) listOf(path) else emptyList() }
+      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key, reads) }
+      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i", reads) }
+      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if (isWord(it) || LoginWords.isIn(it) || reads(path) && ChartValues.hasWord(it)) listOf(path) else emptyList() }
     }
 
   /** The place, from 1, of [path] in each list of [obj] it goes through, `1.2`; empty when it goes through none. */

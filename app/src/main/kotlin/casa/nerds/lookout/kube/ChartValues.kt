@@ -11,7 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * their field or of what holds them, or by being a private key. Those that are a field of their own
  * (`valuesObject`) are [NamedCredentials]'s. In a text, all the values as YAML or a file that one of
  * them is, a word stands for each, so the rest is read and changed as it is, and the editor puts the
- * credential back under the name it had.
+ * credential back under the name it had. In a kind Lookout does not know, all its fields and texts
+ * are read as such values ([NamedCredentials.isUnknown]).
  */
 internal object ChartValues {
 
@@ -99,27 +100,36 @@ internal object ChartValues {
     } as JsonObject
   }
 
-  /** Whether the text at [path] of an object is one of values with a word left in it, wherever it stands. */
-  fun hasWord(path: List<String>, text: String): Boolean = isText(path) && ANY_WORD.containsMatchIn(text)
+  /** Whether [text], one of an object ([textsOf]), has a word left in it, wherever it stands. */
+  fun hasWord(text: String): Boolean = ANY_WORD.containsMatchIn(text)
 
-  /** Whether [text], a YAML being typed that may not parse yet, has a credential among the values of a chart. */
-  fun mayShow(text: String): Boolean = HOLDER.containsMatchIn(text) && spots(text).any { !it.isWord }
+  /** Whether [text], a YAML being typed that may not parse yet, has a credential among the values of a chart, or anywhere in a kind Lookout does not know. */
+  fun mayShow(text: String): Boolean = (HOLDER.containsMatchIn(text) || NamedCredentials.mayBeUnknown(text)) && spots(text).any { !it.isWord }
+
+  /**
+   * Whether the string at a path of [value], an object or a part of one, is a text that may hold
+   * some: the values of a chart, and in a kind Lookout does not know any that a person gives it.
+   */
+  fun textsOf(value: JsonElement): (List<String>) -> Boolean {
+    val unknown = value is JsonObject && NamedCredentials.isUnknown(value)
+    return { path -> if (unknown) path.first() !in TOLD else isText(path) }
+  }
 
   /** The credentials in the texts of [obj], in the order of its fields; the same text, kept again in its status, is read once. */
   private fun held(obj: JsonObject): List<ChartSpot> = texts(obj).map { it.second }.distinct().flatMap(::spots).filter { !it.isWord }
 
   /** The texts of [obj] with their paths, but those that are a credential as a whole ([InlineCredentials.paths]). */
   private fun texts(obj: JsonObject): List<Pair<List<String>, String>> {
-    val all = texts(obj, emptyList()).ifEmpty { return emptyList() }
+    val all = texts(obj, emptyList(), textsOf(obj)).ifEmpty { return emptyList() }
     val whole = InlineCredentials.paths(obj).toSet()
     return all.filter { it.first !in whole }
   }
 
-  private fun texts(value: JsonElement, path: List<String>): List<Pair<List<String>, String>> =
+  private fun texts(value: JsonElement, path: List<String>, reads: (List<String>) -> Boolean): List<Pair<List<String>, String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> texts(inner, path + key) }
-      is JsonArray -> value.flatMapIndexed { i, inner -> texts(inner, path + "$i") }
-      is JsonPrimitive -> if (value.isString && isText(path) && SAYS_ONE.containsMatchIn(value.content)) listOf(path to value.content) else emptyList()
+      is JsonObject -> value.flatMap { (key, inner) -> texts(inner, path + key, reads) }
+      is JsonArray -> value.flatMapIndexed { i, inner -> texts(inner, path + "$i", reads) }
+      is JsonPrimitive -> if (value.isString && reads(path) && SAYS_ONE.containsMatchIn(value.content)) listOf(path to value.content) else emptyList()
     }
 
   /** Whether [path] is that of values held as a text, or of one of those held as fields, which may be a file. A key of a ConfigMap is a name somebody chose. */
@@ -128,11 +138,12 @@ internal object ChartValues {
   /** [value] with each of its texts as [to] makes it. */
   private fun changed(value: JsonElement, to: (String) -> String): JsonElement {
     val made = HashMap<String, String>()
+    val reads = textsOf(value)
     fun at(inner: JsonElement, path: List<String>): JsonElement =
       when (inner) {
         is JsonObject -> JsonObject(inner.mapValues { at(it.value, path + it.key) })
         is JsonArray -> JsonArray(inner.mapIndexed { i, item -> at(item, path + "$i") })
-        is JsonPrimitive -> if (inner.isString && isText(path)) JsonPrimitive(made.getOrPut(inner.content) { to(inner.content) }) else inner
+        is JsonPrimitive -> if (inner.isString && reads(path)) JsonPrimitive(made.getOrPut(inner.content) { to(inner.content) }) else inner
       }
     return at(value, emptyList())
   }
@@ -158,6 +169,9 @@ internal object ChartValues {
 
   /** What the text of a private key has, also where a line is folded. */
   val PRIVATE_KEY = Regex("""PRIVATE[\s\\]+KEY-----""")
+
+  /** The fields of an object that are not typed as part of what it is for; a status says in prose what became of it. */
+  private val TOLD = setOf("apiVersion", "kind", "metadata", "status")
 
   private val FIELDS = setOf("values", "valuesObject", "set")
   private val TEXTS = setOf("values", "valuesContent", "valuesTemplate")
