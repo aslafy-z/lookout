@@ -296,7 +296,10 @@ label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
 failed (`failedStat`), with the glyph of that state after it. The label of a
-count follows it, "1 backend", "2 backends" (`countStat`). The
+count follows it, "1 route", "2 routes" (`countStat`). Where a page lists a
+few rows under its tiles (the routes of an Ingress, the pods of a claim), no
+tile counts them: the rows do, and "See all 12" past the cap. Nor does one say
+"1/1" of the only thing the headline is about. The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 

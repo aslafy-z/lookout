@@ -273,7 +273,8 @@ object KindPages {
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
         capacity?.let { stat(it, R.string.stat_capacity) },
-        mountedBy?.let { Stat(raw("${it.size}"), plural(R.plurals.stat_pods_mount_it, it.size)) },
+        // The pods that mount it are listed under the tiles.
+        mountedBy?.takeIf { it.isEmpty() }?.let { countStat(0, R.plurals.stat_pods_mount_it) },
       )
     val rows =
       listOfNotNull(

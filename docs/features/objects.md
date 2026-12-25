@@ -633,7 +633,8 @@ tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
 with its names where the listener takes any host, and the routes of every
 kind that attach, each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
-gateway said, accepted and backends resolved in plain words, the reason
+gateway said, accepted and backends resolved in plain words, in the headline
+alone when there is one gateway, the reason
 of a refusal once, in the card under the headline, each rule to
 its backends with their weights, a gRPC rule by service and method, a rule
 with no backend by where it redirects or what it answers; a parent that
@@ -893,9 +894,9 @@ page. A policy is read in the version listed above even when the cluster
 prefers a newer one; served only in a version Lookout does not know, it
 opens on the generic page with one gray line saying so. Fields Lookout
 does not know are ignored. A pod's page has a "Network policies" section
-when any policy selects it: what incoming and outgoing traffic become ("All
-denied", "Denied unless one of these policies allows it"; one row when it is
-the same in both directions), then one line
+when any policy selects it: what incoming and outgoing traffic become when
+several do ("All denied", "Denied unless one of these policies allows it"; one
+row when it is the same in both directions), then one line
 per policy, opening its page. **Can it reach…**, in the menu of a pod or of
 an app that has pods, asks for another app (their pods come from the
 shared list) and says what the policies make of the traffic between the
@@ -1018,7 +1019,7 @@ others, each with its glyph, and unfolds them; a type Lookout does not know show
 what an object at rest writes, such as an autoscaler of KEDA with no load
 (Active=False) or a Longhorn volume that restores nothing, asks for no look; the
 card comes right under the state when a condition is news the state
-does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
+does not tell), labels and annotations (without the revision, which has its row, and the older names a Job writes beside `batch.kubernetes.io/`); tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
 ReplicaSets: each names its object (`pod/web-7c9f`) and opens it on a tap. The
