@@ -2653,7 +2653,10 @@
     <string name="write_argo_approve_deletion">Approve deletion</string>
     <string name="write_argo_approve_prune_title">Approve what this sync deletes?</string>
     <string name="write_argo_approve_deletion_title">Approve the deletion of this application?</string>
-    <string name="write_argo_approve_prune_effect">Argo CD deletes what the source no longer holds, and the sync goes on. A later sync asks again.</string>
+    <string name="write_argo_approve_prune_effect">Argo CD deletes what the source does not hold at the revision of this sync, which goes on. A later sync asks again.</string>
+    <!-- %1$s is one object or more: pvc/data and 1 more. -->
+    <string name="write_argo_approve_asks">The sync asks for approval to delete %1$s.</string>
+    <string name="write_argo_approve_other">The application was last compared at another revision or source than this sync: the sync may delete more than is told here.</string>
     <string name="write_argo_approve_deletion_effect">Argo CD deletes what the application deployed, then the application.</string>
     <string name="write_argo_approve_set">ApplicationSet %1$s made this application, and may remove the approval before Argo CD reads it.</string>
     <string name="write_argo_approve_past">This application no longer waits for this approval</string>

@@ -701,8 +701,13 @@ own tool does:
   (`Prune=confirm`, `Delete=confirm`): the
   `argocd.argoproj.io/deletion-approved` annotation, dated from the start of
   the sync or of the deletion, which Argo CD takes, so that it approves
-  nothing that starts later. The check names what goes, and says when an
-  ApplicationSet made the app, as it may remove the annotation. Turn
+  nothing that starts later. Both are in the error color, as a delete is.
+  The check names what goes: what the sync says it asks for, then what the
+  last comparison of the app found left over. A sync deletes by the revision
+  and the source it started with, so the check says when that comparison is
+  of others. It also says when an ApplicationSet made the app, as it may
+  remove the annotation. An app being deleted has no Sync, which Argo CD
+  refuses. Turn
   auto-sync off is offered beside that reason and in the actions of the page,
   while no operation runs (it would go on). Its settings are kept: where the
   cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry

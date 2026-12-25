@@ -241,7 +241,7 @@ object ArgoWrites {
     override val effect
       get() = if (deletion) R.string.write_argo_approve_deletion_effect else R.string.write_argo_approve_prune_effect
 
-    override val leads
+    override val destructive
       get() = true
 
     override val admission
@@ -250,8 +250,9 @@ object ArgoWrites {
     override suspend fun send(api: WriteApi): Sent {
       val path = pathOf(api, namespace, name)
       val current = api.get(path)
-      val goes = if (deletion) deployed(current) else pruned(current, current.list("status", "operationState", "operation", "sync", "resources"))
-      return api.patch(path, approve(this, current)).copy(caution = joined("\n", goes, madeBy(current)?.let { txt(R.string.write_argo_approve_set, it) }))
+      val body = approve(this, current)
+      val goes = if (deletion) deployed(current) else waiting(current)
+      return api.patch(path, body).copy(caution = joined("\n", goes, madeBy(current)?.let { txt(R.string.write_argo_approve_set, it) }))
     }
   }
 
@@ -264,8 +265,14 @@ object ArgoWrites {
     val revision = if (app.spec.sources.isEmpty()) app.spec.source?.targetRevision else null
     // Nothing goes on before it.
     val approve = ArgoApprovals.asked(app)?.let { Approve(namespace, name, it.since, deletion = it is ArgoApproval.Deletion) }
-    // While an operation runs no other can start: the one change left is to stop it.
-    val main = if (app.busy) Terminate(namespace, name) else Sync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
+    val main =
+      when {
+        // While an operation runs no other can start: the one change left is to stop it.
+        app.busy -> Terminate(namespace, name)
+        // Argo CD's server refuses to sync an application that is being deleted.
+        app.metadata.deletionTimestamp != null -> null
+        else -> Sync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
+      }
     // An app that has only ever been synced by hand is not offered a policy of its own; an operation goes on whatever the policy.
     val auto = if (app.autoSync && !app.busy || app.autoSyncOff) AutoSync(namespace, name, on = !app.autoSync) else null
     return listOfNotNull(approve, main, Refresh(namespace, name, hard = false), Refresh(namespace, name, hard = true), auto)
@@ -335,6 +342,34 @@ object ArgoWrites {
   fun pruned(app: JsonObject, only: List<JsonElement> = emptyList()): Txt? {
     val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" && (only.isEmpty() || only.any { o -> same(o, it) }) }
     return if (goes.isEmpty()) null else plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(heavyFirst(goes)))
+  }
+
+  /**
+   * What the sync of [app] deletes once it is approved: what it says it asks for, then what the
+   * last comparison found left over, which tells it all only when it is of what the sync is of.
+   */
+  private fun waiting(app: JsonObject): Txt? {
+    val asked = ArgoApprovals.asked(KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), app)) as? ArgoApproval.Prune
+    return joined(
+      "\n",
+      asked?.let { txt(R.string.write_argo_approve_asks, it.asks) },
+      pruned(app, app.list("status", "operationState", "operation", "sync", "resources")),
+      if (comparedAsSynced(app)) null else txt(R.string.write_argo_approve_other),
+    )
+  }
+
+  /**
+   * Whether the last comparison of [app] is of the revision and the source of the sync that runs: a
+   * sync keeps those it started with, while the app is compared again at each new commit. One of
+   * local manifests is of no revision.
+   */
+  private fun comparedAsSynced(app: JsonObject): Boolean {
+    val state = app.at("status", "operationState")
+    val synced = state.at("syncResult")
+    val compared = app.at("status", "sync")
+    val (source, revision) = if (synced.list("sources").isEmpty()) "source" to "revision" else "sources" to "revisions"
+    val at = synced.at(revision)
+    return at != null && at == compared.at(revision) && synced.at(source) == compared.at("comparedTo", source) && state.list("operation", "sync", "manifests").isEmpty()
   }
 
   /** What goes with [app] once it is deleted: the objects it deployed. Null when there is none. */

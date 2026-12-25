@@ -28,16 +28,17 @@ object ArgoApprovals {
   /** The approval, on the app: the time it is of. */
   const val APPROVED = "argocd.argoproj.io/deletion-approved"
 
+  /** How the message starts, with a capital up to Argo CD 3.3. */
   private const val WAITS = "waiting for pruning confirmation of "
 
-  /** The first object of the message, `apps/Deployment/web`, and how many more there are. */
-  private val OBJECTS = Regex("""[^/\s]*/([^/\s]+)/(\S+)(?: and (\d+) more \w+)?""")
+  /** The first object of the message, `apps/Deployment/web` (`apps/v1/Deployment/web` up to 3.3), and how many more there are. */
+  private val OBJECTS = Regex("""(?:[^/\s]*/){1,2}([^/\s]+)/(\S+)(?: and (\d+) more \w+)?""")
 
   /** What [app] waits for an approval of, null when it waits for none or has it. */
   fun asked(app: ArgoApp): ArgoApproval? = (deletion(app) ?: prune(app))?.takeUnless { approved(app, it.since) }
 
   /** Whether [message], of an operation, says that it waits for an approval. */
-  fun waits(message: String?): Boolean = message?.startsWith(WAITS) == true
+  fun waits(message: String?): Boolean = message?.startsWith(WAITS, ignoreCase = true) == true
 
   /** What [approval] waits for, in a line of Now. */
   fun said(approval: ArgoApproval): Txt =
@@ -48,7 +49,7 @@ object ArgoApprovals {
 
   private fun prune(app: ArgoApp): ArgoApproval? {
     val operation = app.status.operationState?.takeIf { it.phase == "Running" && waits(it.message) } ?: return null
-    return ArgoApproval.Prune(operation.startedAt ?: return null, named(operation.message.orEmpty().removePrefix(WAITS).trim()))
+    return ArgoApproval.Prune(operation.startedAt ?: return null, named(operation.message.orEmpty().drop(WAITS.length).trim()))
   }
 
   /** Argo CD writes nothing on an app whose deletion waits: it is told from the objects that ask for an approval. */
