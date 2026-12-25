@@ -56,5 +56,12 @@ object NamespaceDefaults {
       range.list("spec", "limits").filter { it.text("type") == "Container" }.firstNotNullOfOrNull { it.text(if (limit) "default" else "defaultRequest", resource) }
     }
 
+  /**
+   * What takes the place of a limit of [resource], or of a request, on a container that has only its [own] resources
+   * ("limits.memory" to "2Gi"): a request is the container's limit when it has one, before the [ranges] of the namespace are looked at.
+   */
+  fun instead(own: Map<String, String>, ranges: List<JsonObject>, resource: String, limit: Boolean): Txt? =
+    own["limits.$resource"]?.takeIf { !limit }?.let { txt(R.string.edit_resource_as_limit, it) } ?: gives(ranges, resource, limit)?.let { txt(R.string.edit_resource_default, it) }
+
   private const val NAMED = 2
 }

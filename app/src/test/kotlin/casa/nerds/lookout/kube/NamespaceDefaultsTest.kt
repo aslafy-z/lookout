@@ -62,5 +62,9 @@ class NamespaceDefaultsTest {
     assertEquals("512Mi", NamespaceDefaults.gives(ranges, "memory", limit = true))
     assertEquals("256Mi", NamespaceDefaults.gives(ranges, "memory", limit = false))
     assertNull(NamespaceDefaults.gives(ranges, "cpu", limit = true))
+    fun instead(limit: Boolean, vararg own: Pair<String, String>) = NamespaceDefaults.instead(own.toMap(), ranges, "memory", limit)?.en()
+    assertEquals("Namespace default: 256Mi", instead(limit = false))
+    assertEquals("its own limit comes first", "Same as the limit: 2Gi", instead(limit = false, "limits.memory" to "2Gi"))
+    assertEquals("a limit about to be removed", "Namespace default: 512Mi", instead(limit = true, "limits.memory" to "2Gi"))
   }
 }

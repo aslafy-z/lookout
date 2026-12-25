@@ -394,8 +394,9 @@ own tool does:
     that limit ("Raise memory limit"), when the
     container sets one, or got that of its namespace, and no operator owns the
     workload. Under a request or a limit that is not set, or about to be
-    removed, the form says what a LimitRange gives in its place ("Namespace
-    default: 512Mi"). With a metrics store
+    removed, the form says what takes its place: the container's limit for a
+    request ("Same as the limit: 2Gi"), else what a LimitRange gives
+    ("Namespace default: 512Mi"). With a metrics store
     known to answer for this cluster alone (`SharedStore.own`), the form says
     what a pod's container used of it in the last 7 days, on average and at
     most (a CPU over 5 minutes), the pods of earlier rollouts included; a

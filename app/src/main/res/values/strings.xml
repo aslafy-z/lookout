@@ -2527,6 +2527,8 @@
     <string name="edit_resource_unset">Not set now</string>
     <!-- What a LimitRange gives a container that names no limit, or no request: "512Mi". -->
     <string name="edit_resource_default">Namespace default: %1$s</string>
+    <!-- The request of a container that names none and has a limit: "2Gi". -->
+    <string name="edit_resource_as_limit">Same as the limit: %1$s</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>
     <string name="edit_memory_request">Memory request</string>

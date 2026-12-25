@@ -31,6 +31,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.components.text
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -58,9 +59,9 @@ internal fun WeekUsed(obj: JsonObject, container: String, resource: String, limi
   }
 }
 
-/** What the namespace gives of [resource] to a container of [obj] that names no [limit], or no request; nothing for a pod, which is given it once, when it is made. */
+/** What takes the place of a [limit] of [resource], or of a request, on a container of [obj] with its [own] resources; nothing for a pod, which is given it once, when it is made. */
 @Composable
-internal fun NamespaceDefault(obj: JsonObject, resource: String, limit: Boolean) {
+internal fun NamespaceDefault(obj: JsonObject, own: Map<String, String>, resource: String, limit: Boolean) {
   val namespace = obj.text("metadata", "namespace") ?: return
   if (ObjectEdits.pod(obj)) return
   val ranges =
@@ -68,8 +69,8 @@ internal fun NamespaceDefault(obj: JsonObject, resource: String, limit: Boolean)
       ?.collectOnPage()
       ?.value
       ?.value
-  val gives = ranges?.let { NamespaceDefaults.gives(it, resource, limit) } ?: return
-  Text(stringResource(R.string.edit_resource_default, gives), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  val instead = NamespaceDefaults.instead(own, ranges.orEmpty(), resource, limit) ?: return
+  Text(instead.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
