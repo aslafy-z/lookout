@@ -19,82 +19,25 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # A trial, never to be merged: the unit tests with the clock of their JVM ahead.
+  ahead:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [3, 400]
     env:
-      # The runner has 16 GB: in the 2 GB of gradle.properties R8 mostly collects garbage.
       GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+      LOOKOUT_DAYS: ${{ matrix.days }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
-
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-
-      - name: Unit tests and release build
-        # In one call, so the tests run beside R8, on sources compiled once.
-        run: ./gradlew testReleaseUnitTest assembleRelease -Plookout.channel=dev
-
-      # What makes the APK jump (a library that ships its debug symbols) shows here, not on a phone's data plan.
-      - name: Size of the APK
-        run: |
-          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
-          edge=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/edge/lookout-edge.json" | jq .size || true)
-          echo "APK: $size bytes${edge:+, $((size - edge)) more than the last edge build}" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Close above what it weighs, so what was taken out cannot come back unseen. Raise it for a feature that needs it.
-          test "$size" -lt 23750000
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lookout-pr-${{ github.event.pull_request.number }}
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  # The APK as it ships, started: R8 has been over it, which no test of the code sees.
-  walk:
-    needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: dev
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: lookout-pr-${{ github.event.pull_request.number }}
-          path: apk
-
-      - name: Start an emulator
-        run: |
-          dev/ci-emulator.sh start
-          dev/ci-emulator.sh wait
-
-      - name: Walk through the demo
-        run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          if ! dev/walk.py apk/*.apk; then
-            adb exec-out screencap -p > screen.png
-            adb logcat -d -b main,system,crash > logcat.txt
-            exit 1
-          fi
-
-      # A picture of each page of the walk, and what tells why it stopped.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: walk-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
-          path: |
-            walk
-            emulator.log
-            screen.png
-            logcat.txt
-          retention-days: 7
+      - run: sudo apt-get update -q && sudo apt-get install -yq faketime && ls -l /usr/lib/x86_64-linux-gnu/faketime
+      - run: ./gradlew testReleaseUnitTest --continue

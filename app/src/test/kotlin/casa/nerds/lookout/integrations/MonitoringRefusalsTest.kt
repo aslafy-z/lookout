@@ -29,6 +29,12 @@ class MonitoringRefusalsTest {
   private fun said(o: JsonObject, kind: String) = MonitoringRefusals.problem(o, kind, now)?.en()
 
   @Test
+  fun theClockIsAhead() {
+    println("CLOCK " + Instant.now())
+    assertEquals("the day these tests see", "", Instant.now().toString())
+  }
+
+  @Test
   fun aRuleNoServerTookSaysThatItDoesNotRunAndWhy() {
     val vm = obj("VMRule", """{"updateStatus":"operational","reason":"$error","conditions":[${applied("main.mon.vmalert", ok = false)}]}""")
     assertEquals("None of its rules runs. vmalert main refused it: $error", said(vm, "VMRule"))
