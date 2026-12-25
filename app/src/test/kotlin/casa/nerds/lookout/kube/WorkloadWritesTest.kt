@@ -229,6 +229,15 @@ class WorkloadWritesTest {
   }
 
   @Test
+  fun theCheckOfAResumeSaysThatARunStartsAtOnce() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    server.enqueue(MockResponse(body = """{"metadata":{"creationTimestamp":"2026-01-01T00:00:00Z"},"spec":{"suspend":true,"schedule":"0 3 * * *"}}"""))
+    val sent = writes().apply(WriteAction.CronSuspend("db", "backup", suspend = false), dryRun = true)
+    assertEquals("PATCH", server.takeRequest().method)
+    assertEquals("A run came due while it was suspended: it starts a Job as soon as it is resumed.", sent.caution?.en())
+  }
+
+  @Test
   fun runNowReadsTheCronJobThenCreatesTheJob() = runTest {
     server.enqueue(MockResponse(body = cronJob.toString()))
     server.enqueue(MockResponse(code = 201, body = "{}"))

@@ -205,7 +205,11 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.Evict ->
         send("POST", Drain.evictionPath(action.namespace, action.name), Drain.eviction(action.namespace, action.name, action.uid, dryRun), JSON, dryRun)
           .copy(body = Drain.eviction(action.namespace, action.name, action.uid))
-      is WriteAction.CronSuspend -> send("PATCH", ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name), WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
+      is WriteAction.CronSuspend -> {
+        val path = ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name)
+        val sent = send("PATCH", path, WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)
+        if (dryRun && !action.suspend && MissedRuns.atResume(get(path), Instant.now())) sent.copy(caution = txt(R.string.write_cron_resume_due)) else sent
+      }
       is WriteAction.RunCronJob -> {
         checkTxt(action.job.isNotEmpty()) { txt(R.string.write_job_no_name) }
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))

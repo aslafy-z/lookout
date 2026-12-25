@@ -40,6 +40,17 @@ object MissedRuns {
     return AttentionItem.MissedRuns(cronJob.text("metadata", "namespace").orEmpty(), cronJob.text("metadata", "name").orEmpty(), last?.toString(), due.toString(), holding)
   }
 
+  /**
+   * Whether the controller starts a run of the suspended [cronJob] as soon as it is resumed: one came due since its last
+   * run, or since it was made, and its `startingDeadlineSeconds`, if any, still lets it start.
+   */
+  fun atResume(cronJob: JsonObject, now: Instant): Boolean {
+    val schedule = CronSchedule.parse(cronJob.text("spec", "schedule") ?: return false, cronJob.text("spec", "timeZone")) ?: return false
+    val since = instant(cronJob.text("status", "lastScheduleTime")) ?: instant(cronJob.text("metadata", "creationTimestamp")) ?: return false
+    val oldest = cronJob.text("spec", "startingDeadlineSeconds")?.toLongOrNull()?.let { now.minusSeconds(it) } ?: since
+    return schedule.dueAfter(maxOf(since, oldest), now) != null
+  }
+
   private fun CronSchedule.dueAfter(from: Instant, now: Instant): Instant? = if (from < now) next(from, Duration.between(from, now)) else null
 
   /** When a person or a tool last wrote [cronJob], from its managed fields; the controller only writes its status. */

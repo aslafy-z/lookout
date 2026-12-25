@@ -146,7 +146,9 @@ own tool does:
   run of the schedule is under way and the CronJob lets one at a time (`Forbid`,
   `Replace`): its controller does not hold back one started by hand. An earlier
   one started by hand is not told, as the CronJob does not list it.
-- CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
+- CronJobs: Suspend or Resume, whichever applies (`spec.suspend`). The check
+  of a Resume says in amber when a run came due meanwhile, as the controller
+  starts one at once, unless `startingDeadlineSeconds` is over.
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
   workload is at with its images, and lists the earlier ones, newest first,
@@ -690,7 +692,8 @@ own tool does:
   template, labelled with `velero.io/schedule-name` and named after the
   second it was asked for, as `velero backup create --from-schedule` and a
   scheduled run make it (the schedule's next run does not move); Pause and
-  Unpause (`spec.paused`, as `velero schedule pause`).
+  Unpause (`spec.paused`, as `velero schedule pause`). Unpaused after a run it
+  missed, Velero makes one backup at once, and the sheet says so.
 - Velero Backups: Restore, of a backup that completed or partly failed: a
   Restore into the namespaces it was taken from, as `velero restore create
   --from-backup` (what exists there already is kept as it is; another
@@ -744,7 +747,8 @@ own tool does:
   runs as planned); Suspend and Resume on a SnapshotSchedule
   (`spec.schedule.suspend`), a SnapshotPolicy, a Repository, a
   ClusterRepository and both replications (`spec.suspend`), as `kubectl
-  kopiur suspend`; Run now on a Maintenance (quick, or full with its
+  kopiur suspend` (a schedule or a replication that missed a run makes one as
+  soon as it is resumed, and the sheet says so); Run now on a Maintenance (quick, or full with its
   switch) and on a replication, through the `run-requested` annotation
   stamped with the time of the ask (and `run-mode`), as `kubectl kopiur
   maintenance run` and `replication run`; Restore on a Snapshot that

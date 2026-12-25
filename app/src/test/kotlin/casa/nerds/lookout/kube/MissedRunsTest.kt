@@ -5,7 +5,9 @@ import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MissedRunsTest {
@@ -83,6 +85,21 @@ class MissedRunsTest {
     val never = of("{}", created = "2026-12-22T10:00:00Z")
     assertEquals(item(null, "2026-12-23T02:00:00Z"), never)
     assertEquals("Never ran, the first run was due 1 d ago", MissedRuns.words(never!!, now).en())
+  }
+
+  @Test
+  fun aRunThatCameDueWhileSuspendedStartsAtTheResume() {
+    fun starts(status: String, spec: String = "") =
+      MissedRuns.atResume(
+        Json.parseToJsonElement("""{"metadata":{"creationTimestamp":"2026-12-20T00:00:00Z"},"spec":{"suspend":true,"schedule":"0 2 * * *"$spec},"status":$status}""").jsonObject,
+        now,
+      )
+    assertTrue(starts(lastOf21))
+    assertTrue("suspended since it was made", starts("{}"))
+    assertFalse("it ran at 02:00 today", starts("""{"lastScheduleTime":"2026-12-24T02:00:00Z"}"""))
+    // It is 10:00: the run of 02:00 is 8 hours late.
+    assertFalse(starts(lastOf21, ""","startingDeadlineSeconds":3600"""))
+    assertTrue(starts(lastOf21, ""","startingDeadlineSeconds":36000"""))
   }
 
   @Test
