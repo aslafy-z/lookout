@@ -49,11 +49,14 @@ class AddressPoolsTest {
 
   private fun policy(spec: String = "") = json("""{"metadata":{"name":"lan"},"spec":{"loadBalancerIPs":true$spec}}""")
 
-  private fun lease(service: String, renewed: String = "2026-12-24T23:59:50.123456Z", node: String = "node-a", joint: String = ".") =
+  private fun lease(service: String, renewed: String = "2026-12-25T00:00:00.000000Z", node: String = "node-a", joint: String = ".") =
     json("""{"metadata":{"namespace":"kube-system","name":"cilium-l2announce-shop$joint$service"},"spec":{"holderIdentity":"$node","leaseDurationSeconds":15,"renewTime":"$renewed"}}""")
 
-  private fun problems(services: List<JsonObject>, leases: List<JsonObject>?, policies: List<JsonObject> = listOf(policy()), pools: List<JsonObject> = emptyList()): List<AttentionItem.OfModule> =
-    AddressPoolsModule.problems(AddressLists(pools, policies, services, leases), now)
+  private fun problems(services: List<JsonObject>, leases: List<JsonObject>?, policies: List<JsonObject> = listOf(policy()), pools: List<JsonObject> = emptyList(), on: Boolean = false, at: Instant = now): List<AttentionItem.OfModule> =
+    AddressPoolsModule.problems(AddressLists(pools, policies, services, leases, on), at)
+
+  /** The lease of another program of the cluster, which goes on. */
+  private val scheduler = json("""{"metadata":{"namespace":"kube-system","name":"kube-scheduler"},"spec":{"holderIdentity":"cp-1","leaseDurationSeconds":15,"renewTime":"2026-12-25T00:00:00.000000Z"}}""")
 
   private fun KindPage.rows() = rows.associate { (label, value) -> label.en() to value.en() }
 
@@ -103,11 +106,52 @@ class AddressPoolsTest {
   @Test
   fun aLeaseLeftBehindByAnAnnouncerThatWasTurnedOffSaysNothing() {
     val left = lease("web", renewed = "2026-12-20T22:00:00.000000Z")
-    assertTrue(problems(listOf(service()), listOf(left)).isEmpty())
+    assertTrue(problems(listOf(service()), listOf(left, scheduler)).isEmpty())
     val status = json("""{"status":{"node":"node-b","serviceName":"web","serviceNamespace":"shop"}}""")
     fun told(vararg statuses: JsonObject) = AddressPools.entries(service(), AddressPools.Around(policies = listOf(policy()), leases = listOf(left), statuses = statuses.toList()), now).map { it.title to it.ok }
     assertEquals(listOf("node-b" to null), told(status))
     assertEquals(listOf("node-a" to false), told())
+  }
+
+  @Test
+  fun aPolicyThatNoMachineMatchesAnyMoreIsToldOnce() {
+    val old = lease("web", renewed = "2026-12-24T22:00:00.000000Z", node = "")
+    val local = service("local", spec = ""","externalTrafficPolicy":"Local"""")
+    val items = problems(listOf(service("web"), service("api"), local, service("new", created = "2026-12-24T23:59:00Z")), listOf(old, scheduler), on = true)
+    assertEquals(listOf("lan" to "No machine announces the addresses of its 2 Services"), items.map { it.name to it.message.en() })
+    assertEquals("CiliumL2AnnouncementPolicy", items.single().kind)
+    assertEquals("No machine announces the address of its 1 Service", problems(listOf(service()), listOf(scheduler), on = true).single().message.en())
+    assertTrue("it picks no Service", problems(listOf(local), listOf(scheduler), on = true).isEmpty())
+  }
+
+  @Test
+  fun theLeasesTellTheTimeWhateverTheDeviceSays() {
+    val late = now.plusSeconds(3600)
+    assertTrue("the read is an hour old, or the clock an hour ahead", problems(listOf(service()), listOf(lease("web"), scheduler), on = true, at = late).isEmpty())
+    val ahead = json("""{"metadata":{"namespace":"shop","name":"left"},"spec":{"renewTime":"2027-06-01T00:00:00.000000Z"}}""")
+    assertTrue("a lease dated later than now", problems(listOf(service()), listOf(lease("web"), ahead), on = true).isEmpty())
+    val items = problems(listOf(service("gone")), listOf(lease("web"), lease("gone", renewed = "2026-12-24T22:00:00.000000Z")), at = late)
+    assertEquals(listOf("No machine announces 192.0.2.10: node-a did, last 2 h ago"), items.map { it.message.en() })
+  }
+
+  @Test
+  fun theSettingsOfCiliumAreReadOnlyWhenNoMachineAnnounces() {
+    val leases = "/apis/coordination.k8s.io/v1/leases"
+    val settings = "/api/v1/configmaps"
+    served["/apis/cilium.io/v2alpha1/ciliuml2announcementpolicies"] = listOf(policy())
+    served["/api/v1/services"] = listOf(service())
+    served[settings] = listOf(json("""{"metadata":{"namespace":"kube-system","name":"cilium-config"},"data":{"enable-l2-announcements":"true"}}"""))
+    fun read(): AddressLists {
+      val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+      return runBlocking { withTimeout(10_000) { AddressPoolsModule.read(kube) { group, kind -> AddressPoolsModule.known.firstOrNull { it.group == group && it.kind == kind }?.versions?.first() } } }
+    }
+    served[leases] = listOf(lease("web", renewed = "${Instant.now()}"))
+    assertEquals(false, read().on)
+    assertTrue(asked.none { it == settings })
+    served[leases] = listOf(scheduler)
+    assertEquals(true, read().on)
+    served.remove(settings)
+    assertEquals(false, read().on)
   }
 
   @Test
@@ -168,8 +212,8 @@ class AddressPoolsTest {
       dispatcher = { request ->
         val path = request.url.encodedPath
         asked += path
-        val name = request.url.queryParameter("fieldSelector")?.removePrefix("metadata.name=")
-        val items = served[path].orEmpty().filter { !path.endsWith("/leases") || it.text("metadata", "name") == name }
+        val name = request.url.queryParameter("fieldSelector")?.takeIf { path.endsWith("/leases") && it.startsWith("metadata.name=") }?.removePrefix("metadata.name=")
+        val items = served[path].orEmpty().filter { name == null || it.text("metadata", "name") == name }
         MockResponse(body = JsonObject(mapOf("items" to JsonArray(items))).toString())
       }
     }

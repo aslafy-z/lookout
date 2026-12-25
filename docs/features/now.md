@@ -109,8 +109,10 @@ last event, read only while one has a trouble: its conditions do not say it,
 LoadBalancer Services whose address no machine announces while a
 CiliumL2AnnouncementPolicy asks for it (red): no lease of it is held for over
 5 min, or its machine has not renewed it for as long, named with how long ago;
-nothing when no lease of Cilium's announcements was renewed lately, as in a
-cluster that went to MetalLB; not one
+when no lease of Cilium's announcements was renewed lately, one item for each
+policy with the count of its Services if Cilium's settings (`cilium-config`)
+still have it announce, as no machine matches it any more, else nothing, as in a
+cluster that went to MetalLB; the leases tell the time, not the device; not one
 that keeps its traffic to the machines of its pods, nor before Kubernetes 1.31,
 which does not pick Services by type; and the Cilium pools that overlap another
 and so give no address (amber),

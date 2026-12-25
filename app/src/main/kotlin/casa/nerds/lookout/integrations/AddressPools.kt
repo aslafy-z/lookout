@@ -22,6 +22,7 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.math.BigInteger
@@ -136,17 +137,36 @@ object AddressPools {
     return renewed(lease)?.let { !now.isAfter(it + lasts + SILENT) } ?: false
   }
 
+  /**
+   * The time it is for the machines: the one of all the [leases] of the cluster renewed last, as the
+   * clock of the device may be ahead and the read is of a while ago, or [now] when it is earlier, as
+   * a machine whose clock was ahead leaves a lease dated later than now.
+   */
+  fun clock(leases: List<JsonObject>, now: Instant): Instant = leases.mapNotNull(::renewed).maxOrNull()?.let { minOf(it, now) } ?: now
+
+  /** Whether a machine announces an address at [at], or did lately, by the [leases] of the cluster. */
+  fun announcing(leases: List<JsonObject>, at: Instant): Boolean = leases.any { it.text("metadata", "name").orEmpty().startsWith(LEASE) && fresh(it, at) }
+
   /** Whether a policy among [policies] has [service] announced, and had the time to. */
   private fun asked(policies: List<JsonObject>, service: JsonObject, now: Instant): Boolean = policies.any { announces(it, service) && !Conditions.settingUp(it, now) }
 
   /**
-   * What to say of [service] when a policy among [policies] has its address announced and no
-   * machine does, by the [leases] of the cluster; null when one does. One without a pod near the
-   * machines, for traffic kept to them (`Local`), is announced by none as it should: its pods say why.
+   * The address of [service] that a machine is to announce once a policy asks for it; null when it
+   * has none, was just made or leaves. One without a pod near the machines, for traffic kept to
+   * them (`Local`), is announced by none as it should: its pods say why.
    */
+  private fun due(service: JsonObject, now: Instant): String? =
+    addresses(service).firstOrNull()?.takeUnless { service.text("metadata", "deletionTimestamp") != null || Conditions.settingUp(service, now) || service.text("spec", "externalTrafficPolicy") == "Local" }
+
+  /** What to say of [policy] when no machine announces any address of the cluster, though Cilium is set to: how many of [services] it leaves without; null for none. */
+  fun unheard(policy: JsonObject, services: List<JsonObject>, now: Instant): Txt? {
+    val count = services.count { due(it, now) != null && asked(listOf(policy), it, now) }
+    return if (count == 0) null else plural(R.plurals.ap_unheard, count, count)
+  }
+
+  /** What to say of [service] when a policy among [policies] has its address announced and no machine does, by the [leases] of the cluster; null when one does. */
   fun unreached(service: JsonObject, policies: List<JsonObject>, leases: Map<String, JsonObject>, now: Instant): Txt? {
-    val address = addresses(service).firstOrNull() ?: return null
-    if (service.text("metadata", "deletionTimestamp") != null || Conditions.settingUp(service, now) || service.text("spec", "externalTrafficPolicy") == "Local") return null
+    val address = due(service, now) ?: return null
     if (!asked(policies, service, now)) return null
     val (namespace, name) = Attention.named(service)
     val held = leases(namespace, name).mapNotNull { leases[it] }
