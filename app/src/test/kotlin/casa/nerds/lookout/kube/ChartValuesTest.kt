@@ -304,6 +304,84 @@ class ChartValuesTest {
   }
 
   @Test
+  fun eachOneSetOnALineIsHiddenAlone() {
+    val values =
+      """
+      javaOpts: "-Xmx1g -Dspring.datasource.password=made-up-1 -Dlevel=info"
+      database: Host=db;Username=web;Password=made-up-2;Timeout=5
+      url: "https://api.example.com/v1?user=web&token=made-up-3&page=2"
+      args:
+      - --user=web --password=made-up-4 --level=info
+      - "--from-literal=password=made-up-5"
+      flow: [--user=web --password=made-up-6, --level=info]
+      run.sh: |
+        export LEVEL=info DB_PASSWORD="made up 7"
+        run -e API_TOKEN=made-up-8 -e LEVEL=info web
+        sh -c "run --password=made-up-9 && echo done"
+        PASSWORD=$(cat /run/password) API_TOKEN=${'$'}TOKEN run
+      app.properties: |
+        db.password=made up 10, with a comma
+        db.user=web
+      """
+        .trimIndent()
+    val shown =
+      """
+      javaOpts: "-Xmx1g -Dspring.datasource.password=<hidden, value 1> -Dlevel=info"
+      database: Host=db;Username=web;Password=<hidden, value 2>;Timeout=5
+      url: "https://api.example.com/v1?user=web&token=<hidden, value 3>&page=2"
+      args:
+      - --user=web --password=<hidden, value 4> --level=info
+      - "--from-literal=password=<hidden, value 5>"
+      flow: ["<hidden, value 6>", --level=info]
+      run.sh: |
+        export LEVEL=info DB_PASSWORD="<hidden, value 7>"
+        run -e API_TOKEN=<hidden, value 8> -e LEVEL=info web
+        sh -c "run --password=<hidden, value 9> && echo done"
+        PASSWORD=$(cat /run/password) API_TOKEN=${'$'}TOKEN run
+      app.properties: |
+        db.password=<hidden, value 10>
+        db.user=web
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
+  fun aValueSetOnALineEndsWhereTheNextIsSet() {
+    val cases =
+      listOf(
+        "password=a;b" to "password=<hidden>",
+        "password=my pass phrase" to "password=<hidden>",
+        // Nothing tells `b=c` from a setting of its own.
+        "Password=a;b=c;Host=db" to "Password=<hidden>;b=c;Host=db",
+        "--password=ab\"c d\" --level=info" to "--password=<hidden> --level=info",
+        "--password=ab\"c level=d\" --level=info" to "--password=<hidden> --level=info",
+        "--password=it's --level=info" to "--password=<hidden> --level=info",
+        "A_TOKEN=x B_TOKEN=x" to "A_TOKEN=<hidden> B_TOKEN=<hidden>",
+      )
+    for ((line, shown) in cases) assertEquals("args: $shown", hidden("args: $line"))
+  }
+
+  @Test
+  fun aLineIsEditedAroundTheOnesItSets() {
+    val line = "args: --user=web --password=made-up-1 --token=made-up-2"
+    val base = YamlEdit.clean(app(line))
+    val typed = YamlEdit.write(base)
+    assertTrue(typed, "--user=web --password=<hidden, value 1> --token=<hidden, value 2>" in typed)
+    assertEquals(line.replace("web", "admin"), text(ok(YamlEdit.read(typed.replace("--user=web", "--user=admin"), base))))
+    assertEquals("args: --token=made-up-2 --password=made-up-1", text(ok(YamlEdit.read(typed.replace(Regex("--user=web (--password=.*>) (--token=.*>)"), "$2 $1"), base))))
+    refused(typed.replace("--password=<hidden, value 1>", "--user=<hidden, value 1>"), base)
+    refused(typed.replace("--password=<hidden, value 1>", "--password=<hidden, value 2>"), base)
+  }
+
+  @Test
+  fun eachDocumentOfATextIsReadByItself() {
+    val secret = "kind: Secret\ndata:\n  user: made-up\n"
+    val map = "---\nkind: ConfigMap\ndata:\n  user: web\n"
+    assertEquals(secret.replace("made-up", "<hidden>") + map, hidden(secret + map))
+  }
+
+  @Test
   fun aCommentIsReadLikeTheRest() {
     val values =
       """
@@ -548,8 +626,13 @@ class ChartValuesTest {
     var count = 0
     fun value(kind: String, texts: List<String> = said): JsonElement = JsonPrimitive(texts.random(random).format("$kind${count++}x"))
     fun file(values: JsonObject): JsonElement = JsonPrimitive(if (random.nextBoolean()) YamlWrite.text(values) else values.toString())
+    fun line(): JsonElement {
+      val between = listOf(" --", " -D", ";", "&").random(random)
+      return JsonPrimitive(List(random.nextInt(2, 5)) { if (random.nextBoolean()) "password=hide${count++}x" else "level=show${count++}x" }.joinToString(between, prefix = if (between[0] == ' ') "run$between" else ""))
+    }
     fun held(): JsonElement =
-      when (random.nextInt(7)) {
+      when (random.nextInt(8)) {
+        7 -> JsonObject(mapOf("args" to JsonArray(listOf(line(), line())), "host" to line()))
         6 -> JsonObject(mapOf("file" to file(JsonObject(mapOf("host" to value("show"), "password" to value("hide"), "file" to file(JsonObject(mapOf("token" to value("hide"), "level" to value("show")))))))))
         5 -> JsonObject(listOf("data" to JsonObject(mapOf("user" to value("hide"))), "kind" to JsonPrimitive("Secret")).shuffled(random).toMap())
         4 -> JsonObject(mapOf("tokens" to JsonObject(mapOf("ci" to value("hide"), "secretName" to value("show"), "of" to JsonObject(mapOf("note" to value("show")))))))

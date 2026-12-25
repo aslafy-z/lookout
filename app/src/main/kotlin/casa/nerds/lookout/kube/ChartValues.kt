@@ -351,6 +351,7 @@ private class ChartLines(private val text: String) {
     val (start, end) = lines[i]
     if (start < past) return
     val said = text.substring(start, end)
+    if (DOCUMENT.matches(said)) listOf(open, commented).forEach { it.close(-1, another = false) }
     val key = KEY.find(said)
     val match = key ?: MARKS.find(said)
     val mark = match?.groupValues?.get(1).orEmpty()
@@ -399,7 +400,7 @@ private class ChartLines(private val text: String) {
     val quote = scalar.token.quote
     if (scalar.token.block) return
     if (quote == null || !scalar.isQuoted) {
-      if (!scalar.flow && '\n' !in written) assigned(scalar.start, scalar.end)
+      if (!scalar.flow) assigned(scalar.start, scalar.end)
       return braces(scalar.start, scalar.end)
     }
     if (written.none { it in ":=" }) return
@@ -408,20 +409,11 @@ private class ChartLines(private val text: String) {
     for (spot in ChartLines(said.text).read()) found += Found(spot.asWritten(said, raw, quote).moved(scalar.start + 1), byText = false)
   }
 
-  /** What is set from [start] to [end], on one line, as in a file of properties, a script or an argument: `NAME=value`. */
+  /** What is set from [start] on, up to [end] or the end of the line ([LineSettings]). */
   private fun assigned(start: Int, end: Int) {
-    val line = text.substring(start, end).trimEnd()
-    val match = ASSIGNED.find(line) ?: return
-    val (around, name) = match.destructured
-    val at = match.value.length
-    val closed = if (line[at] in "\"'") closing(start + at, start + line.length)?.minus(start) else null
-    val to = if (closed != null && AFTER.matches(line.substring(closed))) closed else if (around.isNotEmpty() && line.endsWith(around) && at < line.length - 1) line.length - 1 else line.length
-    val scalar = inline(start + at, start + to) ?: return
-    if (InlineCredentials.isWord(scalar.value) || sets(name, scalar.value)) add(setOf(name), scalar)
+    val line = text.substring(start, end).substringBefore('\n').trimEnd()
+    for (set in LineSettings.credentials(line)) inline(start + set.start, start + set.end)?.let { add(setOf(set.name), it) }
   }
-
-  /** Whether [value], given to [name], is a credential and not what a shell puts there. */
-  private fun sets(name: String, value: String): Boolean = ChartValues.isCredential(name) && ChartValues.isOwn(value) && !SHELL.matches(value)
 
   /** What is in the comment that ends the line of a value, read from [at] on: where it ends, or the mark of a block. */
   private fun remark(at: Int) {
@@ -491,7 +483,7 @@ private class ChartLines(private val text: String) {
         c == ',' || c == ':' || c.isWhitespace() -> Unit
         c == '#' && text[at - 1].isWhitespace() -> at = text.indexOf('\n', at).takeIf { it in 0 until end } ?: end
         else -> {
-          val to = if (template != null) plainEnd(template + 1, end) else if (c == '"' || c == '\'') closing(at, end) ?: end else plainEnd(at, end)
+          val to = if (template != null) plainEnd(template + 1, end) else if (c == '"' || c == '\'') QuotedText.closing(text, at, end) ?: end else plainEnd(at, end)
           val scalar = inline(at, to, flow = true)
           at = scalar?.end ?: end
           val next = (at until end).firstOrNull { !text[it].isWhitespace() }
@@ -550,8 +542,8 @@ private class ChartLines(private val text: String) {
       if (holder != null && name != null && !holder.listed && ChartValues.namesCredential(holder.name, name)) this[holder.name] = true
       if (beside != null) this[beside] = ContainerStart.secret(beside)
       // An argument within braces is hidden as a whole.
-      val set = if (scalar.flow && scalar.token.quote == null) ASSIGNED.find(scalar.value) else null
-      if (set != null && sets(set.groupValues[2], scalar.value.substring(set.value.length))) this[name ?: holder?.name.orEmpty()] = true
+      val sets = scalar.flow && scalar.token.quote == null && LineSettings.credentials(scalar.value).any { !InlineCredentials.isWord(scalar.value.substring(it.start, it.end)) }
+      if (sets) this[name ?: holder?.name.orEmpty()] = true
     }
     val telling = names.filterValues { it }.keys
     when {
@@ -592,7 +584,7 @@ private class ChartLines(private val text: String) {
 
   /** Where the quote opened at [at] closes, which may be on a line that starts at any column; null when it does not before [limit], or when more than a comment follows on that line. */
   private fun quoted(at: Int, limit: Int): Int? =
-    closing(at, limit)?.takeIf { end -> TAIL.matches(text.substring(end, text.indexOf('\n', end).let { if (it < 0) text.length else it })) }
+    QuotedText.closing(text, at, limit)?.takeIf { end -> TAIL.matches(text.substring(end, text.indexOf('\n', end).let { if (it < 0) text.length else it })) }
 
   private fun inline(start: Int, end: Int, flow: Boolean = false): Scalar? {
     val written = text.substring(start, end).trimEnd()
@@ -624,17 +616,6 @@ private class ChartLines(private val text: String) {
     return KEY.find(said) == null && said.trimStart().let { it[0] !in "#{[" && !it.startsWith("- ") }
   }
 
-  /** Where the quote opened at [at] closes, after it; null when it does not before [limit]. */
-  private fun closing(at: Int, limit: Int): Int? {
-    val quote = text[at]
-    var i = at + 1
-    while (i < limit) {
-      if (quote == '"' && text[i] == '\\') i++ else if (text[i] == quote) if (quote == '\'' && i + 1 < limit && text[i + 1] == quote) i++ else return i + 1
-      i++
-    }
-    return null
-  }
-
   private fun startsWith(i: Int, c: Char): Boolean = (lines[i].start until lines[i].end).firstOrNull { !text[it].isWhitespace() }?.let { text[it] == c } == true
 
   private fun isBlank(i: Int): Boolean = (lines[i].start until lines[i].end).all { text[it].isWhitespace() }
@@ -650,20 +631,14 @@ private class ChartLines(private val text: String) {
     /** A key after them, up to its value: past its anchor and its type. */
     val KEY = Regex(START + """("[^"]+"|'[^']+'|[\w./-]+)[ ]*:(?=\s|$)[ \t]*(?:[&!]\S*(?:[ \t]+|$))*""")
 
+    /** What starts another document: nothing before it goes on. */
+    val DOCUMENT = Regex("""---(?:\s.*)?""")
+
     val BLOCK = Regex("""[|>][-+\d]{0,2}\s*(?:#.*)?""")
     val COMMENT = Regex("""\s+#""")
 
     /** What may follow a closed quote on its line. */
     val TAIL = Regex("""\s*(?:\s#.*)?""")
-
-    /** A name and what it is given on the same line, up to the value: with the quote around both, `"NAME=value"`, if there is one. */
-    val ASSIGNED = Regex("""^[ \t]*(["']?)(?:(?:export|set|env|EXPORT|SET|ENV) +)?([\w./-]+)[ \t]*=>?(?![=>~])[ \t]*(?=\S)""")
-
-    /** What may follow a value between quotes there. */
-    val AFTER = Regex("""\s*[,;]?\s*(?:[#;/].*)?""")
-
-    /** What a shell replaces: a command, a variable. */
-    val SHELL = Regex("""\$\([^)]*\)|\$[A-Z_][A-Z0-9_]*|`[^`]*`""")
 
     /** What holds nothing of its own, without quotes: an alias, a null. */
     val NONE = Regex("""\*[\w./-]+|~|null""")

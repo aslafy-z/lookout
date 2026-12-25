@@ -169,7 +169,8 @@ named as a credential, whose value alone is hidden: so are the items of a list n
 (`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a
 Secret, or its `value`, all that is under `stringData` or the `data` of a Secret, and a private key
 under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
-same way, and so are comments. What names where
+same way, and so are comments. A line may set several: the arguments of a command, a connection
+string, the query of an address. Each value named as a credential is hidden alone. What names where
 it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
