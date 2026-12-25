@@ -3930,6 +3930,8 @@
     <string name="link_member_of">member of</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
+    <!-- The machine that evicted the last pod of a workload. -->
+    <string name="link_evicted_from">evicted from</string>
     <string name="link_pvc">pvc</string>
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>
@@ -4335,6 +4337,8 @@
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_closed">closed to new pods</string>
+    <string name="page_closed_by">Startup taint %1$s for %2$s</string>
     <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">
@@ -5843,6 +5847,17 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
+    <!-- A namespace being deleted. 1: "2 widgets.example.com, 1 ConfigMap". -->
+    <string name="ns_left">Still in it: %1$s</string>
+    <plurals name="ns_held_by">
+        <item quantity="one">Held by the finalizer %1$s</item>
+        <item quantity="other">Held by the finalizers %1$s</item>
+    </plurals>
+    <!-- 1: "metrics.k8s.io/v1beta1". -->
+    <plurals name="ns_waits_for_api">
+        <item quantity="one">Goes once the API %1$s answers</item>
+        <item quantity="other">Goes once the APIs %1$s answer</item>
+    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="label_limits_for">%1$s limits</string>
     <!-- The check of the API server on the rights of pods. Its value is a level: baseline, restricted, privileged. -->

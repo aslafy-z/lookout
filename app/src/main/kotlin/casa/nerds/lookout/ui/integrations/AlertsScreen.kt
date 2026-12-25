@@ -129,7 +129,11 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
           read.error == null && read.value != null -> gone = true
         }
       }
+      val list by data.alertsRead.collectOnPage()
+      val rules by data.alertRules.collectOnPage()
+      val blind = rules.value
       Column(Modifier.fillMaxSize()) {
+        if (blind != null && list.value == null) AlertRulesCard(blind, navigate, Modifier.padding(16.dp))
         Box(Modifier.weight(1f)) {
           LoadContent(data.alertsRead, navigate) { read ->
             val (am, alerts) = read.of(AlertmanagerModule)
@@ -175,12 +179,13 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
                 }
               }
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (blind != null) item(key = "blind") { AlertRulesCard(blind, navigate) }
                 if (gone && wanted != null) item(key = "gone") { GoneAlert(wanted, navigate) }
                 if (state == AlertState.ENDED) item(key = "ended") { Text(stringResource(R.string.alerts_ended_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.ELSEWHERE) item(key = "elsewhere") { Text(stringResource(R.string.alerts_elsewhere_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (groups.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
+                if (groups.isEmpty() && (blind == null || state != AlertState.FIRING)) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
                 items(groups, key = { it.name }) { group ->
                   GroupCard(
                     group,

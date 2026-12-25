@@ -463,8 +463,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
         val crashLine = rememberCrashLine(d.failingPod)
         val logins = rememberPullLogins(d.failingPod)
-        val room = rememberPodRoom(d.pod)
-        val holders = rememberPortHolders(d.pod)
+        // Of a workload, the first pod that waits for a machine stands for the others.
+        val waiting = remember(d) { d.pod ?: d.pods.firstOrNull { it.isUnschedulable } }
+        val room = rememberPodRoom(waiting)
+        val holders = rememberPortHolders(waiting)
         val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
         val full = if (asked != null && key.namespace != null) memoryFull(key.namespace, asked) else null
         val model = remember(d, context, crashLine, madeOf, logins, full) { d.model(context, crashLine, madeOf, logins, full) }
@@ -807,7 +809,7 @@ private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit)
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the machines the closest to have [room] for a pod that waits or the [holders] of the port it waits for,
+ * has: a rollout that runs, the machines the closest to have [room] for a pod that waits, one of a workload included, or the [holders] of the port it waits for,
  * the tiles, the rows and list of its kind, its containers, its pods, the endpoints of a Service.
  * [onRetry] reads the page again, for a list whose read failed.
  */

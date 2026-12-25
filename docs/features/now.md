@@ -212,7 +212,7 @@ NodeClaim or refusing with its reason. A failing, not ready, stuck
 starting or stuck terminating workload whose pods sit on a node Karpenter
 (`karpenter.sh/disrupted`) or Cluster Autoscaler
 (`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
-the failure may be the drain.
+the failure may be the drain. The page of such a pod says it too (`kube/PodMachine.kt`).
 It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
 PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
 VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of
@@ -245,8 +245,8 @@ workloads that ask for a name fail after it, and the newest trouble comes
 first, so they would stand above their cause. It opens that Service. A
 cluster whose DNS goes by another name has no such item.
 It lists a namespace still there 10 minutes after its deletion was asked,
-in amber, the longest first, with how long it has lasted and what holds it
-in the words of its conditions, as on its own page.
+in amber, the longest first, with how long it has lasted, what holds it (a
+finalizer, an API that does not answer) and what is left in it, as on its own page.
 It lists a Service of type LoadBalancer that has no address 10 minutes
 after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes
@@ -562,7 +562,8 @@ that work under way stays out:
   kubeconfig that asks not to check the certificate has no such item;
 - the clocks of the device and of the API server, when they are 2 min apart
   or more ("Clocks differ", and which of the two is ahead): the ages Lookout
-  shows are counted from one to the other. Read every 5 min from the date of
+  shows are counted from one to the other. Both stand under Connection on the
+  cluster page they open, the clocks with a way to the date settings of the device. Read every 5 min from the date of
   the server's answer to `/version`, or of a proxy's before it.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under

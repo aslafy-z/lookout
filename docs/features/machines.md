@@ -73,7 +73,7 @@ thing to know of it when there is one, the worst first (NotReady and for
 how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
 services, a KubeSpan link down, a finding of the fleet's health, a load
 above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
-pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
+a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
 rest. Pods failing, degraded or pending are told in the second text
 color and leave the machine's glyph as expected: only what is about the
 machine itself makes it need a look (asked by the owner, 2026-12-19),
@@ -178,8 +178,9 @@ Search (kind `node`), an item of Now, an event, a member of etcd, a
 machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
 as `kubectl` does (with "joining the cluster" while it is not ready yet in its
-first 5 min, with "cordoned" when it is, and under it the reason and
-message of the kubelet when it is not ready, or how many pods are left to
+first 5 min, with "cordoned" when it is, with "closed to new pods" once a
+startup taint outstays its 10 min on a ready machine, and under it the reason and
+message of the kubelet when it is not ready, that taint and what fails of the machine's own pods, or how many pods are left to
 drain on a cordoned one: static pods and those of DaemonSets stay, and with
 credentials held to some namespaces the count is a least), and a machine that runs
 Talos has its Talos version under the headline, from the machine when a
