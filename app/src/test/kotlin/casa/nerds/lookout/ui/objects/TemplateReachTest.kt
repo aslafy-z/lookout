@@ -19,6 +19,10 @@ class TemplateReachTest {
     assertEquals(TemplateReach.ONCE_DELETED, reach("""{"updateStrategy":{"type":"OnDelete"}}"""))
     assertEquals(TemplateReach.ROLLOUT, reach("""{"updateStrategy":{"type":"RollingUpdate"}}"""))
     assertEquals(TemplateReach.ROLLOUT, reach("{}"))
+    assertEquals(TemplateReach.ALL_AT_ONCE, reach("""{"strategy":{"type":"Recreate"}}"""))
+    assertEquals("a StatefulSet of Kubernetes 1.38", TemplateReach.ALL_AT_ONCE, reach("""{"updateStrategy":{"type":"Recreate"}}"""))
+    assertEquals(TemplateReach.FROM_PARTITION, reach("""{"updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":2}}}"""))
+    assertEquals("the default of the API server", TemplateReach.ROLLOUT, reach("""{"updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":0}}}"""))
   }
 
   @Test
@@ -27,15 +31,21 @@ class TemplateReachTest {
     assertEquals(R.string.write_edit_template_effect, edit(TemplateReach.ROLLOUT))
     assertEquals(R.string.write_edit_template_paused_effect, edit(TemplateReach.ONCE_RESUMED))
     assertEquals(R.string.write_edit_template_on_delete_effect, edit(TemplateReach.ONCE_DELETED))
+    assertEquals(R.string.write_edit_template_partition_effect, edit(TemplateReach.FROM_PARTITION))
+    assertEquals(R.string.write_edit_template_recreate_effect, edit(TemplateReach.ALL_AT_ONCE))
   }
 
   @Test
-  fun aRestartAndARollBackUnderOnDeleteReplaceNoPod() {
+  fun aRestartAndARollBackSayWhichPodsAreReplaced() {
     fun restart(reach: TemplateReach) = effectOf(WriteAction.Restart("StatefulSet", "shop", "db", reach))
     assertEquals(R.string.write_restart_effect, restart(TemplateReach.ROLLOUT))
     assertEquals(R.string.write_restart_on_delete_effect, restart(TemplateReach.ONCE_DELETED))
+    assertEquals(R.string.write_restart_partition_effect, restart(TemplateReach.FROM_PARTITION))
+    assertEquals(R.string.write_restart_recreate_effect, restart(TemplateReach.ALL_AT_ONCE))
     fun back(reach: TemplateReach) = effectOf(WriteAction.Rollback("shop", "db", "db-a", 2, emptyList(), 1, emptyList(), kind = "StatefulSet", reach = reach))
     assertEquals(R.string.write_rollback_effect, back(TemplateReach.ROLLOUT))
     assertEquals(R.string.write_rollback_on_delete_effect, back(TemplateReach.ONCE_DELETED))
+    assertEquals(R.string.write_rollback_partition_effect, back(TemplateReach.FROM_PARTITION))
+    assertEquals(R.string.write_rollback_recreate_effect, back(TemplateReach.ALL_AT_ONCE))
   }
 }
