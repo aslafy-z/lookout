@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.text.Logins
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -40,14 +41,20 @@ object InlineCredentials {
   /** Whether [text], a YAML being typed that may not parse yet, names a kind that may hold a credential, a Secret included, at any depth. */
   fun named(text: String): Boolean = NAMED.containsMatchIn(text)
 
+  /** Whether [text], a YAML being typed, may show a credential: by the kind it names, or in the login of an address. */
+  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text)
+
   /** The paths of the credentials [obj] sets. */
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
 
   /** [obj] without the credentials it sets ([held]). */
   fun without(obj: JsonObject): JsonObject = held(obj).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
 
-  /** Whether the field `spec.<field>` of [obj] may hold a credential. */
-  fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj)
+  /** Whether the field `spec.<field>` of [obj] may hold a credential, or holds an address with a login. */
+  fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj) || obj.text("spec", field)?.let(Logins::isIn) == true
+
+  /** The paths of what a copy of [obj] leaves to be set: the credentials it sets, and its addresses with a login. */
+  fun unset(obj: JsonObject): List<List<String>> = YamlEdit.clean(obj).let { held(it) + LoginWords.paths(it) }.distinct().filter { it != APPLIED }
 
   /** The paths of [obj]'s credentials as a JSON Patch writes them, the last-applied annotation included. */
   fun pointers(obj: JsonObject): Set<String> =
@@ -96,18 +103,20 @@ object InlineCredentials {
 
   /**
    * The path of the first field of [obj] left with the word for a credential, when its kind may
-   * hold one: copied from another text, or put under another key. Not where [before] holds that
-   * word itself.
+   * hold one: copied from another text, or put under another key; or of any kind, with the word for
+   * a login in an address ([LoginWords]). Not where [before] holds that word itself.
    */
-  fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? =
-    if (obj.text("kind") !in IntegrationModules.sensitive && !holds(obj)) null else words(obj, emptyList()).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
+  fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? {
+    val whole = obj.text("kind") in IntegrationModules.sensitive || holds(obj)
+    return words(obj, emptyList(), whole).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
+  }
 
-  /** The paths under [path] whose value is the word for a credential. */
-  private fun words(value: JsonElement, path: List<String>): List<List<String>> =
+  /** The paths under [path] whose value is the word for a credential, when [whole] ones count, or an address with one. */
+  private fun words(value: JsonElement, path: List<String>, whole: Boolean): List<List<String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key) }
-      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i") }
-      is JsonPrimitive -> if (isWord(value.contentOrNull.orEmpty())) listOf(path) else emptyList()
+      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key, whole) }
+      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i", whole) }
+      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if ((whole && isWord(it)) || LoginWords.isIn(it)) listOf(path) else emptyList() }
     }
 
   /** The place, from 1, of [path] in each list of [obj] it goes through, `1.2`; empty when it goes through none. */

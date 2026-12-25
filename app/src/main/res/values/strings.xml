@@ -2464,7 +2464,7 @@
     <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
     <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
-    <string name="yaml_bad_hidden">Line %1$d: this word stands for a value that is not in the object. Type the value.</string>
+    <string name="yaml_bad_hidden">Line %1$d: this word stands for no value here. Type the value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
     <string name="yaml_key_indent">Indent</string>
