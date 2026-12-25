@@ -157,7 +157,7 @@ class ArgoModuleTest {
     val item = problems(listOf(app("shop", sync = "OutOfSync", operation = waits)), now).single()
     assertEquals(Reason.APPROVAL, item.trouble)
     assertEquals(Severity.WARN, item.severity)
-    assertEquals("OutOfSync\nThe sync waits for approval to delete pvc/data and 1 more", item.message.en())
+    assertEquals("OutOfSync\nThe sync waits for approval to delete pvc/data +1", item.message.en())
     assertEquals("Sync running" to at, item.event?.let { it.said.en() to it.at })
     assertEquals(emptyList<AttentionItem.OfModule>(), underWay(listOf(app("shop", sync = "OutOfSync", operation = waits)), now))
     val deletion = ArgoModule.item("shop", "argocd", "Synced", "Healthy", approval = ArgoApproval.Deletion(at))
@@ -264,7 +264,7 @@ class ArgoModuleTest {
     val caused = """"health":{"status":"Degraded","message":"Caused by apps/Deployment:shop/web"}"""
     assertEquals("Degraded\nDeployment web", saidOf("""{"sync":{"status":"Synced"},$caused}"""))
     assertEquals(
-      "Degraded · OutOfSync\nDeployment web and 2 more",
+      "Degraded · OutOfSync\nDeployment web +2",
       saidOf("""{"sync":{"status":"OutOfSync"},"health":{"status":"Degraded","message":"Caused by apps/Deployment:shop/web, apps/StatefulSet:shop/db, /Service:shop/web"}}"""),
     )
     val own = """"resources":[{"kind":"Service","name":"web","health":{"status":"Healthy"}},{"group":"apps","kind":"StatefulSet","name":"db","health":{"status":"Missing"}}]"""

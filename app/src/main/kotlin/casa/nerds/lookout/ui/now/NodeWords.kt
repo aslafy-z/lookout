@@ -4,11 +4,10 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.HeldPods
 import casa.nerds.lookout.kube.TalosItems
-import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
-import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.lasted
 import java.time.Instant
@@ -35,14 +34,8 @@ internal object NodeWords {
     val others = (held.map { it.workload }.distinct() - blocked.toSet()).sortedWith(compareBy({ it.kind == "DaemonSet" }, { it.name }))
     return listOfNotNull(
       blocked.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.now_node_blocks, it.size, names(it)) },
-      others.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_holds, names(it)) },
+      others.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_holds, few(it.map { w -> w.name }, NAMED)) },
     )
-  }
-
-  /** The names of [workloads], [NAMED] at most, then how many more. */
-  private fun names(workloads: List<WorkloadRef>): Txt {
-    val told = workloads.take(NAMED).joinToString { it.name }
-    return if (workloads.size > NAMED) txt(R.string.now_argo_objects, told, workloads.size - NAMED) else raw(told)
   }
 
   private const val NAMED = 3

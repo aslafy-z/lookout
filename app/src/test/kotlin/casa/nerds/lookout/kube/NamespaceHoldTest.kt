@@ -57,7 +57,7 @@ class NamespaceHoldTest {
   @Test
   fun aLineNamesTheKindsWithTheMostObjects() {
     val hold = NamespaceHold(left = mapOf("a.example.com" to 1, "b.example.com" to 5, "c.example.com" to 4, "d.example.com" to 3, "e.example.com" to 2))
-    assertEquals("Still in it: 5 b.example.com, 4 c.example.com, 3 d.example.com, +2", hold.remains?.en())
+    assertEquals("Still in it: 5 b.example.com, 4 c.example.com, 3 d.example.com +2", hold.remains?.en())
   }
 
   @Test

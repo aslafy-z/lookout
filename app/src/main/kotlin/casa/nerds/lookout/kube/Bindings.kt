@@ -2,8 +2,8 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
-import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CancellationException
@@ -109,10 +109,7 @@ object Bindings {
   /** Where [bindings] of one role give it. */
   private fun place(bindings: List<Binding>): Txt {
     if (bindings.any { it.namespace == null }) return txt(R.string.binding_everywhere)
-    val names = bindings.mapNotNull { it.namespace }.distinct().sorted()
-    val named = names.take(NAMED).joinToString()
-    val more = names.size - NAMED
-    return if (more > 0) plural(R.plurals.binding_in_more, more, named, more) else txt(R.string.binding_in, named)
+    return txt(R.string.binding_in, few(bindings.mapNotNull { it.namespace }.distinct().sorted(), NAMED))
   }
 
   private val Binding.ref: Ref

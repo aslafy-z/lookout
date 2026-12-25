@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -74,7 +75,7 @@ object HostTls {
       }
     }
 
-  private fun names(certificate: ServedCertificate): Txt? = certificate.names.takeIf { it.isNotEmpty() }?.let { raw(it.joinToString(limit = 3, truncated = "…")) }
+  private fun names(certificate: ServedCertificate): Txt? = certificate.names.takeIf { it.isNotEmpty() }?.let { raw(few(it, 3)) }
 
   private fun state(held: Held, secret: String, covered: Boolean, now: Instant): ObjectState =
     when (held) {

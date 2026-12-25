@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonObject
@@ -315,7 +316,7 @@ object PolicyPaths {
     }
   }
 
-  private fun named(policies: List<Policy>): String = policies.take(NAMES).joinToString(", ") { it.name } + if (policies.size > NAMES) " +${policies.size - NAMES}" else ""
+  private fun named(policies: List<Policy>): String = few(policies.map { it.name }, NAMES)
 
   private const val NAMES = 3
 }

@@ -115,7 +115,6 @@
     <string name="now_argo_approval_prune">The sync waits for approval to delete %1$s</string>
     <string name="now_argo_approval_deletion">Its deletion waits for approval</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
-    <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
@@ -1706,7 +1705,6 @@
     <string name="alerts_elsewhere_what">Other clusters send these to the same Alertmanager. They count for nothing on this one: not on Now, not on its machines and objects.</string>
     <string name="alerts_of_cluster">Cluster %1$s</string>
     <string name="alerts_inhibited_by">Inhibited by %1$s</string>
-    <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>
     <plurals name="alerts_count">
         <item quantity="one">%1$d alert</item>
@@ -4475,7 +4473,6 @@
     <string name="res_pods_ask">pods ask for %1$s</string>
     <string name="res_pods_ask_of">pods ask for %1$s of the %2$s they may have</string>
     <string name="res_asked_by">asked for by %1$s</string>
-    <string name="res_asked_by_more">asked for by %1$s and %2$d more</string>
     <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
     <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
@@ -4486,7 +4483,6 @@
     <string name="dra_none">no device</string>
     <string name="dra_class">class %1$s</string>
     <string name="dra_shared">shared with %1$s</string>
-    <string name="dra_shared_more">shared with %1$s and %2$d more</string>
     <string name="dra_held_by">held by %1$s</string>
     <string name="dra_watched_by">watched by %1$s</string>
     <string name="dra_admin">watches it, does not hold it</string>
@@ -4685,7 +4681,6 @@
         <item quantity="other">Not applied to %1$d routes that have their own</item>
     </plurals>
     <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
-    <string name="envoy_and_more">%1$s and %2$d more</string>
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
@@ -5830,7 +5825,6 @@
     <string name="netpol_every_pod">every pod</string>
     <string name="netpol_every_namespace">every namespace</string>
     <string name="netpol_nodes">nodes %1$s</string>
-    <string name="netpol_and_more">%1$s and %2$d more</string>
     <string name="netpol_in_closed">All incoming denied</string>
     <string name="netpol_in_restricted">Incoming restricted</string>
     <string name="netpol_out_closed">All outgoing denied</string>
@@ -6135,10 +6129,6 @@
     <string name="binding_nobody">Given to nobody</string>
     <string name="binding_everywhere">in every namespace</string>
     <string name="binding_in">in %1$s</string>
-    <plurals name="binding_in_more">
-        <item quantity="one">in %1$s and %2$d more</item>
-        <item quantity="other">in %1$s and %2$d more</item>
-    </plurals>
     <string name="binding_as_account">as every account</string>
     <string name="binding_as_account_of">as every account of %1$s</string>
     <string name="label_bindings">Bindings</string>
