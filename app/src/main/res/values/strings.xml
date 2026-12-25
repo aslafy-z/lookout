@@ -2541,6 +2541,8 @@
     <string name="forwards_connections">%1$s · %2$d since the start</string>
     <!-- %1$s names one forward or more, such as svc/web:80. -->
     <string name="forwards_lost">No pod to lead to: %1$s</string>
+    <!-- On the lock screen, where nothing is named. -->
+    <string name="forwards_lost_unnamed">No pod to lead to</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
     <string name="host_open_browser">Open %1$s in the browser</string>

@@ -209,6 +209,11 @@ object EditForm {
       val at = resolved(f.path, ::keyBefore)
       out = if (text(f).isBlank() && f.optional && !at.isItem(f)) without(out, at) else put(out, at, CreateForm.value(f, text(f)))
     }
+    // The group of a subject goes with its kind: without one, the API server writes that of the new kind.
+    for (kind in live.filter { it.keys == SUBJECT_KIND && it.id in before && changed(it) }) {
+      val group = kind.path.dropLast(1) + "apiGroup"
+      if (group.joinToString(".").let { typed[it] == start.typed[it] } && at(out, group) != null) out = without(out, group)
+    }
     val renamed = live.filter { it.isKey && it.id in before && changed(it) }.groupBy { it.path.dropLast(2) }
     for ((map, keys) in renamed.entries.sortedByDescending { it.key.size }) {
       val names = keys.associate { start.typed.getValue(it.id) to keyNow(it.path.dropLast(1)) }
@@ -273,6 +278,7 @@ object EditForm {
   private val HEADER = setOf("apiVersion", "kind", "status")
   private val METADATA = listOf("labels", "annotations")
   private const val MAP = "map[string]"
+  private val SUBJECT_KIND = listOf("subjects", "kind")
 
   /** What the API server refuses to change once the object is made, and whose schema does not say so. */
   private val SET_ONCE =
