@@ -594,8 +594,8 @@ own tool does:
   object, or for a value that was changed meanwhile. The login of an address,
   in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
   with its number (`<hidden, login 2>`) in an object that holds several. The rest
-  of the address can be changed, and the login goes along; before another host it
-  is refused, and typed again. A
+  of the address can be changed, and the login goes along; with another host or
+  scheme it is refused, and typed again. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text

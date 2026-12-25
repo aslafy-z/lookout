@@ -35,18 +35,18 @@ internal object LoginWords {
   /**
    * [edited] with the login each word stands for put back: the one of that number in [written], the
    * object the text was made of, when [now] still holds it. Any other word is left as it is, and so
-   * is one before a host its login is not for: a login is not sent to a host nobody typed it for.
+   * is one in an address of another host or scheme: a login is not sent where nobody typed it for.
    */
   fun meant(edited: JsonObject, written: JsonObject, now: JsonObject): JsonObject {
     val known = of(written)
-    val hosts = held(written)
+    val logins = held(written)
     val still = of(now)
     return changed(edited) { text ->
       if (!isIn(text)) return@changed text
       WORD.replace(text) { word ->
         val number = word.groupValues[1]
         val login = if (number.isEmpty()) known.singleOrNull() else known.getOrNull((number.toIntOrNull() ?: 0) - 1)
-        login?.takeIf { it in still && Login(it, Logins.host(text, word.range.last + 2)) in hosts } ?: word.value
+        login?.takeIf { it in still && Login(it, Logins.place(text, word.range)) in logins } ?: word.value
       }
     } as JsonObject
   }

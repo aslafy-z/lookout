@@ -6,8 +6,8 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
-/** A login of an address, `web:s3cret`, and the host it is for. */
-data class Login(val value: String, val host: String)
+/** A login of an address, `web:s3cret`, and the [place] it is for ([Logins.place]). */
+data class Login(val value: String, val place: String?)
 
 /** The logins that addresses hold in a text, `postgres://web:s3cret@db`: a fetch that failed repeats the one it was given. */
 object Logins {
@@ -28,14 +28,19 @@ object Logins {
   fun replaced(text: String, word: (login: String) -> String): String = if (mayHold(text)) LOGIN.replace(text) { word(it.value) } else text
 
   /** The login of each address in [text]. */
-  fun all(text: String): List<Login> = if (mayHold(text)) LOGIN.findAll(text).map { Login(it.value, host(text, it.range.last + 2)) }.toList() else emptyList()
+  fun all(text: String): List<Login> = if (mayHold(text)) LOGIN.findAll(text).map { Login(it.value, place(text, it.range)) }.toList() else emptyList()
 
   /**
-   * The host, with its port, that starts at [from] in [text], after the `@`: all of them in an
-   * address that names several, `mongodb://web:s3cret@first,second/web`, up to the next address of a list.
+   * Where the address whose login is at [login] in [text] sends it: its scheme and its host, with its
+   * port. All the hosts of an address that names several, `mongodb://web:s3cret@first,second/web`, up
+   * to the next address of a list. Null where no address is written around it.
    */
-  fun host(text: String, from: Int): String =
-    text.drop(from).takeWhile { it !in "/?#\"'" && !it.isWhitespace() }.let { if (it.endsWith(':')) it.substringBeforeLast(',') else it }
+  fun place(text: String, login: IntRange): String? {
+    if (!text.startsWith("://", login.first - 3) || text.getOrNull(login.last + 1) != '@') return null
+    val scheme = text.take(login.first - 3).takeLastWhile { it.isLetterOrDigit() || it in "+-." }
+    val hosts = text.drop(login.last + 2).takeWhile { it !in "/?#\"'" && !it.isWhitespace() }
+    return "$scheme://" + if (hosts.endsWith(':')) hosts.substringBeforeLast(',') else hosts
+  }
 
   /** Whether an address in [text] holds a login. */
   fun isIn(text: String): Boolean = mayHold(text) && LOGIN.containsMatchIn(text)

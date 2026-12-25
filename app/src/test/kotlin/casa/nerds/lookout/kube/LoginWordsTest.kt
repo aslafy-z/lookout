@@ -75,6 +75,7 @@ class LoginWordsTest {
     val base = YamlEdit.clean(app(web))
     refused(YamlEdit.write(base).replace("git.example.com/web", "git.example.org/web"), base)
     refused(YamlEdit.write(base).replace("git.example.com/web", "git.example.com:8443/web"), base)
+    refused(YamlEdit.write(base).replace("https://<hidden>", "http://<hidden>"), base)
     val other = YamlEdit.clean(app("https://bot:not-a-real-two@ci.example.com/web"))
     refused(YamlEdit.write(base), other)
     val none = YamlEdit.clean(app("https://git.example.com/web"))
