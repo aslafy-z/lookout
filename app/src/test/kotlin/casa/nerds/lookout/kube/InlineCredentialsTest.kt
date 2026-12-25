@@ -104,6 +104,14 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun aYamlBeingTypedShowsACredentialByItsKindOrInAnAddress() {
+    assertTrue(InlineCredentials.mayShow("kind: Secret"))
+    assertTrue(InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://web:not-a-real-one@git.example.com'}"))
+    assertFalse("its word", InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://<hidden>@git.example.com'}"))
+    assertFalse("its numbered word", InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://<hidden, login 2>@git.example.com'}"))
+  }
+
+  @Test
   fun aCreationShowsNoCredential() {
     val shown = YamlCreate.shown(YamlEdit.clean(user))
     assertFalse(shown.contains("not-a-real"))
