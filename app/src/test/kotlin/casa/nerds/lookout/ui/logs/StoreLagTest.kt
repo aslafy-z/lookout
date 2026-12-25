@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import casa.nerds.lookout.integrations.StoredLine
 import java.io.IOException
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,14 +15,17 @@ class StoreLagTest {
 
   private fun stored(minutes: Long, pod: String = "web-0", container: String? = "app") = StoredLine(now.minusSeconds(minutes * 60), "kept", pod, container)
 
-  /** The log of a container as the API gives it past a time: the lines of that second again, then what came after. */
   private fun log(vararg minutes: Long) = minutes.joinToString("") { "${now.minusSeconds(it * 60)} line\n" }
+
+  /** The start of [log] from [since] on, to the second, as the API gives it. */
+  private fun past(log: String, since: Instant) =
+    log.lineSequence().filter { it.isNotEmpty() && Instant.parse(it.substringBefore(' ')) >= since.truncatedTo(ChronoUnit.SECONDS) }.joinToString("\n").take(StoreLag.BYTES)
 
   private fun marks(vararg stored: StoredLine, sources: List<LogStream> = listOf(LogStream("web-0", "app")), tagged: Boolean = false, asked: MutableList<Pair<LogStream, Instant>> = mutableListOf(), read: (LogStream) -> String) =
     runBlocking {
       StoreLag.marks(sources, stored.toList(), tagged, from, "Loki", now) { source, since ->
         asked += source to since
-        read(source)
+        past(read(source), since)
       }
     }.map { Triple(it.source, it.container, it.instant) }
 
@@ -29,7 +33,13 @@ class StoreLagTest {
   fun aStoreThatStopsSaysWhere() {
     val asked = mutableListOf<Pair<LogStream, Instant>>()
     assertEquals(listOf(Triple("web-0", null, now.minusSeconds(29 * 60))), marks(stored(30), stored(31), asked = asked) { log(30, 29, 1) })
-    assertEquals(listOf(LogStream("web-0", "app") to now.minusSeconds(30 * 60)), asked)
+    assertEquals(listOf(LogStream("web-0", "app") to now.minusSeconds(30 * 60 - 2)), asked)
+  }
+
+  @Test
+  fun aPodThatWritesMuchInTheLastSecondKeptIsMarkedToo() {
+    val second = (0..<200).joinToString("") { "${now.minusSeconds(30 * 60).plusMillis(it * 9L)} GET /healthz 200\n" }
+    assertEquals(listOf(Triple("web-0", null, now.minusSeconds(29 * 60))), marks(stored(30)) { second + log(29, 1) })
   }
 
   @Test
@@ -54,7 +64,7 @@ class StoreLagTest {
     val asked = mutableListOf<Pair<LogStream, Instant>>()
     val found = marks(stored(1), stored(1, "web-1", "proxy"), stored(20, "web-1"), sources = sources, tagged = true, asked = asked) { log(20, 10) }
     assertEquals(listOf(Triple("web-1", "app", now.minusSeconds(600))), found)
-    assertEquals(listOf(sources[1] to now.minusSeconds(20 * 60)), asked)
+    assertEquals(listOf(sources[1] to now.minusSeconds(20 * 60 - 2)), asked)
     // Nothing kept of it: it is asked from where the lines shown start.
     assertEquals(listOf(Triple("web-0", null, now.minusSeconds(40 * 60))), marks { log(40, 10) })
   }

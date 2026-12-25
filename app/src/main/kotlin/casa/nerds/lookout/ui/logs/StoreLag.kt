@@ -22,7 +22,7 @@ internal object StoreLag {
   /**
    * A marker for each of [sources] whose log has a line past its newest one in [stored] (newest
    * first), at the time of that line. [from] is how far back [stored] goes. Only one the store has
-   * nothing recent of is [read], its log past a time; one that cannot be read says nothing.
+   * nothing recent of is [read], its log from a time on; one that cannot be read says nothing.
    */
   suspend fun marks(sources: List<LogStream>, stored: List<StoredLine>, tagged: Boolean, from: Instant, store: String, now: Instant, read: suspend (LogStream, Instant) -> String): List<LogLine> =
     sources.take(SOURCES).mapNotNull { source ->
@@ -30,14 +30,14 @@ internal object StoreLag {
       if (kept > now.minus(LATE)) return@mapNotNull null
       val text =
         try {
-          read(source, kept)
+          // The API takes a time to the second: two seconds on, a pod that writes much does not fill the answer with lines the store has.
+          read(source, kept.plusSeconds(2))
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {
           return@mapNotNull null
         }
-      // The API takes a time to the second, so the lines of that second come again.
-      val lacks = LogLine.split(text).firstNotNullOfOrNull { line -> LogLine.parse(line).instant?.takeIf { it > kept.plusSeconds(1) } }
+      val lacks = LogLine.split(text).firstNotNullOfOrNull { LogLine.parse(it).instant }
       val several = sources.count { it.pod == source.pod } > 1
       lacks?.takeIf { it < now.minus(LATE) }?.let { LogMarker.line(source.pod, LogMarker.StoreEnds(store), it, source.container.takeIf { several }) }
     }
