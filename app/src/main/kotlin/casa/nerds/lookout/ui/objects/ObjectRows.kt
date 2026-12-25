@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -166,7 +165,7 @@ internal fun NameLine(name: String, end: @Composable () -> Unit) {
  * dimmed, as the action bar explains: Shell and Debug when not [shellEnabled] (read-only,
  * offline, not answering), Logs when not [logsEnabled] (offline or not answering, unless the app
  * holds that log's lines). The state the page gives as
- * [problem], under its headline, is not told again: the row keeps the restarts.
+ * [problem], under its headline, is not told again: the row keeps the restarts, if it ever ran.
  */
 @Composable
 internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> Unit, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
@@ -183,9 +182,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
   ListRow(onClick = { open = !open }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { RowGlyph(health) }) {
     NameLine(name) { FoldChevron(open) }
     c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    val restarts = s?.restartCount ?: 0
-    val state = if (c.state == problem) pluralStringResource(R.plurals.container_restarts, restarts, restarts) else pluralStringResource(R.plurals.container_state, restarts, c.state.text(), restarts)
-    Text(state, style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    c.line(problem)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health)) }
     s?.lastState?.terminated?.let { t ->
       Text(stringResource(R.string.object_last_exit, t.reason ?: if (t.failed) "Error" else "Completed", t.exitCode), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     }
