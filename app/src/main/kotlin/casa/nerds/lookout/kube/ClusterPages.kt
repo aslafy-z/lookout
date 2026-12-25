@@ -140,10 +140,10 @@ object ClusterPages {
   }
 
   /** Whether [rule] gives every verb, or holds for every resource or path. */
-  private fun wide(rule: JsonElement): Boolean = listOf("verbs", "resources", "nonResourceURLs").any { field -> rule.list(field).any { it.text() == "*" } }
+  internal fun wide(rule: JsonElement): Boolean = listOf("verbs", "resources", "nonResourceURLs").any { field -> rule.list(field).any { it.text() == "*" } }
 
   /** What a rule is about, resources or paths of the API server, and what it lets do with them. The core group alone goes without saying. */
-  private fun rule(rule: JsonElement): Entry {
+  internal fun rule(rule: JsonElement): Entry {
     fun all(field: String) = rule.list(field).mapNotNull { it.text() }
     val verbs = all("verbs")
     val groups = all("apiGroups").map { if (it.isEmpty()) txt(R.string.managed_kind_core) else raw(it) }

@@ -1670,8 +1670,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private suspend fun ofAccount(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
     val bindings = Bindings.everywhere(client, key.namespace)
+    val allowed = Bindings.allowed(client, key.namespace.orEmpty(), key.name, bindings.bindings)
     val read = namespacePods.await()
-    val account = Bindings.account(raw, bindings, read?.pods, bindings.failure?.let { app.failure(it).sentence })
+    val account = Bindings.account(raw, bindings, read?.pods, bindings.failure?.let { app.failure(it).sentence }, allowed)
     return Family(raw(key.kind)).apply {
       page = account
       podsRefused = read?.refused
